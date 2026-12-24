@@ -23,8 +23,17 @@ internal sealed class UserProcess : IDisposable
     /// <summary>Asks for a token that can start a process.</summary>
     private const int PrimaryToken = 1;
 
-    /// <summary>Starts without a window, suspended, and with a Unicode environment.</summary>
-    private const uint CreationFlags = 0x0800_0000 | 0x0000_0004 | 0x0000_0400;
+    /// <summary>Starts suspended and with a Unicode environment.</summary>
+    private const uint CreationFlags = 0x0000_0004 | 0x0000_0400;
+
+    /// <summary>Starts with a console that has no window.</summary>
+    private const uint HiddenConsole = 0x0800_0000;
+
+    /// <summary>
+    /// Starts without a console. Windows Installer ends programs through their console, and when that console is in the session of the services,
+    /// it cannot start another program afterwards, such as the one that closes the firewall.
+    /// </summary>
+    private const uint NoConsole = 0x0000_0008;
 
     /// <summary>The kind of job setting that holds the limit flags.</summary>
     private const int ExtendedLimits = 9;
@@ -209,7 +218,7 @@ internal sealed class UserProcess : IDisposable
             var job = CreateJob();
             try
             {
-                return new(job, Start(primary, command, desktop, environment, job), user);
+                return new(job, Start(primary, command, desktop, environment, job, CreationFlags | (user is null ? HiddenConsole : NoConsole)), user);
             }
             catch
             {
@@ -229,9 +238,10 @@ internal sealed class UserProcess : IDisposable
     /// <param name="desktop">The desktop.</param>
     /// <param name="environment">The user's environment.</param>
     /// <param name="job">The job.</param>
+    /// <param name="flags">How to start it.</param>
     /// <returns>The process.</returns>
     /// <exception cref="Win32Exception">Windows refused.</exception>
-    private static SafeProcessHandle Start(SafeAccessTokenHandle token, string command, string desktop, nint environment, SafeFileHandle job)
+    private static SafeProcessHandle Start(SafeAccessTokenHandle token, string command, string desktop, nint environment, SafeFileHandle job, uint flags)
     {
         Span<nint> startup = stackalloc nint[StartupFields];
         startup.Clear();
@@ -248,7 +258,7 @@ internal sealed class UserProcess : IDisposable
             0,
             0,
             inherit: false,
-            CreationFlags,
+            flags,
             environment,
             folder,
             ref startup[0],
