@@ -23,17 +23,23 @@ internal static class AgentCommand
     /// <exception cref="InvalidOperationException">The action is not known.</exception>
     internal static async Task<int> RunAsync(string action, ReadOnlyMemory<string> words, TextWriter output)
     {
+        if (action == "registry")
+        {
+            await ListRegistryAsync(words.IsEmpty ? string.Empty : words.Span[0], output).ConfigureAwait(false);
+            return 0;
+        }
+
         var store = new NodeStore(AgentGridPaths.Node);
         var settings = store.LoadSettings();
         var name = words.IsEmpty ? string.Empty : words.Span[0];
         var changed = action switch
         {
             "list" or "" => settings,
-            "add" => Add(settings, words.Span),
+            "add" => await AddAsync(settings, words).ConfigureAwait(false),
             "remove" => SettingsEditor.RemoveAgent(settings, name),
             "enable" => SettingsEditor.EnableAgent(settings, name, isEnabled: true),
             "disable" => SettingsEditor.EnableAgent(settings, name, isEnabled: false),
-            _ => throw new InvalidOperationException("Use agent list, add, remove, enable or disable."),
+            _ => throw new InvalidOperationException("Use agent list, registry, add, remove, enable or disable."),
         };
         if (changed is null)
         {
@@ -64,26 +70,48 @@ internal static class AgentCommand
 
         if (agents.Count == 0)
         {
-            await output.WriteLineAsync("No agents were found. Install Claude Code or Codex and sign in to it.").ConfigureAwait(false);
+            await output.WriteLineAsync("No agents were found. Install one, such as Claude Code, Codex or GitHub Copilot, and sign in to it.").ConfigureAwait(false);
         }
     }
 
-    /// <summary>Reads the product of an agent.</summary>
-    /// <param name="text">The product's name.</param>
-    /// <returns>The product.</returns>
-    /// <exception cref="InvalidOperationException">The product is not supported.</exception>
-    internal static AgentKind ReadKind(string text) => Enum.TryParse<AgentKind>(text, ignoreCase: true, out var kind) && Enum.IsDefined(kind)
-        ? kind
-        : throw new InvalidOperationException($"\"{text}\" is not supported. Use claude or codex.");
-
-    /// <summary>Adds an agent.</summary>
+    /// <summary>Adds an agent of a known product, or one of the public registry.</summary>
     /// <param name="settings">The settings.</param>
     /// <param name="words">The product, the name and the options.</param>
     /// <returns>The new settings.</returns>
-    /// <exception cref="InvalidOperationException">The command is not complete.</exception>
-    private static NodeSettings Add(NodeSettings settings, ReadOnlySpan<string> words) => words.Length < NewAgentWords
-        ? throw new InvalidOperationException("Write agent add <claude|codex> <name>.")
-        : SettingsEditor.AddAgent(settings, ReadKind(words[0]), words[1], words[NewAgentWords..]);
+    /// <exception cref="InvalidOperationException">The command is not complete, or the product is not known.</exception>
+    internal static async Task<NodeSettings> AddAsync(NodeSettings settings, ReadOnlyMemory<string> words)
+    {
+        if (words.Length < NewAgentWords)
+        {
+            throw new InvalidOperationException("Write agent add <product> <name>.");
+        }
+
+        var (product, name) = (words.Span[0], words.Span[1]);
+        if (Enum.TryParse<AgentKind>(product, ignoreCase: true, out var kind) && AgentProducts.Kinds.Contains(kind))
+        {
+            return SettingsEditor.AddAgent(settings, kind, name, words.Span[NewAgentWords..]);
+        }
+
+        var known = await AgentRegistry.LoadAsync(CancellationToken.None).ConfigureAwait(false);
+        return known.Find(agent => agent.Id == product) is { } found
+            ? SettingsEditor.AddAgent(settings, found, name)
+            : throw new InvalidOperationException($"\"{product}\" is not known. Use {string.Join(", ", AgentProducts.Kinds).ToLowerInvariant()} or a name from agent registry.");
+    }
+
+    /// <summary>Shows the agents of the public registry.</summary>
+    /// <param name="text">What to search for, or an empty string.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>A task that ends when the list is shown.</returns>
+    private static async Task ListRegistryAsync(string text, TextWriter output)
+    {
+        foreach (var agent in await AgentRegistry.LoadAsync(CancellationToken.None).ConfigureAwait(false))
+        {
+            if (agent.Fits(text))
+            {
+                await output.WriteLineAsync($"{agent.Id}: {agent.Name}. {agent.Description} ({(agent.Package.Length > 0 ? "gets" : "needs")} {agent.Program} {agent.Package})").ConfigureAwait(false);
+            }
+        }
+    }
 
     /// <summary>Describes an agent.</summary>
     /// <param name="agent">The agent.</param>

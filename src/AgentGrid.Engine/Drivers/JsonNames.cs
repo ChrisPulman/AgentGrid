@@ -43,6 +43,9 @@ internal static class JsonNames
     /// <summary>Gets the text <c>result</c>.</summary>
     public static ReadOnlySpan<byte> Result => "result"u8;
 
+    /// <summary>Gets the text <c>sessionId</c>.</summary>
+    public static ReadOnlySpan<byte> SessionId => "sessionId"u8;
+
     /// <summary>Gets the text <c>status</c>.</summary>
     public static ReadOnlySpan<byte> Status => "status"u8;
 

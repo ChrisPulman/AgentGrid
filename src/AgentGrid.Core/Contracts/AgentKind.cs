@@ -15,4 +15,31 @@ internal enum AgentKind
 
     /// <summary>OpenAI Codex.</summary>
     Codex = 2,
+
+    /// <summary>GitHub Copilot.</summary>
+    Copilot = 3,
+
+    /// <summary>Grok Build from xAI.</summary>
+    Grok = 4,
+
+    /// <summary>The open source agent OpenCode.</summary>
+    OpenCode = 5,
+
+    /// <summary>Google Antigravity.</summary>
+    Antigravity = 6,
+
+    /// <summary>Meta Muse Code.</summary>
+    Muse = 7,
+
+    /// <summary>The Pi coding agent.</summary>
+    Pi = 8,
+
+    /// <summary>Vercel fx.</summary>
+    Fx = 9,
+
+    /// <summary>The Kiro command line.</summary>
+    Kiro = 10,
+
+    /// <summary>Any other agent that speaks the Agent Client Protocol.</summary>
+    Other = 100,
 }

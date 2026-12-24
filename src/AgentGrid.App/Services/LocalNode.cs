@@ -32,6 +32,9 @@ internal sealed class LocalNode(NodeHost? host, string folder, Guid id, string n
     /// <summary>Gets how to reach the node.</summary>
     public NodeEndpoint Endpoint => endpoint;
 
+    /// <summary>Gets how the public registry of agents is loaded.</summary>
+    public Func<CancellationToken, Task<List<RegistryAgent>>> LoadRegistry { get; init; } = AgentRegistry.LoadAsync;
+
     /// <inheritdoc/>
     public ValueTask DisposeAsync() => host?.DisposeAsync() ?? ValueTask.CompletedTask;
 

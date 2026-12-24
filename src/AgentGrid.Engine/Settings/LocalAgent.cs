@@ -18,6 +18,9 @@ internal sealed record LocalAgent
     /// <summary>Gets the executable.</summary>
     public string Path { get; init; } = string.Empty;
 
+    /// <summary>Gets the arguments that make the program serve the Agent Client Protocol. They are empty for a product that AgentGrid knows.</summary>
+    public string[] Arguments { get; init; } = [];
+
     /// <summary>Gets the environment variables set for this agent only.</summary>
     public Dictionary<string, string> Environment { get; init; } = [];
 }

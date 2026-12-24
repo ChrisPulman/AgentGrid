@@ -7,7 +7,7 @@
 
 [![ci](https://github.com/ChrisPulman/AgentGrid/actions/workflows/ci.yml/badge.svg)](https://github.com/ChrisPulman/AgentGrid/actions/workflows/ci.yml)
 
-AgentGrid runs coding agents such as Claude Code and OpenAI Codex as one team, on this computer and on others.
+AgentGrid runs coding agents such as Claude Code, OpenAI Codex and GitHub Copilot as one team, on this computer and on others.
 You give a task to an orchestrator. It plans the work, hands parts of it to the other nodes, and gives you the result.
 
 Everything is C# on .NET 11, with an Avalonia desktop application and a node that can run without a screen. Both publish ahead of time as native programs for Windows, Linux and macOS.
@@ -27,8 +27,8 @@ Everything is C# on .NET 11, with an Avalonia desktop application and a node tha
 
 ### What each computer needs
 
-- Install Claude Code, OpenAI Codex, or both on each host that will do work. Sign in to each agent in a terminal under the same user account that will run AgentGrid. AgentGrid uses these existing installations and accounts.
-- Make the `claude` or `codex` executable available to that user. You can also register an explicit executable path with `agent add`.
+- Install at least one of the [supported agents](docs/agents.md) on each host that will do work, such as Claude Code, OpenAI Codex or GitHub Copilot. Sign in to each agent in a terminal under the same user account that will run AgentGrid. AgentGrid uses these existing installations and accounts.
+- Make its executable available to that user. You can also register an explicit executable path with `agent add`.
 - Install Git 2.40 or newer for repository work. For GitHub pull requests, install the [GitHub command line](https://cli.github.com) and run `gh auth login` on the host holding the project.
 - Put the native AgentGrid programs in a stable folder. CI uploads `agentgrid-win-x64`, `agentgrid-linux-x64` and `agentgrid-osx-arm64` artifacts from successful runs of the [CI workflow](https://github.com/ChrisPulman/AgentGrid/actions/workflows/ci.yml). You can also [build from source](#build). Native published programs do not require the .NET SDK to run.
 
@@ -158,7 +158,8 @@ Run commands as the owner of the agent installations. Quote names or paths conta
 | `install` / `uninstall` | Install and start, or stop and remove, the background service. Settings remain after uninstalling. |
 | `status` | Show host load and discovered agents. |
 | `agent list` | List detected and manually registered agents and whether each is enabled. |
-| `agent add <claude\|codex> <name> [home=<folder>] [path=<file>] [NAME=value]` | Register a named agent, optionally with its own settings folder, executable and environment variables. |
+| `agent add <product> <name> [home=<folder>] [path=<file>] [args=<arguments>] [NAME=value]` | Register a named agent, optionally with its own settings folder, executable, arguments and environment variables. See [Agents](docs/agents.md) for the products. |
+| `agent registry [text]` | Search the public registry of agents that speak the Agent Client Protocol. |
 | `agent remove <name>` | Remove a manually added agent. Automatically detected agents can be disabled instead. |
 | `agent disable <name>` / `agent enable <name>` | Exclude or restore an agent. |
 | `limit agents <number>` | Set the maximum concurrent agents; must be positive. |
@@ -172,7 +173,7 @@ Run commands as the owner of the agent installations. Quote names or paths conta
 
 ### Multiple accounts or executable locations
 
-Give each additional account a unique name and settings folder. `home=` becomes `CLAUDE_CONFIG_DIR` for Claude or `CODEX_HOME` for Codex. Sign in to that agent in a terminal with the same variable set before using it in the grid.
+Give each additional account a unique name and settings folder. `home=` becomes the variable that the product uses for it, such as `CLAUDE_CONFIG_DIR` for Claude or `CODEX_HOME` for Codex. Sign in to that agent in a terminal with the same variable set before using it in the grid.
 
 ```text
 agentgrid-node agent add codex work-codex home=/home/me/.codex-work
@@ -230,8 +231,8 @@ A paired master can run agents on the host with the rights of the user who insta
 
 | Symptom | What to check |
 | --- | --- |
-| No agents appear | Run `agentgrid-node agent list`; verify `claude`/`codex` works and is signed in as the node user. Register `path=<file>` for a missing executable, enable disabled agents, then **Look for agents**. |
-| Pairing fails or a host stays offline | Check that the node is running, remote listening is enabled, the code is fresh, its advertised address resolves, and TCP 47821 (or your custom port) is reachable. Restart after changing `listen`. |
+| No agents appear | Run `agentgrid-node agent list`; verify that the agent's own program works and is signed in as the node user. Register `path=<file>` for a missing executable, enable disabled agents, then **Look for agents**. |
+| Pairing fails or a host stays offline | Check that the node is running, remote listening is enabled, the code is fresh, its advertised address resolves, and the firewall lets TCP 47821 (or your custom port) through. See [Connect hosts](docs/agents.md#connect-hosts) for Linux. Restart after changing `listen`. |
 | No orchestrator is ready | Add a ready node in **Settings → Orchestrators**. For a project task, clone the project to its host through the **Project** tab. |
 | Work waits despite available agents | Check host and master concurrency limits, CPU load, free memory, node worker eligibility and agent usage limits. |
 | Tools or models are missing | Configure them in the agent's own installation/account and refresh discovery. Check the node's displayed probe/error details. |

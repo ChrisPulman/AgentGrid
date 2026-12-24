@@ -28,8 +28,11 @@ internal static class NodeCommands
           uninstall                 Stop and remove the background service.
           status                    Show the node's load and agents.
           agent list                List the agents of this machine.
-          agent add <claude|codex> <name> [home=<folder>] [path=<file>] [NAME=value]
+          agent add <product> <name> [home=<folder>] [path=<file>] [args=<arguments>] [NAME=value]
                                     Add an agent, such as a second account with a settings folder of its own.
+                                    Products: claude, codex, copilot, grok, opencode, antigravity, muse, pi, fx, kiro,
+                                    other (any program that speaks the Agent Client Protocol), or a name from the registry.
+          agent registry [text]     Search the public registry of agents that speak the Agent Client Protocol.
           agent remove <name>       Remove an agent that was added.
           agent disable <name>      Keep an agent of this machine out of the grid.
           agent enable <name>       Use it again.

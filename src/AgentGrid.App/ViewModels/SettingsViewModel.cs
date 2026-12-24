@@ -31,7 +31,7 @@ internal sealed class SettingsViewModel : ViewModel
 
         var store = new NodeStore(local.Folder);
         Local = new(store);
-        Agents = new(store);
+        Agents = new(store, local.LoadRegistry);
         Masters = new(local.Folder);
         Place = local.IsEmbedded
             ? $"This computer's node runs inside AgentGrid and stops with it. Run agentgrid-node install to keep it running.\nFiles: {AgentGridPaths.Home}"

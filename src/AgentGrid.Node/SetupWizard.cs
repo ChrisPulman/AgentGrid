@@ -88,12 +88,12 @@ internal sealed class SetupWizard(TextWriter output, TextReader input)
     /// <returns>The new settings.</returns>
     private async Task<NodeSettings> AddAgentAsync(NodeSettings settings)
     {
-        var kind = await AskAsync("Product (claude or codex)", "claude").ConfigureAwait(false);
+        var kind = await AskAsync("Product, such as claude, codex or copilot", "claude").ConfigureAwait(false);
         var name = await AskAsync("Name", string.Empty).ConfigureAwait(false);
         var home = await AskAsync("Settings folder of its own (empty for the usual one)", string.Empty).ConfigureAwait(false);
         try
         {
-            settings = SettingsEditor.AddAgent(settings, AgentCommand.ReadKind(kind), name, home.Length > 0 ? [$"home={home}"] : []);
+            settings = await AgentCommand.AddAsync(settings, home.Length > 0 ? new[] { kind, name, $"home={home}" } : [kind, name]).ConfigureAwait(false);
             await output.WriteLineAsync("Sign in to it once in a terminal that uses the same settings folder.").ConfigureAwait(false);
         }
         catch (InvalidOperationException exception)

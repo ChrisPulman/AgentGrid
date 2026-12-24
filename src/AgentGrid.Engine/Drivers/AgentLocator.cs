@@ -49,10 +49,26 @@ internal static class AgentLocator
         foreach (var agent in settings.Agents)
         {
             var name = agent.Name.Length > 0 ? agent.Name : agent.Kind.ToString();
-            found.Add(new(CreateId(agent.Kind, agent.Path, name), agent.Kind, name, agent.Path, agent.Environment));
+            found.Add(new(CreateId(agent.Kind, agent.Path, name), agent.Kind, name, agent.Path, agent.Environment) { Arguments = agent.Arguments });
         }
 
         return found;
+    }
+
+    /// <summary>Finds a program on this machine.</summary>
+    /// <param name="command">Its name without a file ending.</param>
+    /// <returns>The file, or <see langword="null"/> when it is not installed.</returns>
+    internal static string? FindProgram(string command)
+    {
+        foreach (var folder in GetFolders())
+        {
+            if (FindIn(folder, command) is { } path)
+            {
+                return path;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Lists the folders to search. Services often get a short search path, so usual install folders are added.</summary>
@@ -64,7 +80,14 @@ internal static class AgentLocator
         List<string> folders = [.. path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
         folders.Add(Path.Combine(home, ".local", "bin"));
         folders.Add(Path.Combine(home, ".claude", "local"));
-        if (!OperatingSystem.IsWindows())
+        folders.Add(Path.Combine(home, ".opencode", "bin"));
+        folders.Add(Path.Combine(home, ".grok", "bin"));
+        if (OperatingSystem.IsWindows())
+        {
+            folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm"));
+            folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "agy", "bin"));
+        }
+        else
         {
             folders.Add("/usr/local/bin");
             folders.Add("/opt/homebrew/bin");
@@ -82,6 +105,11 @@ internal static class AgentLocator
     {
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var targets = new HashSet<string>(comparer);
+        if (driver.CommandName.Length == 0)
+        {
+            return;
+        }
+
         foreach (var folder in folders)
         {
             if (FindIn(folder, driver.CommandName) is not { } path || !targets.Add(Resolve(path)))

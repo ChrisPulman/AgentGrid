@@ -59,16 +59,40 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <TextBlock Classes="section" Text="Add another account or program" />
-      <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Give a second account a settings folder of its own, and sign in to it once in a terminal that uses that folder." />
-      <Grid ColumnDefinitions="110,*,2*,2*,Auto" ColumnSpacing="8">
+      <TextBlock Classes="section" Text="Add an agent" />
+      <TextBlock Classes="quiet" TextWrapping="Wrap" Text="AgentGrid finds installed products by itself. Add a second account here with a settings folder of its own, and sign in to it once in a terminal that uses that folder." />
+      <Grid ColumnDefinitions="130,*,2*,2*,Auto" ColumnSpacing="8" RowDefinitions="Auto,Auto" RowSpacing="8">
         <ComboBox ItemsSource="{x:Static vm:LocalAgentsViewModel.Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch" AutomationProperties.Name="Product" />
         <TextBox Grid.Column="1" Text="{Binding Name}" PlaceholderText="Name" AutomationProperties.Name="Name of the agent" />
         <TextBox Grid.Column="2" Text="{Binding Home}" PlaceholderText="Settings folder" AutomationProperties.Name="Settings folder" />
         <TextBox Grid.Column="3" Text="{Binding Program}" PlaceholderText="Program, if not found" AutomationProperties.Name="Program" />
         <Button Grid.Column="4" Content="Add" Command="{Binding Add}" />
+        <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Arguments}" IsVisible="{Binding IsOther}"
+                 PlaceholderText="Arguments that make it speak ACP, such as acp" AutomationProperties.Name="Arguments" />
       </Grid>
       <TextBlock Classes="error" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <StackPanel DataContext="{Binding Registry}" Spacing="8">
+        <DockPanel IsVisible="{Binding !IsOpen}">
+          <Button Content="More agents…" Command="{Binding OpenAsync}" ToolTip.Tip="Loads the public list of agents that speak the Agent Client Protocol" />
+          <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0,0,0" />
+        </DockPanel>
+        <TextBox Text="{Binding Search}" PlaceholderText="Search the ACP registry" IsVisible="{Binding IsOpen}" AutomationProperties.Name="Search the registry" />
+        <ScrollViewer MaxHeight="320" IsVisible="{Binding IsOpen}">
+          <ItemsControl ItemsSource="{Binding Items}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RegistryAgentViewModel">
+                <DockPanel Margin="0,0,14,8">
+                  <Button DockPanel.Dock="Right" Content="Add" Command="{Binding Add}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}" />
+                    <TextBlock Classes="quiet" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
+                  </StackPanel>
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </StackPanel>
     </StackPanel>
 
     <StackPanel DataContext="{Binding Masters}" Spacing="8" Margin="0,18,0,0">

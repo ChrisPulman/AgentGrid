@@ -53,15 +53,18 @@ internal static class ToolLists
         return [.. names];
     }
 
-    /// <summary>Reads the names of the MCP servers in the settings of Claude Code.</summary>
+    /// <summary>Reads the names of the MCP servers in an agent's settings.</summary>
     /// <param name="agent">The agent.</param>
+    /// <param name="variable">The variable that moves the settings folder.</param>
+    /// <param name="home">The usual settings folder, relative to the user's folder.</param>
+    /// <param name="name">The settings file, relative to the settings folder.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns>The servers.</returns>
-    internal static async Task<string[]> ReadClaudeServersAsync(AgentSpec agent, CancellationToken cancellationToken)
+    internal static async Task<string[]> ReadServersAsync(AgentSpec agent, string variable, string home, string name, CancellationToken cancellationToken)
     {
-        const string FolderVariable = "CLAUDE_CONFIG_DIR";
-        var folder = agent.Environment.TryGetValue(FolderVariable, out var own) ? own : Environment.GetEnvironmentVariable(FolderVariable);
-        var file = new FileInfo(Path.Combine(string.IsNullOrEmpty(folder) ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : folder, ".claude.json"));
+        var folder = agent.Environment.TryGetValue(variable, out var own) ? own : Environment.GetEnvironmentVariable(variable);
+        folder = string.IsNullOrEmpty(folder) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), home) : folder;
+        var file = new FileInfo(Path.Combine(folder, name));
         if (!file.Exists || file.Length is 0 or > MaxSettings)
         {
             return [];

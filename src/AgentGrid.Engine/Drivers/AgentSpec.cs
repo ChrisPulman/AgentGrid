@@ -17,4 +17,8 @@ internal sealed record AgentSpec(
     AgentKind Kind,
     string Name,
     string Path,
-    IReadOnlyDictionary<string, string> Environment);
+    IReadOnlyDictionary<string, string> Environment)
+{
+    /// <summary>Gets the arguments from the owner's settings. When there are none, the driver uses its own.</summary>
+    public string[] Arguments { get; init; } = [];
+}

@@ -142,7 +142,7 @@ internal sealed class NodeHost : IAsyncDisposable
 
         try
         {
-            var host = new NodeHost(store, drivers ?? [new ClaudeDriver(), new CodexDriver()], processLock);
+            var host = new NodeHost(store, drivers ?? AgentProducts.CreateDrivers(), processLock);
             host.Start();
             return host;
         }

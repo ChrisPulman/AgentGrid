@@ -24,7 +24,10 @@ internal sealed class AgentProcess : IAsyncDisposable
     private static readonly string[] _inheritedMarkers = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
 
     /// <summary>The process.</summary>
-    private readonly Process _process;
+    private readonly Process? _process;
+
+    /// <summary>The agent's input.</summary>
+    private readonly Stream _input;
 
     /// <summary>Splits the output into lines.</summary>
     private readonly LineReader _output;
@@ -38,13 +41,24 @@ internal sealed class AgentProcess : IAsyncDisposable
     /// <summary>Reads the error output.</summary>
     private readonly Task _readingErrors;
 
+    /// <summary>Initializes a new instance of the <see cref="AgentProcess"/> class for an agent that runs somewhere else.</summary>
+    /// <param name="input">The agent's input.</param>
+    /// <param name="output">The agent's output.</param>
+    internal AgentProcess(Stream input, Stream output)
+    {
+        _input = input;
+        _output = new(output);
+        _readingErrors = Task.CompletedTask;
+    }
+
     /// <summary>Initializes a new instance of the <see cref="AgentProcess"/> class.</summary>
     /// <param name="process">The started process.</param>
     private AgentProcess(Process process)
     {
         _process = process;
+        _input = process.StandardInput.BaseStream;
         _output = new(process.StandardOutput.BaseStream);
-        _readingErrors = ReadErrorsAsync();
+        _readingErrors = ReadErrorsAsync(process.StandardError);
     }
 
     /// <summary>Gets the current line of output.</summary>
@@ -55,9 +69,13 @@ internal sealed class AgentProcess : IAsyncDisposable
     {
         try
         {
-            _process.StandardInput.Close();
-            using var deadline = new CancellationTokenSource(ExitGrace);
-            await _process.WaitForExitAsync(deadline.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await _input.DisposeAsync().ConfigureAwait(false);
+            if (_process is not null)
+            {
+                using var deadline = new CancellationTokenSource(ExitGrace);
+                await _process.WaitForExitAsync(deadline.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+
             Kill();
             await _readingErrors.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
@@ -68,7 +86,7 @@ internal sealed class AgentProcess : IAsyncDisposable
         }
 
         _output.Dispose();
-        _process.Dispose();
+        _process?.Dispose();
         _writing.Dispose();
     }
 
@@ -139,9 +157,8 @@ internal sealed class AgentProcess : IAsyncDisposable
         await _writing.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var stream = _process.StandardInput.BaseStream;
-            await stream.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
-            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            await _input.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
+            await _input.FlushAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -181,7 +198,7 @@ internal sealed class AgentProcess : IAsyncDisposable
     {
         try
         {
-            _process.Kill(entireProcessTree: true);
+            _process?.Kill(entireProcessTree: true);
         }
         catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or AggregateException)
         {
@@ -191,10 +208,11 @@ internal sealed class AgentProcess : IAsyncDisposable
     }
 
     /// <summary>Keeps the end of the error output.</summary>
+    /// <param name="errors">The error output.</param>
     /// <returns>A task that ends with the output.</returns>
-    private async Task ReadErrorsAsync()
+    private async Task ReadErrorsAsync(StreamReader errors)
     {
-        while (await _process.StandardError.ReadLineAsync().ConfigureAwait(false) is { } line)
+        while (await errors.ReadLineAsync().ConfigureAwait(false) is { } line)
         {
             lock (_errors)
             {

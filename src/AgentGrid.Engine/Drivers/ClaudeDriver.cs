@@ -14,9 +14,6 @@ internal sealed class ClaudeDriver : IAgentDriver
     /// <summary>The identifier of the first control request.</summary>
     private const string InitializeId = "agentgrid-init";
 
-    /// <summary>The largest image Claude accepts. Larger ones are only mentioned with their path.</summary>
-    private const int MaxImage = 3_500_000;
-
     /// <summary>The arguments every start needs.</summary>
     private static readonly string[] _streaming =
     [
@@ -50,7 +47,7 @@ internal sealed class ClaudeDriver : IAgentDriver
         var version = await AgentVersion.ReadAsync(agent, cancellationToken).ConfigureAwait(false);
         await using var process = AgentProcess.Start(agent, Path.GetTempPath(), _probing);
         await InitializeAsync(process, string.Empty, cancellationToken).ConfigureAwait(false);
-        var servers = await ToolLists.ReadClaudeServersAsync(agent, cancellationToken).ConfigureAwait(false);
+        var servers = await ToolLists.ReadServersAsync(agent, "CLAUDE_CONFIG_DIR", string.Empty, ".claude.json", cancellationToken).ConfigureAwait(false);
         while (await process.ReadLineAsync(cancellationToken).ConfigureAwait(false))
         {
             var root = new JsonCursor(process.Line.Span);
@@ -69,7 +66,7 @@ internal sealed class ClaudeDriver : IAgentDriver
     {
         await using var process = AgentProcess.Start(agent, request.WorkingDirectory, CreateArguments(request));
         await InitializeAsync(process, request.Instructions, cancellationToken).ConfigureAwait(false);
-        var images = await ReadImagesAsync(request, cancellationToken).ConfigureAwait(false);
+        var images = await PromptImages.ReadAsync(request, cancellationToken).ConfigureAwait(false);
         await process.WriteAsync((request.Prompt, images), WritePrompt, cancellationToken).ConfigureAwait(false);
         var limit = new LimitWatch();
         while (await process.ReadLineAsync(cancellationToken).ConfigureAwait(false))
@@ -145,25 +142,6 @@ internal sealed class ClaudeDriver : IAgentDriver
             writer.WriteEndObject();
         },
         cancellationToken);
-
-    /// <summary>Reads the attached images that are small enough to send along.</summary>
-    /// <param name="request">The run.</param>
-    /// <param name="cancellationToken">Stops the read.</param>
-    /// <returns>The media type and content of each image.</returns>
-    private static async Task<List<(string MediaType, byte[] Content)>> ReadImagesAsync(RunRequest request, CancellationToken cancellationToken)
-    {
-        var images = new List<(string MediaType, byte[] Content)>();
-        for (var index = 0; index < request.Files.Length; index++)
-        {
-            var attachment = request.Attachments[index];
-            if (attachment.IsImage && attachment.Size <= MaxImage)
-            {
-                images.Add((attachment.MediaType, await File.ReadAllBytesAsync(request.Files[index], cancellationToken).ConfigureAwait(false)));
-            }
-        }
-
-        return images;
-    }
 
     /// <summary>Writes the task.</summary>
     /// <param name="writer">The writer.</param>

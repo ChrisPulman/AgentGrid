@@ -32,6 +32,9 @@ internal sealed class UiTests
     /// <summary>The name of the second host.</summary>
     private const string Server = "Build server";
 
+    /// <summary>A height that shows a whole settings page.</summary>
+    private const int TallWindow = 1500;
+
     /// <summary>The first sub-task.</summary>
     private const string Api = """{"id":"api","title":"Write the endpoint","node":"n2","prompt":"Add GET /health to the service and return the build version."}""";
 
@@ -233,7 +236,7 @@ internal sealed class UiTests
         var remote = south.Endpoint;
         var saved = new MasterSettings { Hosts = [new(south.Settings.Id, Server, "127.0.0.1", remote.Port, remote.Fingerprint, remote.Token)] };
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
-        var local = new LocalNode(null, north.Folder, north.Settings.Id, Studio, north.Endpoint);
+        var local = new LocalNode(null, north.Folder, north.Settings.Id, Studio, north.Endpoint) { LoadRegistry = RegistrySample.LoadAsync };
         await using var main = new MainViewModel(new(folder.Path), saved, themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -260,6 +263,13 @@ internal sealed class UiTests
         main.ThemeIndex = (int)ThemeChoice.Dark;
         await SaveAsync(window, "settings-local-dark");
         await Assert.That(window.ActualThemeVariant).IsEqualTo(ThemeVariant.Dark);
+        settings.Agents!.Kind = AgentKind.Other;
+        await settings.Agents.Registry.OpenAsync();
+        settings.Agents.Registry.Search = "agent";
+        await Assert.That(settings.Agents.Registry.Items).HasSingleItem();
+        settings.Agents.Registry.Search = string.Empty;
+        window.Height = TallWindow;
+        await SaveAsync(window, "settings-registry-dark");
         settings.Close();
         await SaveAsync(window, "start-dark");
         window.Close();

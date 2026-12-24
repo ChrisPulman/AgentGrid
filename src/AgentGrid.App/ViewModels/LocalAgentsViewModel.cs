@@ -5,22 +5,40 @@
 using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Settings;
 
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Adds, removes and turns off the agents of this computer.</summary>
 /// <param name="store">The node's folder.</param>
-internal sealed class LocalAgentsViewModel(NodeStore store) : ViewModel
+/// <param name="loadRegistry">Loads the public registry of agents.</param>
+internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationToken, Task<List<RegistryAgent>>> loadRegistry) : ViewModel
 {
     /// <summary>Gets the supported products.</summary>
-    public static AgentKind[] Kinds { get; } = [AgentKind.Claude, AgentKind.Codex];
+    public static AgentKind[] Kinds { get; } = [.. AgentProducts.Kinds];
 
     /// <summary>Gets the agents.</summary>
     public ObservableCollection<LocalAgentViewModel> Items { get; } = [];
 
+    /// <summary>Gets the public registry of agents.</summary>
+    public RegistryViewModel Registry => field ??= new(this, loadRegistry);
+
     /// <summary>Gets or sets the product of the new agent.</summary>
-    public AgentKind Kind { get; set => Set(ref field, value); } = AgentKind.Claude;
+    public AgentKind Kind
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value))
+            {
+                Raise(nameof(IsOther));
+            }
+        }
+    } = AgentKind.Claude;
+
+    /// <summary>Gets a value indicating whether the new agent needs arguments, because AgentGrid does not know the product.</summary>
+    public bool IsOther => Kind == AgentKind.Other;
 
     /// <summary>Gets or sets the name of the new agent.</summary>
     public string? Name { get; set => Set(ref field, value); }
@@ -30,6 +48,9 @@ internal sealed class LocalAgentsViewModel(NodeStore store) : ViewModel
 
     /// <summary>Gets or sets the program of the new agent.</summary>
     public string? Program { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets the arguments of the new agent.</summary>
+    public string? Arguments { get; set => Set(ref field, value); }
 
     /// <summary>Gets why the agent could not be added.</summary>
     public string Message
@@ -65,19 +86,20 @@ internal sealed class LocalAgentsViewModel(NodeStore store) : ViewModel
             options.Add($"path={Program.Trim()}");
         }
 
-        try
+        if (IsOther && !string.IsNullOrWhiteSpace(Arguments))
         {
-            store.SaveSettings(SettingsEditor.AddAgent(store.LoadSettings(), Kind, Name?.Trim() ?? string.Empty, [.. options]));
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or IOException)
-        {
-            Message = exception.Message;
-            return;
+            options.Add($"args={Arguments.Trim()}");
         }
 
-        (Name, Home, Program, Message) = (string.Empty, string.Empty, string.Empty, string.Empty);
-        Load();
+        if (Save(settings => SettingsEditor.AddAgent(settings, Kind, Name?.Trim() ?? string.Empty, [.. options])))
+        {
+            (Name, Home, Program, Arguments) = (string.Empty, string.Empty, string.Empty, string.Empty);
+        }
     }
+
+    /// <summary>Adds an agent of the registry.</summary>
+    /// <param name="agent">The agent.</param>
+    internal void Add(RegistryAgent agent) => _ = Save(settings => SettingsEditor.AddAgent(settings, agent, agent.Name));
 
     /// <summary>Turns an agent on or off.</summary>
     /// <param name="name">The agent.</param>
@@ -101,5 +123,25 @@ internal sealed class LocalAgentsViewModel(NodeStore store) : ViewModel
 
         store.SaveSettings(settings);
         Load();
+    }
+
+    /// <summary>Changes the settings and lists the agents again.</summary>
+    /// <param name="change">Makes the new settings.</param>
+    /// <returns>Whether it worked.</returns>
+    private bool Save(Func<NodeSettings, NodeSettings> change)
+    {
+        try
+        {
+            store.SaveSettings(change(store.LoadSettings()));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or IOException)
+        {
+            Message = exception.Message;
+            return false;
+        }
+
+        Message = string.Empty;
+        Load();
+        return true;
     }
 }

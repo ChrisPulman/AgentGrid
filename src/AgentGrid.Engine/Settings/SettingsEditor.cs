@@ -18,7 +18,7 @@ internal static class SettingsEditor
     /// <param name="settings">The settings.</param>
     /// <returns>The agents.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static List<AgentSpec> ListAgents(NodeSettings settings) => AgentLocator.FindAll(settings, [new ClaudeDriver(), new CodexDriver()]);
+    internal static List<AgentSpec> ListAgents(NodeSettings settings) => AgentLocator.FindAll(settings, AgentProducts.CreateDrivers());
 
     /// <summary>Adds an agent.</summary>
     /// <param name="settings">The settings.</param>
@@ -29,14 +29,11 @@ internal static class SettingsEditor
     /// <exception cref="InvalidOperationException">An option is not valid, the name is taken or the program was not found.</exception>
     internal static NodeSettings AddAgent(NodeSettings settings, AgentKind kind, string name, ReadOnlySpan<string> options)
     {
-        var agents = ListAgents(settings);
-        if (name.Length == 0 || agents.Exists(agent => IsNamed(agent, name)))
-        {
-            throw new InvalidOperationException($"An agent needs a name of its own, and \"{name}\" cannot be used.");
-        }
+        var agents = CheckName(settings, name);
 
         var path = agents.Find(agent => agent.Kind == kind)?.Path ?? string.Empty;
         var environment = new Dictionary<string, string>();
+        string[] arguments = [];
         foreach (var option in options)
         {
             var split = option.IndexOf('=', StringComparison.Ordinal);
@@ -56,7 +53,13 @@ internal static class SettingsEditor
 
                 case "home":
                     {
-                        environment[GetHomeVariable(kind)] = Path.GetFullPath(value);
+                        environment[FindHomeVariable(kind)] = Path.GetFullPath(value);
+                        break;
+                    }
+
+                case "args":
+                    {
+                        arguments = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                         break;
                     }
 
@@ -69,8 +72,38 @@ internal static class SettingsEditor
         }
 
         return File.Exists(path)
-            ? settings with { Agents = [.. settings.Agents, new() { Kind = kind, Name = name, Path = path, Environment = environment }] }
+            ? settings with { Agents = [.. settings.Agents, new() { Kind = kind, Name = name, Path = path, Arguments = arguments, Environment = environment }] }
             : throw new InvalidOperationException($"{kind} was not found on this machine. Install it, or add path=<file>.");
+    }
+
+    /// <summary>Adds an agent of the registry. A package is started with the tool that gets it, and a program has to be installed.</summary>
+    /// <param name="settings">The settings.</param>
+    /// <param name="agent">The agent.</param>
+    /// <param name="name">The name in the grid.</param>
+    /// <returns>The new settings.</returns>
+    /// <exception cref="InvalidOperationException">The program is not installed.</exception>
+    internal static NodeSettings AddAgent(NodeSettings settings, RegistryAgent agent, string name)
+    {
+        _ = CheckName(settings, name);
+        if (AgentLocator.FindProgram(agent.Program) is not { } path)
+        {
+            throw new InvalidOperationException($"{agent.Name} needs {agent.Program}, which was not found on this machine. See {agent.Website}");
+        }
+
+        // A product that AgentGrid knows has arguments that make it ask, so they come instead of the ones in the registry.
+        var arguments = new List<string>();
+        if (agent.Program == "npx")
+        {
+            arguments.Add("--yes");
+        }
+
+        if (agent.Package.Length > 0)
+        {
+            arguments.Add(agent.Package);
+        }
+
+        arguments.AddRange(agent.Kind == AgentKind.Other ? agent.Arguments : AgentProducts.Find(agent.Kind).Arguments);
+        return settings with { Agents = [.. settings.Agents, new() { Kind = agent.Kind, Name = name, Path = path, Arguments = [.. arguments], Environment = agent.Environment }] };
     }
 
     /// <summary>Removes an agent that was added by hand.</summary>
@@ -116,10 +149,26 @@ internal static class SettingsEditor
         return limits is null ? null : settings with { Limits = limits };
     }
 
-    /// <summary>Gets the variable that gives an agent a settings folder, and so an account, of its own.</summary>
-    /// <param name="kind">The agent product.</param>
+    /// <summary>Checks that a new agent gets a name of its own.</summary>
+    /// <param name="settings">The settings.</param>
+    /// <param name="name">The name.</param>
+    /// <returns>The agents there are.</returns>
+    /// <exception cref="InvalidOperationException">The name is empty or taken.</exception>
+    private static List<AgentSpec> CheckName(NodeSettings settings, string name)
+    {
+        var agents = ListAgents(settings);
+        return name.Length > 0 && !agents.Exists(agent => IsNamed(agent, name))
+            ? agents
+            : throw new InvalidOperationException($"An agent needs a name of its own, and \"{name}\" cannot be used.");
+    }
+
+    /// <summary>Finds the variable that gives an account its own settings folder.</summary>
+    /// <param name="kind">The product.</param>
     /// <returns>The variable.</returns>
-    private static string GetHomeVariable(AgentKind kind) => kind == AgentKind.Codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR";
+    /// <exception cref="InvalidOperationException">The product has none.</exception>
+    private static string FindHomeVariable(AgentKind kind) => AgentProducts.GetHomeVariable(kind) is { Length: > 0 } variable
+        ? variable
+        : throw new InvalidOperationException("AgentGrid does not know how this agent finds its settings folder. Write NAME=value with the variable it uses.");
 
     /// <summary>Compares the name of an agent.</summary>
     /// <param name="agent">The agent.</param>
