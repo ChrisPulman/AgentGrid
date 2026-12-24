@@ -6,6 +6,7 @@
         x:ClassModifier="internal"
         x:DataType="vm:MainViewModel"
         Title="AgentGrid"
+        Icon="avares://AgentGrid/Assets/AgentGrid.ico"
         Width="1340" Height="860" MinWidth="900" MinHeight="520"
         WindowStartupLocation="CenterScreen">
   <Panel>

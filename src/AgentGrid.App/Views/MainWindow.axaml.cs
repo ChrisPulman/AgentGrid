@@ -4,23 +4,45 @@
 
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Platform;
+using Avalonia.Styling;
 
 namespace AgentGrid.App.Views;
 
 /// <summary>Shows projects and tasks on the left, the selected task in the middle, and the grid or the project on the right.</summary>
 internal sealed partial class MainWindow : Window
 {
+    /// <summary>The icon for the light theme.</summary>
+    private readonly WindowIcon _lightIcon = LoadIcon("Light");
+
+    /// <summary>The icon for the dark theme.</summary>
+    private readonly WindowIcon _darkIcon = LoadIcon("Dark");
+
     /// <summary>Initializes a new instance of the <see cref="MainWindow"/> class.</summary>
     public MainWindow()
     {
         InitializeComponent();
+        ActualThemeVariantChanged += (_, _) => UpdateIcon();
+        UpdateIcon();
 
         // The user may have changed files in another program.
         Activated += OnActivated;
+    }
+
+    /// <summary>Loads a theme-specific icon from the application resources.</summary>
+    /// <param name="theme">The icon theme.</param>
+    /// <returns>The loaded icon.</returns>
+    private static WindowIcon LoadIcon(string theme)
+    {
+        using var stream = AssetLoader.Open(new($"avares://AgentGrid/Assets/AgentGrid.{theme}.ico"));
+        return new(stream);
     }
 
     /// <summary>Reads the project again.</summary>
     /// <param name="sender">The window.</param>
     /// <param name="args">The event.</param>
     private void OnActivated(object? sender, EventArgs args) => _ = (DataContext as MainViewModel)?.Projects.Selected.RefreshAsync();
+
+    /// <summary>Matches the window icon to the current theme.</summary>
+    private void UpdateIcon() => Icon = ActualThemeVariant == ThemeVariant.Dark ? _darkIcon : _lightIcon;
 }
