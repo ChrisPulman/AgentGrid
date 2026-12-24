@@ -298,13 +298,13 @@ internal sealed class NodeHost : IAsyncDisposable
             if (_services.Settings.Reload())
             {
                 _services.Limits.SetOwner(_services.Settings.Current.Limits);
-                _server.Listen(_services.Settings.Current.Address);
-                _server.UpdateAddresses();
+                await MoveAsync().ConfigureAwait(false);
                 _ = _services.Catalog.RefreshAsync(_stop.Token);
             }
-            else if (!_server.IsListening)
+            else if (!_server.IsListening || (!_server.IsAtChosenAddress && seconds % ReportInterval == 0))
             {
-                _server.Listen(_services.Settings.Current.Address);
+                // Another program had the port, or the network was not there.
+                await MoveAsync().ConfigureAwait(false);
             }
 
             if (Volatile.Read(ref _settling) > 0 && Interlocked.Decrement(ref _settling) == 0)
@@ -321,6 +321,14 @@ internal sealed class NodeHost : IAsyncDisposable
             _services.Scheduler.ReportProgress();
             _server.DropRevoked();
         }
+    }
+
+    /// <summary>Listens on the address that the owner has chosen and tells the peers about it.</summary>
+    /// <returns>A task that ends when that is done, or not possible now.</returns>
+    private async Task MoveAsync()
+    {
+        await _server.ListenAsync(_services.Settings.Current.Address, _stop.Token).ConfigureAwait(false);
+        _server.UpdateAddresses();
     }
 
     /// <summary>Reads the addresses again soon. One change of a network raises this several times.</summary>

@@ -22,11 +22,17 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     /// <summary>The most callers to listen to at once before they have presented credentials. Known peers do not count, so strangers cannot keep them out.</summary>
     private const int MaxStrangers = 64;
 
+    /// <summary>How often to try a new address before going back to the old one.</summary>
+    private const int OpenAttempts = 20;
+
     /// <summary>How long a peer may take to present credentials.</summary>
     private static readonly TimeSpan GreetingTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>How long to wait before accepting again after a problem.</summary>
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>How long to wait between these attempts.</summary>
+    private static readonly TimeSpan OpenPause = TimeSpan.FromMilliseconds(5);
 
     /// <summary>The peers that are connected.</summary>
     private readonly ConcurrentDictionary<CancellationTokenSource, PeerAccess> _peers = [];
@@ -42,6 +48,9 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
 
     /// <summary>Gets a value indicating whether peers can connect.</summary>
     public bool IsListening => _closed is null;
+
+    /// <summary>Gets a value indicating whether peers can connect at the address that the owner has chosen.</summary>
+    public bool IsAtChosenAddress { get; private set; } = true;
 
     /// <summary>Gets the port in use.</summary>
     public int Port => (_closed ?? (IPEndPoint)_listener.LocalEndpoint).Port;
@@ -76,34 +85,40 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
 
     /// <summary>Listens on another address with the same port. The connections that are open stay open.</summary>
     /// <param name="address">The address.</param>
-    internal void Listen(string address)
+    /// <param name="cancellationToken">Stops the change.</param>
+    /// <returns>A task that ends when the new address is open, or the old one when that is not possible now.</returns>
+    internal async Task ListenAsync(string address, CancellationToken cancellationToken)
     {
         var current = _closed ?? (IPEndPoint)_listener.LocalEndpoint;
         var next = IPAddress.TryParse(address, out var wanted) ? new IPEndPoint(wanted, current.Port) : current;
         if (_closed is null && next.Equals(current))
         {
+            IsAtChosenAddress = true;
             return;
         }
 
         // The old address stays open until the new one is, so that no other program can take the port in between.
         var problem = Open(next);
-        if (_closed is null)
+        if (_closed is null && problem == SocketError.AddressAlreadyInUse)
         {
-            if (problem != SocketError.AddressAlreadyInUse)
-            {
-                return;
-            }
-
-            // Linux and macOS refuse "every address" while one of them is open.
+            // Linux and macOS refuse "every address" while one of them is open. A program that is being started right now
+            // keeps the old address open for a moment as well.
             _closed = current;
             _listener.Dispose();
             problem = Open(next);
+            for (var attempt = 1; problem == SocketError.AddressAlreadyInUse && attempt < OpenAttempts; attempt++)
+            {
+                await Task.Delay(OpenPause, cancellationToken).ConfigureAwait(false);
+                problem = Open(next);
+            }
         }
 
-        if (problem != SocketError.Success)
+        if (_closed is not null)
         {
             _ = Open(current);
         }
+
+        IsAtChosenAddress = problem == SocketError.Success;
     }
 
     /// <summary>Tells the peers when this machine has other addresses than before.</summary>

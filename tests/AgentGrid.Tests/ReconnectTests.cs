@@ -23,6 +23,9 @@ internal sealed class ReconnectTests
     /// <summary>The address of the test host.</summary>
     private const string NewAddress = "127.0.0.1";
 
+    /// <summary>More time than a host needs to notice changed settings.</summary>
+    private static readonly TimeSpan _longerThanChange = TimeSpan.FromSeconds(3);
+
     /// <summary>A lost connection comes back by itself, also after the node was started again.</summary>
     /// <returns>A task that ends with the test.</returns>
     [Test]
@@ -98,6 +101,29 @@ internal sealed class ReconnectTests
         using var subscription = master.Link.Identity.Subscribe(value => addresses = value?.Addresses ?? addresses);
         await Assert.That(addresses).IsEmpty();
         node.Store.SaveSettings(node.Settings with { Address = NodeSettings.AnyAddress });
+        await Wait.UntilAsync(() => addresses.Length > 0);
+        await Assert.That(master.State.State).IsEqualTo(LinkState.Online);
+    }
+
+    /// <summary>A host that cannot use its new address at once uses it later, and the master hears about it.</summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    internal async Task BusyAddressIsUsedLater()
+    {
+        Skip.Unless(OperatingSystem.IsLinux(), "Other systems may ask the user whether the test may be reached from the network.");
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await master.ReadyAsync();
+        string[] addresses = [];
+        using var subscription = master.Link.Identity.Subscribe(value => addresses = value?.Addresses ?? addresses);
+        using (var other = new TcpListener(IPAddress.Parse("127.0.0.2"), node.Endpoint.Port))
+        {
+            other.Start();
+            node.Store.SaveSettings(node.Settings with { Address = NodeSettings.AnyAddress });
+            await Task.Delay(_longerThanChange);
+            await Assert.That(addresses).IsEmpty();
+        }
+
         await Wait.UntilAsync(() => addresses.Length > 0);
         await Assert.That(master.State.State).IsEqualTo(LinkState.Online);
     }
