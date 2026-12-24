@@ -5,7 +5,6 @@
 using System.Buffers;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using AgentGrid.Engine.Projects;
@@ -24,8 +23,8 @@ internal sealed class AgentProcess : IAsyncDisposable
     /// <summary>The variables that would make an agent think it runs inside another one.</summary>
     private static readonly string[] _inheritedMarkers = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
 
-    /// <summary>The process.</summary>
-    private readonly Process? _process;
+    /// <summary>The agent and everything it has started.</summary>
+    private readonly ProcessGroup? _group;
 
     /// <summary>The agent's input.</summary>
     private readonly Stream _input;
@@ -42,6 +41,9 @@ internal sealed class AgentProcess : IAsyncDisposable
     /// <summary>Reads the error output.</summary>
     private readonly Task _readingErrors;
 
+    /// <summary>Tells whether the work of the agent was stopped.</summary>
+    private CancellationToken _stop;
+
     /// <summary>Initializes a new instance of the <see cref="AgentProcess"/> class for an agent that runs somewhere else.</summary>
     /// <param name="input">The agent's input.</param>
     /// <param name="output">The agent's output.</param>
@@ -53,10 +55,11 @@ internal sealed class AgentProcess : IAsyncDisposable
     }
 
     /// <summary>Initializes a new instance of the <see cref="AgentProcess"/> class.</summary>
-    /// <param name="process">The started process.</param>
-    private AgentProcess(Process process)
+    /// <param name="group">The started agent.</param>
+    private AgentProcess(ProcessGroup group)
     {
-        _process = process;
+        var process = group.Process;
+        _group = group;
         _input = process.StandardInput.BaseStream;
         _output = new(process.StandardOutput.BaseStream);
         _readingErrors = ReadErrorsAsync(process.StandardError);
@@ -71,14 +74,16 @@ internal sealed class AgentProcess : IAsyncDisposable
         try
         {
             await _input.DisposeAsync().ConfigureAwait(false);
-            if (_process is not null)
+            if (_group is not null)
             {
                 using var deadline = new CancellationTokenSource(ExitGrace);
-                await _process.WaitForExitAsync(deadline.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                await _group.Process.WaitForExitAsync(deadline.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
 
             Kill();
-            await _readingErrors.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+            // A program that the agent has left behind can keep the error output open for as long as it runs.
+            await _readingErrors.WaitAsync(ExitGrace).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
         catch (IOException)
         {
@@ -87,7 +92,7 @@ internal sealed class AgentProcess : IAsyncDisposable
         }
 
         _output.Dispose();
-        _process?.Dispose();
+        _group?.Dispose();
         _writing.Dispose();
     }
 
@@ -122,9 +127,9 @@ internal sealed class AgentProcess : IAsyncDisposable
 
         try
         {
-            var process = Process.Start(info) ?? throw new InvalidOperationException($"{agent.Name} did not start.");
-            LowerPriority(process);
-            return new(process);
+            var group = ProcessGroup.Start(info);
+            LowerPriority(group.Process);
+            return new(group);
         }
         catch (Win32Exception exception)
         {
@@ -135,8 +140,11 @@ internal sealed class AgentProcess : IAsyncDisposable
     /// <summary>Reads the next line of output.</summary>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns><see langword="false"/> when the agent closed its output.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal ValueTask<bool> ReadLineAsync(CancellationToken cancellationToken) => _output.ReadAsync(cancellationToken);
+    internal ValueTask<bool> ReadLineAsync(CancellationToken cancellationToken)
+    {
+        _stop = cancellationToken;
+        return _output.ReadAsync(cancellationToken);
+    }
 
     /// <summary>Writes one JSON line.</summary>
     /// <typeparam name="TState">The type of the content.</typeparam>
@@ -194,13 +202,19 @@ internal sealed class AgentProcess : IAsyncDisposable
         }
     }
 
-    /// <summary>Stops the agent and everything it started.</summary>
+    /// <summary>
+    /// Stops the agent and everything it started. When it has done its work and ended by itself, only the programs that it started directly are stopped.
+    /// The others go on, because the user can want them, such as a server.
+    /// </summary>
     private void Kill()
     {
-        if (_process is not null)
+        if (_stop.IsCancellationRequested || _group is { Process.HasExited: false })
         {
-            ToolProcess.Stop(_process);
+            _group?.Stop();
+            return;
         }
+
+        _group?.StopTree();
     }
 
     /// <summary>Keeps the end of the error output.</summary>

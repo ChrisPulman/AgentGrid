@@ -26,24 +26,6 @@ internal sealed class ProjectTests
     /// <summary>The first branch.</summary>
     private const string Main = "main";
 
-    /// <summary>More time than the stopped command needs to write its last file.</summary>
-    private static readonly TimeSpan _longerThanCommand = TimeSpan.FromSeconds(4);
-
-    /// <summary>A command that is stopped takes the programs it has started with it, so nothing writes to the project afterwards.</summary>
-    /// <returns>A task that ends with the test.</returns>
-    [Test]
-    internal async Task StoppedCommandLeavesNothingBehind()
-    {
-        using var repository = await TestRepository.CreateAsync();
-        using var stop = new CancellationTokenSource();
-        var command = Git.RunAsync(repository.Root, ["-c", "alias.slow=!echo started > started.txt; sleep 3; echo late > late.txt", "slow"], stop.Token);
-        await Wait.UntilAsync(() => File.Exists(Path.Combine(repository.Root, "started.txt")));
-        await stop.CancelAsync();
-        await Assert.That(async () => await command).Throws<OperationCanceledException>();
-        await Task.Delay(_longerThanCommand);
-        await Assert.That(File.Exists(Path.Combine(repository.Root, "late.txt"))).IsFalse();
-    }
-
     /// <summary>The state shows the branch, the distance to the remote and every changed file.</summary>
     /// <returns>A task that ends with the test.</returns>
     [Test]

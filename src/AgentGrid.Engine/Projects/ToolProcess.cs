@@ -22,7 +22,8 @@ internal static class ToolProcess
     internal static async Task<GitResult> RunAsync(ProcessStartInfo start, CancellationToken cancellationToken, string input = "")
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using var process = Process.Start(start)!;
+        using var group = ProcessGroup.Start(start);
+        var process = group.Process;
         var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
         var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
         var reading = Task.WhenAll(output, errors);
@@ -36,24 +37,9 @@ internal static class ToolProcess
         catch (OperationCanceledException)
         {
             // The output ends when the last program that writes to it is gone. Only then are the files free.
-            Stop(process);
+            group.Stop();
             await ((Task)reading.WaitAsync(_grace, CancellationToken.None)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             throw;
-        }
-    }
-
-    /// <summary>Stops a program and everything it has started.</summary>
-    /// <param name="process">The program.</param>
-    internal static void Stop(Process process)
-    {
-        try
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or AggregateException)
-        {
-            // The program has already ended.
-            Debug.WriteLine(exception.Message);
         }
     }
 

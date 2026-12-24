@@ -61,8 +61,9 @@ internal sealed class Tailscale : ITailnet
         var program = FindProgram() ?? throw new IOException(NotThere);
         try
         {
-            using var process = Process.Start(CreateStart(program, "up")) ?? throw new IOException("Tailscale does not start.");
-            await using var stop = cancellationToken.UnsafeRegister(static state => ToolProcess.Stop((Process)state!), process).ConfigureAwait(false);
+            using var group = ProcessGroup.Start(CreateStart(program, "up"));
+            await using var stop = cancellationToken.UnsafeRegister(static state => ((ProcessGroup)state!).Stop(), group).ConfigureAwait(false);
+            var process = group.Process;
             var output = FindLinkAsync(process.StandardOutput, showLink);
             var words = await FindLinkAsync(process.StandardError, showLink).ConfigureAwait(false);
             _ = await output.ConfigureAwait(false);
