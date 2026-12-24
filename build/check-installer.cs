@@ -131,6 +131,6 @@ static async Task RequireNodeAsync(string problem)
         }
     }
 
-    await RunAsync("wevtutil", "query-events", "Application", "/query:*[System[Provider[@Name='AgentGridNode']]]", "/format:text", "/count:10", "/reversedirection:true");
+    await RunAsync("wevtutil", "qe", "Application", "/q:*[System[Provider[@Name='AgentGridNode']]]", "/f:text", "/c:10", "/rd:true");
     throw new InvalidOperationException(problem);
 }
