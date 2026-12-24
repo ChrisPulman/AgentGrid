@@ -58,6 +58,10 @@ internal static class SystemdInstaller
         return 0;
     }
 
+    /// <summary>Checks whether the service starts with this computer.</summary>
+    /// <returns>Whether it does.</returns>
+    internal static async Task<bool> IsInstalledAsync() => (await CommandLine.TryRunAsync(Tool, UserScope, "is-enabled", UnitName).ConfigureAwait(false)).ExitCode == 0;
+
     /// <summary>Writes the unit.</summary>
     /// <param name="program">The node program.</param>
     /// <param name="searchPath">The search path to keep, because services get a shorter one that hides agents.</param>
@@ -69,7 +73,7 @@ internal static class SystemdInstaller
         StartLimitIntervalSec=0
 
         [Service]
-        ExecStart="{Escape(program)}" run
+        ExecStart="{Escape(program)}" run {NodeRunner.Wait}
         Environment="PATH={Escape(searchPath)}"
         Restart=on-failure
         RestartSec=5

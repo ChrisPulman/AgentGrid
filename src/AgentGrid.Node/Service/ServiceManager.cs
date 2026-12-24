@@ -8,14 +8,15 @@ namespace AgentGrid.Node.Service;
 internal static class ServiceManager
 {
     /// <summary>Installs and starts the service.</summary>
+    /// <param name="userSid">The Windows user whose agents the service runs, or an empty string for the current one.</param>
     /// <param name="output">Receives messages.</param>
     /// <returns>Zero on success.</returns>
     /// <exception cref="PlatformNotSupportedException">The operating system is not supported.</exception>
-    internal static Task<int> InstallAsync(TextWriter output)
+    internal static Task<int> InstallAsync(string userSid, TextWriter output)
     {
         if (OperatingSystem.IsWindows())
         {
-            return WindowsServiceInstaller.InstallAsync(output);
+            return WindowsServiceInstaller.InstallAsync(userSid, output);
         }
 
         if (OperatingSystem.IsLinux())
@@ -43,6 +44,18 @@ internal static class ServiceManager
         }
 
         return OperatingSystem.IsMacOS() ? LaunchdInstaller.UninstallAsync(output) : throw new PlatformNotSupportedException();
+    }
+
+    /// <summary>Checks whether the node starts together with this computer.</summary>
+    /// <returns>Whether it does.</returns>
+    internal static Task<bool> IsInstalledAsync()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return WindowsServiceInstaller.IsInstalledAsync();
+        }
+
+        return OperatingSystem.IsLinux() ? SystemdInstaller.IsInstalledAsync() : Task.FromResult(LaunchdInstaller.IsInstalled());
     }
 
     /// <summary>Serves the Windows service manager. Only that manager calls this.</summary>

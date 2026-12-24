@@ -1,0 +1,32 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using AgentGrid.App.Services;
+
+namespace AgentGrid.Tests.Fakes;
+
+/// <summary>Remembers what should start with the computer without changing the computer.</summary>
+internal sealed class FakeStartup : IStartup
+{
+    /// <summary>What it says after a change.</summary>
+    internal const string Answer = "The node starts with this computer.";
+
+    /// <summary>Whether the node starts.</summary>
+    private bool _isNodeOn;
+
+    /// <inheritdoc/>
+    public bool OpensAtSignIn { get; set; }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Task<bool> IsNodeOnAsync() => Task.FromResult(_isNodeOn);
+
+    /// <inheritdoc/>
+    public Task<string> SetNodeAsync(bool isOn)
+    {
+        _isNodeOn = isOn;
+        return Task.FromResult(Answer);
+    }
+}

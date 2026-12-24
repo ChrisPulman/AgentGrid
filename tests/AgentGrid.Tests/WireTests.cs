@@ -26,6 +26,22 @@ internal sealed class WireTests
     /// <summary>Limits to send.</summary>
     private static readonly NodeLimits _limits = new(4, 80, 1024, 512, PermissionLevel.AutoEdit);
 
+    /// <summary>A message that the receiver would refuse is never sent, and the ones around it stay whole.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task TooLargeMessageIsRefused()
+    {
+        using var buffer = new FrameBuffer();
+        var start = buffer.BeginFrame(MessageKind.Confirm);
+        buffer.WriteVarint(1);
+        buffer.EndFrame(start);
+        var length = buffer.Length;
+        start = buffer.BeginFrame(MessageKind.Call);
+        buffer.WriteRaw(new byte[ProtocolLimits.MaxPayload + 1]);
+        await Assert.That(() => buffer.EndFrame(start)).Throws<IOException>();
+        await Assert.That(buffer.Length).IsEqualTo(length);
+    }
+
     /// <summary>Messages survive a round trip.</summary>
     /// <returns>The test.</returns>
     [Test]

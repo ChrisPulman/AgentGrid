@@ -7,6 +7,7 @@ using AgentGrid.Core;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
 using AgentGrid.Engine.Hosting;
+using AgentGrid.Engine.Network;
 using AgentGrid.Engine.Settings;
 using AgentGrid.Node.Service;
 
@@ -24,10 +25,13 @@ internal static class NodeCommands
 
           setup                     Set the node up by answering a few questions. Run it again to change something.
           run                       Run the node in this terminal.
-          install                   Install the node as a background service and start it.
-          uninstall                 Stop and remove the background service.
+          install                   Start the node now and every time this computer starts.
+          uninstall                 Stop the node and do not start it with this computer any more.
+          startup                   Show whether the node starts with this computer.
+          awake <when>              Keep this computer from sleeping: working (while agents work), always or never.
           status                    Show the node's load and agents.
           agent list                List the agents of this machine.
+          agent install [product]   Install an agent that is missing with its maker's own installer, or list the missing ones.
           agent add <product> <name> [home=<folder>] [path=<file>] [args=<arguments>] [NAME=value]
                                     Add an agent, such as a second account with a settings folder of its own.
                                     Products: claude, codex, copilot, grok, opencode, antigravity, muse, pi, fx, kiro,
@@ -39,6 +43,7 @@ internal static class NodeCommands
           limit agents <number>     Set how many agents may run at the same time.
           limit cpu <percent>       Set the processor load above which no agent starts.
           limit memory <megabytes>  Set the memory that always stays free.
+          network                   Connect this computer with others wherever they are. Installs Tailscale when it is missing.
           pair [address]            Create a one-time code that lets a master use this node.
           masters                   List the masters that may use this node.
           revoke <name>             Remove a master.
@@ -58,13 +63,16 @@ internal static class NodeCommands
         var value = args.Length > 1 ? args[1] : string.Empty;
         return command switch
         {
-            "run" => NodeRunner.RunAsync(value == NodeRunner.Away, output),
+            "run" => NodeRunner.RunAsync(value, output),
             "service" => ServiceManager.RunServiceAsync(value),
-            "setup" => new SetupWizard(output, Console.In).RunAsync(),
+            "setup" => new SetupWizard(output, Console.In, new Tailscale()).RunAsync(),
             "agent" => AgentCommand.RunAsync(value, args.AsMemory(Math.Min(args.Length, UsageError)), output),
             "limit" => LimitAsync(value, args.Length > UsageError ? args[UsageError] : string.Empty, output),
-            "install" => ServiceManager.InstallAsync(output),
+            "install" => ServiceManager.InstallAsync(value, output),
             "uninstall" => ServiceManager.UninstallAsync(output),
+            "network" => new NetworkCommand(new Tailscale(), output).RunAsync(),
+            "startup" => ShowStartupAsync(output),
+            "awake" => SetAwakeAsync(value, output),
             "status" => StatusCommand.RunAsync(output),
             "pair" => PairAsync(value, output),
             "masters" => ListMastersAsync(output),
@@ -85,6 +93,38 @@ internal static class NodeCommands
         return command is "help" or "--help" or "-h" ? 0 : UsageError;
     }
 
+    /// <summary>Shows whether the node starts together with this computer.</summary>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero when it does.</returns>
+    private static async Task<int> ShowStartupAsync(TextWriter output)
+    {
+        var isInstalled = await ServiceManager.IsInstalledAsync().ConfigureAwait(false);
+        await output.WriteLineAsync(isInstalled ? "The node starts with this computer." : "The node does not start with this computer.").ConfigureAwait(false);
+        return isInstalled ? 0 : 1;
+    }
+
+    /// <summary>Changes when this computer must not go to sleep.</summary>
+    /// <param name="when">The choice.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success.</returns>
+    private static async Task<int> SetAwakeAsync(string when, TextWriter output)
+    {
+        if (!Enum.TryParse<AwakeMode>(when, ignoreCase: true, out var mode) || !Enum.IsDefined(mode))
+        {
+            return await ShowHelpAsync(string.Empty, output).ConfigureAwait(false);
+        }
+
+        var store = new NodeStore(AgentGridPaths.Node);
+        store.SaveSettings(store.LoadSettings() with { Awake = mode });
+        await output.WriteLineAsync(mode switch
+        {
+            AwakeMode.Working => "This computer stays awake while agents work.",
+            AwakeMode.Always => "This computer stays awake as long as the node runs.",
+            _ => "The settings of this computer decide when it sleeps.",
+        }).ConfigureAwait(false);
+        return 0;
+    }
+
     /// <summary>Creates a pairing code.</summary>
     /// <param name="address">The address masters will use, or an empty string for this machine's name.</param>
     /// <param name="output">Receives messages.</param>
@@ -96,7 +136,7 @@ internal static class NodeCommands
         await output.WriteLineAsync(ticket.ToString()).ConfigureAwait(false);
         if (new NodeStore(AgentGridPaths.Node).LoadSettings().Address == NodeSettings.LoopbackAddress)
         {
-            await output.WriteLineAsync("Only this machine can connect now. To allow others, run: agentgrid-node listen 0.0.0.0").ConfigureAwait(false);
+            await output.WriteLineAsync("Only this machine can connect. To allow others, run agentgrid-node network, or for the local network agentgrid-node listen 0.0.0.0").ConfigureAwait(false);
         }
 
         return 0;
@@ -146,7 +186,7 @@ internal static class NodeCommands
         }
 
         store.SaveSettings(settings with { Address = address, Port = number });
-        await output.WriteLineAsync($"The node will listen on {address}:{number} after it restarts.").ConfigureAwait(false);
+        await output.WriteLineAsync(number == settings.Port ? $"The node listens on {address}:{number}." : $"The node will listen on {address}:{number} after it restarts.").ConfigureAwait(false);
         return 0;
     }
 

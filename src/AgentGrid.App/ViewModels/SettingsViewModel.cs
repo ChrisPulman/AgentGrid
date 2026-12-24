@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.Core;
+using AgentGrid.Engine.Network;
 using AgentGrid.Engine.Settings;
 
 namespace AgentGrid.App.ViewModels;
@@ -24,6 +25,7 @@ internal sealed class SettingsViewModel : ViewModel
     /// <param name="local">This computer's node, or <see langword="null"/> when it has none.</param>
     public SettingsViewModel(LocalNode? local)
     {
+        Connect = new(local?.Tailnet ?? new Tailscale(), local?.Folder ?? string.Empty, () => Local?.Load());
         if (local is null)
         {
             return;
@@ -33,8 +35,9 @@ internal sealed class SettingsViewModel : ViewModel
         Local = new(store);
         Agents = new(store, local.LoadRegistry);
         Masters = new(local.Folder);
+        Startup = new(local.Startup, local.IsEmbedded);
         Place = local.IsEmbedded
-            ? $"This computer's node runs inside AgentGrid and stops with it. Run agentgrid-node install to keep it running.\nFiles: {AgentGridPaths.Home}"
+            ? $"This computer's node runs inside AgentGrid and stops with it. Turn on Run the node on start-up under This computer to keep it running.\nFiles: {AgentGridPaths.Home}"
             : $"This computer's node runs as a program of its own.\nFiles: {AgentGridPaths.Home}";
     }
 
@@ -52,6 +55,15 @@ internal sealed class SettingsViewModel : ViewModel
 
     /// <summary>Gets the masters that may use this computer.</summary>
     public LocalMastersViewModel? Masters { get; }
+
+    /// <summary>Gets or sets the known agents this computer does not have.</summary>
+    public MissingAgentsViewModel? Missing { get; set; }
+
+    /// <summary>Gets what starts with this computer.</summary>
+    public StartupViewModel? Startup { get; }
+
+    /// <summary>Gets the steps that connect two computers.</summary>
+    public ConnectViewModel Connect { get; }
 
     /// <summary>Gets a value indicating whether this computer has a node.</summary>
     public bool HasLocal => Local is not null;
@@ -105,6 +117,7 @@ internal sealed class SettingsViewModel : ViewModel
         Local?.Load();
         Agents?.Load();
         Masters?.Load();
+        _ = Startup?.LoadAsync();
         IsOpen = true;
     }
 

@@ -53,6 +53,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         _owner = owner;
         Feed = new(saved.Id, inbox);
         _link = new(saved.ToEndpoint(), Feed, TimeProvider.System);
+        Missing = new(_link);
         _subscriptions = new(
             _link.Identity.WitnessOn(sequencer).Subscribe(OnIdentity),
             _link.Limits.WitnessOn(sequencer).Subscribe(OnLimits),
@@ -77,6 +78,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>Gets the events of the host's tasks.</summary>
     public HostFeed Feed { get; }
 
+    /// <summary>Gets the agents the host does not have.</summary>
+    public MissingAgentsViewModel Missing { get; }
+
     /// <summary>Gets the host's nodes.</summary>
     public ObservableCollection<NodeViewModel> Nodes { get; } = [];
 
@@ -94,6 +98,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
     /// <summary>Gets a value indicating whether the host is connected.</summary>
     public bool IsOnline { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets a value indicating whether agents work or wait on the host.</summary>
+    public bool IsBusy { get; private set => Set(ref field, value); }
 
     /// <summary>Gets the processor load in percent.</summary>
     public double Processor { get; private set => Set(ref field, value); }
@@ -240,6 +247,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
             return;
         }
 
+        IsBusy = status.Running + status.Queued > 0;
         Processor = status.CpuPercent;
         Memory = Full - (Full * status.AvailableMemory / status.TotalMemory);
         var free = (status.AvailableMemory / Gigabyte).ToString("0.0", CultureInfo.CurrentCulture);

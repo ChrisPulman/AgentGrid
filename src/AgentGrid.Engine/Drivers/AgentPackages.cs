@@ -1,0 +1,97 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Collections.Immutable;
+using AgentGrid.Core.Contracts;
+
+namespace AgentGrid.Engine.Drivers;
+
+/// <summary>Lists how agents are installed. The list is fixed, so nobody can make a host run anything else.</summary>
+internal static class AgentPackages
+{
+    /// <summary>Gets the packages, as their makers describe them.</summary>
+    public static ImmutableArray<AgentPackage> All { get; } =
+    [
+        new(
+            AgentKind.Claude,
+            "Claude Code",
+            "https://code.claude.com/docs/en/setup",
+            "claude, then /login",
+            "Anthropic.ClaudeCode",
+            string.Empty,
+            "https://claude.ai/install.sh"),
+        new(
+            AgentKind.Codex,
+            "OpenAI Codex",
+            "https://github.com/openai/codex",
+            "codex login",
+            "OpenAI.Codex",
+            string.Empty,
+            "https://chatgpt.com/codex/install.sh"),
+        new(
+            AgentKind.Copilot,
+            "GitHub Copilot",
+            "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",
+            "copilot login",
+            "GitHub.Copilot",
+            string.Empty,
+            "https://gh.io/copilot-install"),
+        new(
+            AgentKind.Grok,
+            "Grok Build",
+            "https://docs.grok.com/build/overview",
+            "grok login",
+            string.Empty,
+            "https://x.ai/cli/unified/install.ps1",
+            "https://x.ai/cli/unified/install.sh"),
+        new(
+            AgentKind.OpenCode,
+            "OpenCode",
+            "https://opencode.ai/docs/",
+            "opencode auth login",
+            string.Empty,
+            string.Empty,
+            "https://opencode.ai/v2/install"),
+        new(
+            AgentKind.Antigravity,
+            "Google Antigravity",
+            "https://antigravity.google/docs",
+            "agy login",
+            string.Empty,
+            "https://antigravity.google/cli/install.ps1",
+            "https://antigravity.google/cli/install.sh"),
+        new(
+            AgentKind.Muse,
+            "Muse Code",
+            "https://dev.meta.ai/docs/muse-code",
+            "muse, then /login",
+            string.Empty,
+            "https://dev.meta.ai/install.ps1",
+            "https://dev.meta.ai/install.sh"),
+        new(
+            AgentKind.Pi,
+            "Pi",
+            "https://pi.dev",
+            "pi, then /login",
+            string.Empty,
+            "https://pi.dev/install.ps1",
+            "https://pi.dev/install.sh"),
+        new(
+            AgentKind.Fx,
+            "fx",
+            "https://fx.sh/docs/getting-started/installation",
+            "fx login",
+            string.Empty,
+            string.Empty,
+            "https://fx.sh/setup.sh"),
+        new(
+            AgentKind.Kiro,
+            "Kiro",
+            "https://kiro.dev/docs/getting-started/installation/",
+            "kiro-cli login",
+            string.Empty,
+            string.Empty,
+            "https://cli.kiro.dev/install"),
+    ];
+}

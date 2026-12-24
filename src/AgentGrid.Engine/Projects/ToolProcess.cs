@@ -16,9 +16,10 @@ internal static class ToolProcess
     /// <summary>Runs a program and keeps what it writes. When it is cancelled, the programs it has started end as well.</summary>
     /// <param name="start">The program, with redirected output.</param>
     /// <param name="cancellationToken">Stops the program.</param>
+    /// <param name="input">What the program reads, when its input is redirected.</param>
     /// <returns>How it ended.</returns>
     /// <exception cref="Win32Exception">The program cannot be started.</exception>
-    internal static async Task<GitResult> RunAsync(ProcessStartInfo start, CancellationToken cancellationToken)
+    internal static async Task<GitResult> RunAsync(ProcessStartInfo start, CancellationToken cancellationToken, string input = "")
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var process = Process.Start(start)!;
@@ -27,6 +28,7 @@ internal static class ToolProcess
         var reading = Task.WhenAll(output, errors);
         try
         {
+            await WriteAsync(process, start.RedirectStandardInput, input, cancellationToken).ConfigureAwait(false);
             _ = await reading.WaitAsync(cancellationToken).ConfigureAwait(false);
             var status = await process.WaitForExitStatusAsync(cancellationToken).ConfigureAwait(false);
             return new(status.ExitCode, await output.ConfigureAwait(false), (await errors.ConfigureAwait(false)).Trim());
@@ -51,6 +53,31 @@ internal static class ToolProcess
         catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or AggregateException)
         {
             // The program has already ended.
+            Debug.WriteLine(exception.Message);
+        }
+    }
+
+    /// <summary>Gives a program its input.</summary>
+    /// <param name="process">The program.</param>
+    /// <param name="isNeeded">Whether the program reads from here.</param>
+    /// <param name="input">The input.</param>
+    /// <param name="cancellationToken">Stops writing.</param>
+    /// <returns>A task that ends when the program has everything.</returns>
+    private static async Task WriteAsync(Process process, bool isNeeded, string input, CancellationToken cancellationToken)
+    {
+        if (!isNeeded)
+        {
+            return;
+        }
+
+        try
+        {
+            await process.StandardInput.WriteAsync(input.AsMemory(), cancellationToken).ConfigureAwait(false);
+            process.StandardInput.Close();
+        }
+        catch (IOException exception)
+        {
+            // The program ended before it read everything. How it ended says more.
             Debug.WriteLine(exception.Message);
         }
     }

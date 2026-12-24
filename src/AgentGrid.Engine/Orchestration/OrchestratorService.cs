@@ -80,6 +80,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <summary>Gets a signal that changes with the list of tasks.</summary>
     public IObservable<int> Changes => _changes;
 
+    /// <summary>Gets a value indicating whether there are tasks to lead or to stand by for.</summary>
+    public bool HasWork => !IsIdle();
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {

@@ -29,6 +29,11 @@ internal static class AgentCommand
             return 0;
         }
 
+        if (action == "install")
+        {
+            return await InstallAsync(words.IsEmpty ? string.Empty : words.Span[0], output).ConfigureAwait(false);
+        }
+
         var store = new NodeStore(AgentGridPaths.Node);
         var settings = store.LoadSettings();
         var name = words.IsEmpty ? string.Empty : words.Span[0];
@@ -39,7 +44,7 @@ internal static class AgentCommand
             "remove" => SettingsEditor.RemoveAgent(settings, name),
             "enable" => SettingsEditor.EnableAgent(settings, name, isEnabled: true),
             "disable" => SettingsEditor.EnableAgent(settings, name, isEnabled: false),
-            _ => throw new InvalidOperationException("Use agent list, registry, add, remove, enable or disable."),
+            _ => throw new InvalidOperationException("Use agent list, install, registry, add, remove, enable or disable."),
         };
         if (changed is null)
         {
@@ -70,7 +75,7 @@ internal static class AgentCommand
 
         if (agents.Count == 0)
         {
-            await output.WriteLineAsync("No agents were found. Install one, such as Claude Code, Codex or GitHub Copilot, and sign in to it.").ConfigureAwait(false);
+            await output.WriteLineAsync("No agents were found. Install one, for example with agentgrid-node agent install claude, and sign in to it.").ConfigureAwait(false);
         }
     }
 
@@ -96,6 +101,31 @@ internal static class AgentCommand
         return known.Find(agent => agent.Id == product) is { } found
             ? SettingsEditor.AddAgent(settings, found, name)
             : throw new InvalidOperationException($"\"{product}\" is not known. Use {string.Join(", ", AgentProducts.Kinds).ToLowerInvariant()} or a name from agent registry.");
+    }
+
+    /// <summary>Installs an agent that is missing, or lists the ones that are.</summary>
+    /// <param name="product">The product, or an empty string for the list.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success.</returns>
+    internal static async Task<int> InstallAsync(string product, TextWriter output)
+    {
+        var settings = new OwnerSettings(new(AgentGridPaths.Node));
+        var drivers = AgentProducts.CreateDrivers();
+        if (!Enum.TryParse<AgentKind>(product, ignoreCase: true, out var kind))
+        {
+            foreach (var offer in AgentInstaller.FindMissing(settings.Current, drivers))
+            {
+                var way = offer.CanInstall ? $"agentgrid-node agent install {offer.Kind.ToString().ToLowerInvariant()}" : $"no installer for this system, see {offer.Page}";
+                await output.WriteLineAsync($"{offer.Name}: {way}").ConfigureAwait(false);
+            }
+
+            return product.Length == 0 ? 0 : 1;
+        }
+
+        using var installer = new AgentInstaller(settings, drivers, PackageInstaller.InstallAsync);
+        await output.WriteLineAsync("Running the installer of the agent's maker. This can take a few minutes, and it means that you accept the maker's terms.").ConfigureAwait(false);
+        await output.WriteLineAsync(await installer.InstallAsync(kind, CancellationToken.None).ConfigureAwait(false)).ConfigureAwait(false);
+        return 0;
     }
 
     /// <summary>Shows the agents of the public registry.</summary>

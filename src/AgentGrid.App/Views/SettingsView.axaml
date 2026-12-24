@@ -77,9 +77,11 @@
             <StackPanel Spacing="8" Width="720" HorizontalAlignment="Left" Margin="0,0,0,24">
               <TextBlock Classes="title" Text="Add a computer" />
               <TextBlock Classes="quiet" TextWrapping="Wrap"
-                         Text="On the other computer, run agentgrid-node setup and then agentgrid-node pair. Paste the line it shows." />
-              <DockPanel>
-                <Button DockPanel.Dock="Right" Classes="primary" Content="Add" Command="{Binding PairAsync}" Margin="8,0,0,0" />
+                         Text="The steps connect this computer with another one, wherever it is, and install what is missing." />
+              <v:ConnectView />
+              <TextBlock Classes="section" Text="I have a pairing code" Margin="0,6,0,0" IsVisible="{Binding !Settings.Connect.IsOpen}" />
+              <DockPanel IsVisible="{Binding !Settings.Connect.IsOpen}">
+                <Button DockPanel.Dock="Right" Content="Add" Command="{Binding PairAsync}" Margin="8,0,0,0" />
                 <TextBox Text="{Binding Ticket}" PlaceholderText="agentgrid://…" AutomationProperties.Name="Pairing code" />
               </DockPanel>
               <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" IsVisible="{Binding PairingMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

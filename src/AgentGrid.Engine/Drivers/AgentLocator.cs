@@ -76,14 +76,18 @@ internal static class AgentLocator
     private static List<string> GetFolders()
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        List<string> folders = [.. path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+        List<string> folders = [];
+        AddPath(folders, Environment.GetEnvironmentVariable("PATH"));
         folders.Add(Path.Combine(home, ".local", "bin"));
         folders.Add(Path.Combine(home, ".claude", "local"));
         folders.Add(Path.Combine(home, ".opencode", "bin"));
         folders.Add(Path.Combine(home, ".grok", "bin"));
         if (OperatingSystem.IsWindows())
         {
+            // A program that was installed after this one started is only in the saved search paths.
+            AddPath(folders, Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User));
+            AddPath(folders, Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine));
+            folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Links"));
             folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm"));
             folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "agy", "bin"));
         }
@@ -95,6 +99,20 @@ internal static class AgentLocator
         }
 
         return folders;
+    }
+
+    /// <summary>Adds the folders of a search path.</summary>
+    /// <param name="folders">The folders.</param>
+    /// <param name="path">The search path.</param>
+    private static void AddPath(List<string> folders, string? path)
+    {
+        foreach (var folder in (path ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!folders.Contains(folder))
+            {
+                folders.Add(folder);
+            }
+        }
     }
 
     /// <summary>Adds each distinct installation of a product.</summary>

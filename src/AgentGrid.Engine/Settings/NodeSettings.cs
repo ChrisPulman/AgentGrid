@@ -13,6 +13,9 @@ internal sealed record NodeSettings
     /// <summary>The address that accepts connections from this machine only.</summary>
     public const string LoopbackAddress = "127.0.0.1";
 
+    /// <summary>The address that accepts connections from every network.</summary>
+    public const string AnyAddress = "0.0.0.0";
+
     /// <summary>Gets the node's display name.</summary>
     public string Name { get; init; } = Environment.MachineName;
 
@@ -36,6 +39,15 @@ internal sealed record NodeSettings
 
     /// <summary>Gets the identifiers of agents that were found but must not be used.</summary>
     public string[] DisabledAgents { get; init; } = [];
+
+    /// <summary>Gets when this computer must not go to sleep.</summary>
+    public AwakeMode Awake { get; init; }
+
+    /// <summary>Gets a value indicating whether masters may install agents that are missing here. They can only choose from a fixed list.</summary>
+    public bool AllowsInstalls { get; init; } = true;
+
+    /// <summary>Gets a value indicating whether only the private network of Tailscale and this machine may connect.</summary>
+    public bool IsPrivate { get; init; }
 
     /// <summary>Gets how patient an orchestrator on this host is.</summary>
     public OrchestratorOptions Orchestrator { get; init; } = new();

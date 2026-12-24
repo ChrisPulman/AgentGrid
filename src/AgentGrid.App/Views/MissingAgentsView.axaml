@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.MissingAgentsView"
+             x:ClassModifier="internal"
+             x:DataType="vm:MissingAgentsViewModel">
+  <StackPanel Spacing="8">
+    <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <StackPanel Spacing="8" IsVisible="{Binding IsOpen}" IsEnabled="{Binding IsReady}">
+      <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Installing means that you accept the terms of the agent's maker. Agents that are already there are never changed, and you sign in to a new one yourself." />
+      <ItemsControl ItemsSource="{Binding Items}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:MissingAgentViewModel">
+            <DockPanel Margin="0,0,0,6">
+              <Button DockPanel.Dock="Right" Content="Install" Command="{Binding InstallAsync}" IsVisible="{Binding CanInstall}" VerticalAlignment="Center" Margin="12,0,0,0" />
+              <StackPanel>
+                <TextBlock Text="{Binding Name}" />
+                <TextBlock Classes="quiet" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
+              </StackPanel>
+            </DockPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

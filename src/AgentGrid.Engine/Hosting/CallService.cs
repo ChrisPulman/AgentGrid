@@ -2,11 +2,13 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using AgentGrid.Core;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
+using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Projects;
 
 namespace AgentGrid.Engine.Hosting;
@@ -16,11 +18,13 @@ namespace AgentGrid.Engine.Hosting;
 /// <param name="files">The files that belong to prompts.</param>
 /// <param name="workspaces">The copies of projects.</param>
 /// <param name="projects">The project folders of this host.</param>
+/// <param name="installer">Installs missing agents.</param>
 internal sealed class CallService(
     NodeLimitsPolicy limits,
     FileStore files,
     Workspaces workspaces,
-    ProjectService projects) : IAsyncDisposable
+    ProjectService projects,
+    AgentInstaller installer) : IAsyncDisposable
 {
     /// <summary>The most calls to answer at the same time.</summary>
     private const int MaxOpen = 8;
@@ -217,6 +221,17 @@ internal sealed class CallService(
                     var command = Read(body, ControlJsonContext.Default.ProjectCommand);
                     var answer = await projects.RunAsync(command, limits.Current.Value.MaxPermission, cancellationToken).ConfigureAwait(false);
                     return Write(answer, ControlJsonContext.Default.ProjectAnswer);
+                }
+
+            case HostCall.ListOffers when role == PeerRole.Master:
+                {
+                    return Write(installer.ListForMasters(), ControlJsonContext.Default.AgentOfferArray);
+                }
+
+            case HostCall.InstallAgent when role == PeerRole.Master:
+                {
+                    var kind = (AgentKind)new WireReader(body).ReadVarint();
+                    return Encoding.UTF8.GetBytes(await installer.InstallForMasterAsync(kind, cancellationToken).ConfigureAwait(false));
                 }
 
             case HostCall.FindFile or HostCall.PutFile or HostCall.GetFile:

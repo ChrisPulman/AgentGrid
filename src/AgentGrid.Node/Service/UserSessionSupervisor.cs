@@ -71,17 +71,17 @@ internal sealed class UserSessionSupervisor(string userSid)
     /// <returns>The node, or <see langword="null"/> when it has to wait for the user.</returns>
     private UserProcess? Start()
     {
-        var command = $"\"{Environment.ProcessPath}\" run";
+        var command = $"\"{Environment.ProcessPath}\" run ";
         try
         {
-            if (UserProcess.TryStart(userSid, command) is { } node)
+            if (UserProcess.TryStart(userSid, command + NodeRunner.Wait) is { } node)
             {
                 return node;
             }
 
             if (_pause == 0)
             {
-                return UserProcess.StartAway(userSid, $"{command} {NodeRunner.Away}");
+                return UserProcess.StartAway(userSid, command + NodeRunner.Away);
             }
 
             _pause--;

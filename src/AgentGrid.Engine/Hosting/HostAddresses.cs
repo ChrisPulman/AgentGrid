@@ -12,10 +12,41 @@ namespace AgentGrid.Engine.Hosting;
 /// <summary>Finds the addresses other machines can use to reach this one.</summary>
 internal static class HostAddresses
 {
+    /// <summary>The first number of every address in the network of Tailscale.</summary>
+    private const int PrivateStart = 100;
+
+    /// <summary>The bits of the second number that all these addresses share.</summary>
+    private const int PrivateMask = 0b1100_0000;
+
+    /// <summary>The value of these bits.</summary>
+    private const int PrivateBits = 0b0100_0000;
+
+    /// <summary>Checks whether a connection comes over the network of Tailscale or from this machine.</summary>
+    /// <param name="address">The address of this machine that the peer has called.</param>
+    /// <returns>Whether it does.</returns>
+    internal static bool IsPrivate(IPAddress address)
+    {
+        Span<byte> numbers = stackalloc byte[sizeof(int)];
+        return IPAddress.IsLoopback(address)
+            || (address.AddressFamily == AddressFamily.InterNetwork
+                && address.TryWriteBytes(numbers, out _)
+                && numbers[0] == PrivateStart
+                && (numbers[1] & PrivateMask) == PrivateBits);
+    }
+
+    /// <summary>Finds the address of this machine in the network of Tailscale. It stays the same.</summary>
+    /// <returns>The address, or an empty string when the machine is not connected.</returns>
+    internal static string FindPrivate()
+    {
+        var addresses = Find(NodeSettings.AnyAddress, isPrivate: true);
+        return addresses.Length > 0 ? addresses[0] : string.Empty;
+    }
+
     /// <summary>Lists the addresses.</summary>
     /// <param name="listening">The address the host listens on.</param>
+    /// <param name="isPrivate">Whether to list only those of the network of Tailscale.</param>
     /// <returns>The addresses. Empty when the host only accepts its own machine.</returns>
-    internal static string[] Find(string listening)
+    internal static string[] Find(string listening, bool isPrivate)
     {
         var address = IPAddress.Parse(listening);
         if (IPAddress.IsLoopback(address))
@@ -40,7 +71,13 @@ internal static class HostAddresses
             }
         }
 
-        return [.. found, .. names];
+        if (!isPrivate)
+        {
+            return [.. found, .. names];
+        }
+
+        _ = found.RemoveAll(static item => !IsPrivate(IPAddress.Parse(item)));
+        return [.. found];
     }
 
     /// <summary>Finds the address programs on this machine use.</summary>

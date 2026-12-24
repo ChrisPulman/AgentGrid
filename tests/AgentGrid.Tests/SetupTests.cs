@@ -5,6 +5,7 @@
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Settings;
 using AgentGrid.Node;
+using AgentGrid.Tests.Fakes;
 
 namespace AgentGrid.Tests;
 
@@ -58,15 +59,18 @@ internal sealed class SetupTests
     {
         var before = new NodeSettings { Name = "Old", DefaultFolder = "folder" };
         await using var output = new StringWriter();
-        using var input = new StringReader($"New\n\nyes\n{Agents}\nFull\n");
+        using var input = new StringReader($"New\n\nyes\nyes\n\n{Agents}\nFull\nalways\n");
 
-        var after = await new SetupWizard(output, input).AskAsync(before);
+        var after = await new SetupWizard(output, input, new FakeTailnet()).AskAsync(before);
 
         await Assert.That(after.Name).IsEqualTo("New");
         await Assert.That(after.DefaultFolder).IsEqualTo("folder");
         await Assert.That(after.Address).IsEqualTo("0.0.0.0");
         await Assert.That(after.Limits.MaxAgents).IsEqualTo(Agents);
         await Assert.That(after.Limits.MaxPermission).IsEqualTo(PermissionLevel.Full);
+        await Assert.That(after.IsPrivate).IsTrue();
+        await Assert.That(output.ToString()).Contains(FakeTailnet.Link.ToString()).And.Contains(FakeTailnet.Name);
+        await Assert.That(after.Awake).IsEqualTo(AwakeMode.Always);
         await Assert.That(after.DisabledAgents).IsEmpty();
         await Assert.That(after.Id).IsEqualTo(before.Id);
     }

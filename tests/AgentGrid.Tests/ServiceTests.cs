@@ -16,7 +16,7 @@ internal sealed class ServiceTests
     internal async Task SystemdUnitIsEscaped()
     {
         var unit = SystemdInstaller.CreateUnit("/opt/my \"grid\"/agentgrid-node", "/usr/bin:/100%/bin");
-        await Assert.That(unit).Contains("ExecStart=\"/opt/my \\\"grid\\\"/agentgrid-node\" run\n");
+        await Assert.That(unit).Contains("ExecStart=\"/opt/my \\\"grid\\\"/agentgrid-node\" run wait\n");
         await Assert.That(unit).Contains("Environment=\"PATH=/usr/bin:/100%%/bin\"");
         await Assert.That(unit).Contains("Restart=on-failure");
     }

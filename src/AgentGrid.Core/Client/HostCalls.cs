@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Buffers;
+using System.Text;
 using System.Text.Json;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
@@ -25,6 +26,27 @@ internal static class HostCalls
         var body = JsonSerializer.SerializeToUtf8Bytes(command, ControlJsonContext.Default.ProjectCommand);
         var reply = await link.CallAsync(HostCall.Project, body, static (buffer, bytes) => buffer.WriteRaw(bytes), cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(reply, ControlJsonContext.Default.ProjectAnswer) ?? new();
+    }
+
+    /// <summary>Asks which known agents a host does not have.</summary>
+    /// <param name="link">The host.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    /// <returns>The agents.</returns>
+    internal static async Task<AgentOffer[]> ListOffersAsync(NodeLink link, CancellationToken cancellationToken)
+    {
+        var reply = await link.CallAsync(HostCall.ListOffers, 0, static (_, _) => { }, cancellationToken).ConfigureAwait(false);
+        return JsonSerializer.Deserialize(reply, ControlJsonContext.Default.AgentOfferArray) ?? [];
+    }
+
+    /// <summary>Installs an agent on a host. That can take minutes.</summary>
+    /// <param name="link">The host.</param>
+    /// <param name="kind">The agent product.</param>
+    /// <param name="cancellationToken">Stops the wait, but not the installation.</param>
+    /// <returns>What is left to do, in words.</returns>
+    internal static async Task<string> InstallAsync(NodeLink link, AgentKind kind, CancellationToken cancellationToken)
+    {
+        var reply = await link.CallAsync(HostCall.InstallAgent, kind, static (buffer, value) => buffer.WriteVarint((uint)value), cancellationToken).ConfigureAwait(false);
+        return Encoding.UTF8.GetString(reply);
     }
 
     /// <summary>Moves a state of a project.</summary>

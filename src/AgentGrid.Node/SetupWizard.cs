@@ -5,6 +5,7 @@
 using System.Globalization;
 using AgentGrid.Core;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Network;
 using AgentGrid.Engine.Settings;
 using AgentGrid.Node.Service;
 
@@ -13,11 +14,9 @@ namespace AgentGrid.Node;
 /// <summary>Sets a node up by asking a few questions. An empty answer keeps what is there.</summary>
 /// <param name="output">Receives the questions.</param>
 /// <param name="input">Provides the answers.</param>
-internal sealed class SetupWizard(TextWriter output, TextReader input)
+/// <param name="tailnet">The private network.</param>
+internal sealed class SetupWizard(TextWriter output, TextReader input, ITailnet tailnet)
 {
-    /// <summary>The address that accepts connections from everywhere.</summary>
-    private const string AnyAddress = "0.0.0.0";
-
     /// <summary>Asks the questions, saves the answers and offers to install the service.</summary>
     /// <returns>Zero on success.</returns>
     internal async Task<int> RunAsync()
@@ -26,9 +25,9 @@ internal sealed class SetupWizard(TextWriter output, TextReader input)
         var settings = await AskAsync(store.LoadSettings()).ConfigureAwait(false);
         store.SaveSettings(settings);
         await output.WriteLineAsync("Saved.").ConfigureAwait(false);
-        if (await ConfirmAsync("Install the node as a background service that starts with this computer?", isDefault: false).ConfigureAwait(false))
+        if (await ConfirmAsync("Run the node every time this computer starts?", isDefault: !await ServiceManager.IsInstalledAsync().ConfigureAwait(false)).ConfigureAwait(false))
         {
-            var result = await ServiceManager.InstallAsync(output).ConfigureAwait(false);
+            var result = await ServiceManager.InstallAsync(string.Empty, output).ConfigureAwait(false);
             if (result != 0)
             {
                 return result;
@@ -48,8 +47,9 @@ internal sealed class SetupWizard(TextWriter output, TextReader input)
         var name = await AskAsync("Name of this node", settings.Name).ConfigureAwait(false);
         var folder = await AskAsync("Folder agents work in when a task names none", settings.DefaultFolder).ConfigureAwait(false);
         var isOpen = await ConfirmAsync("Accept masters and nodes on other computers?", settings.Address != NodeSettings.LoopbackAddress).ConfigureAwait(false);
-        var openAddress = settings.Address == NodeSettings.LoopbackAddress ? AnyAddress : settings.Address;
+        var openAddress = settings.Address == NodeSettings.LoopbackAddress ? NodeSettings.AnyAddress : settings.Address;
         settings = settings with { Name = name, DefaultFolder = folder, Address = isOpen ? openAddress : NodeSettings.LoopbackAddress };
+        settings = isOpen ? await AskNetworkAsync(settings).ConfigureAwait(false) : settings;
 
         var most = await AskNumberAsync("Agents that may run at the same time", settings.Limits.MaxAgents).ConfigureAwait(false);
         settings = SettingsEditor.SetLimit(settings, "agents", most) ?? settings;
@@ -59,6 +59,13 @@ internal sealed class SetupWizard(TextWriter output, TextReader input)
             settings = settings with { Limits = settings.Limits with { MaxPermission = permission } };
         }
 
+        var awake = await AskAsync("Keep this computer from sleeping (Working, Always, Never)", settings.Awake.ToString()).ConfigureAwait(false);
+        if (Enum.TryParse<AwakeMode>(awake, ignoreCase: true, out var mode) && Enum.IsDefined(mode))
+        {
+            settings = settings with { Awake = mode };
+        }
+
+        settings = settings with { AllowsInstalls = await ConfirmAsync("May masters install agents that are missing here?", settings.AllowsInstalls).ConfigureAwait(false) };
         settings = await AskAgentsAsync(settings).ConfigureAwait(false);
         while (await ConfirmAsync("Add another agent, such as a second account?", isDefault: false).ConfigureAwait(false))
         {
@@ -68,12 +75,43 @@ internal sealed class SetupWizard(TextWriter output, TextReader input)
         return settings;
     }
 
+    /// <summary>Asks how other computers reach this one, and sets that up.</summary>
+    /// <param name="settings">The settings so far.</param>
+    /// <returns>The new settings.</returns>
+    private async Task<NodeSettings> AskNetworkAsync(NodeSettings settings)
+    {
+        if (!await ConfirmAsync("Connect them with Tailscale, so that they can be anywhere? Say no when all are in one local network.", settings.IsPrivate).ConfigureAwait(false))
+        {
+            return settings with { IsPrivate = false };
+        }
+
+        try
+        {
+            if (await new NetworkCommand(tailnet, output).ConnectAsync().ConfigureAwait(false))
+            {
+                return settings with { IsPrivate = await ConfirmAsync("Refuse connections from every other network?", isDefault: true).ConfigureAwait(false) };
+            }
+        }
+        catch (IOException exception)
+        {
+            await output.WriteLineAsync(exception.Message).ConfigureAwait(false);
+        }
+
+        await output.WriteLineAsync("Tailscale is not connected yet. Run agentgrid-node network to try again.").ConfigureAwait(false);
+        return settings;
+    }
+
     /// <summary>Asks which agents to use.</summary>
     /// <param name="settings">The settings so far.</param>
     /// <returns>The new settings.</returns>
     private async Task<NodeSettings> AskAgentsAsync(NodeSettings settings)
     {
         await AgentCommand.ListAsync(settings, output).ConfigureAwait(false);
+        while (await AskAsync("Install a missing agent (claude, codex, copilot, …; empty for none)", string.Empty).ConfigureAwait(false) is { Length: > 0 } product)
+        {
+            await InstallAsync(product).ConfigureAwait(false);
+        }
+
         foreach (var agent in SettingsEditor.ListAgents(settings))
         {
             var isEnabled = await ConfirmAsync($"Use {agent.Name}?", !settings.DisabledAgents.Contains(agent.Id)).ConfigureAwait(false);
@@ -81,6 +119,21 @@ internal sealed class SetupWizard(TextWriter output, TextReader input)
         }
 
         return settings;
+    }
+
+    /// <summary>Installs an agent. The setup goes on when that does not work.</summary>
+    /// <param name="product">The product.</param>
+    /// <returns>A task that ends with the installation.</returns>
+    private async Task InstallAsync(string product)
+    {
+        try
+        {
+            _ = await AgentCommand.InstallAsync(product, output).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            await output.WriteLineAsync(exception.Message).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Asks for a new agent.</summary>

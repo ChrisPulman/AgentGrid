@@ -52,7 +52,7 @@ internal sealed class LocalMastersViewModel(string folder) : ViewModel
     {
         Code = NodeHost.CreateTicket(folder, string.Empty).ToString();
         Message = _store.LoadSettings().Address == NodeSettings.LoopbackAddress
-            ? "Only this computer can connect now. Turn on \"Other computers may connect\", save, and start AgentGrid or its service again."
+            ? "Only this computer can connect now. Turn on \"Other computers may connect\" and save."
             : "The code works once, for 10 minutes.";
     }
 

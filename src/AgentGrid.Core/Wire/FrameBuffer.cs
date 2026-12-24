@@ -76,9 +76,19 @@ internal sealed class FrameBuffer : IDisposable
 
     /// <summary>Finishes a frame by filling in its length.</summary>
     /// <param name="start">The position returned by <see cref="BeginFrame"/>.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void EndFrame(int start) =>
-        BinaryPrimitives.WriteInt32LittleEndian(_bytes.AsSpan(start), Length - start - ProtocolLimits.HeaderSize);
+    /// <exception cref="IOException">The frame is larger than the receiver accepts. It is taken out again.</exception>
+    internal void EndFrame(int start)
+    {
+        var size = Length - start - ProtocolLimits.HeaderSize;
+        if (size > ProtocolLimits.MaxPayload)
+        {
+            // The receiver would hang up, and the frame would be sent again over every new connection.
+            Length = start;
+            throw new IOException("This is more than one message can hold. Attach it as a file instead.");
+        }
+
+        BinaryPrimitives.WriteInt32LittleEndian(_bytes.AsSpan(start), size);
+    }
 
     /// <summary>Appends bytes unchanged.</summary>
     /// <param name="value">The bytes.</param>

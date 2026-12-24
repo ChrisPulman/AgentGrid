@@ -70,10 +70,16 @@ internal sealed class App : Application
 
         var main = new MainViewModel(store, settings, themes, local, AvaloniaScheduler.Instance);
         desktop.MainWindow = new MainWindow { DataContext = main };
+        if (OperatingSystem.IsWindows())
+        {
+            ShutdownHold.Attach(desktop.MainWindow, () => main.HoldsShutdown);
+        }
+
         desktop.ShutdownRequested += (_, args) =>
         {
-            if (_isStopped)
+            if (_isStopped || (OperatingSystem.IsMacOS() && !main.HoldsShutdown))
             {
+                // A Mac that is being turned off would stop doing that. Tasks are always saved, so an idle AgentGrid can just end.
                 return;
             }
 

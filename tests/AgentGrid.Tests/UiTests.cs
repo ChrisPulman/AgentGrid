@@ -7,6 +7,7 @@ using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Settings;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Controls;
@@ -60,7 +61,7 @@ internal sealed class UiTests
         var remote = south.Endpoint;
         var settings = new MasterSettings { Hosts = [new(south.Settings.Id, Server, "127.0.0.1", south.Relay.Port, remote.Fingerprint, remote.Token)] };
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
-        var local = new LocalNode(null, north.Folder, north.Settings.Id, Studio, north.Endpoint);
+        var local = new LocalNode(null, north.Folder, north.Settings.Id, Studio, north.Endpoint) { Startup = new FakeStartup(), Tailnet = new FakeTailnet() };
         await using var main = new MainViewModel(store, settings, themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -101,7 +102,7 @@ internal sealed class UiTests
         await using var node = new TestNode(Studio);
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
-        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint);
+        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint) { Startup = new FakeStartup(), Tailnet = new FakeTailnet() };
         await using var main = new MainViewModel(new(folder.Path), new(), themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -129,7 +130,7 @@ internal sealed class UiTests
         await using var node = new TestNode(Studio);
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
-        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint with { Port = node.Relay.Port });
+        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint with { Port = node.Relay.Port }) { Startup = new FakeStartup(), Tailnet = new FakeTailnet() };
         await using var main = new MainViewModel(new(folder.Path), new(), themes, local, AvaloniaScheduler.Instance);
         await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
         node.Driver.IsStuck = true;
@@ -161,7 +162,7 @@ internal sealed class UiTests
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
         var store = new MasterStore(folder.Path);
-        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint);
+        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint) { Startup = new FakeStartup(), Tailnet = new FakeTailnet() };
         await using var main = new MainViewModel(store, new(), themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -223,7 +224,7 @@ internal sealed class UiTests
         node.Driver.Skills.Add(new("painting", "Paints a picture"));
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
-        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint);
+        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint) { Startup = new FakeStartup(), Tailnet = new FakeTailnet() };
         await using var main = new MainViewModel(new(folder.Path), new(), themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -265,7 +266,7 @@ internal sealed class UiTests
         var remote = south.Endpoint;
         var saved = new MasterSettings { Hosts = [new(south.Settings.Id, Server, "127.0.0.1", remote.Port, remote.Fingerprint, remote.Token)] };
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
-        var local = new LocalNode(null, north.Folder, north.Settings.Id, Studio, north.Endpoint) { LoadRegistry = RegistrySample.LoadAsync };
+        var local = new LocalNode(null, north.Folder, north.Settings.Id, Studio, north.Endpoint) { LoadRegistry = RegistrySample.LoadAsync, Startup = new FakeStartup(), Tailnet = new FakeTailnet() };
         await using var main = new MainViewModel(new(folder.Path), saved, themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -283,6 +284,7 @@ internal sealed class UiTests
         await SaveAsync(window, "settings-orchestrators-light");
         settings.ShowHosts();
         await SaveAsync(window, "settings-computers-light");
+        await ConnectAsync(window, settings.Connect, north);
 
         // The owner's settings of this computer are saved in its own file, and the node uses them at once.
         await ConfigureAsync(settings, north);
@@ -303,6 +305,31 @@ internal sealed class UiTests
         await SaveAsync(window, "start-dark");
         window.Close();
     });
+
+    /// <summary>Goes through the steps that connect two computers.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="steps">The steps.</param>
+    /// <param name="node">This computer.</param>
+    /// <returns>A task that ends after the last step.</returns>
+    private static async Task ConnectAsync(MainWindow window, ConnectViewModel steps, TestNode node)
+    {
+        steps.Open();
+        await SaveAsync(window, "connect-role-light");
+        steps.IsHelper = true;
+        await steps.NextAsync();
+        await SaveAsync(window, "connect-network-light");
+        await steps.NextAsync();
+        await steps.InstallAsync();
+        await SaveAsync(window, "connect-tailscale-light");
+        await steps.SignInAsync();
+        await steps.NextAsync();
+
+        // The test never opens a port to the network, so that the firewall has nothing to ask.
+        await Assert.That(node.Store.LoadSettings().IsPrivate).IsTrue();
+        node.Store.SaveSettings(node.Settings);
+        await SaveAsync(window, "connect-code-light");
+        steps.Close();
+    }
 
     /// <summary>Makes every node an orchestrator in the order of the hosts. Before that, the node that was ready first leads.</summary>
     /// <param name="main">The master.</param>
@@ -343,7 +370,9 @@ internal sealed class UiTests
         local.IsShared = true;
         local.Save();
         await Assert.That(node.Store.LoadSettings().Limits.MaxAgents).IsEqualTo(1);
-        await Assert.That(node.Store.LoadSettings().Address).IsEqualTo("0.0.0.0");
+        await Assert.That(node.Store.LoadSettings().Address).IsEqualTo(NodeSettings.AnyAddress);
+        local.IsShared = false;
+        local.Save();
         (agents.Name, agents.Program, agents.Home) = (Second, Environment.ProcessPath, node.Folder);
         agents.Add();
         await Assert.That(agents.Message).IsEmpty();

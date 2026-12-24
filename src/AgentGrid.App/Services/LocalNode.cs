@@ -5,6 +5,7 @@
 using AgentGrid.Core;
 using AgentGrid.Core.Client;
 using AgentGrid.Engine.Hosting;
+using AgentGrid.Engine.Network;
 using AgentGrid.Engine.Settings;
 
 namespace AgentGrid.App.Services;
@@ -34,6 +35,12 @@ internal sealed class LocalNode(NodeHost? host, string folder, Guid id, string n
 
     /// <summary>Gets how the public registry of agents is loaded.</summary>
     public Func<CancellationToken, Task<List<RegistryAgent>>> LoadRegistry { get; init; } = AgentRegistry.LoadAsync;
+
+    /// <summary>Gets what decides which programs start with this computer.</summary>
+    public IStartup Startup { get; init; } = new SystemStartup();
+
+    /// <summary>Gets the private network between computers in different places.</summary>
+    public ITailnet Tailnet { get; init; } = new Tailscale();
 
     /// <inheritdoc/>
     public ValueTask DisposeAsync() => host?.DisposeAsync() ?? ValueTask.CompletedTask;

@@ -40,7 +40,7 @@ internal static class AgentProducts
             SignInMethods = ["oauth-personal", "gemini-api-key"],
             Environment = [("AGY_CLI_DISABLE_AUTO_UPDATE", "true")],
         },
-        new(AgentKind.Muse, "muse", [ServeArgument], "muse login") { HomeVariable = "XDG_CONFIG_HOME", Environment = [("MUSE_EXPERIMENTAL_ACP", "on"), ("MUSE_NO_AUTO_UPDATE", "1")] },
+        new(AgentKind.Muse, "muse", [ServeArgument], "muse, then /login") { HomeVariable = "XDG_CONFIG_HOME", Environment = [("MUSE_EXPERIMENTAL_ACP", "on"), ("MUSE_NO_AUTO_UPDATE", "1")] },
         new(AgentKind.Fx, "fx", [ServeArgument, "--permission-mode", "ask"], "fx login") { HomeVariable = "FX_HOME", Environment = [("FX_AUTO_UPGRADE", "0")] },
         new(AgentKind.Kiro, "kiro-cli", [ServeArgument, "--agent-engine=v3", "--auth-method=cli"], "kiro-cli login")
         {

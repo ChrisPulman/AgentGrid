@@ -25,11 +25,14 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     /// <summary>How long a peer may take to present credentials.</summary>
     private static readonly TimeSpan GreetingTimeout = TimeSpan.FromSeconds(10);
 
-    /// <summary>Accepts connections.</summary>
-    private readonly TcpListener _listener = new(IPAddress.Parse(node.Settings.Current.Address), node.Settings.Current.Port);
+    /// <summary>How long to wait before accepting again after a problem.</summary>
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(100);
 
     /// <summary>The peers that are connected.</summary>
     private readonly ConcurrentDictionary<CancellationTokenSource, PeerAccess> _peers = [];
+
+    /// <summary>Accepts connections.</summary>
+    private volatile TcpListener _listener = new(IPAddress.Parse(node.Settings.Current.Address), node.Settings.Current.Port);
 
     /// <summary>The number of callers that have not presented credentials.</summary>
     private int _strangers;
@@ -56,11 +59,35 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
             {
                 _ = ServeAsync(await _listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false), cancellationToken);
             }
-            catch (SocketException exception)
+            catch (Exception exception) when (exception is SocketException or ObjectDisposedException or InvalidOperationException)
             {
-                // A peer that gives up while it is being accepted must not stop the server.
+                // A peer that gives up while it is being accepted must not stop the server, and neither must a new address.
                 System.Diagnostics.Debug.WriteLine(exception.Message);
+                await Task.Delay(Pause, cancellationToken).ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>Listens on another address with the same port. The connections that are open stay open.</summary>
+    /// <param name="address">The address.</param>
+    internal void Listen(string address)
+    {
+        var old = (IPEndPoint)_listener.LocalEndpoint;
+        if (!IPAddress.TryParse(address, out var wanted) || wanted.Equals(old.Address))
+        {
+            return;
+        }
+
+        _listener.Dispose();
+        try
+        {
+            _listener = Open(new(wanted, old.Port));
+        }
+        catch (SocketException exception)
+        {
+            // This machine does not have the address, so the old one has to do.
+            System.Diagnostics.Debug.WriteLine(exception.Message);
+            _listener = Open(old);
         }
     }
 
@@ -76,6 +103,25 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         }
     }
 
+    /// <summary>Opens a port.</summary>
+    /// <param name="endpoint">The address and the port.</param>
+    /// <returns>What accepts connections there.</returns>
+    /// <exception cref="SocketException">The port cannot be opened.</exception>
+    private static TcpListener Open(IPEndPoint endpoint)
+    {
+        var listener = new TcpListener(endpoint);
+        try
+        {
+            listener.Start();
+            return listener;
+        }
+        catch
+        {
+            listener.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>Serves one connection. A broken connection never affects the others.</summary>
     /// <param name="client">The socket.</param>
     /// <param name="cancellationToken">Stops the server.</param>
@@ -86,6 +132,11 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         {
             using (client)
             {
+                if (node.Settings.Current.IsPrivate && !(client.Client.LocalEndPoint is IPEndPoint called && HostAddresses.IsPrivate(called.Address)))
+                {
+                    return;
+                }
+
                 client.NoDelay = true;
                 await using var stream = new SslStream(client.GetStream());
                 using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -145,7 +196,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         }
 
         // The addresses may have changed since the start, or the network was not there yet.
-        var identity = node.Identity with { Addresses = HostAddresses.Find(((IPEndPoint)_listener.LocalEndpoint).Address.ToString()) };
+        var identity = node.Identity with { Addresses = HostAddresses.Find(((IPEndPoint)_listener.LocalEndpoint).Address.ToString(), node.Settings.Current.IsPrivate) };
         await Handshake.SendAsync(stream, MessageKind.Welcome, new Acceptance(identity, token), WireCodec.WriteAcceptance, cancellationToken).ConfigureAwait(false);
         return (access, greeting.LinkId);
     }

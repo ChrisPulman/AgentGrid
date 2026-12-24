@@ -30,4 +30,10 @@ internal enum HostCall
 
     /// <summary>Asks for what a run changed in its copy of the project.</summary>
     ExportRun = 7,
+
+    /// <summary>Asks which known agents the host does not have.</summary>
+    ListOffers = 8,
+
+    /// <summary>Installs one of them.</summary>
+    InstallAgent = 9,
 }

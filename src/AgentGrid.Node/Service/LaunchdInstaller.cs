@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Security;
 
 namespace AgentGrid.Node.Service;
@@ -48,6 +49,11 @@ internal static class LaunchdInstaller
         return 0;
     }
 
+    /// <summary>Checks whether the node starts when the user signs in.</summary>
+    /// <returns>Whether it does.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool IsInstalled() => File.Exists(ListPath);
+
     /// <summary>Writes the property list.</summary>
     /// <param name="program">The node program.</param>
     /// <param name="searchPath">The search path to keep, because services get a shorter one that hides agents.</param>
@@ -63,6 +69,7 @@ internal static class LaunchdInstaller
             <array>
                 <string>{SecurityElement.Escape(program)}</string>
                 <string>run</string>
+                <string>{NodeRunner.Wait}</string>
             </array>
             <key>EnvironmentVariables</key>
             <dict>

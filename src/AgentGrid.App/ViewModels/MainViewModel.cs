@@ -61,6 +61,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         {
             var endpoint = local.Endpoint;
             Hosts.Add(CreateHost(new(local.Id, local.Name, endpoint.Hosts[0], endpoint.Port, endpoint.Fingerprint, endpoint.Token), isLocal: true));
+            Settings.Missing = Hosts[0].Missing;
         }
 
         foreach (var host in settings.Hosts)
@@ -131,6 +132,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
 
     /// <summary>Gets how pairing went.</summary>
     public string PairingMessage { get; private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets a value indicating whether this computer should not be turned off, because agents work on it.</summary>
+    public bool HoldsShutdown => Settings.Local is { MayHoldShutdown: true } && Hosts.Count > 0 && Hosts[0] is { IsLocal: true, IsBusy: true };
 
     /// <summary>Gets or sets the theme.</summary>
     public ThemeChoice Theme
@@ -311,7 +315,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
-            Error = $"The files could not be sent: {exception.Message}";
+            Error = $"The task was not sent: {exception.Message}";
         }
         finally
         {

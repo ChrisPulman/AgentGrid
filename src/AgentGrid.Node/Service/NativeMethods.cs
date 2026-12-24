@@ -26,6 +26,9 @@ internal static partial class NativeMethods
     /// <summary>The library with profile calls.</summary>
     private const string Profiles = "userenv.dll";
 
+    /// <summary>The library that starts programs with other rights.</summary>
+    private const string Shell = "shell32.dll";
+
     /// <summary>The library that signs users in.</summary>
     private const string Authority = "secur32.dll";
 
@@ -294,4 +297,11 @@ internal static partial class NativeMethods
         uint dataSize,
         in nint texts,
         nint data);
+
+    /// <summary>Starts a program with a verb, such as the one for more rights.</summary>
+    /// <param name="request">The first of fourteen fields that describe the program. The last one receives the process.</param>
+    /// <returns>Whether the call succeeded.</returns>
+    [LibraryImport(Shell, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ShellExecuteExW(ref nint request);
 }

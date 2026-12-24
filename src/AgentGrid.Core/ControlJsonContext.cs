@@ -14,4 +14,5 @@ namespace AgentGrid.Core;
 [JsonSerializable(typeof(ProjectCommand))]
 [JsonSerializable(typeof(ProjectAnswer))]
 [JsonSerializable(typeof(WorkspaceMessage))]
+[JsonSerializable(typeof(AgentOffer[]))]
 internal sealed partial class ControlJsonContext : JsonSerializerContext;

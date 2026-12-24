@@ -12,9 +12,6 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="store">The node's folder.</param>
 internal sealed class LocalNodeViewModel(NodeStore store) : ViewModel
 {
-    /// <summary>The address that accepts every computer.</summary>
-    private const string AnyAddress = "0.0.0.0";
-
     /// <summary>Gets or sets the name of this computer.</summary>
     public string? Name { get; set => Set(ref field, value); }
 
@@ -38,6 +35,18 @@ internal sealed class LocalNodeViewModel(NodeStore store) : ViewModel
 
     /// <summary>Gets or sets the most access a master may ask for.</summary>
     public PermissionLevel MaxPermission { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets when this computer must not sleep. The number is the place of the choice in the list.</summary>
+    public int Awake { get; set => Set(ref field, value); }
+
+    /// <summary>Gets a value indicating whether agents may keep this computer from being turned off.</summary>
+    public bool MayHoldShutdown => (AwakeMode)Awake != AwakeMode.Never;
+
+    /// <summary>Gets or sets a value indicating whether masters may install missing agents here.</summary>
+    public bool AllowsInstalls { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets a value indicating whether only the private network may connect.</summary>
+    public bool IsPrivate { get; set => Set(ref field, value); }
 
     /// <summary>Gets or sets how long a node may be unreachable, in seconds.</summary>
     public decimal? Unreachable { get; set => Set(ref field, value); }
@@ -71,6 +80,9 @@ internal sealed class LocalNodeViewModel(NodeStore store) : ViewModel
         MaxProcessor = settings.Limits.MaxCpuPercent;
         ReserveMemory = settings.Limits.ReserveMemoryMegabytes;
         MaxPermission = settings.Limits.MaxPermission;
+        Awake = (int)settings.Awake;
+        AllowsInstalls = settings.AllowsInstalls;
+        IsPrivate = settings.IsPrivate;
         Unreachable = settings.Orchestrator.UnreachableSeconds;
         Silent = settings.Orchestrator.SilentSeconds;
         Queued = settings.Orchestrator.QueuedSeconds;
@@ -94,12 +106,15 @@ internal sealed class LocalNodeViewModel(NodeStore store) : ViewModel
             DefaultFolder = Path.GetFullPath(Folder),
             Address = ChooseAddress(old.Address),
             Port = (int)(Port ?? old.Port),
+            IsPrivate = IsPrivate,
+            Awake = (AwakeMode)Awake,
+            AllowsInstalls = AllowsInstalls,
             Limits = ReadLimits(old.Limits),
             Orchestrator = ReadPatience(old.Orchestrator),
         };
         store.SaveSettings(settings);
-        var needsRestart = (old.Name, old.Address, old.Port) != (settings.Name, settings.Address, settings.Port);
-        Message = needsRestart ? "Saved. The name and the connection change when AgentGrid or its service starts again." : "Saved.";
+        var needsRestart = (old.Name, old.Port) != (settings.Name, settings.Port);
+        Message = needsRestart ? "Saved. The name and the port change when AgentGrid or its service starts again." : "Saved.";
     }
 
     /// <summary>Reads the limits. An empty box keeps its old value.</summary>
@@ -134,6 +149,6 @@ internal sealed class LocalNodeViewModel(NodeStore store) : ViewModel
             return NodeSettings.LoopbackAddress;
         }
 
-        return current == NodeSettings.LoopbackAddress ? AnyAddress : current;
+        return current == NodeSettings.LoopbackAddress ? NodeSettings.AnyAddress : current;
     }
 }

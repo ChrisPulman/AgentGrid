@@ -25,7 +25,15 @@ internal static class NodeCertificate
             PrivateFile.Write(store.CertificatePath, Create());
         }
 
-        return X509CertificateLoader.LoadPkcs12FromFile(store.CertificatePath, null);
+        try
+        {
+            return X509CertificateLoader.LoadPkcs12FromFile(store.CertificatePath, null);
+        }
+        catch (CryptographicException) when (OperatingSystem.IsWindows())
+        {
+            // Windows locks the user's own key store until the user has signed in. The key goes to the one of the computer then, where only this user can read it.
+            return X509CertificateLoader.LoadPkcs12FromFile(store.CertificatePath, null, X509KeyStorageFlags.MachineKeySet);
+        }
     }
 
     /// <summary>Creates a certificate.</summary>
