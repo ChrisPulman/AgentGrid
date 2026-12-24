@@ -17,6 +17,16 @@ internal sealed class NetworkCommand(ITailnet tailnet, TextWriter output)
     /// <summary>The installation on Linux, as its maker describes it. It asks for the password of an administrator itself.</summary>
     private const string LinuxInstall = "curl -fsSL https://tailscale.com/install.sh | sh";
 
+    /// <summary>Runs a program that talks to the person at the terminal.</summary>
+    /// <param name="program">The program.</param>
+    /// <param name="arguments">Its arguments.</param>
+    /// <returns>Whether it succeeded.</returns>
+    internal static async Task<bool> RunInTerminalAsync(string program, params string[] arguments)
+    {
+        using var process = Process.Start(new ProcessStartInfo(program, arguments));
+        return process is not null && (await process.WaitForExitStatusAsync(CancellationToken.None).ConfigureAwait(false)).ExitCode == 0;
+    }
+
     /// <summary>Sets the network up and lets the node use it.</summary>
     /// <returns>Zero on success.</returns>
     internal async Task<int> RunAsync()
@@ -35,6 +45,7 @@ internal sealed class NetworkCommand(ITailnet tailnet, TextWriter output)
         }
 
         await output.WriteLineAsync("Your other computers can connect over Tailscale. Run agentgrid-node pair to get a code for a master.").ConfigureAwait(false);
+        await FirewallCommand.ShowAsync(FirewallCommand.LoadSettings(), output).ConfigureAwait(false);
         return 0;
     }
 
@@ -63,16 +74,6 @@ internal sealed class NetworkCommand(ITailnet tailnet, TextWriter output)
 
         await output.WriteLineAsync(status.Describe()).ConfigureAwait(false);
         return status.State == TailnetState.Connected;
-    }
-
-    /// <summary>Runs a program that talks to the person at the terminal.</summary>
-    /// <param name="program">The program.</param>
-    /// <param name="arguments">Its arguments.</param>
-    /// <returns>Whether it succeeded.</returns>
-    private static async Task<bool> RunInTerminalAsync(string program, params string[] arguments)
-    {
-        using var process = Process.Start(new ProcessStartInfo(program, arguments));
-        return process is not null && (await process.WaitForExitStatusAsync(CancellationToken.None).ConfigureAwait(false)).ExitCode == 0;
     }
 
     /// <summary>Installs Tailscale.</summary>

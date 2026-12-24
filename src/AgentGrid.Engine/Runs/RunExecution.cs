@@ -25,6 +25,9 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     /// <summary>Gets the request that started the run.</summary>
     public RunRequest Request => request;
 
+    /// <summary>Gets a value indicating whether it works for the user who sits at this host.</summary>
+    public bool IsOwn => request.MasterHostId != Guid.Empty;
+
     /// <summary>Gets the recorded events.</summary>
     public RunLog Log { get; } = new(request.RunId);
 

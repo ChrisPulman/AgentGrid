@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Text.Json;
 using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.Engine.Drivers;
@@ -12,50 +13,131 @@ internal sealed class LimitWatch
     /// <summary>A window that is fully used.</summary>
     private const long Full = 100;
 
-    /// <summary>Gets a value indicating whether the limit was reached.</summary>
-    public bool IsReached { get; private set; }
+    /// <summary>Whether credits pay for the work when the plan is used up.</summary>
+    private bool _isPaid;
+
+    /// <summary>Gets what the agent said about the account.</summary>
+    public AccountState State { get; private set; }
 
     /// <summary>Gets when the account has usage left again, in Unix seconds, or zero when that is not known.</summary>
     public long ResetsAt { get; private set; }
 
-    /// <summary>Gets when the account has usage left again, or the default value when it has some now.</summary>
+    /// <summary>Gets when the account has usage left again, or the default value when it has some now or the time is not known.</summary>
     public DateTimeOffset LimitedUntil => ResetsAt > 0 ? DateTimeOffset.FromUnixTimeSeconds(ResetsAt) : default;
 
     /// <summary>Reads Claude's report about the limit.</summary>
     /// <param name="report">The report.</param>
     internal void ReadClaude(JsonCursor report)
     {
-        IsReached = report["status"u8].Is("rejected"u8);
-        ResetsAt = IsReached ? report["resetsAt"u8].GetInt64() : 0;
+        // A plan that is used up does not matter while the account pays for more.
+        var isReached = report["status"u8].Is("rejected"u8) && report["isUsingOverage"u8].Token != JsonTokenType.True;
+        ResetsAt = isReached ? report["resetsAt"u8].GetInt64() : 0;
+
+        // Without a time it can be one model that needs credits, so the account gets another try soon.
+        Set(isReached, needsMoney: false);
+    }
+
+    /// <summary>Reads why Claude did not answer.</summary>
+    /// <param name="error">The kind of error of an answer, which most answers do not have.</param>
+    internal void ReadClaudeError(JsonCursor error)
+    {
+        if (error.Is("billing_error"u8))
+        {
+            Set(isReached: true, needsMoney: true);
+        }
     }
 
     /// <summary>Reads the state of a Codex account.</summary>
     /// <param name="limits">The state.</param>
     internal void ReadCodex(JsonCursor limits)
     {
-        IsReached = limits["rateLimitReachedType"u8].Exists;
         ResetsAt = 0;
-        ReadWindow(limits["primary"u8]);
-        ReadWindow(limits["secondary"u8]);
+        var reason = limits["rateLimitReachedType"u8];
+        var isPlan = reason.Is("rate_limit_reached"u8);
+        var isFull = ReadWindow(limits["primary"u8]);
+        isFull = ReadWindow(limits["secondary"u8]) || isFull || isPlan;
+
+        // Credits pay for the work when the plan is used up, unless somebody has set a limit for them.
+        var isStopped = limits["spendControlReached"u8].Token == JsonTokenType.True || (reason.Exists && !isPlan);
+        _isPaid = !isStopped && HasCredits(limits["credits"u8]);
+        var needsMoney = NeedsCredits(reason);
+        ResetsAt = needsMoney || _isPaid ? 0 : ResetsAt;
+        Set(isStopped || (isFull && !_isPaid), needsMoney);
+    }
+
+    /// <summary>Reads whether the plan of a Codex account has usage left. Only this shows that an account has usage again.</summary>
+    /// <param name="isAllowed">The answer, which older versions do not give.</param>
+    internal void ReadCodexPermission(JsonCursor isAllowed)
+    {
+        if (isAllowed.Token == JsonTokenType.False && !_isPaid)
+        {
+            Set(isReached: true, State == AccountState.NoCredits);
+        }
+        else if (isAllowed.Token is JsonTokenType.True or JsonTokenType.False && State == AccountState.Unknown)
+        {
+            State = AccountState.Ready;
+        }
     }
 
     /// <summary>Turns a failed turn into the right outcome.</summary>
     /// <param name="message">What went wrong.</param>
-    /// <param name="isLimit">Whether the failure itself names the limit.</param>
+    /// <param name="named">What the failure itself says about the account.</param>
     /// <returns>The outcome.</returns>
-    internal RunOutcome Fail(string message, bool isLimit) =>
-        isLimit || IsReached ? new(RunFailure.UsageLimit, message, ResetsAt) : RunOutcome.Failure(message);
-
-    /// <summary>Reads one window of a Codex account.</summary>
-    /// <param name="window">The window.</param>
-    private void ReadWindow(JsonCursor window)
+    internal RunOutcome Fail(string message, AccountState named = AccountState.Unknown)
     {
-        if (window["usedPercent"u8].GetInt64() < Full)
+        // Claude reports a busy server like a limit, and only its words tell them apart.
+        if (UsageWords.IsServerBusy(message))
         {
+            return RunOutcome.Failure(message);
+        }
+
+        // What the agent reported is worth more than its words.
+        var state = State is AccountState.Unknown or AccountState.Ready ? UsageWords.Read(message) : State;
+        state = named == AccountState.Unknown || state is AccountState.UsedUp or AccountState.NoCredits ? state : named;
+        return state == AccountState.Unknown ? RunOutcome.Failure(message) : RunOutcome.NoUsage(message, state, ResetsAt);
+    }
+
+    /// <summary>Checks whether Codex stopped because the credits are used up.</summary>
+    /// <param name="reason">What Codex says.</param>
+    /// <returns>Whether it did.</returns>
+    private static bool NeedsCredits(JsonCursor reason) => reason.Is("workspace_owner_credits_depleted"u8) || reason.Is("workspace_member_credits_depleted"u8);
+
+    /// <summary>Checks whether a Codex account can pay for more than its plan.</summary>
+    /// <param name="credits">The credits.</param>
+    /// <returns>Whether it can.</returns>
+    private static bool HasCredits(JsonCursor credits) => credits["hasCredits"u8].Token == JsonTokenType.True || credits["unlimited"u8].Token == JsonTokenType.True;
+
+    /// <summary>Remembers the state of the account.</summary>
+    /// <param name="isReached">Whether the usage is used up.</param>
+    /// <param name="needsMoney">Whether somebody has to top the account up.</param>
+    private void Set(bool isReached, bool needsMoney)
+    {
+        if (!isReached)
+        {
+            State = AccountState.Unknown;
             return;
         }
 
-        IsReached = true;
+        if (ResetsAt > 0)
+        {
+            State = AccountState.UsedUp;
+            return;
+        }
+
+        State = needsMoney ? AccountState.NoCredits : AccountState.UsedUpForNow;
+    }
+
+    /// <summary>Reads one window of a Codex account.</summary>
+    /// <param name="window">The window.</param>
+    /// <returns>Whether it is fully used.</returns>
+    private bool ReadWindow(JsonCursor window)
+    {
+        if (window["usedPercent"u8].GetInt64() < Full)
+        {
+            return false;
+        }
+
         ResetsAt = Math.Max(ResetsAt, window["resetsAt"u8].GetInt64());
+        return true;
     }
 }

@@ -21,7 +21,7 @@ internal sealed class WireTests
     private const int FingerprintLength = 64;
 
     /// <summary>A load to send.</summary>
-    private static readonly NodeStatus _status = new(12.5, long.MaxValue, 5, 1, 2, 3, HostPressure.MemoryBound);
+    private static readonly NodeStatus _status = new(12.5, long.MaxValue, 5, 1, 2, 3, HostPressure.MemoryBound, 4);
 
     /// <summary>Limits to send.</summary>
     private static readonly NodeLimits _limits = new(4, 80, 1024, 512, PermissionLevel.AutoEdit);
@@ -52,11 +52,13 @@ internal sealed class WireTests
             ProjectId = Guid.NewGuid(),
             Commit = "abc",
             Attachments = [new("hash", "a.png", "image/png", LongPrompt)],
+            MasterHostId = Guid.NewGuid(),
         };
         var agent = new AgentInstallation("i", AgentKind.Codex, "Codex", "1", string.Empty, [new("m", "M", "d", IsDefault: true, ["low", "high"])], DateTimeOffset.UnixEpoch.AddDays(1))
         {
             Skills = [new("paint", "Paints")],
             Servers = ["files"],
+            Account = AccountState.NoCredits,
         };
 
         var received = WireCodec.ReadRequest(Encode(request, WireCodec.WriteRequest));
@@ -71,6 +73,17 @@ internal sealed class WireTests
         await Assert.That(copy.Skills).IsEquivalentTo(agent.Skills);
         await Assert.That(copy.Servers).IsEquivalentTo(agent.Servers);
         await Assert.That(copy.Models[0].Efforts).IsEquivalentTo(agent.Models[0].Efforts);
+    }
+
+    /// <summary>What an older version sends lacks the newer values at the end, and is still understood.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task OlderMessagesAreUnderstood()
+    {
+        var status = Encode(_status with { MaxAgents = 0 }, static (buffer, value) => WireCodec.WriteStatus(buffer, value));
+        await Assert.That(WireCodec.ReadStatus(status.AsSpan(0, status.Length - 1))).IsEqualTo(_status with { MaxAgents = 0 });
+        var catalog = Encode(new[] { new AgentInstallation("i", AgentKind.Codex, "Codex", "1", string.Empty, [], default) }, WireCodec.WriteCatalog);
+        await Assert.That(WireCodec.ReadCatalog(catalog.AsSpan(0, catalog.Length - 1))[0].Account).IsEqualTo(AccountState.Unknown);
     }
 
     /// <summary>A message that is cut short is reported as invalid, never as another failure.</summary>
@@ -98,17 +111,24 @@ internal sealed class WireTests
     }
 
     /// <summary>Tickets survive a round trip.</summary>
-    /// <param name="host">The host.</param>
+    /// <param name="hosts">The addresses, separated by spaces.</param>
     /// <returns>The test.</returns>
     [Test]
     [Arguments("build-server")]
     [Arguments("192.168.1.20")]
     [Arguments("fe80::1")]
-    internal async Task TicketsRoundTrip(string host)
+    [Arguments("192.168.1.20 build-server build-server.local")]
+    [Arguments("192.168.1.20 fe80::1")]
+    [Arguments("fe80::1 build-server")]
+    internal async Task TicketsRoundTrip(string hosts)
     {
-        var ticket = new PairingTicket(host, Port, Secrets.CreateCode(), new('A', FingerprintLength));
+        var ticket = PairingTicket.Create(hosts.Split(' '), Port, new('A', FingerprintLength));
         await Assert.That(PairingTicket.TryParse($"  {ticket}\n", out var copy)).IsTrue();
         await Assert.That(copy).IsEqualTo(ticket);
+        await Assert.That(copy!.Hosts).IsEquivalentTo(hosts.Split(' '), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+
+        // A master that only knows one address takes everything before the port for it.
+        await Assert.That(ticket.ToString()).StartsWith($"agentgrid://{(copy.Host.Contains(':') ? $"[{copy.Host}]" : copy.Host)}:{Port}#");
     }
 
     /// <summary>Text that is not a ticket is refused.</summary>
@@ -119,6 +139,9 @@ internal sealed class WireTests
     [Arguments("https://example.com#a.b")]
     [Arguments("agentgrid://host")]
     [Arguments("agentgrid://#a.b")]
+    [Arguments("agentgrid://one#a,,two.b")]
+    [Arguments("agentgrid://one,two#a.b")]
+    [Arguments("agentgrid://one#a,.b")]
     [Arguments("agentgrid://host:99999#a.b")]
     [Arguments("agentgrid://host:5000#a.")]
     internal async Task WrongTicketsAreRefused(string text) => await Assert.That(PairingTicket.TryParse(text, out _)).IsFalse();

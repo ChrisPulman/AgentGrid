@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -20,6 +21,24 @@ internal static class HostAddresses
 
     /// <summary>The value of these bits.</summary>
     private const int PrivateBits = 0b0100_0000;
+
+    /// <summary>The first number of an address that a machine has given itself, because no router did.</summary>
+    private const int UnmanagedStart = 169;
+
+    /// <summary>The second number of such an address.</summary>
+    private const int UnmanagedNext = 254;
+
+    /// <summary>The place of names in the list. They still work after a router has given this machine another number.</summary>
+    private const int NameRank = 1;
+
+    /// <summary>The place of a network without a way out.</summary>
+    private const int InnerRank = 2;
+
+    /// <summary>The place of an address that nobody has assigned.</summary>
+    private const int UnmanagedRank = 3;
+
+    /// <summary>The bits of an address.</summary>
+    private const int NumberBits = 32;
 
     /// <summary>Checks whether a connection comes over the network of Tailscale or from this machine.</summary>
     /// <param name="address">The address of this machine that the peer has called.</param>
@@ -42,10 +61,45 @@ internal static class HostAddresses
         return addresses.Length > 0 ? addresses[0] : string.Empty;
     }
 
+    /// <summary>Lists the addresses for a pairing code.</summary>
+    /// <param name="listening">The address the host listens on.</param>
+    /// <param name="isPrivate">Whether the host only accepts the network of Tailscale.</param>
+    /// <returns>The addresses. The most likely one comes first.</returns>
+    internal static string[] FindForPairing(string listening, bool isPrivate)
+    {
+        var all = Find(listening, isPrivate);
+        return all.Length > 0 ? all : [isPrivate ? Environment.MachineName : NodeSettings.LoopbackAddress];
+    }
+
+    /// <summary>Finds the local network that this machine reaches the others through.</summary>
+    /// <returns>The network, such as 192.168.1.0/24, or an empty string.</returns>
+    internal static string FindNetwork()
+    {
+        Span<byte> numbers = stackalloc byte[sizeof(uint)];
+        foreach (var network in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            var properties = network.GetIPProperties();
+            foreach (var item in properties.UnicastAddresses)
+            {
+                var isUseful = network.OperationalStatus == OperationalStatus.Up && properties.GatewayAddresses.Count > 0 && item.PrefixLength > 0;
+                if (!isUseful || item.Address.AddressFamily != AddressFamily.InterNetwork || !item.Address.TryWriteBytes(numbers, out _))
+                {
+                    continue;
+                }
+
+                var mask = uint.MaxValue << (NumberBits - item.PrefixLength);
+                BinaryPrimitives.WriteUInt32BigEndian(numbers, BinaryPrimitives.ReadUInt32BigEndian(numbers) & mask);
+                return $"{new IPAddress(numbers)}/{item.PrefixLength}";
+            }
+        }
+
+        return string.Empty;
+    }
+
     /// <summary>Lists the addresses.</summary>
     /// <param name="listening">The address the host listens on.</param>
     /// <param name="isPrivate">Whether to list only those of the network of Tailscale.</param>
-    /// <returns>The addresses. Empty when the host only accepts its own machine.</returns>
+    /// <returns>The addresses, the most likely ones first. Empty when the host only accepts its own machine.</returns>
     internal static string[] Find(string listening, bool isPrivate)
     {
         var address = IPAddress.Parse(listening);
@@ -54,7 +108,6 @@ internal static class HostAddresses
             return [];
         }
 
-        // The name still works after a router has given this machine another number.
         var name = Dns.GetHostName();
         string[] names = name.Contains('.') ? [name] : [name, $"{name}.local"];
         if (!address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any))
@@ -62,7 +115,7 @@ internal static class HostAddresses
             return [listening, .. names];
         }
 
-        List<string> found = [];
+        List<(int Rank, string Address)> found = [];
         foreach (var network in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (network.OperationalStatus == OperationalStatus.Up && network.NetworkInterfaceType != NetworkInterfaceType.Loopback)
@@ -71,13 +124,18 @@ internal static class HostAddresses
             }
         }
 
-        if (!isPrivate)
+        if (isPrivate)
         {
-            return [.. found, .. names];
+            _ = found.RemoveAll(static item => !IsPrivate(IPAddress.Parse(item.Address)));
+        }
+        else
+        {
+            found.AddRange(Array.ConvertAll(names, static item => (NameRank, item)));
         }
 
-        _ = found.RemoveAll(static item => !IsPrivate(IPAddress.Parse(item)));
-        return [.. found];
+        // The order of the networks can change, and the list must not look different then.
+        found.Sort(static (left, right) => (left.Rank, left.Address).CompareTo((right.Rank, right.Address)));
+        return [.. found.ConvertAll(static item => item.Address)];
     }
 
     /// <summary>Finds the address programs on this machine use.</summary>
@@ -89,18 +147,33 @@ internal static class HostAddresses
         return address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) ? NodeSettings.LoopbackAddress : listening;
     }
 
-    /// <summary>Adds the addresses of a network. Networks with a gateway come first, because virtual ones rarely have one.</summary>
+    /// <summary>Says how likely other machines reach an address. A network without a way out often only leads to the virtual machines on this one.</summary>
+    /// <param name="address">The address.</param>
+    /// <param name="hasGateway">Whether its network has a way out.</param>
+    /// <returns>The place in the list.</returns>
+    private static int Rate(IPAddress address, bool hasGateway)
+    {
+        if (hasGateway || IsPrivate(address))
+        {
+            return 0;
+        }
+
+        Span<byte> numbers = stackalloc byte[sizeof(uint)];
+        _ = address.TryWriteBytes(numbers, out _);
+        return (numbers[0], numbers[1]) == (UnmanagedStart, UnmanagedNext) ? UnmanagedRank : InnerRank;
+    }
+
+    /// <summary>Adds the addresses of a network.</summary>
     /// <param name="found">The addresses.</param>
     /// <param name="network">The network.</param>
-    private static void AddAddresses(List<string> found, NetworkInterface network)
+    private static void AddAddresses(List<(int Rank, string Address)> found, NetworkInterface network)
     {
         var properties = network.GetIPProperties();
-        var hasGateway = properties.GatewayAddresses.Count > 0;
         foreach (var item in properties.UnicastAddresses)
         {
             if (item.Address.AddressFamily == AddressFamily.InterNetwork)
             {
-                found.Insert(hasGateway ? 0 : found.Count, item.Address.ToString());
+                found.Add((Rate(item.Address, properties.GatewayAddresses.Count > 0), item.Address.ToString()));
             }
         }
     }

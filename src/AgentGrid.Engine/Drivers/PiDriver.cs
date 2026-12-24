@@ -12,7 +12,7 @@ namespace AgentGrid.Engine.Drivers;
 internal sealed class PiDriver(Func<AgentSpec, string, IEnumerable<string>, AgentProcess>? start = null) : IAgentDriver
 {
     /// <summary>What to do when Pi has no models.</summary>
-    private const string SignInHint = "Pi has no models yet. Sign in on this node first: pi auth login";
+    private const string SignInHint = "Pi has no models yet. Sign in on this node first. Open a terminal there and run: pi auth login";
 
     /// <summary>The arguments that every use of Pi needs.</summary>
     private static readonly string[] _serving = ["--mode", "rpc"];

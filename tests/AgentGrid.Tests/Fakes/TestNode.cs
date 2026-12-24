@@ -21,6 +21,9 @@ internal sealed class TestNode : IAsyncDisposable
     /// <summary>The host's folder.</summary>
     private readonly TestFolder _folder = new();
 
+    /// <summary>Reads the load of the host.</summary>
+    private readonly FakeSampler _sampler;
+
     /// <summary>The host.</summary>
     private NodeHost _host;
 
@@ -28,13 +31,23 @@ internal sealed class TestNode : IAsyncDisposable
     /// <param name="name">The host's name.</param>
     /// <param name="skills">The skills of its agent.</param>
     public TestNode(string name = "Host", params SkillInfo[] skills)
+        : this(new FakeSampler(), name, skills)
     {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="TestNode"/> class with a load.</summary>
+    /// <param name="sampler">Reads the load of the host.</param>
+    /// <param name="name">What the host is called.</param>
+    /// <param name="skills">What its agent can do.</param>
+    public TestNode(FakeSampler sampler, string name, params SkillInfo[] skills)
+    {
+        _sampler = sampler;
         Driver.Skills.AddRange(skills);
         Store = new(_folder.Path);
         LocalAgent[] agents = [new() { Kind = AgentKind.Claude, Name = $"Agent of {name}", Path = "fake" }];
         Settings = new() { Name = name, Port = 0, DefaultFolder = _folder.Path, Limits = _limits, Agents = agents, Orchestrator = _options };
         Store.SaveSettings(Settings);
-        _host = NodeHost.TryStart(_folder.Path, [Driver])!;
+        _host = NodeHost.TryStart(_folder.Path, [Driver], sampler: _sampler)!;
         Relay = new(_host.Endpoint.Port);
     }
 
@@ -69,7 +82,7 @@ internal sealed class TestNode : IAsyncDisposable
     internal async Task RestartAsync()
     {
         await _host.DisposeAsync().ConfigureAwait(false);
-        _host = NodeHost.TryStart(_folder.Path, [Driver])!;
+        _host = NodeHost.TryStart(_folder.Path, [Driver], sampler: _sampler)!;
         Relay.Target = _host.Endpoint.Port;
     }
 }

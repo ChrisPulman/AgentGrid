@@ -277,7 +277,7 @@ internal sealed class CodexDriver : IAgentDriver
     {
         if (root[JsonNames.Error].Exists)
         {
-            return (string.Empty, limit.Fail(root[JsonNames.Error][JsonNames.Message].GetString(), isLimit: false));
+            return (string.Empty, limit.Fail(root[JsonNames.Error][JsonNames.Message].GetString()));
         }
 
         return root[JsonNames.Id].GetInt64() == ThreadId
@@ -297,9 +297,18 @@ internal sealed class CodexDriver : IAgentDriver
         }
 
         var message = turn[JsonNames.Error][JsonNames.Message].GetString();
-        var isLimit = turn[JsonNames.Error]["codexErrorInfo"u8].Is("usageLimitExceeded"u8);
-        return limit.Fail(message.Length > 0 ? message : $"The turn was {turn[JsonNames.Status].GetString()}.", isLimit);
+        var kind = turn[JsonNames.Error]["codexErrorInfo"u8];
+        return limit.Fail(message.Length > 0 ? message : $"The turn was {turn[JsonNames.Status].GetString()}.", kind.Token == JsonTokenType.String ? ReadKind(kind.GetString()) : AccountState.Unknown);
     }
+
+    /// <summary>Reads what a kind of error says about the account.</summary>
+    /// <param name="kind">The kind of error.</param>
+    /// <returns>The state of the account.</returns>
+    private static AccountState ReadKind(string kind) => kind switch
+    {
+        "usageLimitExceeded" or "rateLimitExceeded" => AccountState.UsedUpForNow,
+        _ => kind.EndsWith("SpendLimitExceeded", StringComparison.Ordinal) ? AccountState.NoCredits : AccountState.Unknown,
+    };
 
     /// <summary>Reports a tool.</summary>
     /// <param name="item">The item that started.</param>

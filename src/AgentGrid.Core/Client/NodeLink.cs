@@ -63,8 +63,14 @@ internal sealed class NodeLink(
     /// <summary>The sender of the current connection.</summary>
     private volatile FrameSender? _sender;
 
+    /// <summary>How to reach the node, as far as this side knows it.</summary>
+    private volatile NodeEndpoint _endpoint = endpoint;
+
     /// <summary>The addresses the node had last. They change when a router or a network gives it another one.</summary>
-    private string[] _addresses = [];
+    private volatile string[] _addresses = [];
+
+    /// <summary>Ends the wait before the next attempt.</summary>
+    private volatile TaskCompletionSource _wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>When the last connection was lost.</summary>
     private long _lostAt;
@@ -74,6 +80,9 @@ internal sealed class NodeLink(
 
     /// <summary>Gets the state of the link.</summary>
     public IObservable<LinkStatus> Link => _link;
+
+    /// <summary>Gets the address that worked last, or an empty string.</summary>
+    public string Host { get; private set; } = string.Empty;
 
     /// <summary>Gets the node's identity once it is known.</summary>
     public IObservable<NodeIdentity?> Identity => _identity;
@@ -108,6 +117,14 @@ internal sealed class NodeLink(
 
     /// <summary>Starts connecting.</summary>
     internal void Start() => _loop = Task.Run(RunAsync);
+
+    /// <summary>Uses other addresses from the next attempt on. A connection that is open stays open.</summary>
+    /// <param name="next">How to reach the same node.</param>
+    internal void Move(NodeEndpoint next)
+    {
+        _endpoint = next;
+        _ = _wake.TrySetResult();
+    }
 
     /// <summary>Starts a run.</summary>
     /// <param name="request">The request.</param>
@@ -186,6 +203,12 @@ internal sealed class NodeLink(
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool RefreshCatalog() => TrySend(MessageKind.RefreshCatalog, 0, static (_, _) => { });
 
+    /// <summary>Tells the node that the account of an agent has usage again, because the user topped it up.</summary>
+    /// <param name="installationId">The agent.</param>
+    /// <returns>Whether the node is connected.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool UseAgain(string installationId) => TrySend(MessageKind.RefreshCatalog, installationId, static (buffer, id) => buffer.WriteString(id));
+
     /// <summary>Asks the host for something. The question outlives a short loss of the connection.</summary>
     /// <typeparam name="TState">The type of the state.</typeparam>
     /// <param name="call">What to ask for.</param>
@@ -220,12 +243,12 @@ internal sealed class NodeLink(
         }
     }
 
-    /// <summary>Shows that a connection is being made, unless the host refused the last one.</summary>
+    /// <summary>Shows that a connection is being made, unless the host refused the last one. Why the last one failed stays visible.</summary>
     private void AnnounceAttempt()
     {
         if (_link.Value.State != LinkState.Refused)
         {
-            _link.Value = new(LinkState.Connecting, string.Empty);
+            _link.Value = new(LinkState.Connecting, _link.Value.Reason);
         }
     }
 
@@ -254,7 +277,7 @@ internal sealed class NodeLink(
             try
             {
                 AnnounceAttempt();
-                await using var link = await NodeConnector.ConnectAsync(endpoint.With(_addresses), _id, _stop.Token).ConfigureAwait(false);
+                await using var link = await NodeConnector.ConnectAsync(_endpoint.With(_addresses), _id, _stop.Token).ConfigureAwait(false);
                 delay = 1;
                 await ServeAsync(link).ConfigureAwait(false);
             }
@@ -290,7 +313,13 @@ internal sealed class NodeLink(
     /// <returns>The number of seconds to wait next time.</returns>
     private async Task<int> WaitAsync(int seconds)
     {
-        await Task.Delay(TimeSpan.FromSeconds(seconds), timeProvider, _stop.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        // A new address that arrived in the meantime is tried at once.
+        _ = await Task.WhenAny(Task.Delay(TimeSpan.FromSeconds(seconds), timeProvider, _stop.Token), _wake.Task).ConfigureAwait(false);
+        if (_wake.Task.IsCompleted)
+        {
+            _wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
         return Math.Min(seconds * DelayGrowth, MaxDelaySeconds);
     }
 
@@ -306,6 +335,7 @@ internal sealed class NodeLink(
         try
         {
             _sender = link.Sender;
+            Host = link.Host;
             _addresses = link.Acceptance.Node.Addresses;
             _identity.Value = link.Acceptance.Node;
             _outbox.Open(link.Sender);
@@ -352,6 +382,13 @@ internal sealed class NodeLink(
             case MessageKind.Limits:
                 {
                     _limits.Value = WireCodec.ReadLimits(payload);
+                    break;
+                }
+
+            case MessageKind.Addresses:
+                {
+                    _addresses = WireCodec.ReadAddresses(payload);
+                    _identity.Value = _identity.Value! with { Addresses = _addresses };
                     break;
                 }
 

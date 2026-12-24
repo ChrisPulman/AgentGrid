@@ -7,13 +7,13 @@
              x:DataType="vm:NodeViewModel">
   <Button Classes="plain" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,6"
           Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Settings.Show}" CommandParameter="{Binding}"
-          ToolTip.Tip="{Binding Summary}">
+          AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Summary}">
     <DockPanel>
       <Border DockPanel.Dock="Right" Classes="rank" IsVisible="{Binding IsOrchestrator}" Margin="8,0,0,0" ToolTip.Tip="Orchestrator order">
         <TextBlock Text="{Binding RankText}" />
       </Border>
       <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="Not used" IsVisible="{Binding IsIdle}" VerticalAlignment="Center" Margin="8,0,0,0" />
-      <v:StatusDot Tone="{Binding Tone}" Margin="0,0,9,0" />
+      <v:NodeStateView />
       <StackPanel>
         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
         <TextBlock Classes="quiet" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />

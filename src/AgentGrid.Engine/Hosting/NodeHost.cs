@@ -2,7 +2,9 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Net.NetworkInformation;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using AgentGrid.Core.Client;
@@ -23,6 +25,15 @@ internal sealed class NodeHost : IAsyncDisposable
 {
     /// <summary>The seconds between two reports about each run.</summary>
     private const int ReportInterval = 5;
+
+    /// <summary>The seconds a changed network gets before its addresses are read.</summary>
+    private const int SettleSeconds = 3;
+
+    /// <summary>How often to look for a node that has to answer.</summary>
+    private const int MaxChecks = 4;
+
+    /// <summary>The time between these attempts.</summary>
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(1);
 
     /// <summary>How long agents may take to stop.</summary>
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(10);
@@ -55,7 +66,7 @@ internal sealed class NodeHost : IAsyncDisposable
     private readonly AgentInstaller _installer;
 
     /// <summary>Reads the host's load.</summary>
-    private readonly IHostSampler _sampler = HostSampler.Create();
+    private readonly IHostSampler _sampler;
 
     /// <summary>Keeps the host awake.</summary>
     private readonly IHostGuard _guard = HostGuard.Create();
@@ -66,6 +77,9 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <summary>Passes changed limits to the scheduler.</summary>
     private readonly IDisposable _limitChanges;
 
+    /// <summary>The seconds until the addresses are read again after a change of the network, or zero.</summary>
+    private int _settling;
+
     /// <summary>The node's background work.</summary>
     private Task _work = Task.CompletedTask;
 
@@ -73,17 +87,18 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <param name="store">The node's folder.</param>
     /// <param name="drivers">The supported agents.</param>
     /// <param name="install">Installs a missing agent.</param>
+    /// <param name="sampler">Reads the host's load.</param>
     /// <param name="processLock">The file that shows the node is running.</param>
-    private NodeHost(NodeStore store, IAgentDriver[] drivers, Func<AgentPackage, CancellationToken, Task> install, FileStream processLock)
+    private NodeHost(NodeStore store, IAgentDriver[] drivers, Func<AgentPackage, CancellationToken, Task> install, IHostSampler sampler, FileStream processLock)
     {
-        _lock = processLock;
+        (_lock, _sampler) = (processLock, sampler);
         var owner = new OwnerSettings(store);
         var settings = owner.Current;
         _certificate = NodeCertificate.Load(store);
         var version = typeof(NodeHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;
         var identity = new NodeIdentity(settings.Id, settings.Name, RuntimeInformation.RuntimeIdentifier, version, HostAddresses.Find(settings.Address, settings.IsPrivate));
         var limits = new NodeLimitsPolicy(store, settings.Limits);
-        var catalog = new AgentCatalog(owner, drivers, TimeProvider.System);
+        var catalog = new AgentCatalog(store, owner, drivers, TimeProvider.System);
         _files = new(store.FilesPath, TimeProvider.System);
         _promptFiles = new(store.AttachedPath, _files, TimeProvider.System);
         _workspaces = new(store.ProjectsPath, store.WorkPath, _files);
@@ -94,7 +109,7 @@ internal sealed class NodeHost : IAsyncDisposable
         var orchestrator = new OrchestratorService(identity, () => Endpoint, owner, store, grid, _files, TimeProvider.System);
         _installer = new(owner, drivers, install);
         var calls = new CallService(limits, _files, _workspaces, new(() => owner.Current.DefaultFolder), _installer);
-        _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator, calls);
+        _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator, calls, new(identity.Addresses));
         _limitChanges = limits.Current.Subscribe(scheduler.SetLimits);
         _server = new(_services, new(store, grid, TimeProvider.System), _certificate);
     }
@@ -117,6 +132,7 @@ internal sealed class NodeHost : IAsyncDisposable
         await _services.Orchestrator.SuspendAsync().ConfigureAwait(false);
         _services.Scheduler.CancelAll();
         await WaitForAgentsAsync().ConfigureAwait(false);
+        NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
         await _stop.CancelAsync().ConfigureAwait(false);
         await _work.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         await _services.Orchestrator.DisposeAsync().ConfigureAwait(false);
@@ -128,6 +144,7 @@ internal sealed class NodeHost : IAsyncDisposable
         await _workspaces.DisposeAsync().ConfigureAwait(false);
         _services.Catalog.Dispose();
         _services.Limits.Dispose();
+        _services.Addresses.Dispose();
         (_sampler as IDisposable)?.Dispose();
         _guard.Dispose();
         _certificate.Dispose();
@@ -139,8 +156,13 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <param name="folder">The node's folder.</param>
     /// <param name="drivers">The supported agents, or <see langword="null"/> for all of them.</param>
     /// <param name="install">Installs a missing agent, or <see langword="null"/> for the installers of the makers.</param>
+    /// <param name="sampler">Reads the load, or <see langword="null"/> to ask the operating system.</param>
     /// <returns>The node, or <see langword="null"/> when another process runs it.</returns>
-    internal static NodeHost? TryStart(string folder, IAgentDriver[]? drivers = null, Func<AgentPackage, CancellationToken, Task>? install = null)
+    internal static NodeHost? TryStart(
+        string folder,
+        IAgentDriver[]? drivers = null,
+        Func<AgentPackage, CancellationToken, Task>? install = null,
+        IHostSampler? sampler = null)
     {
         PrivateFile.CreateFolder(folder);
         var store = new NodeStore(folder);
@@ -156,7 +178,7 @@ internal sealed class NodeHost : IAsyncDisposable
 
         try
         {
-            var host = new NodeHost(store, drivers ?? AgentProducts.CreateDrivers(), install ?? PackageInstaller.InstallAsync, processLock);
+            var host = new NodeHost(store, drivers ?? AgentProducts.CreateDrivers(), install ?? PackageInstaller.InstallAsync, sampler ?? HostSampler.Create(), processLock);
             host.Start();
             return host;
         }
@@ -180,17 +202,41 @@ internal sealed class NodeHost : IAsyncDisposable
 
     /// <summary>Creates a code that lets a master use the node on this machine, whether or not it is running.</summary>
     /// <param name="folder">The node's folder.</param>
-    /// <param name="address">The address the master will use, or an empty string for this machine's name.</param>
+    /// <param name="address">The address the master will use, or an empty string for all of this machine's.</param>
     /// <returns>The code.</returns>
     internal static PairingTicket CreateTicket(string folder, string address)
     {
         var store = new NodeStore(folder);
         var settings = store.LoadSettings();
-        var tailscale = settings.IsPrivate ? HostAddresses.FindPrivate() : string.Empty;
-        var openAddress = tailscale.Length > 0 ? tailscale : Environment.MachineName;
-        var ownAddress = settings.Address == NodeSettings.LoopbackAddress ? NodeSettings.LoopbackAddress : openAddress;
-        var code = NodeAuthority.CreateOffer(store, TimeProvider.System);
-        return new(address.Length > 0 ? address : ownAddress, settings.Port, code, ReadEndpoint(folder).Fingerprint);
+        var hosts = address.Length > 0 ? new[] { address } : HostAddresses.FindForPairing(settings.Address, settings.IsPrivate);
+        var ticket = PairingTicket.Create(hosts, settings.Port, ReadEndpoint(folder).Fingerprint);
+        NodeAuthority.Offer(store, TimeProvider.System, ticket.Code);
+        return ticket;
+    }
+
+    /// <summary>Checks whether a node answers on this machine at the port that a pairing code names. It does not use the code up.</summary>
+    /// <param name="folder">The node's folder.</param>
+    /// <returns>What to do first, or an empty string when the code can be used.</returns>
+    internal static async Task<string> CheckAsync(string folder)
+    {
+        var endpoint = ReadEndpoint(folder);
+        using var timer = new PeriodicTimer(CheckInterval);
+        for (var attempt = 1; attempt < MaxChecks; attempt++)
+        {
+            try
+            {
+                await using var channel = await HostFinder.FindAsync(endpoint, CancellationToken.None).ConfigureAwait(false);
+                return string.Empty;
+            }
+            catch (IOException exception)
+            {
+                // A node that has just got another address needs a moment.
+                System.Diagnostics.Debug.WriteLine(exception.Message);
+                _ = await timer.WaitForNextTickAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+
+        return $"No AgentGrid node answers on port {endpoint.Port} of this computer, so the code does not work yet. Start AgentGrid here, or start it again when you have changed the port.";
     }
 
     /// <summary>Waits until the node is told to stop.</summary>
@@ -212,6 +258,7 @@ internal sealed class NodeHost : IAsyncDisposable
     private void Start()
     {
         _server.Start();
+        NetworkChange.NetworkAddressChanged += OnNetworkChanged;
         Endpoint = Endpoint with { Port = _server.Port };
         _work = Task.WhenAll(
             Task.Run(() => _server.RunAsync(_stop.Token)),
@@ -252,11 +299,17 @@ internal sealed class NodeHost : IAsyncDisposable
             {
                 _services.Limits.SetOwner(_services.Settings.Current.Limits);
                 _server.Listen(_services.Settings.Current.Address);
+                _server.UpdateAddresses();
                 _ = _services.Catalog.RefreshAsync(_stop.Token);
             }
             else if (!_server.IsListening)
             {
                 _server.Listen(_services.Settings.Current.Address);
+            }
+
+            if (Volatile.Read(ref _settling) > 0 && Interlocked.Decrement(ref _settling) == 0)
+            {
+                _server.UpdateAddresses();
             }
 
             seconds++;
@@ -269,6 +322,12 @@ internal sealed class NodeHost : IAsyncDisposable
             _server.DropRevoked();
         }
     }
+
+    /// <summary>Reads the addresses again soon. One change of a network raises this several times.</summary>
+    /// <param name="sender">The network.</param>
+    /// <param name="e">The change.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnNetworkChanged(object? sender, EventArgs e) => Interlocked.Exchange(ref _settling, SettleSeconds);
 
     /// <summary>Waits until the agents have stopped.</summary>
     /// <returns>A task that ends when no agent runs or time is up.</returns>

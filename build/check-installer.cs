@@ -46,7 +46,16 @@ await RequireAsync("RUNNING", "The service does not run after its installation."
 
 await RequireNodeAsync("The node does not answer after its installation.");
 
+// The rules stay with an update and go with AgentGrid.
+await RunAsync(node, "firewall", "open", "public");
+
+await RunAsync(node, "firewall");
+
+await RequireRulesAsync(isPresent: true, "The firewall has no rule for AgentGrid.");
+
 await SetupAsync("/i", args[1]);
+
+await RequireRulesAsync(isPresent: true, "The update has removed the firewall's rules.");
 
 await RequireAsync("RUNNING", "The service does not run after the update.");
 
@@ -75,6 +84,8 @@ if (!Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.Special
 await SetupAsync("/x", args[1]);
 
 await RequireAsync("1060", "The service is still there after AgentGrid was removed.");
+
+await RequireRulesAsync(isPresent: false, "The firewall's rules are still there after AgentGrid was removed.");
 
 if (File.Exists(node))
 {
@@ -112,6 +123,15 @@ static async Task RequireAsync(string state, string problem)
     }
 
     throw new InvalidOperationException(problem);
+}
+
+static async Task RequireRulesAsync(bool isPresent, string problem)
+{
+    var status = await Process.RunAsync("netsh", ["advfirewall", "firewall", "show", "rule", "name=AgentGrid Node"]);
+    if (status.ExitCode == 0 != isPresent)
+    {
+        throw new InvalidOperationException(problem);
+    }
 }
 
 static async Task RequireNodeAsync(string problem)

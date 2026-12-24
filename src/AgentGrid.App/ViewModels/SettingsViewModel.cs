@@ -25,17 +25,18 @@ internal sealed class SettingsViewModel : ViewModel
     /// <param name="local">This computer's node, or <see langword="null"/> when it has none.</param>
     public SettingsViewModel(LocalNode? local)
     {
-        Connect = new(local?.Tailnet ?? new Tailscale(), local?.Folder ?? string.Empty, () => Local?.Load());
+        Connect = new(local?.Tailnet ?? new Tailscale(), local?.Folder ?? string.Empty, OnShared);
         if (local is null)
         {
             return;
         }
 
         var store = new NodeStore(local.Folder);
-        Local = new(store);
+        Access = new(local.Access, local.Folder, local.IsEmbedded);
+        Local = new(store, CheckAccess);
         Agents = new(store, local.LoadRegistry);
-        Masters = new(local.Folder);
-        Startup = new(local.Startup, local.IsEmbedded);
+        Masters = new(local.Folder, Access);
+        Startup = new(local.Startup, local.IsEmbedded, CheckAccess);
         Place = local.IsEmbedded
             ? $"This computer's node runs inside AgentGrid and stops with it. Turn on Run the node on start-up under This computer to keep it running.\nFiles: {AgentGridPaths.Home}"
             : $"This computer's node runs as a program of its own.\nFiles: {AgentGridPaths.Home}";
@@ -57,7 +58,21 @@ internal sealed class SettingsViewModel : ViewModel
     public LocalMastersViewModel? Masters { get; }
 
     /// <summary>Gets or sets the known agents this computer does not have.</summary>
-    public MissingAgentsViewModel? Missing { get; set; }
+    public MissingAgentsViewModel? Missing
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value is not null && Agents is not null)
+            {
+                value.OnInstalled = Agents.Load;
+            }
+        }
+    }
+
+    /// <summary>Gets whether other computers can reach this one.</summary>
+    public AccessViewModel? Access { get; }
 
     /// <summary>Gets what starts with this computer.</summary>
     public StartupViewModel? Startup { get; }
@@ -91,8 +106,14 @@ internal sealed class SettingsViewModel : ViewModel
     public int Page
     {
         get;
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        set => Set(ref field, value);
+        set
+        {
+            // The folder of a node may have changed on the page of this computer.
+            if (Set(ref field, value) && value == NodesPage)
+            {
+                LoadFolder();
+            }
+        }
     }
 
     /// <summary>Gets or sets the node whose settings are shown.</summary>
@@ -101,10 +122,13 @@ internal sealed class SettingsViewModel : ViewModel
         get;
         set
         {
-            if (Set(ref field, value))
+            if (!Set(ref field, value))
             {
-                Raise(nameof(HasNode));
+                return;
             }
+
+            Raise(nameof(HasNode));
+            LoadFolder();
         }
     }
 
@@ -119,6 +143,8 @@ internal sealed class SettingsViewModel : ViewModel
         Masters?.Load();
         _ = Startup?.LoadAsync();
         IsOpen = true;
+        CheckAccess();
+        LoadFolder();
     }
 
     /// <summary>Shows the hosts.</summary>
@@ -160,5 +186,24 @@ internal sealed class SettingsViewModel : ViewModel
 
         var first = nodes.Count > 0 ? nodes[0] : null;
         Node = chosen is not null && nodes.Contains(chosen) ? chosen : first;
+    }
+
+    /// <summary>Asks the host of the chosen node for the folder of its setup, when that can be seen.</summary>
+    private void LoadFolder()
+    {
+        if (IsOpen && Node?.Folders is { } folders)
+        {
+            _ = folders.LoadAsync();
+        }
+    }
+
+    /// <summary>Checks whether other computers can reach this one.</summary>
+    private void CheckAccess() => _ = Access?.CheckAsync();
+
+    /// <summary>Shows the settings that let another computer in, and checks whether it can come.</summary>
+    private void OnShared()
+    {
+        Local?.Load();
+        _ = Access?.CheckCodeAsync();
     }
 }

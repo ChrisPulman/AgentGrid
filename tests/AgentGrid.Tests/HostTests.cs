@@ -104,7 +104,8 @@ internal sealed class HostTests
     internal async Task SwitchesChangeWhatStarts()
     {
         var startup = new FakeStartup { OpensAtSignIn = true };
-        var model = new StartupViewModel(startup, isEmbedded: true);
+        var changes = 0;
+        var model = new StartupViewModel(startup, isEmbedded: true, () => changes++);
         await model.LoadAsync();
         await Assert.That(model.IsAppOn).IsTrue();
         await Assert.That(model.IsNodeOn).IsFalse();
@@ -116,5 +117,6 @@ internal sealed class HostTests
         await Assert.That(startup.OpensAtSignIn).IsFalse();
         await Assert.That(await startup.IsNodeOnAsync()).IsTrue();
         await Assert.That(model.Message).Contains("takes over when you close AgentGrid");
+        await Assert.That(changes).IsEqualTo(1);
     }
 }

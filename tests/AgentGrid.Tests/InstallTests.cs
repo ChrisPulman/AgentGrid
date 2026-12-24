@@ -40,19 +40,56 @@ internal sealed class InstallTests
         await Assert.That(async () => await HostCalls.InstallAsync(master.Link, AgentKind.Claude, CancellationToken.None)).Throws<InvalidOperationException>();
         await Assert.That(async () => await HostCalls.InstallAsync(master.Link, AgentKind.Grok, CancellationToken.None)).Throws<InvalidOperationException>();
         await Assert.That(installed).HasSingleItem();
+    }
 
-        // The list in the settings shows the same, also when something fails.
-        var list = new MissingAgentsViewModel(master.Link);
+    /// <summary>The settings show an agent from the click until it is installed, one after the other, and why one failed.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task InstallationIsShown()
+    {
+        using var folder = new TestFolder();
+        new NodeStore(folder.Path).SaveSettings(CreateSettings(folder));
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = Start(folder, [], finish.Task);
+        await using var master = new TestMaster(host.Endpoint);
+        await master.ReadyAsync();
+        var installed = 0;
+        var list = new MissingAgentsViewModel(master.Link) { OnInstalled = () => installed++ };
         await list.ToggleAsync();
         await Assert.That(list.IsOpen).IsTrue();
-        await Assert.That(list.Items.Count).IsEqualTo(offers.Length);
-        await list.Items[IndexOf(list, AgentKind.Codex)].InstallAsync();
-        await Assert.That(list.Message).Contains(Codex);
-        await list.Items[IndexOf(list, AgentKind.Grok)].InstallAsync();
-        await Assert.That(list.Message).IsNotEmpty().And.DoesNotContain(Codex);
-        await Assert.That(list.IsReady).IsTrue();
+        var (codex, grok) = (list.Items[IndexOf(list, AgentKind.Codex)], list.Items[IndexOf(list, AgentKind.Grok)]);
+
+        var first = codex.InstallAsync();
+        await Assert.That(codex.IsBusy).IsTrue();
+        await Assert.That(codex.CanInstall).IsFalse();
+        await Assert.That(codex.Detail).StartsWith("Installing for 0:0");
+        var second = grok.InstallAsync();
+        await Assert.That(grok.Detail).StartsWith("Waiting");
+
+        // The list can be closed and opened again without losing sight of the installation.
+        await list.ToggleAsync();
+        await list.ToggleAsync();
+        await Assert.That(list.Items).Contains(codex).And.Contains(grok);
+
+        finish.SetResult();
+        await first;
+        await Assert.That(codex.IsInstalled).IsTrue();
+        await Assert.That(codex.IsBusy).IsFalse();
+        await Assert.That(codex.Detail).Contains(Codex);
+        await Assert.That(list.Items).Contains(codex);
+        await second;
+        await Assert.That(grok.HasFailed).IsTrue();
+        await Assert.That(grok.Detail).Contains("The installer failed.");
+        await Assert.That(grok.CanInstall).IsTrue();
+        await Assert.That(grok.Action).IsEqualTo("Try again");
+        await Assert.That(installed).IsEqualTo(1);
+
+        // What the user has not seen yet is still there when the list is opened again.
         await list.ToggleAsync();
         await Assert.That(list.IsOpen).IsFalse();
+        await list.ToggleAsync();
+        await Assert.That(list.Items).Contains(grok);
+        await Assert.That(grok.HasFailed).IsTrue();
     }
 
     /// <summary>The owner can keep masters from installing anything.</summary>
@@ -130,15 +167,16 @@ internal sealed class InstallTests
     /// <summary>Starts a host that only pretends to install.</summary>
     /// <param name="folder">The host's folder.</param>
     /// <param name="installed">Receives the names of the agents. Grok fails.</param>
+    /// <param name="finish">What the installer waits for.</param>
     /// <returns>The host.</returns>
-    private static NodeHost Start(TestFolder folder, List<string> installed) => NodeHost.TryStart(folder.Path, [new FakeDriver()], (package, _) =>
+    private static NodeHost Start(TestFolder folder, List<string> installed, Task? finish = null) => NodeHost.TryStart(folder.Path, [new FakeDriver()], async (package, _) =>
     {
+        await (finish ?? Task.CompletedTask);
         if (package.Kind == AgentKind.Grok)
         {
             throw new IOException("The installer failed.");
         }
 
         installed.Add(package.Name);
-        return Task.CompletedTask;
     })!;
 }

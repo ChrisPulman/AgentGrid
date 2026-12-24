@@ -10,7 +10,8 @@ namespace AgentGrid.App.ViewModels;
 
 /// <summary>Edits the settings that belong to the owner of this computer.</summary>
 /// <param name="store">The node's folder.</param>
-internal sealed class LocalNodeViewModel(NodeStore store) : ViewModel
+/// <param name="onSaved">Called when the settings are saved.</param>
+internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : ViewModel
 {
     /// <summary>Gets or sets the name of this computer.</summary>
     public string? Name { get; set => Set(ref field, value); }
@@ -74,7 +75,7 @@ internal sealed class LocalNodeViewModel(NodeStore store) : ViewModel
         var settings = store.LoadSettings();
         Name = settings.Name;
         Folder = settings.DefaultFolder;
-        IsShared = settings.Address != NodeSettings.LoopbackAddress;
+        IsShared = settings.IsShared;
         Port = settings.Port;
         MaxAgents = settings.Limits.MaxAgents;
         MaxProcessor = settings.Limits.MaxCpuPercent;
@@ -104,7 +105,7 @@ internal sealed class LocalNodeViewModel(NodeStore store) : ViewModel
         {
             Name = Name.Trim(),
             DefaultFolder = Path.GetFullPath(Folder),
-            Address = ChooseAddress(old.Address),
+            Address = ChooseAddress(old),
             Port = (int)(Port ?? old.Port),
             IsPrivate = IsPrivate,
             Awake = (AwakeMode)Awake,
@@ -115,6 +116,7 @@ internal sealed class LocalNodeViewModel(NodeStore store) : ViewModel
         store.SaveSettings(settings);
         var needsRestart = (old.Name, old.Port) != (settings.Name, settings.Port);
         Message = needsRestart ? "Saved. The name and the port change when AgentGrid or its service starts again." : "Saved.";
+        onSaved();
     }
 
     /// <summary>Reads the limits. An empty box keeps its old value.</summary>
@@ -139,16 +141,16 @@ internal sealed class LocalNodeViewModel(NodeStore store) : ViewModel
         TakeoverSeconds = (int)(Takeover ?? old.TakeoverSeconds),
     };
 
-    /// <summary>Chooses the address to listen on.</summary>
-    /// <param name="current">The address in the settings.</param>
+    /// <summary>Chooses the address to listen on. An address that already fits the choice stays, because the owner may have entered it.</summary>
+    /// <param name="old">The settings so far.</param>
     /// <returns>The address.</returns>
-    private string ChooseAddress(string current)
+    private string ChooseAddress(NodeSettings old)
     {
-        if (!IsShared)
+        if (old.IsShared == IsShared)
         {
-            return NodeSettings.LoopbackAddress;
+            return old.Address;
         }
 
-        return current == NodeSettings.LoopbackAddress ? NodeSettings.AnyAddress : current;
+        return IsShared ? NodeSettings.AnyAddress : NodeSettings.LoopbackAddress;
     }
 }

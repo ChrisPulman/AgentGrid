@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.AccessView"
+             x:ClassModifier="internal"
+             x:DataType="vm:AccessViewModel">
+  <StackPanel Spacing="8">
+    <Border Classes="notice" IsVisible="{Binding IsBlocked}">
+      <StackPanel Spacing="8">
+        <v:AdviceView Text="{Binding Advice}" />
+        <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsReady}">
+          <Button Classes="primary" Content="Open the firewall…" Command="{Binding OpenAsync}" IsVisible="{Binding CanOpen}" />
+          <Button Content="Check again" Command="{Binding CheckAsync}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+    <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+  </StackPanel>
+</UserControl>

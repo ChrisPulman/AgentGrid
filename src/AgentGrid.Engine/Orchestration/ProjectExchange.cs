@@ -50,7 +50,9 @@ internal sealed class ProjectExchange(
         }
 
         var root = await Repository.FindRootAsync(folder, cancellationToken).ConfigureAwait(false);
-        return root.Length == 0 ? null : new(state.Request.Project!.Id, state.Leader.HostId, root, FindInner(root, folder), files);
+        return root.Length == 0
+            ? null
+            : new(state.Request.Project!.Id, state.Leader.HostId, root, await Repository.FindInnerAsync(folder, cancellationToken).ConfigureAwait(false), files);
     }
 
     /// <summary>Adds the project to the request for a run.</summary>
@@ -139,16 +141,6 @@ internal sealed class ProjectExchange(
     /// <returns>A task that ends when they are forgotten.</returns>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal Task ForgetAsync(Guid runId) => Snapshot.ForgetAsync(root, $"{runId:N}", CancellationToken.None);
-
-    /// <summary>Finds the folder the user opened inside a repository.</summary>
-    /// <param name="root">The top folder.</param>
-    /// <param name="folder">The folder the user opened.</param>
-    /// <returns>The relative path, which is empty for the top folder.</returns>
-    private static string FindInner(string root, string folder)
-    {
-        var inner = Path.GetRelativePath(root, Path.GetFullPath(folder));
-        return inner is "." || inner.StartsWith("..", StringComparison.Ordinal) ? string.Empty : inner;
-    }
 
     /// <summary>Lists files in a sentence.</summary>
     /// <param name="text">The text.</param>

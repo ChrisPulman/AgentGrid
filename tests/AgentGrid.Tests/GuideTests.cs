@@ -4,6 +4,8 @@
 
 using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
+using AgentGrid.App.ViewModels;
+using AgentGrid.App.Views;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Settings;
 using AgentGrid.Tests.Fakes;
@@ -23,6 +25,27 @@ internal sealed class GuideTests
 
     /// <summary>A height that shows a short settings page.</summary>
     private const int PageWindow = 520;
+
+    /// <summary>A height that shows a node with its skills.</summary>
+    private const int NodeWindow = 700;
+
+    /// <summary>The size of the picture of one computer.</summary>
+    private const int BusyWidth = 400;
+
+    /// <summary>The height of the picture of one computer.</summary>
+    private const int BusyHeight = 210;
+
+    /// <summary>The space around it.</summary>
+    private const int Space = 16;
+
+    /// <summary>The free gigabytes of a busy computer.</summary>
+    private const int BusyMemory = 2;
+
+    /// <summary>The processor load of a busy computer.</summary>
+    private const int BusyProcessor = 96;
+
+    /// <summary>The folder the guide shows.</summary>
+    private const string Projects = "/home/sam/Projects";
 
     /// <summary>The leader and the three sub-tasks of the sample.</summary>
     private const int Lanes = 4;
@@ -87,7 +110,7 @@ internal sealed class GuideTests
         window.Height = StepWindow;
         await ConnectAsync(grid);
         var server = grid.Main.Hosts[1];
-        await Wait.UntilAsync(() => server.Summary.Contains("free", StringComparison.Ordinal) && grid.Main.Hosts[0].Summary.Contains("free", StringComparison.Ordinal));
+        await Wait.UntilAsync(() => server.Memory > 0 && grid.Main.Hosts[0].Memory > 0);
         await server.Missing.ToggleAsync();
         await Assert.That(server.Missing.IsOpen).IsTrue();
         window.Height = TallWindow;
@@ -95,19 +118,56 @@ internal sealed class GuideTests
         await server.Missing.ToggleAsync();
 
         settings.Show(settings.Nodes[0]);
-        window.Height = PageWindow;
+        var folders = settings.Nodes[0].Folders!;
+        await folders.LoadAsync();
+        folders.Default = Projects;
+        window.Height = NodeWindow;
         await Pictures.SaveAsync(window, "guide-node");
+        await Assert.That(folders.Default).IsEqualTo(Projects);
         window.Height = TallWindow;
 
         // The guide shows the usual values instead of the ones of this test.
         settings.Page = LocalPage;
         var local = settings.Local!;
         var usual = new NodeSettings();
-        (local.Folder, local.Port, local.MaxAgents) = ("/home/sam/Projects", usual.Port, usual.Limits.MaxAgents);
+        (local.Folder, local.Port, local.MaxAgents) = (Projects, usual.Port, usual.Limits.MaxAgents);
         (local.MaxProcessor, local.ReserveMemory) = (usual.Limits.MaxCpuPercent, usual.Limits.ReserveMemoryMegabytes);
         (local.IsShared, local.IsPrivate) = (true, true);
         await Pictures.SaveAsync(window, "guide-this-computer");
     });
+
+    /// <summary>A busy computer shows its load, and agents without usage show an empty battery.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task LoadIsExplained() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var grid = new GuideGrid(new(BusyMemory, BusyProcessor));
+        await grid.ReadyAsync();
+        var host = grid.Main.Hosts[0];
+        await Wait.UntilAsync(() => host.IsStrained);
+        var tomorrow = new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(1));
+        Spend(host.Nodes[0], AccountState.UsedUp, tomorrow);
+        Spend(host.Nodes[1], AccountState.NoCredits, tomorrow);
+        await Assert.That(host.Nodes[0].IsRefilling).IsTrue();
+        await Assert.That(host.Nodes[1].IsRefilling).IsFalse();
+        await Assert.That(host.Nodes[1].IsUsedUp).IsTrue();
+        var view = new HostView { DataContext = host, Margin = new(Space) };
+        var window = new Window { Width = BusyWidth, Height = BusyHeight, DataContext = grid.Main, Content = view };
+        window.Show();
+        await Pictures.SaveAsync(window, "guide-busy");
+        window.Close();
+    });
+
+    /// <summary>Uses up the account of an agent.</summary>
+    /// <param name="node">The agent.</param>
+    /// <param name="state">Why it is used up.</param>
+    /// <param name="until">When it has usage again.</param>
+    private static void Spend(NodeViewModel node, AccountState state, DateTimeOffset until)
+    {
+        node.Update(new(node.InstallationId, AgentKind.Codex, node.Name, "2.1", string.Empty, [], until) { Account = state });
+        node.ShowState(isOnline: true);
+    }
 
     /// <summary>Goes through the steps that connect two computers.</summary>
     /// <param name="grid">The sample.</param>
@@ -127,7 +187,7 @@ internal sealed class GuideTests
         await steps.SignInAsync();
         await Pictures.SaveAsync(grid.Window, "guide-connect-3");
 
-        // The code names the usual port. The test never opens a port to the network, so that the firewall has nothing to ask.
+        // The code names the usual port.
         var before = grid.Store.LoadSettings();
         grid.Store.SaveSettings(before with { Port = new NodeSettings().Port });
         await steps.NextAsync();

@@ -40,6 +40,9 @@ internal enum MessageKind
     /// <summary>Node to peer: everything up to a numbered <see cref="Confirm"/> has arrived and was handled.</summary>
     Confirmed = 15,
 
+    /// <summary>Node to master: the addresses at which the node can be reached now. Older masters skip it.</summary>
+    Addresses = 16,
+
     /// <summary>Master to node: start a run.</summary>
     StartRun = 20,
 

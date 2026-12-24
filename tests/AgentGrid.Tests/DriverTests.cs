@@ -70,7 +70,7 @@ internal sealed class DriverTests
         LocalAgent[] agents = [new() { Kind = AgentKind.Claude, Path = "one" }, new() { Kind = AgentKind.Codex, Path = "two" }, new() { Kind = AgentKind.Copilot, Path = "three" }];
         store.SaveSettings(new() { DefaultFolder = folder.Path, Agents = agents });
         IAgentDriver[] drivers = [new GuideDriver(AgentKind.Claude, Task.CompletedTask), new GuideDriver(AgentKind.Codex, Task.CompletedTask), new GuideDriver(AgentKind.Copilot, Task.CompletedTask)];
-        using var catalog = new AgentCatalog(new(store), drivers, TimeProvider.System);
+        using var catalog = new AgentCatalog(store, new(store), drivers, TimeProvider.System);
         AgentInstallation[] found = [];
         using var subscription = catalog.Installations.Subscribe(value => found = value);
         await catalog.RefreshAsync(CancellationToken.None);

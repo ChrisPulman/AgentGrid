@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
-using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.App.ViewModels;
@@ -11,7 +10,7 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Adds projects: a folder that a host has, or a repository to clone.</summary>
 /// <param name="owner">The hosts.</param>
 /// <param name="add">Opens the new project.</param>
-internal sealed class ProjectFinderViewModel(IProjectOwner owner, Action<ProjectInfo> add) : ViewModel
+internal sealed class ProjectFinderViewModel(IProjectOwner owner, Action<ProjectInfo> add) : FolderBrowserViewModel
 {
     /// <summary>Gets the owner of the hosts.</summary>
     public IProjectOwner Owner => owner;
@@ -22,39 +21,13 @@ internal sealed class ProjectFinderViewModel(IProjectOwner owner, Action<Project
         get;
         set
         {
-            if (Set(ref field, value) && value is not null)
+            if (!Set(ref field, value) || value is null)
             {
-                _ = BrowseAsync(string.Empty);
+                return;
             }
-        }
-    }
 
-    /// <summary>Gets or sets the folder.</summary>
-    public string Folder
-    {
-        get;
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        set => Set(ref field, value ?? string.Empty);
-    } = string.Empty;
-
-    /// <summary>Gets the folders inside the folder.</summary>
-    public FolderEntry[] Entries
-    {
-        get;
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private set => Set(ref field, value);
-    } = [];
-
-    /// <summary>Gets or sets the folder the user goes to.</summary>
-    public FolderEntry? Entry
-    {
-        get;
-        set
-        {
-            if (Set(ref field, value) && value is not null)
-            {
-                _ = BrowseAsync(value.Path);
-            }
+            Link = value.Link;
+            _ = BrowseAsync(string.Empty);
         }
     }
 
@@ -65,22 +38,6 @@ internal sealed class ProjectFinderViewModel(IProjectOwner owner, Action<Project
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         set => Set(ref field, value ?? string.Empty);
     } = string.Empty;
-
-    /// <summary>Gets what happens or went wrong.</summary>
-    public string Message
-    {
-        get;
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private set => Set(ref field, value);
-    } = string.Empty;
-
-    /// <summary>Gets a value indicating whether a host is at work.</summary>
-    public bool IsBusy
-    {
-        get;
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private set => Set(ref field, value);
-    }
 
     /// <summary>Starts with the first host that answers.</summary>
     internal void Open()
@@ -93,18 +50,14 @@ internal sealed class ProjectFinderViewModel(IProjectOwner owner, Action<Project
         Message = Host is null ? "No host is online." : string.Empty;
     }
 
-    /// <summary>Goes to the folder the user typed.</summary>
-    /// <returns>A task that ends when the folder is shown.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal Task GoAsync() => BrowseAsync(Folder);
-
     /// <summary>Opens the folder as a project.</summary>
     /// <returns>A task that ends when the project is open.</returns>
     internal async Task UseFolderAsync()
     {
-        if (await RunAsync(new(ProjectAction.Read, Folder)) is { } answer)
+        var host = Host;
+        if (await RunAsync(new(ProjectAction.Read, Folder)) is { } answer && host is not null)
         {
-            Add(answer);
+            Add(host, answer);
         }
     }
 
@@ -118,65 +71,25 @@ internal sealed class ProjectFinderViewModel(IProjectOwner owner, Action<Project
             return;
         }
 
+        // The user may look at another host in the meantime.
+        var host = Host;
         Message = "Cloning…";
-        if (await RunAsync(new(ProjectAction.Clone, Folder) { Name = Address.Trim() }) is not { } answer)
+        if (await RunAsync(new(ProjectAction.Clone, Folder) { Name = Address.Trim() }) is not { } answer || host is null)
         {
             return;
         }
 
         Address = string.Empty;
-        Add(answer);
-    }
-
-    /// <summary>Shows a folder of the host.</summary>
-    /// <param name="folder">The folder, or an empty string for the host's default folder.</param>
-    /// <returns>A task that ends when it is shown.</returns>
-    private async Task BrowseAsync(string folder)
-    {
-        if (await RunAsync(new(ProjectAction.Browse, folder)) is not { } answer)
-        {
-            return;
-        }
-
-        Folder = answer.Folder;
-        Entries = answer.Entries;
+        Add(host, answer);
     }
 
     /// <summary>Opens a project.</summary>
+    /// <param name="host">The host that has it.</param>
     /// <param name="answer">What the host says about it.</param>
-    private void Add(ProjectAnswer answer)
+    private void Add(HostViewModel host, ProjectAnswer answer)
     {
         var name = Path.GetFileName(answer.Folder.TrimEnd('/', '\\').Replace('\\', '/'));
-        add(new(Guid.NewGuid(), name.Length > 0 ? name : answer.Folder, answer.State?.Remote ?? string.Empty, [new(Host!.Saved.Id, answer.Folder)]));
+        add(new(Guid.NewGuid(), name.Length > 0 ? name : answer.Folder, answer.State?.Remote ?? string.Empty, [new(host.Saved.Id, answer.Folder)]));
         Message = $"{name} is open.";
-    }
-
-    /// <summary>Asks the host.</summary>
-    /// <param name="command">The command.</param>
-    /// <returns>The answer, or <see langword="null"/> when it did not work.</returns>
-    private async Task<ProjectAnswer?> RunAsync(ProjectCommand command)
-    {
-        if (Host is not { } host)
-        {
-            Message = "Choose a host first.";
-            return null;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var answer = await HostCalls.RunProjectAsync(host.Link, command, CancellationToken.None);
-            Message = answer.Problem;
-            return answer.Problem.Length == 0 ? answer : null;
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException)
-        {
-            Message = exception.Message;
-            return null;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
     }
 }

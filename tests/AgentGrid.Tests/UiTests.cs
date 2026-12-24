@@ -6,14 +6,20 @@ using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
+using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Security;
+using AgentGrid.Engine.Network;
 using AgentGrid.Engine.Settings;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using ReactiveUI.Primitives;
 using ReactiveUI.Primitives.Concurrency;
 
@@ -28,6 +34,18 @@ internal sealed class UiTests
 
     /// <summary>The name of the second host.</summary>
     private const string Server = "Build server";
+
+    /// <summary>The address of a machine for itself.</summary>
+    private const string Loopback = "127.0.0.1";
+
+    /// <summary>An address no computer has.</summary>
+    private const string FarAway = "192.0.2.1";
+
+    /// <summary>The space between the parts of a small window.</summary>
+    private const int Space = 16;
+
+    /// <summary>The width and height of a small window.</summary>
+    private const int SmallWindow = 780;
 
     /// <summary>A height that shows a whole settings page.</summary>
     private const int TallWindow = 1500;
@@ -52,9 +70,9 @@ internal sealed class UiTests
         using var folder = new TestFolder();
         var store = new MasterStore(folder.Path);
         var remote = south.Endpoint;
-        var settings = new MasterSettings { Hosts = [new(south.Settings.Id, Server, "127.0.0.1", south.Relay.Port, remote.Fingerprint, remote.Token)] };
+        var settings = new MasterSettings { Hosts = [new(south.Settings.Id, Server, Loopback, south.Relay.Port, remote.Fingerprint, remote.Token)] };
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
-        var local = new LocalNode(null, north.Folder, north.Settings.Id, Studio, north.Endpoint) { Startup = new FakeStartup(), Tailnet = new FakeTailnet() };
+        var local = CreateLocal(north, north.Endpoint);
         await using var main = new MainViewModel(store, settings, themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -95,11 +113,23 @@ internal sealed class UiTests
         await using var node = new TestNode(Studio);
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
-        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint) { Startup = new FakeStartup(), Tailnet = new FakeTailnet() };
-        await using var main = new MainViewModel(new(folder.Path), new(), themes, local, AvaloniaScheduler.Instance);
+        var local = CreateLocal(node, node.Endpoint);
+        var settings = new MasterSettings { Hosts = [new(Guid.NewGuid(), Server, FarAway, 1, node.Endpoint.Fingerprint, node.Endpoint.Token)] };
+        await using var main = new MainViewModel(new(folder.Path), settings, themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
         await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+
+        // A code that ends up in the program that created it is not used up.
+        main.Ticket = PairingTicket.Create(node.Endpoint.Hosts, node.Endpoint.Port, node.Endpoint.Fingerprint).ToString();
+        await main.PairAsync();
+        await Assert.That(main.PairingMessage).Contains("belongs to this computer");
+        await Assert.That(main.Hosts.Count).IsEqualTo(settings.Hosts.Length + 1);
+
+        // The address of a machine for itself is not told to others, because it leads elsewhere there.
+        await Assert.That(main.Hosts[0].DescribeFor(main.Hosts[1]).Addresses).IsEmpty();
+        await Assert.That(main.Hosts[1].DescribeFor(main.Hosts[0]).Addresses).IsEquivalentTo([FarAway]);
+        await Assert.That(main.Hosts[0].DescribeFor(main.Hosts[0]).Addresses).IsEquivalentTo([Loopback]);
 
         main.Composer.Prompt = $"{FakeDriver.PlanMark}{{\"tasks\":[{{\"id\":\"a\",\"title\":\"Write a file\",\"prompt\":\"{FakeDriver.AskPrompt}\"}}]}}\n";
         await main.SendAsync();
@@ -114,6 +144,43 @@ internal sealed class UiTests
         window.Close();
     });
 
+    /// <summary>This computer goes on with the user's work while it is very busy and says so, and an agent without credits says that until it is used again.</summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task BusyComputerStaysInTheGrid() => HeadlessApp.RunAsync(async () =>
+    {
+        await using var node = new TestNode(FakeSampler.Exhausted, Studio);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, CreateLocal(node, node.Endpoint), AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1 && main.Hosts[0].IsStrained);
+        var (host, agent) = (main.Hosts[0], main.Orchestrators[0]);
+        await Assert.That(host.Summary).Contains("Your own work still starts here");
+
+        main.Composer.Prompt = "work anyway";
+        await main.SendAsync();
+        await Wait.UntilAsync(() => !main.Threads[0].IsActive);
+        await Assert.That(main.Threads[0].Main.Phase).IsEqualTo(RunPhase.Completed);
+
+        (node.Driver.Failure, node.Driver.Account) = (RunFailure.UsageLimit, AccountState.NoCredits);
+        main.StartNew();
+        main.Composer.Prompt = "and once more";
+        await main.SendAsync();
+        await Wait.UntilAsync(() => agent.IsUsedUp);
+        await Assert.That(agent.Summary).IsEqualTo("Out of credits");
+        await Pictures.SaveAsync(window, "busy-light");
+        main.Settings.Show(agent);
+        await Pictures.SaveAsync(window, "used-up-light");
+        node.Driver.Failure = RunFailure.None;
+        await Assert.That(agent.ToString()).Contains("Out of credits");
+        agent.UseAgain();
+        await Wait.UntilAsync(() => agent.IsReady);
+        window.Close();
+    });
+
     /// <summary>A task goes on after its host was restarted, and the app shows all of it although the host counts from one again.</summary>
     /// <returns>A task that ends with the test.</returns>
     [Test]
@@ -123,7 +190,7 @@ internal sealed class UiTests
         await using var node = new TestNode(Studio);
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
-        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint with { Port = node.Relay.Port }) { Startup = new FakeStartup(), Tailnet = new FakeTailnet() };
+        var local = CreateLocal(node, node.Endpoint with { Port = node.Relay.Port });
         await using var main = new MainViewModel(new(folder.Path), new(), themes, local, AvaloniaScheduler.Instance);
         await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
         node.Driver.IsStuck = true;
@@ -155,7 +222,7 @@ internal sealed class UiTests
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
         var store = new MasterStore(folder.Path);
-        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint) { Startup = new FakeStartup(), Tailnet = new FakeTailnet() };
+        var local = CreateLocal(node, node.Endpoint);
         await using var main = new MainViewModel(store, new(), themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -217,7 +284,7 @@ internal sealed class UiTests
         node.Driver.Skills.Add(new("painting", "Paints a picture"));
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
-        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint) { Startup = new FakeStartup(), Tailnet = new FakeTailnet() };
+        var local = CreateLocal(node, node.Endpoint);
         await using var main = new MainViewModel(new(folder.Path), new(), themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -257,9 +324,9 @@ internal sealed class UiTests
         await using var south = new TestNode(Server);
         using var folder = new TestFolder();
         var remote = south.Endpoint;
-        var saved = new MasterSettings { Hosts = [new(south.Settings.Id, Server, "127.0.0.1", remote.Port, remote.Fingerprint, remote.Token)] };
+        var saved = new MasterSettings { Hosts = [new(south.Settings.Id, Server, Loopback, remote.Port, remote.Fingerprint, remote.Token)] };
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
-        var local = new LocalNode(null, north.Folder, north.Settings.Id, Studio, north.Endpoint) { LoadRegistry = RegistrySample.LoadAsync, Startup = new FakeStartup(), Tailnet = new FakeTailnet() };
+        var local = CreateLocal(north, north.Endpoint);
         await using var main = new MainViewModel(new(folder.Path), saved, themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -269,6 +336,7 @@ internal sealed class UiTests
 
         // A node of the grid opens its settings.
         settings.Show(settings.Nodes[1]);
+        await Wait.UntilAsync(() => settings.Node!.Folders!.Default == south.Folder);
         await Pictures.SaveAsync(window, "settings-node-light");
         SetOrder(main);
         main.MoveUp(settings.Nodes[1]);
@@ -299,6 +367,113 @@ internal sealed class UiTests
         window.Close();
     });
 
+    /// <summary>The folder of a node comes from the setup of its computer until the user chooses another one there, with the mouse or the keyboard.</summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task FolderIsChosen() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await master.ReadyAsync();
+        var inner = Directory.CreateDirectory(Path.Combine(node.Folder, "first", "second")).FullName;
+        var folders = new NodeFolderViewModel(master.Link);
+        await folders.LoadAsync();
+        await Assert.That(folders.Hint).StartsWith(node.Folder);
+
+        var saved = 0;
+        var model = new NodeViewModel(node.Settings.Id, master.Catalog[0], null, () => saved++) { Folders = folders };
+        var view = new NodeSettingsView { DataContext = model };
+        var window = new Window { Width = SmallWindow, Height = SmallWindow, Content = view };
+        window.Show();
+        Click(view.FindControl<Button>("FolderButton")!);
+        await Wait.UntilAsync(() => folders.Folder == node.Folder && !folders.IsBusy);
+
+        // The arrow keys only choose, and Enter opens.
+        var panel = (StackPanel)((Flyout)view.FindControl<Button>("FolderButton")!.Flyout!).Content!;
+        var list = panel.Children[1].FindControl<ListBox>("List")!;
+        list.SelectedItem = Array.Find(folders.Entries, static entry => entry.Name == "first");
+        await Assert.That(folders.Folder).IsEqualTo(node.Folder);
+        window.UpdateLayout();
+
+        // Only an active window passes keys on to the control that has the focus.
+        window.Activate();
+        Dispatcher.UIThread.RunJobs();
+        _ = list.ContainerFromItem(list.SelectedItem!)!.Focus();
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        await Wait.UntilAsync(() => folders.Folder == Path.GetDirectoryName(inner) && !folders.IsBusy);
+        await folders.EnterAsync(Array.Find(folders.Entries, static entry => entry.Name == "second")!);
+        await Pictures.SaveAsync(window, "folder");
+        Click(view.FindControl<Button>("UseFolderButton")!);
+        await Assert.That(model.WorkingDirectory).IsEqualTo(inner);
+        await Assert.That(saved).IsEqualTo(1);
+
+        // The user goes elsewhere before the first answer, and stays there.
+        var late = model.BrowseAsync();
+        folders.Folder = node.Folder;
+        await folders.GoAsync();
+        await late;
+        await Assert.That(folders.Folder).IsEqualTo(node.Folder);
+
+        // A folder that is gone is said, and the user starts at the one from the setup.
+        Directory.Delete(inner);
+        await model.BrowseAsync();
+        await Assert.That(folders.Folder).IsEqualTo(node.Folder);
+        await Assert.That(folders.Message).IsNotEmpty();
+        model.ResetFolder();
+        await Assert.That(model.HasFolder).IsFalse();
+        window.Close();
+    });
+
+    /// <summary>The user sees that the firewall is in the way and can open it, and sees an agent while it is installed.</summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task WhatHappensIsShown() => HeadlessApp.RunAsync(static async () =>
+    {
+        // No node runs in this folder, so nothing listens on the address.
+        using var folder = new TestFolder();
+        new NodeStore(folder.Path).SaveSettings(new() { DefaultFolder = folder.Path, Address = NodeSettings.AnyAddress });
+        var access = new AccessViewModel(new FakeAccess { Status = FirewallStatus.Closed(new NodeSettings().Port, isPublic: true) }, folder.Path, isEmbedded: true);
+        await access.CheckAsync();
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await master.ReadyAsync();
+        var missing = new MissingAgentsViewModel(master.Link);
+        await missing.ToggleAsync();
+        missing.Items[0].ShowProgress(TimeSpan.FromMinutes(1));
+        missing.Items[1].ShowWaiting();
+        missing.Items[^1].ShowResult(isInstalled: true, "It is installed. Sign in to it once on that computer: open a terminal and run: agent login");
+        var panel = new StackPanel { Margin = new(Space), Spacing = Space };
+        panel.Children.Add(new AccessView { DataContext = access });
+        panel.Children.Add(new MissingAgentsView { DataContext = missing });
+        var window = new Window { Width = SmallWindow, Height = SmallWindow, Content = panel };
+        window.Show();
+        await Pictures.SaveAsync(window, "notices");
+        await Assert.That(missing.Items[1].State).IsEqualTo("Waiting");
+        await Assert.That(missing.Items[^1].State).IsEqualTo("Installed");
+        await access.OpenAsync();
+        await Assert.That(access.IsBlocked).IsFalse();
+        window.Close();
+    });
+
+    /// <summary>Describes this computer without anything that would change it.</summary>
+    /// <param name="node">Its node.</param>
+    /// <param name="endpoint">How to reach the node.</param>
+    /// <returns>This computer.</returns>
+    private static LocalNode CreateLocal(TestNode node, NodeEndpoint endpoint) => new(null, node.Folder, node.Settings.Id, Studio, endpoint)
+    {
+        LoadRegistry = RegistrySample.LoadAsync,
+        Startup = new FakeStartup(),
+        Tailnet = new FakeTailnet(),
+        Access = new FakeAccess(),
+    };
+
+    /// <summary>Clicks a button the way a screen reader does, with everything that a click of the mouse does.</summary>
+    /// <param name="button">The button.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Click(Button button) => new ButtonAutomationPeer(button).Invoke();
+
     /// <summary>Goes through the steps that connect two computers.</summary>
     /// <param name="window">The window.</param>
     /// <param name="steps">The steps.</param>
@@ -315,9 +490,10 @@ internal sealed class UiTests
         await steps.InstallAsync();
         await Pictures.SaveAsync(window, "connect-tailscale-light");
         await steps.SignInAsync();
-        await steps.NextAsync();
 
-        // The test never opens a port to the network, so that the firewall has nothing to ask.
+        // This is another way to write the address of this machine for itself, so the test never opens a port to the network.
+        node.Store.SaveSettings(node.Settings with { Address = "127.1" });
+        await steps.NextAsync();
         await Assert.That(node.Store.LoadSettings().IsPrivate).IsTrue();
         node.Store.SaveSettings(node.Settings);
         await Pictures.SaveAsync(window, "connect-code-light");
@@ -360,12 +536,12 @@ internal sealed class UiTests
         await Assert.That(local.Message).Contains("does not exist");
         local.Folder = node.Folder;
         local.MaxAgents = 1;
-        local.IsShared = true;
+
+        // The test never opens a port to the network.
+        await Assert.That(local.IsShared).IsFalse();
         local.Save();
         await Assert.That(node.Store.LoadSettings().Limits.MaxAgents).IsEqualTo(1);
-        await Assert.That(node.Store.LoadSettings().Address).IsEqualTo(NodeSettings.AnyAddress);
-        local.IsShared = false;
-        local.Save();
+        await Assert.That(node.Store.LoadSettings().IsShared).IsFalse();
         (agents.Name, agents.Program, agents.Home) = (Second, Environment.ProcessPath, node.Folder);
         agents.Add();
         await Assert.That(agents.Message).IsEmpty();
@@ -375,7 +551,7 @@ internal sealed class UiTests
         await Assert.That(node.Store.LoadSettings().DisabledAgents).HasSingleItem();
         added.Remove();
         await Assert.That(node.Store.LoadSettings().Agents).HasSingleItem();
-        masters.CreateCode();
+        await masters.CreateCodeAsync();
         await Assert.That(masters.Code).StartsWith("agentgrid://");
     }
 

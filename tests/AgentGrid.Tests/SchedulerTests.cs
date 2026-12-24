@@ -52,6 +52,31 @@ internal sealed class SchedulerTests
         await Assert.That(Phase(scheduler, first)).IsEqualTo(RunPhase.Running);
     }
 
+    /// <summary>The work of the user at this computer starts although it is busy, up to the agents at a time, and is never stopped for memory.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task OwnWorkIsNotHeldBack()
+    {
+        var time = new ManualTime();
+        using var scheduler = new RunScheduler(HoldAsync, static _ => { }, _limits with { MaxAgents = 1 }, time, Processors);
+        using var follower = new FrameSender(Stream.Null);
+        scheduler.SetLoad(_critical);
+        var foreign = Submit(scheduler, follower, Guid.Empty, 0);
+        var own = Submit(scheduler, follower, Guid.Empty, 0, Guid.NewGuid());
+        var next = Submit(scheduler, follower, Guid.Empty, 0, Guid.NewGuid());
+        await Wait.UntilAsync(() => Phase(scheduler, own) == RunPhase.Running);
+
+        time.Advance(_patience);
+        scheduler.SetLoad(_critical);
+        await Assert.That(Phase(scheduler, own)).IsEqualTo(RunPhase.Running);
+        await Assert.That(Phase(scheduler, foreign)).IsEqualTo(RunPhase.Queued);
+        await Assert.That(Phase(scheduler, next)).IsEqualTo(RunPhase.Queued);
+
+        scheduler.Cancel(own);
+        await Wait.UntilAsync(() => Phase(scheduler, next) == RunPhase.Running);
+        await Assert.That(Phase(scheduler, foreign)).IsEqualTo(RunPhase.Queued);
+    }
+
     /// <summary>An orchestrator that was replaced cannot start more work.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -83,12 +108,13 @@ internal sealed class SchedulerTests
     /// <param name="follower">The peer.</param>
     /// <param name="task">The task.</param>
     /// <param name="epoch">How often the task has changed hands.</param>
+    /// <param name="master">The host at which the user sits, when it is this one.</param>
     /// <returns>The run.</returns>
-    private static Guid Submit(RunScheduler scheduler, FrameSender follower, Guid task, int epoch)
+    private static Guid Submit(RunScheduler scheduler, FrameSender follower, Guid task, int epoch, Guid master = default)
     {
         var id = Guid.NewGuid();
         scheduler.Submit(
-            new(id, "a", "b", string.Empty, string.Empty, PermissionLevel.Full, Path.GetTempPath(), string.Empty, "go", string.Empty, task, epoch),
+            new(id, "a", "b", string.Empty, string.Empty, PermissionLevel.Full, Path.GetTempPath(), string.Empty, "go", string.Empty, task, epoch) { MasterHostId = master },
             follower);
         return id;
     }

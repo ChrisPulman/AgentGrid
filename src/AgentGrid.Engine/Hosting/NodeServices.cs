@@ -7,6 +7,7 @@ using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Orchestration;
 using AgentGrid.Engine.Runs;
 using AgentGrid.Engine.Settings;
+using ReactiveUI.Primitives.Signals;
 
 namespace AgentGrid.Engine.Hosting;
 
@@ -19,6 +20,7 @@ namespace AgentGrid.Engine.Hosting;
 /// <param name="Grid">The other hosts.</param>
 /// <param name="Orchestrator">The tasks.</param>
 /// <param name="Calls">The calls that have one answer.</param>
+/// <param name="Addresses">The addresses at which other machines can reach the host now.</param>
 internal sealed record NodeServices(
     OwnerSettings Settings,
     NodeIdentity Identity,
@@ -27,13 +29,25 @@ internal sealed record NodeServices(
     RunScheduler Scheduler,
     GridDirectory Grid,
     OrchestratorService Orchestrator,
-    CallService Calls)
+    CallService Calls,
+    StateSignal<string[]> Addresses)
 {
-    /// <summary>Fills in the values a request leaves to the host.</summary>
+    /// <summary>Fills in the values a request leaves to the host, and drops what the peer may not claim.</summary>
+    /// <param name="access">Who hands the run in.</param>
     /// <param name="request">The request.</param>
     /// <returns>The complete request.</returns>
-    internal RunRequest Complete(RunRequest request) =>
-        request.WorkingDirectory.Length > 0 || request.ProjectId != Guid.Empty ? request : request with { WorkingDirectory = Settings.Current.DefaultFolder };
+    internal RunRequest Complete(PeerAccess access, RunRequest request) => request with
+    {
+        WorkingDirectory = request.WorkingDirectory.Length > 0 || request.ProjectId != Guid.Empty ? request.WorkingDirectory : Settings.Current.DefaultFolder,
+        MasterHostId = access.IsOwn && request.MasterHostId == Identity.Id ? Identity.Id : Guid.Empty,
+    };
+
+    /// <summary>Drops from a task what the peer may not claim. Only the user of this host can say that they sit at it.</summary>
+    /// <param name="access">Who hands the task in.</param>
+    /// <param name="request">The task.</param>
+    /// <returns>The task as this host accepts it.</returns>
+    internal TaskRequest Complete(PeerAccess access, TaskRequest request) =>
+        access.IsOwn || request.MasterHostId != Identity.Id ? request : request with { MasterHostId = Guid.Empty };
 
     /// <summary>Lists the runs and tasks this host remembers.</summary>
     /// <returns>The runs and tasks.</returns>

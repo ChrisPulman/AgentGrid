@@ -57,7 +57,8 @@ internal sealed class PeerHosts(
             var members = grid.ListMembers();
             foreach (var (id, host) in _hosts)
             {
-                if (id != self.Id && !Array.Exists(members, member => ReferenceEquals(member, host.Member)) && _hosts.TryRemove(id, out _))
+                // A host keeps its link and its work when only its addresses change.
+                if (id != self.Id && !(Array.Find(members, member => member.HostId == id) is { } member && host.TryMove(member)) && _hosts.TryRemove(id, out _))
                 {
                     await host.DisposeAsync().ConfigureAwait(false);
                 }
@@ -128,8 +129,7 @@ internal sealed class PeerHosts(
             return;
         }
 
-        var endpoint = new NodeEndpoint(member.Addresses, member.Port, member.Fingerprint, member.Token);
-        _ = _hosts.TryAdd(member.HostId, new(member, endpoint, onRuns, timeProvider));
+        _ = _hosts.TryAdd(member.HostId, new(member, onRuns, timeProvider));
     }
 
     /// <summary>Checks whether each host has answered or cannot be reached.</summary>

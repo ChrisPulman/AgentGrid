@@ -21,6 +21,15 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>The bytes in a gigabyte.</summary>
     private const double Gigabyte = 1024 * 1024 * 1024;
 
+    /// <summary>The percentage from which a computer counts as very busy.</summary>
+    private const double Strained = 90;
+
+    /// <summary>The processor load below which it no longer does. The gap keeps the display calm while the load goes up and down.</summary>
+    private const double RelaxedProcessor = 80;
+
+    /// <summary>The used memory below which it no longer does. Memory changes more slowly than the load.</summary>
+    private const double RelaxedMemory = 85;
+
     /// <summary>The value of a full bar.</summary>
     private const double Full = 100;
 
@@ -35,6 +44,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
     /// <summary>The subscriptions to the connection.</summary>
     private readonly MultipleDisposable _subscriptions;
+
+    /// <summary>The folders of the host.</summary>
+    private readonly NodeFolderViewModel _folders;
 
     /// <summary>What the host says about itself.</summary>
     private NodeIdentity? _identity;
@@ -54,6 +66,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         Feed = new(saved.Id, inbox);
         _link = new(saved.ToEndpoint(), Feed, TimeProvider.System);
         Missing = new(_link);
+        _folders = new(_link);
         _subscriptions = new(
             _link.Identity.WitnessOn(sequencer).Subscribe(OnIdentity),
             _link.Limits.WitnessOn(sequencer).Subscribe(OnLimits),
@@ -108,6 +121,24 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>Gets the used memory in percent.</summary>
     public double Memory { get; private set => Set(ref field, value); }
 
+    /// <summary>Gets the processor load in words.</summary>
+    public string ProcessorText { get; private set => Set(ref field, value); } = "CPU";
+
+    /// <summary>Gets the used memory in words.</summary>
+    public string MemoryText { get; private set => Set(ref field, value); } = "Memory";
+
+    /// <summary>Gets the current usage of the computer in words.</summary>
+    public string LoadText { get; private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the processors have next to nothing left.</summary>
+    public bool IsProcessorStrained { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets a value indicating whether the memory is nearly used up.</summary>
+    public bool IsMemoryStrained { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets a value indicating whether the computer is so busy that everything on it takes longer.</summary>
+    public bool IsStrained { get; private set => Set(ref field, value); }
+
     /// <summary>Gets or sets the most agents at a time.</summary>
     public decimal? MaxAgents { get; set => Set(ref field, value); }
 
@@ -119,6 +150,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
     /// <summary>Gets or sets the most access.</summary>
     public PermissionLevel MaxPermission { get; set => Set(ref field, value); }
+
+    /// <summary>Gets a value indicating whether the host runs on this machine, also when it is not this computer's own.</summary>
+    private bool IsHere => IsLocal || Saved.Address == Loopback;
 
     /// <summary>Gets or sets the memory set aside for each agent.</summary>
     private int AgentMemory { get; set; }
@@ -144,19 +178,36 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Remove() => _owner.Remove(this);
 
-    /// <summary>Describes the host for the other hosts.</summary>
-    /// <returns>The host.</returns>
-    internal GridHost ToGridHost()
+    /// <summary>Describes the host for another host.</summary>
+    /// <param name="target">The other host.</param>
+    /// <returns>The host. It has no addresses when the other one cannot reach it.</returns>
+    internal GridHost DescribeFor(HostViewModel target)
     {
-        // The address the master uses is known to work, so it comes first.
-        List<string> addresses = [.. _identity?.Addresses ?? []];
-        if (!addresses.Contains(Saved.Address))
+        // The address the master uses is known to work, so it comes first. The one of this machine for itself leads elsewhere on every other machine.
+        List<string> addresses = [];
+        foreach (var address in Saved.ToEndpoint().With(_identity?.Addresses ?? []).Hosts)
         {
-            addresses.Insert(Saved.Address == Loopback ? addresses.Count : 0, Saved.Address);
+            if (address != Loopback || target.IsHere)
+            {
+                addresses.Add(address);
+            }
         }
 
         return new(Saved.Id, Name, [.. addresses], Saved.Port, Saved.Fingerprint);
     }
+
+    /// <summary>Describes another computer.</summary>
+    /// <param name="pressure">What holds new agents back.</param>
+    /// <param name="agents">The agents in words.</param>
+    /// <param name="free">The free memory in words.</param>
+    /// <returns>The words and their tone.</returns>
+    private static (string Summary, Tone Tone) Describe(HostPressure pressure, string agents, string free) => pressure switch
+    {
+        HostPressure.Critical => ($"Out of memory, {free}", Tone.Bad),
+        HostPressure.MemoryBound => ($"{agents}, limited by memory", Tone.Warning),
+        HostPressure.ProcessorBound => ($"{agents}, limited by processor", Tone.Warning),
+        _ => (agents, Tone.Good),
+    };
 
     /// <summary>Shows who the host is.</summary>
     /// <param name="identity">The host's identity.</param>
@@ -169,19 +220,21 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
         _identity = identity;
         Name = identity.Name;
-        Place = $"{identity.Platform}, AgentGrid {identity.Version.Split('+')[0]}, {Saved.Address}:{Saved.Port}";
         foreach (var node in Nodes)
         {
             node.HostName = Name;
         }
 
-        if (Saved.Addresses.AsSpan().SequenceEqual(identity.Addresses))
+        // The next start begins with the address that works now. A host that accepts no others for a while still has its old ones later.
+        var addresses = identity.Addresses.Length > 0 ? identity.Addresses : Saved.Addresses;
+        var saved = Saved with { Addresses = addresses, LastAddress = _link.Host.Length > 0 ? _link.Host : Saved.LastAddress };
+        var isSame = saved.LastAddress == Saved.LastAddress && saved.Addresses.AsSpan().SequenceEqual(Saved.Addresses);
+        Saved = isSame ? Saved : saved;
+        Place = $"{identity.Platform}, AgentGrid {identity.Version.Split('+')[0]}, {(Saved.LastAddress.Length > 0 ? Saved.LastAddress : Saved.Address)}:{Saved.Port}";
+        if (!isSame)
         {
-            return;
+            _owner.Save(Saved);
         }
-
-        Saved = Saved with { Addresses = identity.Addresses };
-        _owner.Save(Saved);
     }
 
     /// <summary>Shows the limits in force.</summary>
@@ -227,7 +280,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
             if (known is null)
             {
-                Nodes.Add(new(Saved.Id, agent, _owner.FindSetup(Saved.Id, agent.Id), _owner.OnNodesChanged) { HostName = Name });
+                Nodes.Add(new(Saved.Id, agent, _owner.FindSetup(Saved.Id, agent.Id), _owner.OnNodesChanged) { HostName = Name, Folders = _folders, Link = _link });
             }
             else
             {
@@ -250,21 +303,32 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         IsBusy = status.Running + status.Queued > 0;
         Processor = status.CpuPercent;
         Memory = Full - (Full * status.AvailableMemory / status.TotalMemory);
-        var free = (status.AvailableMemory / Gigabyte).ToString("0.0", CultureInfo.CurrentCulture);
+        (ProcessorText, MemoryText) = ($"CPU {Processor:0}%", $"Memory {Memory:0}%");
+        LoadText = $"{ProcessorText}, {MemoryText}";
+        IsProcessorStrained = Processor >= (IsProcessorStrained ? RelaxedProcessor : Strained);
+        IsMemoryStrained = Memory >= (IsMemoryStrained ? RelaxedMemory : Strained);
+        IsStrained = IsProcessorStrained || IsMemoryStrained || status.Pressure == HostPressure.Critical;
+        var free = $"{(status.AvailableMemory / Gigabyte).ToString("0.0", CultureInfo.CurrentCulture)} GB free";
         var waiting = status.Queued > 0 ? $", {status.Queued} waiting" : string.Empty;
-        Summary = status.Pressure switch
+
+        // An older node does not say how many agents it takes, and holds everything back.
+        (Summary, Tone) = IsLocal && status.MaxAgents > 0
+            ? DescribeOwn(status, $"{status.Running} of {Math.Max(status.Capacity, status.MaxAgents)} agents{waiting}, {free}")
+            : Describe(status.Pressure, $"{status.Running} of {status.Capacity} agents{waiting}, {free}", free);
+    }
+
+    /// <summary>Describes this computer. The work of its user never waits for it to calm down, so its load is only news.</summary>
+    /// <param name="status">The load.</param>
+    /// <param name="agents">The agents in words.</param>
+    /// <returns>The words and their tone.</returns>
+    private (string Summary, Tone Tone) DescribeOwn(in NodeStatus status, string agents)
+    {
+        if (!IsStrained)
         {
-            HostPressure.Critical => $"Out of memory, {free} GB free",
-            HostPressure.MemoryBound => $"{status.Running} of {status.Capacity} agents{waiting}, limited by memory",
-            HostPressure.ProcessorBound => $"{status.Running} of {status.Capacity} agents{waiting}, limited by processor",
-            _ => $"{status.Running} of {status.Capacity} agents{waiting}, {free} GB free",
-        };
-        Tone = status.Pressure switch
-        {
-            HostPressure.Critical => Tone.Bad,
-            HostPressure.Calm => Tone.Good,
-            _ => Tone.Warning,
-        };
+            return (agents, Tone.Good);
+        }
+
+        return (status.Running < status.MaxAgents ? $"{agents}. Your own work still starts here." : agents, Tone.Warning);
     }
 
     /// <summary>Shows the state of the connection.</summary>
@@ -272,10 +336,11 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     private void OnLink(LinkStatus link)
     {
         IsOnline = link.State == LinkState.Online;
+        (IsProcessorStrained, IsMemoryStrained, IsStrained) = (IsProcessorStrained && IsOnline, IsMemoryStrained && IsOnline, IsStrained && IsOnline);
         (Summary, Tone) = link.State switch
         {
             LinkState.Online => ("Connected", Tone.Good),
-            LinkState.Connecting => ("Connecting…", Tone.Idle),
+            LinkState.Connecting => (string.IsNullOrEmpty(link.Reason) ? "Connecting…" : $"Offline: {link.Reason} Trying again…", Tone.Idle),
             LinkState.Refused => ($"Refused: {link.Reason}", Tone.Bad),
             _ => (string.IsNullOrEmpty(link.Reason) ? "Offline" : $"Offline: {link.Reason}", Tone.Idle),
         };

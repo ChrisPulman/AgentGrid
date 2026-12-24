@@ -1,11 +1,22 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
              xmlns:vm="using:AgentGrid.App.ViewModels"
              x:Class="AgentGrid.App.Views.NodeSettingsView"
              x:ClassModifier="internal"
              x:DataType="vm:NodeViewModel">
   <StackPanel Spacing="8" MaxWidth="560" HorizontalAlignment="Stretch">
     <TextBlock Classes="title" Text="{Binding Heading}" />
+    <v:AdviceView Text="{Binding Summary}" IsVisible="{Binding !IsReady}" />
+    <Border Classes="notice" IsVisible="{Binding IsUsedUp}">
+      <DockPanel>
+        <PathIcon Classes="used" Classes.refilling="{Binding IsRefilling}" Data="{StaticResource EmptyIcon}" Margin="0,3,12,0" VerticalAlignment="Top" />
+        <StackPanel Spacing="8">
+          <TextBlock Text="{Binding UsageAdvice}" TextWrapping="Wrap" />
+          <Button Content="Use again" Command="{Binding UseAgain}" IsVisible="{Binding CanUseAgain}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
     <TextBlock Classes="quiet" Text="These settings apply to work from this grid only. The agent's own setup stays as it is." TextWrapping="Wrap" />
     <CheckBox IsChecked="{Binding IsWorker}" Content="Orchestrators may give work to this node" />
     <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
@@ -16,12 +27,46 @@
       <TextBlock Grid.Row="2" Text="Access" VerticalAlignment="Center" />
       <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding Permission}" HorizontalAlignment="Stretch" AutomationProperties.Name="Access" />
       <TextBlock Grid.Row="3" Text="Folder without a project" VerticalAlignment="Center" />
-      <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding WorkingDirectory, UpdateSourceTrigger=LostFocus}" PlaceholderText="The host's default folder" AutomationProperties.Name="Folder" />
+      <DockPanel Grid.Row="3" Grid.Column="1">
+        <Button x:Name="FolderButton" DockPanel.Dock="Right" Content="Choose…" Command="{Binding BrowseAsync}" Margin="8,0,0,0" ToolTip.Tip="Shows the folders of the computer this node runs on">
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <StackPanel Width="420" Spacing="8">
+                <TextBlock Classes="title" Text="{Binding HostName, StringFormat='Folder on {0}'}" />
+                <v:FolderBrowserView DataContext="{Binding Folders}" />
+                <Button x:Name="UseFolderButton" Classes="primary" Content="Use this folder" IsEnabled="{Binding !Folders.IsBusy}" />
+                <TextBlock Classes="quiet" Text="{Binding Folders.Message}" TextWrapping="Wrap" IsVisible="{Binding Folders.Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button DockPanel.Dock="Right" Content="Reset" Command="{Binding ResetFolder}" IsVisible="{Binding HasFolder}" Margin="8,0,0,0" ToolTip.Tip="Uses the folder from the node's own setup again" />
+        <TextBox Text="{Binding WorkingDirectory, UpdateSourceTrigger=LostFocus}" PlaceholderText="{Binding Folders.Hint}" AutomationProperties.Name="Folder" />
+      </DockPanel>
       <TextBlock Grid.Row="4" Text="Instructions" Margin="0,8,0,0" />
       <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Instructions, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="200"
                PlaceholderText="Added to every task" AutomationProperties.Name="Instructions" />
     </Grid>
-    <TextBlock Classes="section" Text="Skills and MCP servers" Margin="0,8,0,0" />
-    <SelectableTextBlock Text="{Binding Tools}" TextWrapping="Wrap" FontSize="12" />
+    <DockPanel Margin="0,8,0,0">
+      <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="{Binding Tools.Summary}" />
+      <TextBlock Classes="section" Text="Skills and MCP servers" />
+    </DockPanel>
+    <TextBox Text="{Binding Tools.Search}" PlaceholderText="Search" IsVisible="{Binding Tools.HasItems}" AutomationProperties.Name="Search the skills and MCP servers of this node" />
+    <Border Classes="box" Padding="4" IsVisible="{Binding Tools.HasItems}">
+      <ListBox Classes="files" ItemsSource="{Binding Tools.Items}" MaxHeight="340" AutomationProperties.Name="Skills and MCP servers of this node">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ToolEntry">
+            <DockPanel ToolTip.Tip="{Binding Detail}">
+              <Border Classes="tag" DockPanel.Dock="Right" IsVisible="{Binding IsServer}"><TextBlock Text="MCP server" /></Border>
+              <StackPanel>
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="quiet" Text="{Binding Description}" TextTrimming="CharacterEllipsis" MaxLines="1" IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+            </DockPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+    <TextBlock Classes="quiet" Text="This agent has not reported any." IsVisible="{Binding !Tools.HasItems}" />
   </StackPanel>
 </UserControl>

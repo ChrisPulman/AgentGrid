@@ -42,6 +42,9 @@ internal sealed class LocalNode(NodeHost? host, string folder, Guid id, string n
     /// <summary>Gets the private network between computers in different places.</summary>
     public ITailnet Tailnet { get; init; } = new Tailscale();
 
+    /// <summary>Gets what knows whether other computers can reach the node.</summary>
+    public INetworkAccess Access { get; init; } = new SystemNetworkAccess();
+
     /// <inheritdoc/>
     public ValueTask DisposeAsync() => host?.DisposeAsync() ?? ValueTask.CompletedTask;
 

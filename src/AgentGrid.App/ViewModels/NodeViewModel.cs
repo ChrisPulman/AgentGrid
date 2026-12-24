@@ -3,7 +3,9 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
+using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.App.ViewModels;
@@ -11,6 +13,9 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Shows one node: an agent on a host, and how the grid uses it.</summary>
 internal sealed class NodeViewModel : ViewModel
 {
+    /// <summary>What to do when the user does not wait for the reset.</summary>
+    private const string Early = "If you top it up earlier, choose Use again.";
+
     /// <summary>The entry that leaves the choice to the agent.</summary>
     private const string OwnChoice = "Agent's default";
 
@@ -19,6 +24,9 @@ internal sealed class NodeViewModel : ViewModel
 
     /// <summary>The agent.</summary>
     private AgentInstallation _agent;
+
+    /// <summary>Whether the host is connected.</summary>
+    private bool _isOnline = true;
 
     /// <summary>Whether values are being loaded.</summary>
     private bool _isLoading = true;
@@ -54,16 +62,14 @@ internal sealed class NodeViewModel : ViewModel
     /// <summary>Gets what the host publishes about the agent.</summary>
     public AgentInstallation Agent => _agent;
 
-    /// <summary>Gets the skills and MCP servers in words.</summary>
-    public string Tools
-    {
-        get
-        {
-            var servers = _agent.Servers.Length == 0 ? "None" : string.Join(", ", _agent.Servers);
-            var skills = _agent.Skills.Length == 0 ? "None" : string.Join(", ", Array.ConvertAll(_agent.Skills, static skill => skill.Name));
-            return $"MCP servers: {servers}\nSkills: {skills}";
-        }
-    }
+    /// <summary>Gets the skills and MCP servers.</summary>
+    public ToolListViewModel Tools { get; } = new();
+
+    /// <summary>Gets the folders of the host.</summary>
+    public NodeFolderViewModel? Folders { get; init; }
+
+    /// <summary>Gets the connection to its host.</summary>
+    public NodeLink? Link { get; init; }
 
     /// <summary>Gets the agent's identifier on the host.</summary>
     public string InstallationId => _agent.Id;
@@ -102,6 +108,21 @@ internal sealed class NodeViewModel : ViewModel
     /// <summary>Gets the color of the state.</summary>
     public Tone Tone { get; private set => Set(ref field, value); }
 
+    /// <summary>Gets a value indicating whether its account has no usage left, so that it gets no work.</summary>
+    public bool IsUsedUp { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets a value indicating whether the account gets new usage by itself, so that nobody has to pay.</summary>
+    public bool IsRefilling { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets a value indicating whether the user can say that the account has usage again. An older host does not listen to that.</summary>
+    public bool CanUseAgain => IsUsedUp && _agent.Account != AccountState.Unknown;
+
+    /// <summary>Gets the name and the state, for a screen reader.</summary>
+    public string Label => $"{Name}, {Summary}";
+
+    /// <summary>Gets what the user can do about an account that is used up, or an empty string.</summary>
+    public string UsageAdvice { get; private set => Set(ref field, value); } = string.Empty;
+
     /// <summary>Gets or sets the model.</summary>
     public string? Model { get; set => Change(ref field, value); }
 
@@ -112,7 +133,18 @@ internal sealed class NodeViewModel : ViewModel
     public PermissionLevel Permission { get; set => Change(ref field, value); }
 
     /// <summary>Gets or sets the folder on the host.</summary>
-    public string WorkingDirectory { get; set => Change(ref field, value ?? string.Empty); } = string.Empty;
+    public string WorkingDirectory
+    {
+        get;
+        set
+        {
+            Change(ref field, value ?? string.Empty);
+            Raise(nameof(HasFolder));
+        }
+    } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the user chose another folder than the one from the host's setup.</summary>
+    public bool HasFolder => WorkingDirectory.Length > 0;
 
     /// <summary>Gets or sets the standing instructions.</summary>
     public string Instructions { get; set => Change(ref field, value ?? string.Empty); } = string.Empty;
@@ -157,6 +189,21 @@ internal sealed class NodeViewModel : ViewModel
     /// <summary>Gets a value indicating whether it can take work now.</summary>
     public bool IsReady => Tone is Tone.Good;
 
+    /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
+    /// <returns>The words to read.</returns>
+    public override string ToString() => $"{Name}, {HostName}, {Summary}";
+
+    /// <summary>Shows the folders of the host, starting with the one that is used now.</summary>
+    /// <returns>A task that ends when they are shown.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task BrowseAsync() => Folders?.OpenAsync(WorkingDirectory) ?? Task.CompletedTask;
+
+    /// <summary>Uses the folder that is shown.</summary>
+    internal void UseFolder() => WorkingDirectory = Folders is { Folder.Length: > 0 } folders ? folders.Folder : WorkingDirectory;
+
+    /// <summary>Goes back to the folder from the host's setup.</summary>
+    internal void ResetFolder() => WorkingDirectory = string.Empty;
+
     /// <summary>Applies what the host reports about the agent.</summary>
     /// <param name="agent">The agent.</param>
     internal void Update(AgentInstallation agent)
@@ -169,7 +216,7 @@ internal sealed class NodeViewModel : ViewModel
         UpdateEfforts(effort);
         _isLoading = false;
         Raise(nameof(Heading));
-        Raise(nameof(Tools));
+        Tools.Update(agent);
         ShowState(isOnline: true);
     }
 
@@ -177,17 +224,35 @@ internal sealed class NodeViewModel : ViewModel
     /// <param name="isOnline">Whether its host is connected.</param>
     internal void ShowState(bool isOnline)
     {
+        _isOnline = isOnline;
         var now = TimeProvider.System.GetUtcNow();
+        var until = _agent.LimitedUntil.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
         (Summary, Tone) = _agent switch
         {
             _ when !isOnline => ("Host offline", Tone.Idle),
             { IsUsable: false, Problem: AgentInstallation.Checking } => ("Checking…", Tone.Idle),
             { IsUsable: false } => (_agent.Problem, Tone.Bad),
-            _ when !_agent.IsAvailable(now) => ($"Usage limit until {_agent.LimitedUntil.ToLocalTime():g}", Tone.Warning),
-            _ => (Model == OwnChoice || Model is null ? "Default model" : Model, Tone.Good),
+            _ when _agent.IsAvailable(now) => (Model == OwnChoice || Model is null ? "Default model" : Model, Tone.Good),
+            { Account: AccountState.NoCredits } => ("Out of credits", Tone.Bad),
+            { Account: AccountState.UsedUpForNow } => ($"No usage left, next try {until}", Tone.Warning),
+            _ => ($"No usage left until {until}", Tone.Warning),
         };
+        IsUsedUp = isOnline && _agent.IsUsable && !_agent.IsAvailable(now);
+        IsRefilling = IsUsedUp && _agent.Account != AccountState.NoCredits;
+        UsageAdvice = _agent.Account switch
+        {
+            _ when !IsUsedUp => string.Empty,
+            AccountState.NoCredits => $"The account of this agent is out of credits or over its spend limit. Top it up, and then choose Use again. AgentGrid tries it again at {until}.",
+            AccountState.UsedUpForNow => $"The account of this agent has no usage left, and the agent did not say until when. AgentGrid tries it again at {until}. {Early}",
+            _ => $"The account of this agent has no usage left until {until}. It gets no work until then. {(CanUseAgain ? Early : string.Empty)}",
+        };
+        Raise(nameof(CanUseAgain));
+        Raise(nameof(Label));
         Raise(nameof(IsReady));
     }
+
+    /// <summary>Tells the host that the account has usage again.</summary>
+    internal void UseAgain() => _ = Link?.UseAgain(InstallationId);
 
     /// <summary>Creates the profile a task uses.</summary>
     /// <returns>The profile.</returns>
@@ -221,7 +286,7 @@ internal sealed class NodeViewModel : ViewModel
     /// <param name="field">The value.</param>
     /// <param name="value">The new value.</param>
     /// <param name="name">The property.</param>
-    private void Change<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string name = "")
+    private void Change<T>(ref T field, T value, [CallerMemberName] string name = "")
     {
         if (!Set(ref field, value, name) || _isLoading)
         {
@@ -233,7 +298,7 @@ internal sealed class NodeViewModel : ViewModel
             _isLoading = true;
             UpdateEfforts(Effort);
             _isLoading = false;
-            ShowState(isOnline: true);
+            ShowState(_isOnline);
         }
 
         _onChanged();

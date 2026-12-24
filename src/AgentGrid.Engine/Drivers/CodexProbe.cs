@@ -75,7 +75,7 @@ internal sealed class CodexProbe
     /// <param name="version">The version.</param>
     /// <returns>The description.</returns>
     internal AgentInstallation Describe(AgentSpec agent, string version) =>
-        new(agent.Id, agent.Kind, agent.Name, version, _problem, _models, _limit.LimitedUntil) { Skills = _skills, Servers = _servers };
+        new(agent.Id, agent.Kind, agent.Name, version, _problem, _models, _limit.LimitedUntil) { Account = _limit.State, Skills = _skills, Servers = _servers };
 
     /// <summary>Reads the models.</summary>
     /// <param name="list">A cursor on the list.</param>
@@ -110,7 +110,7 @@ internal sealed class CodexProbe
         {
             case AccountId when result["requiresOpenaiAuth"u8].Token == JsonTokenType.True && !result["account"u8].Exists:
                 {
-                    _problem = "Sign in to Codex on this node first.";
+                    _problem = "Sign in to Codex on this node first. Open a terminal there and run: codex login";
                     break;
                 }
 
@@ -118,6 +118,7 @@ internal sealed class CodexProbe
                 {
                     // An account that is not a subscription has no limits to read. That is fine.
                     _limit.ReadCodex(result["rateLimits"u8]);
+                    _limit.ReadCodexPermission(result["ordinaryUsageAllowed"u8]);
                     break;
                 }
 

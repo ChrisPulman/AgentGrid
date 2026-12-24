@@ -84,7 +84,7 @@ internal sealed class AgentInstaller(
             var package = Find(kind);
             await install(package, cancellationToken).ConfigureAwait(false);
             return AgentLocator.FindAll(settings.Current, drivers).Exists(agent => agent.Kind == kind)
-                ? $"{package.Name} is installed. Sign in to it once on that computer: open a terminal and run {package.SignIn}."
+                ? $"{package.Name} is installed. Sign in to it once on that computer: open a terminal and run: {package.SignIn}"
                 : $"The installer of {package.Name} has finished, but the program is not in a usual place. Open a new terminal there, find it, and add it with agentgrid-node agent add.";
         }
         finally

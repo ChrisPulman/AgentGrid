@@ -17,6 +17,9 @@ namespace AgentGrid.Node;
 /// <param name="tailnet">The private network.</param>
 internal sealed class SetupWizard(TextWriter output, TextReader input, ITailnet tailnet)
 {
+    /// <summary>Comes before the command in an advice.</summary>
+    private const string CommandStart = "run: ";
+
     /// <summary>Asks the questions, saves the answers and offers to install the service.</summary>
     /// <returns>Zero on success.</returns>
     internal async Task<int> RunAsync()
@@ -27,13 +30,14 @@ internal sealed class SetupWizard(TextWriter output, TextReader input, ITailnet 
         await output.WriteLineAsync("Saved.").ConfigureAwait(false);
         if (await ConfirmAsync("Run the node every time this computer starts?", isDefault: !await ServiceManager.IsInstalledAsync().ConfigureAwait(false)).ConfigureAwait(false))
         {
-            var result = await ServiceManager.InstallAsync(string.Empty, output).ConfigureAwait(false);
+            var result = await ServiceManager.InstallAsync(string.Empty, string.Empty, output).ConfigureAwait(false);
             if (result != 0)
             {
                 return result;
             }
         }
 
+        await AskFirewallAsync(settings).ConfigureAwait(false);
         return await ConfirmAsync("Create a pairing code for a master now?", isDefault: false).ConfigureAwait(false)
             ? await NodeCommands.RunAsync(["pair"], output).ConfigureAwait(false)
             : 0;
@@ -99,6 +103,29 @@ internal sealed class SetupWizard(TextWriter output, TextReader input, ITailnet 
 
         await output.WriteLineAsync("Tailscale is not connected yet. Run agentgrid-node network to try again.").ConfigureAwait(false);
         return settings;
+    }
+
+    /// <summary>Asks whether to open the firewall, when it is in the way.</summary>
+    /// <param name="settings">The settings.</param>
+    /// <returns>A task that ends when that is settled.</returns>
+    private async Task AskFirewallAsync(NodeSettings settings)
+    {
+        if (!settings.IsShared || await FirewallCommand.ReadAsync(settings).ConfigureAwait(false) is not { Advice.Length: > 0 } status)
+        {
+            return;
+        }
+
+        await output.WriteLineAsync(status.Advice).ConfigureAwait(false);
+        if (status.CanOpen && await ConfirmAsync("Open the firewall?", isDefault: !status.IsPublic).ConfigureAwait(false))
+        {
+            _ = await FirewallCommand.OpenAsync(settings, settings.Port, status.IsPublic, output).ConfigureAwait(false);
+        }
+        else if (OperatingSystem.IsLinux() && await ConfirmAsync("Run this command now? It asks for your password.", isDefault: true).ConfigureAwait(false))
+        {
+            var command = status.Advice[(status.Advice.IndexOf(CommandStart, StringComparison.Ordinal) + CommandStart.Length)..];
+            var isDone = await NetworkCommand.RunInTerminalAsync("sh", "-c", command).ConfigureAwait(false);
+            await output.WriteLineAsync(isDone ? "The firewall is open for your local network." : "That did not work. Run the command yourself later.").ConfigureAwait(false);
+        }
     }
 
     /// <summary>Asks which agents to use.</summary>

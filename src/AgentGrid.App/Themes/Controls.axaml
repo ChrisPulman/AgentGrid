@@ -10,6 +10,17 @@
     <Setter Property="Foreground" Value="{DynamicResource QuietBrush}" />
     <Setter Property="FontSize" Value="12" />
   </Style>
+  <Style Selector="SelectableTextBlock.quiet">
+    <Setter Property="Foreground" Value="{DynamicResource QuietBrush}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="v|AdviceView.error SelectableTextBlock.quiet">
+    <Setter Property="Foreground" Value="{DynamicResource BadBrush}" />
+  </Style>
+  <Style Selector="Button.small, HyperlinkButton.small">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
   <Style Selector="TextBlock.section">
     <Setter Property="Foreground" Value="{DynamicResource QuietBrush}" />
     <Setter Property="FontSize" Value="12" />
@@ -34,6 +45,43 @@
   </Style>
   <Style Selector="Border.box:focus-within">
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <Style Selector="Border.notice">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+
+  <Style Selector="Border.tag">
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="Margin" Value="8,0,0,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.tag > TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Opacity" Value="0.75" />
+  </Style>
+
+  <Style Selector="Border.tag.strained">
+    <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+  </Style>
+  <Style Selector="Border.tag.strained > TextBlock">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="PathIcon.used">
+    <Setter Property="Width" Value="17" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource BadBrush}" />
+  </Style>
+  <Style Selector="PathIcon.used.refilling">
+    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
   </Style>
 
   <Style Selector="v|StatusDot">
@@ -219,6 +267,10 @@
     <Setter Property="CornerRadius" Value="2" />
     <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <Style Selector="ProgressBar.load.strained">
+    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
   </Style>
 
   <Style Selector="TextBox.bare">

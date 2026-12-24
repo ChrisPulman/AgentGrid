@@ -2,6 +2,8 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 
@@ -14,8 +16,11 @@ internal static class WindowsServiceInstaller
     /// <summary>The name of the service.</summary>
     internal const string ServiceName = "AgentGridNode";
 
-    /// <summary>The name that people see in the lists of services and firewall rules.</summary>
+    /// <summary>The name that people see in the list of services.</summary>
     private const string DisplayName = "AgentGrid Node";
+
+    /// <summary>The name of the program.</summary>
+    private const string ProgramName = "agentgrid-node.exe";
 
     /// <summary>How long the old service may take to release its program.</summary>
     private const int CopyAttempts = 20;
@@ -23,35 +28,49 @@ internal static class WindowsServiceInstaller
     /// <summary>Gets the service tool.</summary>
     private static string Tool => Path.Combine(Environment.SystemDirectory, "sc.exe");
 
+    /// <summary>Gets what to say when the service is gone.</summary>
+    private static string RemovedText => $"The node service is removed. The program in {ProgramFolder} and its settings are kept.{Environment.NewLine}";
+
     /// <summary>Gets the folder the program is copied to. Only administrators can change it, because the service has high rights.</summary>
     private static string ProgramFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "AgentGrid");
 
     /// <summary>Installs and starts the service. Windows asks for the rights of an administrator when they are missing.</summary>
     /// <param name="userSid">The user whose agents the service runs, or an empty string for the current one.</param>
+    /// <param name="port">The port to open in the firewall, zero to leave the firewall alone, or an empty string to follow the settings.</param>
     /// <param name="output">Receives messages.</param>
     /// <returns>Zero on success.</returns>
-    internal static async Task<int> InstallAsync(string userSid, TextWriter output)
+    internal static async Task<int> InstallAsync(string userSid, string port, TextWriter output)
     {
         using var current = WindowsIdentity.GetCurrent();
         var user = new SecurityIdentifier(userSid.Length > 0 ? userSid : current.User!.Value);
+        var settings = FirewallCommand.LoadSettings();
+        var isShared = settings.IsShared;
+        var open = port.Length > 0 ? int.Parse(port, NumberStyles.None, CultureInfo.InvariantCulture) : settings.Port * (isShared ? 1 : 0);
         if (!Environment.IsPrivilegedProcess)
         {
+            var reason = open > 0 ? $" and to let computers in private networks reach TCP port {open} through Windows Firewall" : string.Empty;
+            await output.WriteLineAsync($"Windows asks for the rights of an administrator now, to install the service{reason}.").ConfigureAwait(false);
+
             // An administrator with another account may confirm, so the user is named here.
-            return await Elevation.RunAsync($"install {user.Value}", output).ConfigureAwait(false);
+            var result = await Elevation.RunAsync($"install {user.Value} {open}", output).ConfigureAwait(false);
+            if (result != 0)
+            {
+                return result;
+            }
+
+            await SayInstalledAsync(user, output).ConfigureAwait(false);
+        }
+        else
+        {
+            await InstallAsync(user, open, output).ConfigureAwait(false);
+            await SayInstalledAsync(user, output).ConfigureAwait(false);
         }
 
-        _ = await CommandLine.TryRunAsync(Tool, "stop", ServiceName).ConfigureAwait(false);
-        var program = await CopyProgramAsync().ConfigureAwait(false);
-        var command = $"\"{program}\" service {user.Value}";
-        var (exitCode, _) = await CommandLine.TryRunAsync(Tool, "query", ServiceName).ConfigureAwait(false);
-        await CommandLine.RunAsync(Tool, exitCode == 0 ? "config" : "create", ServiceName, "binPath=", command, "start=", "auto", "DisplayName=", DisplayName).ConfigureAwait(false);
-        await CommandLine.RunAsync(Tool, "description", ServiceName, "Runs AI agents for AgentGrid masters.").ConfigureAwait(false);
-        await CommandLine.RunAsync(Tool, "failure", ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000").ConfigureAwait(false);
-        await WindowsFirewall.AllowAsync(DisplayName, program).ConfigureAwait(false);
-        await CommandLine.RunAsync(Tool, "start", ServiceName).ConfigureAwait(false);
-        var name = user.Translate(typeof(NTAccount)).Value;
-        await output.WriteLineAsync($"The node is installed as a Windows service for {name}. It starts with Windows, also before that user signs in.").ConfigureAwait(false);
-        await output.WriteLineAsync("Windows Firewall lets private networks reach it. It accepts them once other computers may connect.").ConfigureAwait(false);
+        if (isShared)
+        {
+            await FirewallCommand.ShowAsync(settings, output).ConfigureAwait(false);
+        }
+
         return 0;
     }
 
@@ -62,13 +81,17 @@ internal static class WindowsServiceInstaller
     {
         if (!Environment.IsPrivilegedProcess)
         {
-            return await Elevation.RunAsync("uninstall", output).ConfigureAwait(false);
+            var result = await Elevation.RunAsync("uninstall", output).ConfigureAwait(false);
+            await output.WriteAsync(result == 0 ? RemovedText : string.Empty).ConfigureAwait(false);
+            return result;
         }
 
         _ = await CommandLine.TryRunAsync(Tool, "stop", ServiceName).ConfigureAwait(false);
         await CommandLine.RunAsync(Tool, "delete", ServiceName).ConfigureAwait(false);
-        await WindowsFirewall.RemoveAsync(DisplayName).ConfigureAwait(false);
-        await output.WriteLineAsync($"The node service is removed. The program in {ProgramFolder} and its settings are kept.").ConfigureAwait(false);
+
+        // The application keeps its own rule, because it can still run the node.
+        await WindowsFirewall.CloseAsync(Path.Combine(ProgramFolder, ProgramName)).ConfigureAwait(false);
+        await output.WriteAsync(RemovedText).ConfigureAwait(false);
         return 0;
     }
 
@@ -76,11 +99,58 @@ internal static class WindowsServiceInstaller
     /// <returns>Whether it is.</returns>
     internal static async Task<bool> IsInstalledAsync() => (await CommandLine.TryRunAsync(Tool, "query", ServiceName).ConfigureAwait(false)).ExitCode == 0;
 
+    /// <summary>Installs and starts the service with the rights of an administrator.</summary>
+    /// <param name="user">The user whose agents the service runs.</param>
+    /// <param name="port">The port to open in the firewall, or zero.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>A task that ends when the service runs.</returns>
+    private static async Task InstallAsync(SecurityIdentifier user, int port, TextWriter output)
+    {
+        _ = await CommandLine.TryRunAsync(Tool, "stop", ServiceName).ConfigureAwait(false);
+        var program = await CopyProgramAsync().ConfigureAwait(false);
+        var command = $"\"{program}\" service {user.Value}";
+        var (exitCode, _) = await CommandLine.TryRunAsync(Tool, "query", ServiceName).ConfigureAwait(false);
+        await CommandLine.RunAsync(Tool, exitCode == 0 ? "config" : "create", ServiceName, "binPath=", command, "start=", "auto", "DisplayName=", DisplayName).ConfigureAwait(false);
+        await CommandLine.RunAsync(Tool, "description", ServiceName, "Runs AI agents for AgentGrid masters.").ConfigureAwait(false);
+        await CommandLine.RunAsync(Tool, "failure", ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000").ConfigureAwait(false);
+        if (port > 0)
+        {
+            await OpenFirewallAsync(port, output).ConfigureAwait(false);
+        }
+
+        await CommandLine.RunAsync(Tool, "start", ServiceName).ConfigureAwait(false);
+    }
+
+    /// <summary>Opens the firewall before the service starts, or Windows would ask the user again. The node is useful without that, so a problem stops nothing.</summary>
+    /// <param name="port">The port.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>A task that ends when the firewall knows.</returns>
+    private static async Task OpenFirewallAsync(int port, TextWriter output)
+    {
+        try
+        {
+            // What the owner has allowed before stays allowed.
+            _ = await FirewallCommand.OpenAsync(FirewallCommand.LoadSettings(), port, WindowsFirewall.IsPublic(port), output).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException exception)
+        {
+            await output.WriteLineAsync($"The firewall was not changed: {exception.Message}").ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Says that the service is there.</summary>
+    /// <param name="user">The user whose agents the service runs.</param>
+    /// <param name="output">Receives the message.</param>
+    /// <returns>A task that ends when it is said.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Task SayInstalledAsync(SecurityIdentifier user, TextWriter output) => output.WriteLineAsync(
+        $"The node is installed as a Windows service for {user.Translate(typeof(NTAccount)).Value}. It starts with Windows, also before that user signs in.");
+
     /// <summary>Copies the program, waiting for a stopping service to let go of it.</summary>
     /// <returns>The copy.</returns>
     private static async Task<string> CopyProgramAsync()
     {
-        var target = Path.Combine(ProgramFolder, "agentgrid-node.exe");
+        var target = Path.Combine(ProgramFolder, ProgramName);
         if (string.Equals(target, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
         {
             return target;

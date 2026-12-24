@@ -44,22 +44,31 @@ internal sealed class TestGrid : IAsyncDisposable
     internal static async Task<TestGrid> StartAsync(SkillInfo[] skills, params string[] names)
     {
         var grid = new TestGrid();
-        var hosts = new List<GridHost>();
         foreach (var name in names)
         {
             var node = new TestNode(name, name == names[^1] ? skills : []);
             grid.Nodes.Add(node);
             grid.Masters.Add(new(node.Endpoint));
-            hosts.Add(new(node.Settings.Id, name, ["127.0.0.1"], node.Relay.Port, node.Endpoint.Fingerprint));
         }
 
-        for (var index = 0; index < names.Length; index++)
+        foreach (var master in grid.Masters)
         {
-            await grid.Masters[index].ReadyAsync().ConfigureAwait(false);
-            _ = grid.Masters[index].Link.SetGrid(GridPlanner.CreateFor(hosts[index].HostId, hosts, "seed"));
+            await master.ReadyAsync().ConfigureAwait(false);
         }
 
+        grid.Introduce("127.0.0.1");
         return grid;
+    }
+
+    /// <summary>Tells every host where the others are.</summary>
+    /// <param name="addresses">The addresses of each host.</param>
+    internal void Introduce(params string[] addresses)
+    {
+        var hosts = Nodes.ConvertAll(node => new GridHost(node.Settings.Id, node.Settings.Name, addresses, node.Relay.Port, node.Endpoint.Fingerprint));
+        for (var index = 0; index < hosts.Count; index++)
+        {
+            _ = Masters[index].Link.SetGrid(GridPlanner.CreateFor(hosts[index].HostId, hosts, "seed"));
+        }
     }
 
     /// <summary>Describes the agent of a host.</summary>

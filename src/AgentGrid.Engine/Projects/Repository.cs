@@ -50,6 +50,13 @@ internal static class Repository
         }
     }
 
+    /// <summary>Finds the place of a folder in its repository. Git compares the folders, because a path can lead through a link, as /tmp does on a Mac.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <param name="cancellationToken">Stops the search.</param>
+    /// <returns>The path below the top folder with slashes, which every host understands. It is empty for the top folder.</returns>
+    internal static async Task<string> FindInnerAsync(string folder, CancellationToken cancellationToken) =>
+        (await Git.ReadAsync(folder, ["rev-parse", "--show-prefix"], cancellationToken).ConfigureAwait(false)).TrimEnd('\n').TrimEnd('/');
+
     /// <summary>Reads the state.</summary>
     /// <param name="root">The top folder.</param>
     /// <param name="cancellationToken">Stops the read.</param>

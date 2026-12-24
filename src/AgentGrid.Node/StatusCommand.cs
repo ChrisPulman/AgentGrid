@@ -5,6 +5,7 @@
 using System.Globalization;
 using AgentGrid.Core;
 using AgentGrid.Core.Client;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 using AgentGrid.Engine.Hosting;
 
@@ -88,10 +89,20 @@ internal static class StatusCommand
         foreach (var agent in WireCodec.ReadCatalog(reader.Payload))
         {
             lines.Add(agent.IsUsable
-                ? $"{agent.Name} {agent.Version}: {string.Join(", ", Array.ConvertAll(agent.Models, static model => model.Id))}"
+                ? $"{agent.Name} {agent.Version}{DescribeAccount(agent)}: {string.Join(", ", Array.ConvertAll(agent.Models, static model => model.Id))}"
                 : $"{agent.Name} {agent.Version}: {agent.Problem}");
         }
 
         return string.Join(Environment.NewLine, lines);
     }
+
+    /// <summary>Describes an account that is used up.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The description, or an empty string when the account has usage left.</returns>
+    private static string DescribeAccount(AgentInstallation agent) => agent.Account switch
+    {
+        AccountState.NoCredits => " (out of credits)",
+        AccountState.UsedUp or AccountState.UsedUpForNow => $" (no usage left until {agent.LimitedUntil.ToLocalTime():g})",
+        _ => string.Empty,
+    };
 }

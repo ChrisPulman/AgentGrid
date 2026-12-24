@@ -7,4 +7,5 @@ namespace AgentGrid.Engine.Hosting;
 /// <summary>Identifies a peer that proved who it is.</summary>
 /// <param name="Role">What it may do.</param>
 /// <param name="Hash">The hash of its secret.</param>
-internal readonly record struct PeerAccess(PeerRole Role, string Hash);
+/// <param name="IsOwn">Whether it works for the user of this host: a program of that user, or a host that such a program introduced.</param>
+internal readonly record struct PeerAccess(PeerRole Role, string Hash, bool IsOwn);

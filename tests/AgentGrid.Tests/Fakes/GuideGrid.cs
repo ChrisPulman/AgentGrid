@@ -25,7 +25,7 @@ internal sealed class GuideGrid : IAsyncDisposable
     /// <summary>The folder of the computer the user works at.</summary>
     private const string StudioFolder = "studio";
 
-    /// <summary>Never holds an agent back, so that a busy build server draws the same pictures.</summary>
+    /// <summary>The limits of both computers.</summary>
     private static readonly NodeLimits _limits = new(4, 100, 0, 1, PermissionLevel.AutoEdit);
 
     /// <summary>Holds everything the sample writes.</summary>
@@ -44,20 +44,22 @@ internal sealed class GuideGrid : IAsyncDisposable
     private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>Initializes a new instance of the <see cref="GuideGrid"/> class.</summary>
-    public GuideGrid()
+    /// <param name="sampler">Reads the load of the computer the user works at.</param>
+    public GuideGrid(FakeSampler? sampler = null)
     {
         Store = new(Create(StudioFolder));
-        _studio = Start("Studio PC", StudioFolder, (AgentKind.Claude, "Claude Code", "claude"), (AgentKind.Codex, "Codex", "codex"));
-        _server = Start("Build server", "server", (AgentKind.Codex, "Codex", "codex"), (AgentKind.Copilot, "GitHub Copilot", "copilot"));
+        _studio = Start(sampler ?? new(), "Studio PC", StudioFolder, (AgentKind.Claude, "Claude Code", "claude"), (AgentKind.Codex, "Codex", "codex"));
+        _server = Start(new(), "Build server", "server", (AgentKind.Codex, "Codex", "codex"), (AgentKind.Copilot, "GitHub Copilot", "copilot"));
         var settings = Store.LoadSettings();
         var remote = _server.Endpoint;
         var server = new NodeStore(Create("server")).LoadSettings();
         var saved = new MasterSettings { Hosts = [new(server.Id, server.Name, "127.0.0.1", remote.Port, remote.Fingerprint, remote.Token)] };
-        var local = new LocalNode(null, Create(StudioFolder), settings.Id, settings.Name, _studio.Endpoint)
+        var local = new LocalNode(null, Create(StudioFolder), settings.Id, settings.Name, _studio.Endpoint with { Hosts = ["127.0.0.1"] })
         {
             LoadRegistry = RegistrySample.LoadAsync,
             Startup = new FakeStartup(),
             Tailnet = new FakeTailnet(),
+            Access = new FakeAccess(),
         };
         Main = new(new(Create("master")), saved, _themes, local, AvaloniaScheduler.Instance);
         Window = new() { DataContext = Main };
@@ -155,21 +157,26 @@ internal sealed class GuideGrid : IAsyncDisposable
     private string Create(string name) => Directory.CreateDirectory(Path.Combine(_folder.Path, name)).FullName;
 
     /// <summary>Starts a computer of the sample.</summary>
+    /// <param name="sampler">Reads its load.</param>
     /// <param name="name">Its name.</param>
     /// <param name="folder">The name of its folder.</param>
     /// <param name="agents">Its agents.</param>
     /// <returns>The computer.</returns>
-    private NodeHost Start(string name, string folder, params (AgentKind Kind, string Name, string Program)[] agents)
+    private NodeHost Start(FakeSampler sampler, string name, string folder, params (AgentKind Kind, string Name, string Program)[] agents)
     {
         var path = Create(folder);
         new NodeStore(path).SaveSettings(new()
         {
             Name = name,
+
+            // This is another way to write the address of this machine for itself, so the sample never opens a port to the network.
+            Address = "127.1",
             Port = 0,
             DefaultFolder = path,
             Limits = _limits,
             Agents = Array.ConvertAll(agents, static agent => new LocalAgent { Kind = agent.Kind, Name = agent.Name, Path = $"/home/sam/.local/bin/{agent.Program}" }),
         });
-        return NodeHost.TryStart(path, Array.ConvertAll<(AgentKind Kind, string Name, string Program), IAgentDriver>(agents, agent => new GuideDriver(agent.Kind, _release.Task)))!;
+        var drivers = Array.ConvertAll<(AgentKind Kind, string Name, string Program), IAgentDriver>(agents, agent => new GuideDriver(agent.Kind, _release.Task));
+        return NodeHost.TryStart(path, drivers, sampler: sampler)!;
     }
 }

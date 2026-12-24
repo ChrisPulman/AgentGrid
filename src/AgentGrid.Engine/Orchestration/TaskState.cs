@@ -11,8 +11,8 @@ namespace AgentGrid.Engine.Orchestration;
 /// <summary>Holds everything another orchestrator needs to continue a task.</summary>
 internal sealed class TaskState
 {
-    /// <summary>Gets the task.</summary>
-    public required TaskRequest Request { get; init; }
+    /// <summary>Gets or sets the task.</summary>
+    public required TaskRequest Request { get; set; }
 
     /// <summary>Gets or sets how often the task has changed hands.</summary>
     public int Epoch { get; set; }

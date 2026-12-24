@@ -161,10 +161,11 @@ internal sealed class NodeTests
     internal async Task PairingCodeWorksOnce()
     {
         await using var node = new TestNode();
-        var code = NodeAuthority.CreateOffer(node.Store, TimeProvider.System);
-        var ticket = new PairingTicket(node.Endpoint.Hosts[0], node.Endpoint.Port, code, node.Endpoint.Fingerprint);
+        var ticket = PairingTicket.Create(["no-such-computer.invalid", "::1", .. node.Endpoint.Hosts], node.Endpoint.Port, node.Endpoint.Fingerprint);
+        NodeAuthority.Offer(node.Store, TimeProvider.System, ticket.Code);
 
-        var acceptance = await NodeConnector.PairAsync(ticket, CancellationToken.None);
+        var (acceptance, host) = await NodeConnector.PairAsync(ticket, CancellationToken.None);
+        await Assert.That(host).IsEqualTo(node.Endpoint.Hosts[0]);
         await using var master = new TestMaster(node.Endpoint with { Token = acceptance.Token });
         await master.ReadyAsync();
 
@@ -172,7 +173,29 @@ internal sealed class NodeTests
             .Throws<System.Security.Authentication.AuthenticationException>();
     }
 
-    /// <summary>A master refuses a node with another certificate, and a node refuses an unknown master.</summary>
+    /// <summary>Only the user of a computer gets past its limits. A paired computer that claims the same waits.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task OnlyTheOwnerPassesTheLimits()
+    {
+        await using var node = new TestNode(FakeSampler.Exhausted, "Busy");
+        var ticket = PairingTicket.Create(node.Endpoint.Hosts, node.Endpoint.Port, node.Endpoint.Fingerprint);
+        NodeAuthority.Offer(node.Store, TimeProvider.System, ticket.Code);
+        var (acceptance, _) = await NodeConnector.PairAsync(ticket, CancellationToken.None);
+        await using var owner = new TestMaster(node.Endpoint) { MasterHostId = node.Settings.Id };
+        await using var guest = new TestMaster(node.Endpoint with { Token = acceptance.Token }) { MasterHostId = node.Settings.Id };
+        await owner.ReadyAsync();
+        await guest.ReadyAsync();
+        await Wait.UntilAsync(() => owner.Status is { MaxAgents: > 0, Capacity: 0 });
+
+        var waiting = guest.Start("later");
+        await guest.ReachAsync(waiting, RunPhase.Queued);
+        await owner.ReachAsync(owner.Start("now"), RunPhase.Completed);
+        await Assert.That(guest.Observer.GetPhase(waiting)).IsEqualTo(RunPhase.Queued);
+        await Assert.That(owner.Status.MaxAgents).IsEqualTo(node.Settings.Limits.MaxAgents);
+    }
+
+    /// <summary>A master never talks to a node with another certificate but goes on looking for the right one, and a node refuses an unknown master.</summary>
     /// <returns>The test.</returns>
     [Test]
     internal async Task StrangersAreRefused()
@@ -181,8 +204,10 @@ internal sealed class NodeTests
         await using var wrongPin = new TestMaster(node.Endpoint with { Fingerprint = new('0', node.Endpoint.Fingerprint.Length) });
         await using var wrongToken = new TestMaster(node.Endpoint with { Token = "guess" });
 
-        await Wait.UntilAsync(() => wrongPin.State.State == LinkState.Refused && wrongToken.State.State == LinkState.Refused);
+        await Wait.UntilAsync(() => wrongPin.State.Reason?.Contains("Another computer answers", StringComparison.Ordinal) == true && wrongToken.State.State == LinkState.Refused);
 
+        await Assert.That(wrongPin.State.State).IsNotEqualTo(LinkState.Online);
+        await Assert.That(wrongPin.Catalog).IsEmpty();
         await Assert.That(wrongToken.State.Reason).Contains("not paired");
     }
 

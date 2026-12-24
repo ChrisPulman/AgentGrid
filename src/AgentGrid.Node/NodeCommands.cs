@@ -3,6 +3,8 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using AgentGrid.Core;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
@@ -44,10 +46,14 @@ internal static class NodeCommands
           limit cpu <percent>       Set the processor load above which no agent starts.
           limit memory <megabytes>  Set the memory that always stays free.
           network                   Connect this computer with others wherever they are. Installs Tailscale when it is missing.
+          firewall                  Show whether the firewall of this computer blocks others.
+          firewall open [public]    Open it for the node after a question by Windows. Public also allows computers next to this
+                                    one in a network that Windows does not trust.
+          firewall close            Remove the rules of AgentGrid from Windows Firewall.
           pair [address]            Create a one-time code that lets a master use this node.
           masters                   List the masters that may use this node.
           revoke <name>             Remove a master.
-          listen <address> [port]   Choose where masters can connect: 127.0.0.1 or 0.0.0.0.
+          listen <address> [port]   Choose where masters can connect: 127.0.0.1 for this computer only, or 0.0.0.0.
           allow <level>             Set the most access a master may ask for: ReadOnly, Supervised, AutoEdit or Full.
 
         The node's own settings are in node.json. A master can tighten them but never loosen them.
@@ -61,23 +67,25 @@ internal static class NodeCommands
     {
         var command = args.Length > 0 ? args[0] : "help";
         var value = args.Length > 1 ? args[1] : string.Empty;
+        var detail = args.Length > UsageError ? args[UsageError] : string.Empty;
         return command switch
         {
             "run" => NodeRunner.RunAsync(value, output),
             "service" => ServiceManager.RunServiceAsync(value),
             "setup" => new SetupWizard(output, Console.In, new Tailscale()).RunAsync(),
             "agent" => AgentCommand.RunAsync(value, args.AsMemory(Math.Min(args.Length, UsageError)), output),
-            "limit" => LimitAsync(value, args.Length > UsageError ? args[UsageError] : string.Empty, output),
-            "install" => ServiceManager.InstallAsync(value, output),
+            "limit" => LimitAsync(value, detail, output),
+            "install" => ServiceManager.InstallAsync(value, detail, output),
             "uninstall" => ServiceManager.UninstallAsync(output),
             "network" => new NetworkCommand(new Tailscale(), output).RunAsync(),
+            "firewall" => FirewallCommand.RunAsync(args.AsMemory(1), output),
             "startup" => ShowStartupAsync(output),
             "awake" => SetAwakeAsync(value, output),
             "status" => StatusCommand.RunAsync(output),
             "pair" => PairAsync(value, output),
             "masters" => ListMastersAsync(output),
             "revoke" => RevokeAsync(value, output),
-            "listen" => ListenAsync(value, args.Length > UsageError ? args[UsageError] : string.Empty, output),
+            "listen" => ListenAsync(value, detail, output),
             "allow" => AllowAsync(value, output),
             _ => ShowHelpAsync(command, output),
         };
@@ -126,7 +134,7 @@ internal static class NodeCommands
     }
 
     /// <summary>Creates a pairing code.</summary>
-    /// <param name="address">The address masters will use, or an empty string for this machine's name.</param>
+    /// <param name="address">The address masters will use, or an empty string for all of this machine's.</param>
     /// <param name="output">Receives messages.</param>
     /// <returns>Zero on success.</returns>
     private static async Task<int> PairAsync(string address, TextWriter output)
@@ -134,11 +142,20 @@ internal static class NodeCommands
         var ticket = NodeHost.CreateTicket(AgentGridPaths.Node, address);
         await output.WriteLineAsync("Paste this line into Settings, Computers on the master. It works once, for 10 minutes:").ConfigureAwait(false);
         await output.WriteLineAsync(ticket.ToString()).ConfigureAwait(false);
-        if (new NodeStore(AgentGridPaths.Node).LoadSettings().Address == NodeSettings.LoopbackAddress)
+        var settings = FirewallCommand.LoadSettings();
+        if (!settings.IsShared)
         {
             await output.WriteLineAsync("Only this machine can connect. To allow others, run agentgrid-node network, or for the local network agentgrid-node listen 0.0.0.0").ConfigureAwait(false);
+            return 0;
         }
 
+        var problem = await NodeHost.CheckAsync(AgentGridPaths.Node).ConfigureAwait(false);
+        if (problem.Length > 0)
+        {
+            await output.WriteLineAsync(problem).ConfigureAwait(false);
+        }
+
+        await FirewallCommand.ShowAsync(settings, output).ConfigureAwait(false);
         return 0;
     }
 
@@ -175,18 +192,33 @@ internal static class NodeCommands
     /// <param name="port">The port, or an empty string to keep it.</param>
     /// <param name="output">Receives messages.</param>
     /// <returns>Zero on success.</returns>
+    /// <exception cref="InvalidOperationException">This computer does not have the address.</exception>
     private static async Task<int> ListenAsync(string address, string port, TextWriter output)
     {
         var store = new NodeStore(AgentGridPaths.Node);
         var settings = store.LoadSettings();
         var number = settings.Port;
-        if (!System.Net.IPAddress.TryParse(address, out _) || (port.Length > 0 && !int.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out number)))
+        var isAddress = IPAddress.TryParse(address, out var parsed) && parsed.AddressFamily == AddressFamily.InterNetwork;
+        if (!isAddress || (port.Length > 0 && !int.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out number)))
         {
             return await ShowHelpAsync(string.Empty, output).ConfigureAwait(false);
         }
 
-        store.SaveSettings(settings with { Address = address, Port = number });
-        await output.WriteLineAsync(number == settings.Port ? $"The node listens on {address}:{number}." : $"The node will listen on {address}:{number} after it restarts.").ConfigureAwait(false);
+        if (!parsed!.Equals(IPAddress.Any) && !IPAddress.IsLoopback(parsed) && Array.IndexOf(HostAddresses.Find(NodeSettings.AnyAddress, isPrivate: false), address) < 0)
+        {
+            throw new InvalidOperationException($"This computer does not have the address {address}. Use 0.0.0.0 for all of its addresses.");
+        }
+
+        var changed = settings with { Address = address, Port = number };
+        store.SaveSettings(changed);
+        await output.WriteLineAsync(number == settings.Port
+            ? $"The node listens on {address}:{number}."
+            : $"The node will listen on {address}:{number} after it restarts. Pair the other computers again then.").ConfigureAwait(false);
+        if (changed.IsShared)
+        {
+            await FirewallCommand.ShowAsync(changed, output).ConfigureAwait(false);
+        }
+
         return 0;
     }
 

@@ -162,7 +162,7 @@ internal sealed class TaskRunner(
             _writer.WriteTurn(),
             state.Session,
             state.Request.TaskId,
-            state.Epoch) { Attachments = state.IsBriefed ? [] : state.Request.Attachments };
+            state.Epoch) { Attachments = state.IsBriefed ? [] : state.Request.Attachments, MasterHostId = state.Request.MasterHostId };
         using var run = new RemoteRun(request, log, 0, timeProvider);
         if (!host.Start(run))
         {

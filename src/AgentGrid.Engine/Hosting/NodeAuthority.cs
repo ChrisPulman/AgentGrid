@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using AgentGrid.Core.Security;
 using AgentGrid.Core.Wire;
 using AgentGrid.Engine.Orchestration;
@@ -24,16 +25,13 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
     /// <summary>The hash of the secret for programs of the same user.</summary>
     private readonly string _localHash = Secrets.Hash(store.LoadLocalToken());
 
-    /// <summary>Creates a pairing code. An older code stops working.</summary>
+    /// <summary>Accepts a pairing code for a while. An older code stops working.</summary>
     /// <param name="store">The node's folder.</param>
     /// <param name="timeProvider">The clock.</param>
-    /// <returns>The code.</returns>
-    internal static string CreateOffer(NodeStore store, TimeProvider timeProvider)
-    {
-        var code = Secrets.CreateCode();
+    /// <param name="code">The code.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Offer(NodeStore store, TimeProvider timeProvider, string code) =>
         store.SaveOffer(new(Secrets.Hash(code), timeProvider.GetUtcNow() + OfferLifetime));
-        return code;
-    }
 
     /// <summary>Checks who is calling.</summary>
     /// <param name="greeting">What the caller presents.</param>
@@ -46,7 +44,9 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
         access = default;
         if (greeting.Version != ProtocolLimits.Version)
         {
-            return "The two sides run versions of AgentGrid that do not match.";
+            return greeting.Version < ProtocolLimits.Version
+                ? "AgentGrid on your computer is older than on this host. Update it on your computer."
+                : "AgentGrid on this host is older than on your computer. Update it on the host.";
         }
 
         var hash = Secrets.Hash(greeting.Credential);
@@ -75,19 +75,25 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
     {
         if (IsMaster(hash))
         {
-            return new(PeerRole.Master, hash);
+            return new(PeerRole.Master, hash, IsOwn(hash));
         }
 
-        // A host is trusted only as long as the master that introduced it.
+        // A host is trusted only as long as the master that introduced it. It uses the secret from one of its masters for all of them.
         var master = grid.FindMaster(hash);
-        return master.Length > 0 && IsMaster(master) ? new(PeerRole.Host, hash) : default;
+        return master.Length > 0 && IsMaster(master) ? new(PeerRole.Host, hash, IsOwn(master) || grid.IsShared(_localHash, hash)) : default;
     }
+
+    /// <summary>Checks whether a secret belongs to the user of this host.</summary>
+    /// <param name="hash">The hash of the secret.</param>
+    /// <returns>Whether it does.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsOwn(string hash) => Secrets.AreEqual(hash, _localHash);
 
     /// <summary>Checks whether a secret belongs to a master.</summary>
     /// <param name="hash">The hash of the secret.</param>
     /// <returns>Whether it does.</returns>
     private bool IsMaster(string hash) =>
-        Secrets.AreEqual(hash, _localHash) || Array.Exists(store.LoadMasters(), master => Secrets.AreEqual(master.TokenHash, hash));
+        IsOwn(hash) || Array.Exists(store.LoadMasters(), master => Secrets.AreEqual(master.TokenHash, hash));
 
     /// <summary>Pairs a master.</summary>
     /// <param name="codeHash">The hash of the code it presents.</param>
@@ -107,7 +113,7 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
 
         store.DeleteOffer();
         token = Secrets.CreateToken();
-        access = new(PeerRole.Master, Secrets.Hash(token));
+        access = new(PeerRole.Master, Secrets.Hash(token), IsOwn: false);
         store.SaveMasters([.. store.LoadMasters(), new(masterName, access.Hash, now)]);
         return string.Empty;
     }

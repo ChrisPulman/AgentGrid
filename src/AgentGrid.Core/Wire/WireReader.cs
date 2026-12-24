@@ -27,6 +27,9 @@ internal ref struct WireReader(ReadOnlySpan<byte> payload)
     /// <summary>The bytes not read yet.</summary>
     private ReadOnlySpan<byte> _rest = payload;
 
+    /// <summary>Gets a value indicating whether something is left. Older versions send less.</summary>
+    public readonly bool HasMore => !_rest.IsEmpty;
+
     /// <summary>Reads an unsigned number.</summary>
     /// <returns>The number.</returns>
     /// <exception cref="InvalidDataException">The number is longer than 32 bits.</exception>

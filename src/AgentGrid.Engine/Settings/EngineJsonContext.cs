@@ -21,6 +21,7 @@ namespace AgentGrid.Engine.Settings;
 [JsonSerializable(typeof(TrustedMaster[]))]
 [JsonSerializable(typeof(PairingOffer))]
 [JsonSerializable(typeof(Dictionary<string, GridMember[]>))]
+[JsonSerializable(typeof(Dictionary<string, AccountLimit>))]
 [JsonSerializable(typeof(TaskState))]
 [JsonSerializable(typeof(TaskPlan))]
 internal sealed partial class EngineJsonContext : JsonSerializerContext;

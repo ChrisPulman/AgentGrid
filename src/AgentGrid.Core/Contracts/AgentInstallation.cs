@@ -11,7 +11,7 @@ namespace AgentGrid.Core.Contracts;
 /// <param name="Version">The installed version.</param>
 /// <param name="Problem">Why the agent cannot be used, or an empty string.</param>
 /// <param name="Models">The models the agent offers.</param>
-/// <param name="LimitedUntil">When the account has usage left again, or the default value when it is not used up.</param>
+/// <param name="LimitedUntil">When the account has usage left again or gets another try, or the default value when it is not used up.</param>
 internal sealed record AgentInstallation(
     string Id,
     AgentKind Kind,
@@ -23,6 +23,9 @@ internal sealed record AgentInstallation(
 {
     /// <summary>The problem of an agent that has not answered yet.</summary>
     public const string Checking = "AgentGrid is asking the agent for its models";
+
+    /// <summary>Gets whether the account has usage left.</summary>
+    public AccountState Account { get; init; }
 
     /// <summary>Gets the skills that are installed for the agent.</summary>
     public SkillInfo[] Skills { get; init; } = [];

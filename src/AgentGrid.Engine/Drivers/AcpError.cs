@@ -17,11 +17,11 @@ internal sealed record AcpError(long Code, string Message)
     /// <summary>The number some agents use when a quota is used up.</summary>
     private const int QuotaReached = -32_003;
 
-    /// <summary>What agents say when a limit is reached.</summary>
-    private static readonly string[] _limitWords = ["usage limit", "rate limit", "quota", "too many requests", "out of credits", "insufficient credits"];
+    /// <summary>Gets a value indicating whether the account has no usage left.</summary>
+    public bool IsLimit => Account != AccountState.Unknown;
 
-    /// <summary>Gets a value indicating whether the account has reached a limit.</summary>
-    public bool IsLimit => Code == QuotaReached || Array.Exists(_limitWords, word => Message.Contains(word, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Gets what the error says about the account.</summary>
+    private AccountState Account => UsageWords.Read(Message) is var state && state == AccountState.Unknown && Code == QuotaReached ? AccountState.UsedUpForNow : state;
 
     /// <summary>Describes the error for a person.</summary>
     /// <param name="signIn">The command that signs in.</param>
@@ -35,5 +35,5 @@ internal sealed record AcpError(long Code, string Message)
     /// <summary>Turns the error into the end of a run.</summary>
     /// <param name="signIn">The command that signs in.</param>
     /// <returns>The end.</returns>
-    internal RunOutcome End(string signIn) => IsLimit ? new(RunFailure.UsageLimit, Message, 0) : RunOutcome.Failure(Describe(signIn));
+    internal RunOutcome End(string signIn) => IsLimit ? RunOutcome.NoUsage(Message, Account, 0) : RunOutcome.Failure(Describe(signIn));
 }

@@ -266,11 +266,12 @@ internal sealed class RunScheduler(
         return RunValidator.FindProblem(request, _limits);
     }
 
-    /// <summary>Stops the newest agent when memory stays critically short.</summary>
+    /// <summary>Stops the newest agent when memory stays critically short, but never one of the host's own user.</summary>
     /// <param name="pressure">The pressure on the host.</param>
     private void Relieve(HostPressure pressure)
     {
-        if (pressure != HostPressure.Critical || _running.Count == 0)
+        var newest = _running.FindLast(static run => !run.IsOwn);
+        if (pressure != HostPressure.Critical || newest is null)
         {
             _criticalSince = 0;
             return;
@@ -287,7 +288,7 @@ internal sealed class RunScheduler(
         }
 
         _criticalSince = 0;
-        _running[^1].Stop(new(RunPhase.Failed, RunFailure.HostCapacity, "The host ran short of memory, so it stopped this agent."));
+        newest.Stop(new(RunPhase.Failed, RunFailure.HostCapacity, "The host ran short of memory, so it stopped this agent."));
     }
 
     /// <summary>Starts as many waiting runs as fit and publishes the result.</summary>
@@ -302,9 +303,9 @@ internal sealed class RunScheduler(
             }
 
             var plan = Plan(load);
-            while (_waiting.First is { } next && _running.Count < plan.Capacity)
+            while (FindNext(plan.Capacity) is { } next)
             {
-                _waiting.RemoveFirst();
+                _waiting.Remove(next);
                 Start(next.Value);
                 plan = Plan(load);
             }
@@ -317,10 +318,38 @@ internal sealed class RunScheduler(
                 _running.Count,
                 _waiting.Count,
                 plan.Capacity,
-                plan.Pressure);
+                plan.Pressure,
+                _limits.MaxAgents);
         }
 
         _status.Value = status;
+    }
+
+    /// <summary>Finds the run that starts next.</summary>
+    /// <param name="capacity">The number of agents the host can carry now.</param>
+    /// <returns>The run, or <see langword="null"/> when the others have to wait.</returns>
+    private LinkedListNode<RunExecution>? FindNext(int capacity)
+    {
+        if (_running.Count < capacity)
+        {
+            return _waiting.First;
+        }
+
+        if (_running.Count >= _limits.MaxAgents)
+        {
+            return null;
+        }
+
+        // The load may well come from the user's own agents, so a busy host never holds back the work of the user who sits at it.
+        for (var item = _waiting.First; item is not null; item = item.Next)
+        {
+            if (item.Value.IsOwn)
+            {
+                return item;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Works out the capacity.</summary>

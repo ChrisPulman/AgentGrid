@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
              xmlns:vm="using:AgentGrid.App.ViewModels"
              x:Class="AgentGrid.App.Views.ConnectView"
              x:ClassModifier="internal"
@@ -20,12 +21,13 @@
           <RadioButton GroupName="Network" IsChecked="{Binding Settings.Connect.IsAnywhere}" Content="Anywhere: connect them with Tailscale" />
           <TextBlock Classes="quiet" TextWrapping="Wrap" Margin="28,0,0,0" Text="Tailscale is a private, encrypted network between your own computers. It needs a free account and no open ports, and it reconnects by itself." />
           <RadioButton GroupName="Network" IsChecked="{Binding !Settings.Connect.IsAnywhere}" Content="In the same local network" />
-          <TextBlock Classes="quiet" TextWrapping="Wrap" Margin="28,0,0,0" Text="They connect directly. The firewall of the computer that helps must let the AgentGrid port in, which is 47821 unless you changed it." />
+          <TextBlock Classes="quiet" TextWrapping="Wrap" Margin="28,0,0,0" Text="They connect directly. When the firewall of the computer that helps is in the way, AgentGrid says so there. On Windows it can open it with your permission, elsewhere it shows what to do." />
         </StackPanel>
 
         <StackPanel Spacing="10" IsVisible="{Binding Settings.Connect.IsTailscale}">
           <TextBlock Text="{Binding Settings.Connect.Message}" TextWrapping="Wrap" />
-          <SelectableTextBlock Text="{Binding Settings.Connect.Help}" TextWrapping="Wrap" IsVisible="{Binding Settings.Connect.HasHelp}" />
+          <ProgressBar Classes="load" IsIndeterminate="{Binding !Settings.Connect.IsReady}" IsVisible="{Binding !Settings.Connect.IsReady}" AutomationProperties.Name="Working" />
+          <v:AdviceView Text="{Binding Settings.Connect.Help}" IsVisible="{Binding Settings.Connect.HasHelp}" />
           <HyperlinkButton NavigateUri="{Binding Settings.Connect.Link}" Content="Open the sign-in page" IsVisible="{Binding Settings.Connect.HasLink}" />
           <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding Settings.Connect.IsReady}">
             <Button Content="Install Tailscale" Command="{Binding Settings.Connect.InstallAsync}" IsVisible="{Binding Settings.Connect.CanInstall}" />
@@ -38,7 +40,7 @@
         <StackPanel Spacing="8" IsVisible="{Binding Settings.Connect.IsMasterCode}">
           <TextBlock TextWrapping="Wrap" Text="Paste the pairing code that the other computer shows in this step. Without a desktop, run agentgrid-node setup there." />
           <DockPanel>
-            <Button DockPanel.Dock="Right" Classes="primary" Content="Add" Command="{Binding PairAsync}" Margin="8,0,0,0" />
+            <Button DockPanel.Dock="Right" Classes="primary" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />
             <TextBox Text="{Binding Ticket}" PlaceholderText="agentgrid://…" AutomationProperties.Name="Pairing code of the other computer" />
           </DockPanel>
           <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" />
@@ -47,6 +49,7 @@
         <StackPanel Spacing="8" IsVisible="{Binding Settings.Connect.IsHelperCode}">
           <TextBlock TextWrapping="Wrap" Text="Paste this code into the same step on the other computer. It works once, for 10 minutes." />
           <TextBox Text="{Binding Settings.Connect.Code, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Pairing code of this computer" />
+          <v:AccessView DataContext="{Binding Settings.Access}" />
           <StackPanel DataContext="{Binding Settings.Startup}" Spacing="4">
             <CheckBox IsChecked="{Binding IsNodeOn}" IsEnabled="{Binding IsReady}" Content="Run the node on start-up, so that this computer helps without AgentGrid being open" />
             <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

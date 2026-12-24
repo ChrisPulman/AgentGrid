@@ -25,8 +25,12 @@ internal sealed record SavedHost(
     /// <summary>Gets the addresses the host last had. They help to find it again when the first one has changed.</summary>
     public string[] Addresses { get; init; } = [];
 
+    /// <summary>Gets the address that worked last, or an empty string. The one of the pairing stays, because it may be the only one that works from elsewhere.</summary>
+    public string LastAddress { get; init; } = string.Empty;
+
     /// <summary>Describes how to reach the host.</summary>
-    /// <returns>The endpoint.</returns>
+    /// <returns>The endpoint. The address that worked last is tried first.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal NodeEndpoint ToEndpoint() => new NodeEndpoint([Address], Port, Fingerprint, Token).With(Addresses);
+    internal NodeEndpoint ToEndpoint() =>
+        new NodeEndpoint([LastAddress.Length > 0 ? LastAddress : Address], Port, Fingerprint, Token).With([Address, .. Addresses]);
 }

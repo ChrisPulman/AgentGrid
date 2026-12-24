@@ -55,6 +55,12 @@
       </Component>
     </StandardDirectory>
 
+    <!-- The node opens the firewall when its owner wants that, so only the node knows how to take it back. -->
+    <CustomAction Id="CloseFirewall" FileRef="AgentGridNode.exe" ExeCommand="firewall close" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="CloseFirewall" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
     <Feature Id="Main">
       <ComponentRef Id="App" />
       <ComponentRef Id="Node" />

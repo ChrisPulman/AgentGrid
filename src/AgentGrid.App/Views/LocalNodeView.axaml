@@ -13,7 +13,10 @@
       <TextBlock Text="Name" VerticalAlignment="Center" />
       <TextBox Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Name}" AutomationProperties.Name="Name of this computer" />
       <TextBlock Grid.Row="1" Text="Folder without a project" VerticalAlignment="Center" />
-      <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Folder}" AutomationProperties.Name="Folder without a project" />
+      <DockPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3">
+        <Button DockPanel.Dock="Right" Content="Choose…" Click="OnChooseFolder" Margin="8,0,0,0" />
+        <TextBox Text="{Binding Folder}" AutomationProperties.Name="Folder without a project" />
+      </DockPanel>
       <CheckBox Grid.Row="2" Grid.ColumnSpan="2" IsChecked="{Binding IsShared}" Content="Other computers may connect" />
       <TextBlock Grid.Row="2" Grid.Column="2" Text="Port" VerticalAlignment="Center" />
       <NumericUpDown Grid.Row="2" Grid.Column="3" Width="130" Value="{Binding Port}" Minimum="0" Maximum="65535" FormatString="0" AutomationProperties.Name="Port" />
@@ -53,6 +56,7 @@
       <Button Classes="primary" Content="Save" Command="{Binding Save}" />
       <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0,0,0" />
     </DockPanel>
+    <v:AccessView DataContext="{Binding Access}" />
 
     <StackPanel DataContext="{Binding Startup}" Spacing="8" Margin="0,18,0,0">
       <TextBlock Classes="title" Text="Start-up" />
@@ -72,7 +76,7 @@
               <CheckBox IsChecked="{Binding IsEnabled}" ToolTip.Tip="Let the grid use this agent">
                 <StackPanel>
                   <TextBlock Text="{Binding Name}" />
-                  <TextBlock Classes="quiet" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
+                  <TextBlock Classes="quiet" Text="{Binding Detail}" TextWrapping="Wrap" />
                 </StackPanel>
               </CheckBox>
             </DockPanel>
@@ -92,7 +96,7 @@
         <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Arguments}" IsVisible="{Binding IsOther}"
                  PlaceholderText="Arguments that make it speak ACP, such as acp" AutomationProperties.Name="Arguments" />
       </Grid>
-      <TextBlock Classes="error" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <v:AdviceView Classes="error" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <StackPanel DataContext="{Binding Registry}" Spacing="8">
         <DockPanel IsVisible="{Binding !IsOpen}">
           <Button Content="More agents…" Command="{Binding OpenAsync}" ToolTip.Tip="Loads the public list of agents that speak the Agent Client Protocol" />
@@ -107,7 +111,7 @@
                   <Button DockPanel.Dock="Right" Content="Add" Command="{Binding Add}" VerticalAlignment="Center" Margin="12,0,0,0" />
                   <StackPanel>
                     <TextBlock Text="{Binding Name}" />
-                    <TextBlock Classes="quiet" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
+                    <TextBlock Classes="quiet" Text="{Binding Detail}" TextWrapping="Wrap" />
                   </StackPanel>
                 </DockPanel>
               </DataTemplate>
@@ -133,7 +137,7 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
       <DockPanel>
-        <Button DockPanel.Dock="Left" Content="Create pairing code" Command="{Binding CreateCode}" />
+        <Button DockPanel.Dock="Left" Content="Create pairing code" Command="{Binding CreateCodeAsync}" />
         <TextBox Text="{Binding Code, Mode=OneWay}" IsReadOnly="True" Margin="8,0,0,0" PlaceholderText="Paste the code into Settings, Computers on the other computer" AutomationProperties.Name="Pairing code of this computer" />
       </DockPanel>
       <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" />

@@ -227,7 +227,7 @@ internal sealed class SubTaskBoard(
         _writer.WriteSubTask(task, worker),
         string.Empty,
         state.Request.TaskId,
-        state.Epoch) { Attachments = state.Request.Attachments };
+        state.Epoch) { Attachments = state.Request.Attachments, MasterHostId = state.Request.MasterHostId };
 
     /// <summary>Looks at every node that works.</summary>
     private void Check()
@@ -439,6 +439,13 @@ internal sealed class SubTaskBoard(
         return host?.DescribeProblem(worker.InstallationId).Length == 0 && !task.Excluded.Exists(worker.IsSameNode) ? host : null;
     }
 
+    /// <summary>Gets how many agents a host takes for this task. The host at which the user sits never holds back their own work.</summary>
+    /// <param name="worker">The node.</param>
+    /// <param name="status">The load of its host.</param>
+    /// <returns>The number.</returns>
+    private int GetCapacity(NodeProfile worker, in NodeStatus status) =>
+        worker.HostId == state.Request.MasterHostId ? Math.Max(status.Capacity, status.MaxAgents) : status.Capacity;
+
     /// <summary>Checks whether a node has room.</summary>
     /// <param name="worker">The node.</param>
     /// <param name="host">Its host.</param>
@@ -446,7 +453,7 @@ internal sealed class SubTaskBoard(
     private bool IsFree(NodeProfile worker, PeerHost host)
     {
         var status = host.View.Status;
-        var free = status.Capacity - status.Running - status.Queued;
+        var free = GetCapacity(worker, status) - status.Running - status.Queued;
         var own = 0;
         foreach (var (task, job) in _active)
         {
@@ -466,9 +473,13 @@ internal sealed class SubTaskBoard(
     {
         const double MissingTool = 2000;
         const double OwnNode = 1000;
+        const double BusyHost = 10;
         const double FullLoad = 100;
         var status = host.View.Status;
-        var score = (status.CpuPercent / FullLoad) + ((double)status.Running / Math.Max(1, status.Capacity));
+        var score = (status.CpuPercent / FullLoad) + ((double)status.Running / Math.Max(1, GetCapacity(worker, status)));
+
+        // A host without room is only here because the user sits at it. Others are the better choice while they have some.
+        score += status.Running >= status.Capacity ? BusyHost : 0;
         score += worker.IsSameNode(state.Leader) ? OwnNode : 0;
         score += CountMissing(task, worker, host) * MissingTool;
         foreach (var other in _active.Keys)

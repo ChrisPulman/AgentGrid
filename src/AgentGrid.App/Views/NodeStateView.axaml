@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.NodeStateView"
+             x:ClassModifier="internal"
+             x:DataType="vm:NodeViewModel"
+             Width="26">
+  <Panel>
+    <v:StatusDot Tone="{Binding Tone}" HorizontalAlignment="Left" IsVisible="{Binding !IsUsedUp}" />
+    <Border Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="{Binding IsUsedUp}" ToolTip.Tip="{Binding UsageAdvice}">
+      <PathIcon Classes="used" Classes.refilling="{Binding IsRefilling}" Data="{StaticResource EmptyIcon}" />
+    </Border>
+  </Panel>
+</UserControl>

@@ -46,6 +46,7 @@ internal sealed class PeerSession(
         // The list of runs comes first, so that a peer knows what it can attach to.
         using var subscriptions = new MultipleDisposable(
             node.Orchestrator.Changes.Subscribe(_ => sender.Send(MessageKind.Runs, node.ListRuns(), WireCodec.WriteRuns)),
+            node.Addresses.Subscribe(value => sender.Send(MessageKind.Addresses, value, WireCodec.WriteAddresses)),
             node.Limits.Current.Subscribe(value => sender.Send(MessageKind.Limits, value, WireCodec.WriteLimits)),
             node.Catalog.Installations.Subscribe(value => sender.Send(MessageKind.Catalog, value, WireCodec.WriteCatalog)),
             node.Scheduler.Status.Subscribe(OnStatus));
@@ -103,7 +104,7 @@ internal sealed class PeerSession(
     {
         var known = _known;
         if (status.TotalMemory != known.TotalMemory
-            || (status.Running, status.Queued, status.Capacity, status.Pressure) != (known.Running, known.Queued, known.Capacity, known.Pressure)
+            || (status.Running, status.Queued, status.Capacity, status.Pressure, status.MaxAgents) != (known.Running, known.Queued, known.Capacity, known.Pressure, known.MaxAgents)
             || Math.Abs(status.CpuPercent - known.CpuPercent) >= LoadStep
             || Math.Abs(status.AvailableMemory - known.AvailableMemory) >= status.TotalMemory / MemoryStep)
         {
@@ -127,7 +128,7 @@ internal sealed class PeerSession(
         {
             case MessageKind.StartRun:
                 {
-                    node.Scheduler.Submit(node.Complete(WireCodec.ReadRequest(reader.Payload)), sender);
+                    node.Scheduler.Submit(node.Complete(access, WireCodec.ReadRequest(reader.Payload)), sender);
                     break;
                 }
 
@@ -151,7 +152,9 @@ internal sealed class PeerSession(
 
             case MessageKind.Checkpoint when access.Role == PeerRole.Host:
                 {
-                    node.Orchestrator.Receive(ReadJson(reader.Payload, EngineJsonContext.Default.TaskState));
+                    var state = ReadJson(reader.Payload, EngineJsonContext.Default.TaskState);
+                    state.Request = node.Complete(access, state.Request);
+                    node.Orchestrator.Receive(state);
                     break;
                 }
 
@@ -176,7 +179,7 @@ internal sealed class PeerSession(
         {
             case MessageKind.StartTask:
                 {
-                    node.Orchestrator.Start(ReadJson(reader.Payload, ControlJsonContext.Default.TaskRequest), sender);
+                    node.Orchestrator.Start(node.Complete(access, ReadJson(reader.Payload, ControlJsonContext.Default.TaskRequest)), sender);
                     break;
                 }
 
@@ -194,6 +197,12 @@ internal sealed class PeerSession(
 
             case MessageKind.RefreshCatalog:
                 {
+                    var message = new WireReader(reader.Payload);
+                    if (message.HasMore)
+                    {
+                        node.Catalog.UseAgain(message.ReadString());
+                    }
+
                     _ = node.Catalog.RefreshAsync(cancellationToken);
                     break;
                 }

@@ -10,7 +10,8 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Switches what starts together with this computer.</summary>
 /// <param name="startup">Changes the operating system's settings.</param>
 /// <param name="isEmbedded">Whether the node runs inside this program.</param>
-internal sealed class StartupViewModel(IStartup startup, bool isEmbedded) : ViewModel
+/// <param name="onChanged">Called when another program runs the node than before.</param>
+internal sealed class StartupViewModel(IStartup startup, bool isEmbedded, Action onChanged) : ViewModel
 {
     /// <summary>Whether the values are being read, so that they are not written back.</summary>
     private bool _isLoading;
@@ -75,6 +76,7 @@ internal sealed class StartupViewModel(IStartup startup, bool isEmbedded) : View
         var answer = await startup.SetNodeAsync(isOn);
         await LoadAsync();
         Message = isOn && IsNodeOn && isEmbedded ? $"{answer} It takes over when you close AgentGrid." : answer;
+        onChanged();
     }
 
     /// <summary>Changes whether AgentGrid opens after the sign-in.</summary>

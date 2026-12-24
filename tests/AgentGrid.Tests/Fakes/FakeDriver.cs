@@ -49,6 +49,15 @@ internal sealed class FakeDriver : IAgentDriver
     /// <summary>Gets or sets how every turn fails.</summary>
     public RunFailure Failure { get; set; }
 
+    /// <summary>Gets or sets what is wrong with the account when a turn fails.</summary>
+    public AccountState Account { get; set; }
+
+    /// <summary>Gets or sets what the agent waits for before it writes a file.</summary>
+    public Func<Task> BeforeWrite { get; set; } = static () => Task.CompletedTask;
+
+    /// <summary>Gets a value indicating whether the agent was asked to write a file.</summary>
+    public bool WasAskedToWrite => Array.Exists(Requests.ToArray(), static request => request.Prompt.StartsWith(WriteMark, StringComparison.Ordinal));
+
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Task<AgentInstallation> ProbeAsync(AgentSpec agent, CancellationToken cancellationToken) =>
@@ -62,7 +71,7 @@ internal sealed class FakeDriver : IAgentDriver
         sink.Session("session-1");
         if (Failure != RunFailure.None)
         {
-            return new(Failure, "It failed.", 0);
+            return new(Failure, "It failed.", 0) { Account = Account };
         }
 
         if (IsStuck || request.Prompt == WaitPrompt)
@@ -75,6 +84,11 @@ internal sealed class FakeDriver : IAgentDriver
             var allowed = await sink.ApproveAsync(new("Write", "file.txt"), cancellationToken).ConfigureAwait(false);
             sink.Text(OutputChannel.Answer, allowed ? "allowed"u8 : "denied"u8);
             return RunOutcome.Success;
+        }
+
+        if (request.Prompt.StartsWith(WriteMark, StringComparison.Ordinal))
+        {
+            await BeforeWrite().WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         sink.Text(OutputChannel.Answer, Encoding.UTF8.GetBytes(Answer(request)));

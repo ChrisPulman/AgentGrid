@@ -189,6 +189,7 @@ internal sealed class ClaudeDriver : IAgentDriver
         }
         else if (type.Is("assistant"u8))
         {
+            limit.ReadClaudeError(root[JsonNames.Error]);
             ReportTools(root[JsonNames.Message][JsonNames.Content], line, sink);
         }
         else if (type.Is("system"u8) && root[JsonNames.Subtype].Is("init"u8))
@@ -352,7 +353,7 @@ internal sealed class ClaudeDriver : IAgentDriver
         }
 
         var message = root["result"u8].GetString();
-        return limit.Fail(message.Length > 0 ? message : root[JsonNames.Subtype].GetString(), isLimit: false);
+        return limit.Fail(message.Length > 0 ? message : root[JsonNames.Subtype].GetString());
     }
 
     /// <summary>Describes what the agent offers.</summary>
@@ -372,9 +373,7 @@ internal sealed class ClaudeDriver : IAgentDriver
         }
 
         var isSignedOut = answer["account"u8]["tokenSource"u8].Is("none"u8);
-        return new(agent.Id, agent.Kind, agent.Name, version, isSignedOut ? "Sign in to Claude on this node first." : string.Empty, [.. models], default)
-        {
-            Skills = ToolLists.ReadSkills(answer["commands"u8]),
-        };
+        const string SignInHint = "Sign in to Claude on this node first. Open a terminal there and run: claude auth login";
+        return new(agent.Id, agent.Kind, agent.Name, version, isSignedOut ? SignInHint : string.Empty, [.. models], default) { Skills = ToolLists.ReadSkills(answer["commands"u8]) };
     }
 }

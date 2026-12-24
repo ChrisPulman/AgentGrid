@@ -17,7 +17,7 @@ internal static class AgentPackages
             AgentKind.Claude,
             "Claude Code",
             "https://code.claude.com/docs/en/setup",
-            "claude, then /login",
+            "claude auth login",
             "Anthropic.ClaudeCode",
             string.Empty,
             "https://claude.ai/install.sh"),

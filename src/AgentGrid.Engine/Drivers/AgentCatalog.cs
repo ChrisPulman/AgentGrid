@@ -12,10 +12,11 @@ using ReactiveUI.Primitives.Signals;
 namespace AgentGrid.Engine.Drivers;
 
 /// <summary>Knows the agents installed on this node and publishes what they offer.</summary>
+/// <param name="store">The node's folder.</param>
 /// <param name="settings">The owner's settings.</param>
 /// <param name="drivers">The supported products.</param>
 /// <param name="timeProvider">The clock.</param>
-internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] drivers, TimeProvider timeProvider) : IDisposable
+internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAgentDriver[] drivers, TimeProvider timeProvider) : IDisposable
 {
     /// <summary>How often a slow agent is asked. Its first start after a restart of the host can take long.</summary>
     private const int MaxProbes = 3;
@@ -29,14 +30,17 @@ internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] driver
     /// <summary>How long to leave an account alone when it did not say when it has usage left again.</summary>
     private static readonly TimeSpan UnknownReset = TimeSpan.FromMinutes(15);
 
+    /// <summary>How long to leave an account without credits alone. A daily or monthly spend limit goes away without the user.</summary>
+    private static readonly TimeSpan CreditCheck = TimeSpan.FromDays(1);
+
     /// <summary>Allows one refresh at a time.</summary>
     private readonly SemaphoreSlim _refreshing = new(1, 1);
 
     /// <summary>Guards the published list.</summary>
     private readonly Lock _publishing = new();
 
-    /// <summary>The accounts that are used up, and until when.</summary>
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _limited = [];
+    /// <summary>The accounts that are used up, and until when. The lock of the published list guards them.</summary>
+    private readonly Dictionary<string, AccountLimit> _limited = store.LoadAccounts();
 
     /// <summary>Which MCP servers worked in the last run of each agent.</summary>
     private readonly ConcurrentDictionary<string, Dictionary<string, bool>> _servers = [];
@@ -108,28 +112,49 @@ internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] driver
 
     /// <summary>Notes that an agent's account has no usage left.</summary>
     /// <param name="id">The agent.</param>
+    /// <param name="state">Why.</param>
     /// <param name="resetsAt">When it has usage again, in Unix seconds, or zero when that is not known.</param>
-    internal void SetLimited(string id, long resetsAt)
+    internal void SetLimited(string id, AccountState state, long resetsAt)
     {
-        var now = timeProvider.GetUtcNow();
-        var until = resetsAt > now.ToUnixTimeSeconds() ? DateTimeOffset.FromUnixTimeSeconds(resetsAt) : now + UnknownReset;
-        _limited[id] = until;
-        Publish(null);
+        lock (_publishing)
+        {
+            _limited[id] = CreateLimit(state, resetsAt);
+            Publish(null);
+            SaveLimits();
+        }
     }
 
-    /// <summary>Publishes the agents whose accounts have usage again.</summary>
+    /// <summary>Forgets that an account was used up, because its user topped it up.</summary>
+    /// <param name="id">The agent.</param>
+    internal void UseAgain(string id)
+    {
+        lock (_publishing)
+        {
+            if (_limited.Remove(id))
+            {
+                Publish(null);
+                SaveLimits();
+            }
+        }
+    }
+
+    /// <summary>Publishes the agents whose accounts have usage again or get another try.</summary>
     internal void ReleaseLimits()
     {
-        var now = timeProvider.GetUtcNow();
-        var hasChanged = false;
-        foreach (var (id, until) in _limited)
+        lock (_publishing)
         {
-            hasChanged |= until <= now && _limited.TryRemove(id, out _);
-        }
+            var now = timeProvider.GetUtcNow();
+            var hasChanged = false;
+            foreach (var (id, limit) in _limited)
+            {
+                hasChanged |= limit.Until <= now && _limited.Remove(id);
+            }
 
-        if (hasChanged)
-        {
-            Publish(null);
+            if (hasChanged)
+            {
+                Publish(null);
+                SaveLimits();
+            }
         }
     }
 
@@ -193,26 +218,66 @@ internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] driver
         return [.. names];
     }
 
+    /// <summary>Remembers what an agent said about its account. Most agents say nothing before they work.</summary>
+    /// <param name="agent">The answer of the agent.</param>
+    private void Note(AgentInstallation agent)
+    {
+        if (agent.Account == AccountState.Unknown || (agent.Account == AccountState.Ready && !_limited.Remove(agent.Id)))
+        {
+            return;
+        }
+
+        if (agent.Account != AccountState.Ready)
+        {
+            _limited[agent.Id] = CreateLimit(agent.Account, agent.LimitedUntil == default ? 0 : agent.LimitedUntil.ToUnixTimeSeconds());
+        }
+
+        SaveLimits();
+    }
+
+    /// <summary>Works out how long to leave an account alone.</summary>
+    /// <param name="state">Why it has no usage left.</param>
+    /// <param name="resetsAt">When it has usage again, in Unix seconds, or zero when that is not known.</param>
+    /// <returns>The limit.</returns>
+    private AccountLimit CreateLimit(AccountState state, long resetsAt)
+    {
+        var now = timeProvider.GetUtcNow();
+        if (state == AccountState.NoCredits)
+        {
+            return new(state, now + CreditCheck);
+        }
+
+        return resetsAt > now.ToUnixTimeSeconds()
+            ? new(AccountState.UsedUp, DateTimeOffset.FromUnixTimeSeconds(resetsAt))
+            : new(AccountState.UsedUpForNow, now + UnknownReset);
+    }
+
+    /// <summary>Saves the accounts that are used up. The node goes on without the file when that fails.</summary>
+    private void SaveLimits()
+    {
+        try
+        {
+            store.SaveAccounts(_limited);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine(exception.Message);
+        }
+    }
+
     /// <summary>Publishes the agents with the state of their accounts.</summary>
     /// <param name="found">The agents of a new search, or <see langword="null"/> to keep the last ones.</param>
     private void Publish(AgentInstallation[]? found)
     {
         lock (_publishing)
         {
-            foreach (var item in found ?? [])
-            {
-                if (item.LimitedUntil != default)
-                {
-                    _limited[item.Id] = item.LimitedUntil;
-                }
-            }
-
             var agents = found ?? _installations.Value;
             var current = new AgentInstallation[agents.Length];
             for (var index = 0; index < current.Length; index++)
             {
                 var agent = agents[index];
-                current[index] = agent with { LimitedUntil = _limited.GetValueOrDefault(agent.Id), Servers = MergeServers(agent) };
+                var limit = _limited.GetValueOrDefault(agent.Id);
+                current[index] = agent with { Account = limit.State, LimitedUntil = limit.Until, Servers = MergeServers(agent) };
             }
 
             _installations.Value = current;
@@ -244,6 +309,7 @@ internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] driver
         lock (_publishing)
         {
             results[index] = result;
+            Note(result);
             Publish(results);
         }
     }

@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:AgentGrid.Core.Contracts"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.FolderBrowserView"
+             x:ClassModifier="internal"
+             x:DataType="vm:FolderBrowserViewModel">
+  <StackPanel Spacing="8">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Go" Command="{Binding GoAsync}" Margin="6,0,0,0" />
+      <TextBox Text="{Binding Folder}" PlaceholderText="Folder on the host" AutomationProperties.Name="Folder on the host" />
+    </DockPanel>
+    <Border Classes="box" Padding="4">
+      <ListBox x:Name="List" ItemsSource="{Binding Entries}" Height="210" AutomationProperties.Name="Folders">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="core:FolderEntry">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="Git" IsVisible="{Binding IsRepository}" />
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+  </StackPanel>
+</UserControl>

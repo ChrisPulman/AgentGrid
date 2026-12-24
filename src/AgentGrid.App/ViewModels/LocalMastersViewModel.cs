@@ -11,7 +11,8 @@ namespace AgentGrid.App.ViewModels;
 
 /// <summary>Lets other masters use this computer, and stops them.</summary>
 /// <param name="folder">The node's folder.</param>
-internal sealed class LocalMastersViewModel(string folder) : ViewModel
+/// <param name="access">Knows whether other computers can reach this one.</param>
+internal sealed class LocalMastersViewModel(string folder, AccessViewModel access) : ViewModel
 {
     /// <summary>The files of the node.</summary>
     private readonly NodeStore _store = new(folder);
@@ -48,12 +49,26 @@ internal sealed class LocalMastersViewModel(string folder) : ViewModel
     }
 
     /// <summary>Creates a pairing code.</summary>
-    internal void CreateCode()
+    /// <returns>A task that ends when it is known whether the code can be used.</returns>
+    internal async Task CreateCodeAsync()
     {
         Code = NodeHost.CreateTicket(folder, string.Empty).ToString();
-        Message = _store.LoadSettings().Address == NodeSettings.LoopbackAddress
-            ? "Only this computer can connect now. Turn on \"Other computers may connect\" and save."
-            : "The code works once, for 10 minutes.";
+        if (!_store.LoadSettings().IsShared)
+        {
+            Message = "Only this computer can connect now. Turn on \"Other computers may connect\" and save.";
+            return;
+        }
+
+        Message = "The code works once, for 10 minutes.";
+        await access.CheckCodeAsync();
+        if (access.Message.Length > 0)
+        {
+            Message = access.Message;
+        }
+        else if (access.IsBlocked)
+        {
+            Message = "The code works once, for 10 minutes, but other computers may not get through. See \"Other computers may connect\" above.";
+        }
     }
 
     /// <summary>Stops a master from using this computer.</summary>

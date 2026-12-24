@@ -115,7 +115,7 @@ internal sealed class NetworkTests
 
         await steps.NextAsync();
         await Assert.That(PairingTicket.TryParse(steps.Code, out var ticket)).IsTrue();
-        await Assert.That(ticket!.Host).IsEqualTo(FakeTailnet.Address);
+        await Assert.That(ticket!.Hosts).Contains(FakeTailnet.Address).And.HasSingleItem();
         await Assert.That(store.LoadSettings().Address).IsEqualTo(NodeSettings.AnyAddress);
         await Assert.That(store.LoadSettings().IsPrivate).IsTrue();
         await Assert.That(saved).IsEqualTo(1);

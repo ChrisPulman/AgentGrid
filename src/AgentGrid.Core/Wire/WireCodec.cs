@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.Core.Wire;
@@ -59,6 +60,21 @@ internal static class WireCodec
         return new(node, reader.ReadString());
     }
 
+    /// <summary>Writes where a node can be reached.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The addresses.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void WriteAddresses(FrameBuffer buffer, string[] value) => WriteStrings(buffer, value);
+
+    /// <summary>Reads where a node can be reached.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <returns>The addresses.</returns>
+    internal static string[] ReadAddresses(ReadOnlySpan<byte> payload)
+    {
+        var reader = new WireReader(payload);
+        return ReadStrings(ref reader);
+    }
+
     /// <summary>Writes installed agents.</summary>
     /// <param name="buffer">The target.</param>
     /// <param name="value">The agents.</param>
@@ -88,6 +104,12 @@ internal static class WireCodec
 
             WriteStrings(buffer, item.Servers);
         }
+
+        // Older versions do not read the rest.
+        foreach (var item in value)
+        {
+            buffer.WriteCount((int)item.Account);
+        }
     }
 
     /// <summary>Reads installed agents.</summary>
@@ -114,6 +136,11 @@ internal static class WireCodec
             items[index] = new(id, kind, name, version, problem, models, limitedUntil) { Skills = ReadSkills(ref reader), Servers = ReadStrings(ref reader) };
         }
 
+        for (var index = 0; index < items.Length && reader.HasMore; index++)
+        {
+            items[index] = items[index] with { Account = (AccountState)reader.ReadNumber() };
+        }
+
         return items;
     }
 
@@ -129,6 +156,7 @@ internal static class WireCodec
         buffer.WriteCount(value.Queued);
         buffer.WriteCount(value.Capacity);
         buffer.WriteCount((int)value.Pressure);
+        buffer.WriteCount(value.MaxAgents);
     }
 
     /// <summary>Reads a node's load.</summary>
@@ -144,7 +172,8 @@ internal static class WireCodec
             reader.ReadNumber(),
             reader.ReadNumber(),
             reader.ReadNumber(),
-            (HostPressure)reader.ReadNumber());
+            (HostPressure)reader.ReadNumber(),
+            reader.HasMore ? reader.ReadNumber() : 0);
     }
 
     /// <summary>Writes limits.</summary>
@@ -195,6 +224,8 @@ internal static class WireCodec
             buffer.WriteString(attachment.MediaType);
             buffer.WriteInt64(attachment.Size);
         }
+
+        buffer.WriteGuid(value.MasterHostId);
     }
 
     /// <summary>Reads a run request.</summary>
@@ -203,7 +234,7 @@ internal static class WireCodec
     internal static RunRequest ReadRequest(ReadOnlySpan<byte> payload)
     {
         var reader = new WireReader(payload);
-        return new(
+        var request = new RunRequest(
             reader.ReadGuid(),
             reader.ReadString(),
             reader.ReadString(),
@@ -217,6 +248,7 @@ internal static class WireCodec
             reader.ReadGuid(),
             reader.ReadNumber())
         { ProjectId = reader.ReadGuid(), Commit = reader.ReadString(), Attachments = ReadAttachments(ref reader) };
+        return reader.HasMore ? request with { MasterHostId = reader.ReadGuid() } : request;
     }
 
     /// <summary>Writes remembered runs.</summary>

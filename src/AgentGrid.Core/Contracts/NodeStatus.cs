@@ -12,6 +12,7 @@ namespace AgentGrid.Core.Contracts;
 /// <param name="Queued">The number of runs waiting for room.</param>
 /// <param name="Capacity">The number of agents the host can carry now.</param>
 /// <param name="Pressure">What limits the capacity.</param>
+/// <param name="MaxAgents">The most agents that may run at once, however busy the host is, or zero when the host does not say.</param>
 internal readonly record struct NodeStatus(
     double CpuPercent,
     long TotalMemory,
@@ -19,4 +20,5 @@ internal readonly record struct NodeStatus(
     int Running,
     int Queued,
     int Capacity,
-    HostPressure Pressure);
+    HostPressure Pressure,
+    int MaxAgents);

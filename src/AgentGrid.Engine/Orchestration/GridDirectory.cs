@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
 using AgentGrid.Engine.Settings;
@@ -12,6 +13,9 @@ namespace AgentGrid.Engine.Orchestration;
 /// <param name="store">The node's folder.</param>
 internal sealed class GridDirectory(NodeStore store)
 {
+    /// <summary>Compares hosts with their addresses.</summary>
+    private static readonly EqualityComparer<GridMember> _comparer = EqualityComparer<GridMember>.Create(IsSame);
+
     /// <summary>Guards the hosts.</summary>
     private readonly Lock _gate = new();
 
@@ -25,14 +29,16 @@ internal sealed class GridDirectory(NodeStore store)
     {
         lock (_gate)
         {
-            // A host that did not change keeps its instance, so that open links stay open.
-            var known = _grids.GetValueOrDefault(master) ?? [];
-            _grids[master] = Array.ConvertAll(members, member => Array.Find(known, item => IsSame(item, member)) ?? member);
-            store.SaveGrids(_grids);
+            // Masters repeat the list with each connection.
+            if (!_grids.TryGetValue(master, out var known) || !known.AsSpan().SequenceEqual(members, _comparer))
+            {
+                _grids[master] = members;
+                store.SaveGrids(_grids);
+            }
         }
     }
 
-    /// <summary>Lists each host once.</summary>
+    /// <summary>Lists each host once, with the addresses that all masters know.</summary>
     /// <returns>The hosts.</returns>
     internal GridMember[] ListMembers()
     {
@@ -43,7 +49,10 @@ internal sealed class GridDirectory(NodeStore store)
             {
                 foreach (var member in grid)
                 {
-                    members[member.HostId] = member;
+                    // One of the masters may not have run for a long time, so its addresses are not the only ones.
+                    members[member.HostId] = members.TryGetValue(member.HostId, out var other) && other.Fingerprint == member.Fingerprint
+                        ? member with { Addresses = [.. new NodeEndpoint(member.Addresses, member.Port, member.Fingerprint, member.Token).With(other.Addresses).Hosts] }
+                        : member;
                 }
             }
 
@@ -70,10 +79,35 @@ internal sealed class GridDirectory(NodeStore store)
         }
     }
 
+    /// <summary>Checks whether a master has the same host in its grid that another master introduced.</summary>
+    /// <param name="master">The hash that identifies the master.</param>
+    /// <param name="hash">The hash of the secret the host shows.</param>
+    /// <returns>Whether the master uses the host as well.</returns>
+    internal bool IsShared(string master, string hash)
+    {
+        lock (_gate)
+        {
+            if (!_grids.TryGetValue(master, out var own))
+            {
+                return false;
+            }
+
+            foreach (var members in _grids.Values)
+            {
+                if (Array.Find(members, member => Secrets.AreEqual(member.TrustHash, hash)) is { } host)
+                {
+                    return Array.Exists(own, member => member.HostId == host.HostId && member.Fingerprint == host.Fingerprint);
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>Compares two hosts.</summary>
     /// <param name="left">The first host.</param>
     /// <param name="right">The second host.</param>
     /// <returns>Whether they are reached and recognized in the same way.</returns>
-    private static bool IsSame(GridMember left, GridMember right) =>
-        left with { Addresses = right.Addresses } == right && left.Addresses.AsSpan().SequenceEqual(right.Addresses);
+    private static bool IsSame(GridMember? left, GridMember? right) =>
+        left is not null && right is not null && left with { Addresses = right.Addresses } == right && left.Addresses.AsSpan().SequenceEqual(right.Addresses);
 }

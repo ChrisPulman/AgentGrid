@@ -36,7 +36,7 @@ internal static class Elevation
 
     /// <summary>Runs a command and waits for its end.</summary>
     /// <param name="command">The command. It consists of words without spaces or quotes.</param>
-    /// <param name="output">Receives messages.</param>
+    /// <param name="output">Receives a message when it does not work.</param>
     /// <returns>Zero on success.</returns>
     internal static async Task<int> RunAsync(string command, TextWriter output)
     {
@@ -45,7 +45,11 @@ internal static class Elevation
             using var process = Start(Environment.ProcessPath!, command);
             _ = await Task.Run(() => NativeMethods.WaitForSingleObject(process, Forever)).ConfigureAwait(false);
             var isDone = NativeMethods.GetExitCodeProcess(process, out var code) && code == 0;
-            await output.WriteLineAsync(isDone ? "Done." : "It did not work. Run the command in a terminal that was started as administrator to see why.").ConfigureAwait(false);
+            if (!isDone)
+            {
+                await output.WriteLineAsync($"It did not work. To see why, start a terminal as administrator and run: agentgrid-node {command}").ConfigureAwait(false);
+            }
+
             return isDone ? 0 : 1;
         }
         catch (Win32Exception exception)

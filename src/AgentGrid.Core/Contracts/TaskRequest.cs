@@ -19,6 +19,9 @@ internal sealed record TaskRequest(
     string SessionId,
     string History)
 {
+    /// <summary>Gets the host at which the user sits, or an empty identifier when that is not known.</summary>
+    public Guid MasterHostId { get; init; }
+
     /// <summary>Gets the project, or <see langword="null"/> when the task is not about one.</summary>
     public ProjectInfo? Project { get; init; }
 

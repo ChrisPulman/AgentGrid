@@ -51,6 +51,23 @@ internal sealed class SharedProjectTests
     /// <summary>The host that helps.</summary>
     private static readonly int[] _second = [1];
 
+    /// <summary>A folder is found in its repository, also through a link to the repository.</summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    internal async Task FolderIsFoundThroughALink()
+    {
+        using var repository = await TestRepository.CreateAsync();
+        _ = Directory.CreateDirectory(Path.Combine(repository.Root, "src", "app"));
+        await Assert.That(await Repository.FindInnerAsync(repository.Root, CancellationToken.None)).IsEmpty();
+        await Assert.That(await Repository.FindInnerAsync(Path.Combine(repository.Root, "src", "app"), CancellationToken.None)).IsEqualTo("src/app");
+
+        // Windows only lets administrators create links.
+        Skip.When(OperatingSystem.IsWindows(), "Links need the rights of an administrator on Windows.");
+        var link = $"{repository.Remote}.link";
+        _ = Directory.CreateSymbolicLink(link, repository.Root);
+        await Assert.That(await Repository.FindInnerAsync(Path.Combine(link, "src", "app"), CancellationToken.None)).IsEqualTo("src/app");
+    }
+
     /// <summary>Two hosts change a project that only one has. The user's own work stays as it is.</summary>
     /// <returns>A task that ends with the test.</returns>
     [Test]
@@ -82,10 +99,16 @@ internal sealed class SharedProjectTests
         const string Plan = FakeDriver.PlanMark + """{"tasks":[{"id":"a","node":"me","prompt":"WRITE same.txt alpha"},{"id":"b","node":"n1","prompt":"WRITE same.txt beta"}]}""";
         using var repository = await TestRepository.CreateAsync();
         await using var grid = await TestGrid.StartAsync(North, South);
+        foreach (var node in grid.Nodes)
+        {
+            // A busy host starts its sub-task later. Both have to start from the same state, or there is nothing to disagree about.
+            node.Driver.BeforeWrite = () => Wait.UntilAsync(() => grid.Nodes.TrueForAll(static other => other.Driver.WasAskedToWrite));
+        }
+
         var task = Start(grid, repository, Plan);
         await grid.Masters[0].ReachAsync(task, RunPhase.Completed);
-        await Assert.That(repository.Read("same.txt")).Contains("<<<<<<<").And.Contains(FirstWord).And.Contains("beta");
         await Assert.That(grid.Masters[0].Observer.GetText(task)).Contains("CONFLICTS, marked in the files: same.txt.");
+        await Assert.That(repository.Read("same.txt")).Contains("<<<<<<<").And.Contains(FirstWord).And.Contains("beta");
     }
 
     /// <summary>An orchestrator whose host does not have the project does not start.</summary>

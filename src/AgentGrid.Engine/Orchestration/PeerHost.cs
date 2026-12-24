@@ -42,16 +42,15 @@ internal sealed class PeerHost : IAsyncDisposable
 
     /// <summary>Initializes a new instance of the <see cref="PeerHost"/> class.</summary>
     /// <param name="member">The host.</param>
-    /// <param name="endpoint">How to reach it.</param>
     /// <param name="onRuns">Handles the host's list of tasks, and whether it is the first of a connection.</param>
     /// <param name="timeProvider">The clock.</param>
-    public PeerHost(GridMember member, NodeEndpoint endpoint, Action<PeerHost, RunSummary[], bool> onRuns, TimeProvider timeProvider)
+    public PeerHost(GridMember member, Action<PeerHost, RunSummary[], bool> onRuns, TimeProvider timeProvider)
     {
         Member = member;
         _onRuns = onRuns;
         _timeProvider = timeProvider;
         _router = new(OnRuns, Ask);
-        _link = new(endpoint, _router, timeProvider);
+        _link = new(CreateEndpoint(member), _router, timeProvider);
         _subscriptions = new(
             _link.Link.Subscribe(OnLink),
             _link.Catalog.Subscribe(agents => _view = _view with { Agents = agents }),
@@ -60,7 +59,7 @@ internal sealed class PeerHost : IAsyncDisposable
     }
 
     /// <summary>Gets the host.</summary>
-    public GridMember Member { get; }
+    public GridMember Member { get; private set; }
 
     /// <summary>Gets what is known about the host.</summary>
     public HostView View => _view;
@@ -79,6 +78,26 @@ internal sealed class PeerHost : IAsyncDisposable
     {
         _subscriptions.Dispose();
         await _link.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Accepts what is new about the host, when it is still the same one.</summary>
+    /// <param name="member">The host.</param>
+    /// <returns>Whether it is the same.</returns>
+    internal bool TryMove(GridMember member)
+    {
+        var known = Member;
+        if ((member.Fingerprint, member.Token, member.TrustHash) != (known.Fingerprint, known.Token, known.TrustHash))
+        {
+            return false;
+        }
+
+        if (member.Port != known.Port || !member.Addresses.AsSpan().SequenceEqual(known.Addresses))
+        {
+            _link.Move(CreateEndpoint(member));
+        }
+
+        Member = member;
+        return true;
     }
 
     /// <summary>Starts a run on the host.</summary>
@@ -150,21 +169,26 @@ internal sealed class PeerHost : IAsyncDisposable
     {
         if (!IsOnline)
         {
-            return $"{Member.Name} cannot be reached";
+            var reason = _view.Link.Reason;
+            return string.IsNullOrEmpty(reason) ? $"{Member.Name} cannot be reached" : $"{Member.Name} cannot be reached: {reason}";
         }
 
-        if (FindAgent(installationId) is not { } agent)
+        return FindAgent(installationId) switch
         {
-            return "not attached to its host";
-        }
-
-        if (!agent.IsUsable)
-        {
-            return agent.Problem;
-        }
-
-        return agent.IsAvailable(_timeProvider.GetUtcNow()) ? string.Empty : $"usage limit reached until {agent.LimitedUntil:u}";
+            null => "not attached to its host",
+            { IsUsable: false } agent => agent.Problem,
+            { } agent when agent.IsAvailable(_timeProvider.GetUtcNow()) => string.Empty,
+            { Account: AccountState.NoCredits } agent => $"out of credits, next try at {agent.LimitedUntil:u}",
+            { Account: AccountState.UsedUpForNow } agent => $"usage limit reached, next try at {agent.LimitedUntil:u}",
+            { } agent => $"usage limit reached until {agent.LimitedUntil:u}",
+        };
     }
+
+    /// <summary>Describes how to reach a host.</summary>
+    /// <param name="member">The host.</param>
+    /// <returns>The endpoint.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static NodeEndpoint CreateEndpoint(GridMember member) => new(member.Addresses, member.Port, member.Fingerprint, member.Token);
 
     /// <summary>Follows changes of the link.</summary>
     /// <param name="link">The state of the link.</param>

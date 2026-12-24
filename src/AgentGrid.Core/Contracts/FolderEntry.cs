@@ -8,4 +8,9 @@ namespace AgentGrid.Core.Contracts;
 /// <param name="Name">The name.</param>
 /// <param name="Path">The full path.</param>
 /// <param name="IsRepository">Whether the folder is a Git repository.</param>
-internal sealed record FolderEntry(string Name, string Path, bool IsRepository);
+internal sealed record FolderEntry(string Name, string Path, bool IsRepository)
+{
+    /// <summary>Describes the folder for a screen reader, which reads the items of a list this way.</summary>
+    /// <returns>The words to read.</returns>
+    public override string ToString() => IsRepository ? $"{Name}, Git" : Name;
+}

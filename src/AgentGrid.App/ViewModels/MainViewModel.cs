@@ -19,7 +19,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     private const int MaxHistory = 40_000;
 
     /// <summary>How long a host may take to accept a pairing code.</summary>
-    private static readonly TimeSpan PairingTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan PairingTimeout = TimeSpan.FromSeconds(20);
 
     /// <summary>Keeps the settings.</summary>
     private readonly MasterStore _store;
@@ -127,8 +127,22 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     /// <summary>Gets who will work on the next task.</summary>
     public string Team { get; private set => Set(ref field, value); } = string.Empty;
 
+    /// <summary>Gets a value indicating whether a pairing code is being used now.</summary>
+    public bool IsPairing { get; private set => Set(ref field, value); }
+
     /// <summary>Gets or sets the pairing code the user enters.</summary>
-    public string Ticket { get; set => Set(ref field, value ?? string.Empty); } = string.Empty;
+    public string Ticket
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value ?? string.Empty))
+            {
+                // What was said about the last code does not apply to the next one.
+                PairingMessage = string.Empty;
+            }
+        }
+    } = string.Empty;
 
     /// <summary>Gets how pairing went.</summary>
     public string PairingMessage { get; private set => Set(ref field, value); } = string.Empty;
@@ -207,6 +221,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         // The host on this machine is not in the list, because it is always found.
         _settings = _settings with { Hosts = Array.ConvertAll(_settings.Hosts, host => host.Id == saved.Id ? saved : host) };
         _store.Save(_settings);
+
+        // The other hosts call this one for sub-tasks, so they need its new addresses as well.
+        ShareGrid();
     }
 
     /// <inheritdoc/>
@@ -331,28 +348,46 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     /// <returns>A task that ends when the host is paired or has refused.</returns>
     internal async Task PairAsync()
     {
+        // A code works once, so the second click of a double click must not use it again.
+        if (IsPairing || (Ticket.Length == 0 && PairingMessage.Length > 0))
+        {
+            return;
+        }
+
         if (!PairingTicket.TryParse(Ticket.Trim(), out var ticket))
         {
             PairingMessage = "This is not a pairing code. Run agentgrid-node pair on the other computer and paste the line it shows.";
             return;
         }
 
-        PairingMessage = "Pairing…";
+        // Both computers show the same steps, so the code can end up in the program that created it.
+        if (Hosts is [{ IsLocal: true } here, ..] && here.Saved.Fingerprint == ticket.Fingerprint)
+        {
+            PairingMessage = "This code belongs to this computer. Paste it into AgentGrid on the other one.";
+            return;
+        }
+
+        (IsPairing, PairingMessage) = (true, "Pairing…");
         try
         {
             using var deadline = new CancellationTokenSource(PairingTimeout);
-            var acceptance = await NodeConnector.PairAsync(ticket, deadline.Token);
-            Add(new(acceptance.Node.Id, acceptance.Node.Name, ticket.Host, ticket.Port, ticket.Fingerprint, acceptance.Token));
+            var (acceptance, address) = await NodeConnector.PairAsync(ticket, deadline.Token);
+            var node = acceptance.Node;
+            Add(new(node.Id, node.Name, address, ticket.Port, ticket.Fingerprint, acceptance.Token) { Addresses = node.Addresses });
             Ticket = string.Empty;
-            PairingMessage = $"{acceptance.Node.Name} was added.";
+            PairingMessage = $"{node.Name} was added.";
         }
         catch (OperationCanceledException)
         {
-            PairingMessage = "The host did not answer. Check its address and firewall.";
+            PairingMessage = "The other computer did not answer in time. Check that AgentGrid runs there and that its firewall lets AgentGrid in.";
         }
         catch (Exception exception) when (exception is IOException or System.Net.Sockets.SocketException or System.Security.Authentication.AuthenticationException or InvalidDataException)
         {
             PairingMessage = exception.Message;
+        }
+        finally
+        {
+            IsPairing = false;
         }
     }
 
@@ -430,7 +465,22 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         var history = thread is null || isSameLeader ? string.Empty : CreateHistory(thread);
         summary = new(Guid.NewGuid(), IsTask: true, Guid.Empty, 0, RunPhase.Queued, prompt);
         var project = Projects.Selected.IsNone ? null : Projects.Selected.Info;
-        return new(summary.RunId, prompt, line, ListWorkers(), session, history) { Project = project, Tools = Composer.ListPicked() };
+        return new(summary.RunId, prompt, line, ListWorkers(), session, history) { MasterHostId = FindLocalId(), Project = project, Tools = Composer.ListPicked() };
+    }
+
+    /// <summary>Finds the node of this computer.</summary>
+    /// <returns>Its identifier, or an empty one when this computer has none.</returns>
+    private Guid FindLocalId()
+    {
+        foreach (var host in Hosts)
+        {
+            if (host.IsLocal)
+            {
+                return host.Saved.Id;
+            }
+        }
+
+        return Guid.Empty;
     }
 
     /// <summary>Creates the list of projects.</summary>
@@ -562,15 +612,15 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     /// <summary>Introduces the hosts to each other.</summary>
     private void ShareGrid()
     {
-        var hosts = new List<GridHost>();
-        foreach (var host in Hosts)
+        foreach (var target in Hosts)
         {
-            hosts.Add(host.ToGridHost());
-        }
+            var hosts = new List<GridHost>();
+            foreach (var host in Hosts)
+            {
+                hosts.Add(host.DescribeFor(target));
+            }
 
-        foreach (var host in Hosts)
-        {
-            _ = host.Link.SetGrid(GridPlanner.CreateFor(host.Saved.Id, hosts, _settings.Seed));
+            _ = target.Link.SetGrid(GridPlanner.CreateFor(target.Saved.Id, hosts, _settings.Seed));
         }
     }
 

@@ -2,11 +2,8 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security;
-using AgentGrid.Engine.Drivers;
 using Microsoft.Win32;
 
 namespace AgentGrid.App.Services;
@@ -14,17 +11,11 @@ namespace AgentGrid.App.Services;
 /// <summary>Uses the operating system's own ways to start programs.</summary>
 internal sealed class SystemStartup : IStartup
 {
-    /// <summary>The name of the node program.</summary>
-    private const string NodeProgram = "agentgrid-node";
-
     /// <summary>The name of the entry of this program.</summary>
     private const string EntryName = "AgentGrid";
 
     /// <summary>The key with the programs that Windows starts after the sign-in.</summary>
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-
-    /// <summary>What to say when the node program is missing.</summary>
-    private const string NoProgram = "The program agentgrid-node was not found next to AgentGrid or on the search path. Install the full package of AgentGrid.";
 
     /// <inheritdoc/>
     public bool OpensAtSignIn
@@ -52,11 +43,10 @@ internal sealed class SystemStartup : IStartup
     }
 
     /// <inheritdoc/>
-    public async Task<bool> IsNodeOnAsync() => FindNode() is { } program && (await RunAsync(program, "startup").ConfigureAwait(false)).IsDone;
+    public async Task<bool> IsNodeOnAsync() => (await NodeProgram.RunAsync("startup").ConfigureAwait(false)).IsDone;
 
     /// <inheritdoc/>
-    public async Task<string> SetNodeAsync(bool isOn) =>
-        FindNode() is { } program ? (await RunAsync(program, isOn ? "install" : "uninstall").ConfigureAwait(false)).Text : NoProgram;
+    public async Task<string> SetNodeAsync(bool isOn) => (await NodeProgram.RunAsync(isOn ? "install" : "uninstall").ConfigureAwait(false)).Text;
 
     /// <summary>Writes the entry that opens this program after the sign-in on Linux.</summary>
     /// <param name="program">The program.</param>
@@ -93,32 +83,6 @@ internal sealed class SystemStartup : IStartup
         </plist>
 
         """;
-
-    /// <summary>Finds the node program, first the one that came with this program.</summary>
-    /// <returns>The program, or <see langword="null"/> when it is not installed.</returns>
-    private static string? FindNode()
-    {
-        var own = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? $"{NodeProgram}.exe" : NodeProgram);
-        return File.Exists(own) ? own : AgentLocator.FindProgram(NodeProgram);
-    }
-
-    /// <summary>Runs a command of the node program.</summary>
-    /// <param name="program">The program.</param>
-    /// <param name="command">The command.</param>
-    /// <returns>Whether it worked, and what it said.</returns>
-    private static async Task<(bool IsDone, string Text)> RunAsync(string program, string command)
-    {
-        try
-        {
-            var start = new ProcessStartInfo(program, [command]) { CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            var result = await Process.RunAndCaptureTextAsync(start).ConfigureAwait(false);
-            return (result.ExitStatus.ExitCode == 0, (result.StandardOutput + result.StandardError).Trim());
-        }
-        catch (Win32Exception exception)
-        {
-            return (false, exception.Message);
-        }
-    }
 
     /// <summary>Finds the file that opens this program after the sign-in.</summary>
     /// <returns>The file.</returns>

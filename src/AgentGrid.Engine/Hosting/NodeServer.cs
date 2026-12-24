@@ -106,6 +106,16 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         }
     }
 
+    /// <summary>Tells the peers when this machine has other addresses than before.</summary>
+    internal void UpdateAddresses()
+    {
+        var addresses = HostAddresses.Find((_closed ?? (IPEndPoint)_listener.LocalEndpoint).Address.ToString(), node.Settings.Current.IsPrivate);
+        if (!node.Addresses.Value.AsSpan().SequenceEqual(addresses))
+        {
+            node.Addresses.Value = addresses;
+        }
+    }
+
     /// <summary>Disconnects the peers that are no longer allowed.</summary>
     internal void DropRevoked()
     {
@@ -215,7 +225,8 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         }
 
         // The addresses may have changed since the start, or the network was not there yet.
-        var identity = node.Identity with { Addresses = HostAddresses.Find(((IPEndPoint)_listener.LocalEndpoint).Address.ToString(), node.Settings.Current.IsPrivate) };
+        UpdateAddresses();
+        var identity = node.Identity with { Addresses = node.Addresses.Value };
         await Handshake.SendAsync(stream, MessageKind.Welcome, new Acceptance(identity, token), WireCodec.WriteAcceptance, cancellationToken).ConfigureAwait(false);
         return (access, greeting.LinkId);
     }

@@ -44,9 +44,10 @@
                                 Command="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).MoveUp}" CommandParameter="{Binding}">
                           <PathIcon Data="{StaticResource UpIcon}" Width="14" Height="14" />
                         </Button>
+                        <v:NodeStateView />
                         <StackPanel>
                           <TextBlock Text="{Binding FullName}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Classes="quiet" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+                          <v:AdviceView Text="{Binding Summary}" />
                         </StackPanel>
                       </DockPanel>
                     </Border>
@@ -60,9 +61,10 @@
                     <DockPanel IsVisible="{Binding !IsOrchestrator}" Margin="12,2,0,4">
                       <Button DockPanel.Dock="Right" Content="Add"
                               Command="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).ToggleOrchestrator}" CommandParameter="{Binding}" />
+                      <v:NodeStateView />
                       <StackPanel>
                         <TextBlock Text="{Binding FullName}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Classes="quiet" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+                        <v:AdviceView Text="{Binding Summary}" />
                       </StackPanel>
                     </DockPanel>
                   </DataTemplate>
@@ -79,14 +81,16 @@
               <TextBlock Classes="quiet" TextWrapping="Wrap"
                          Text="The steps connect this computer with another one, wherever it is, and install what is missing." />
               <v:ConnectView />
-              <TextBlock Classes="section" Text="I have a pairing code" Margin="0,6,0,0" IsVisible="{Binding !Settings.Connect.IsOpen}" />
-              <DockPanel IsVisible="{Binding !Settings.Connect.IsOpen}">
-                <Button DockPanel.Dock="Right" Content="Add" Command="{Binding PairAsync}" Margin="8,0,0,0" />
-                <TextBox Text="{Binding Ticket}" PlaceholderText="agentgrid://…" AutomationProperties.Name="Pairing code" />
-              </DockPanel>
-              <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" IsVisible="{Binding PairingMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <StackPanel Spacing="8" IsVisible="{Binding !Settings.Connect.IsOpen}">
+                <TextBlock Classes="section" Text="I have a pairing code" Margin="0,6,0,0" />
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />
+                  <TextBox Text="{Binding Ticket}" PlaceholderText="agentgrid://…" AutomationProperties.Name="Pairing code" />
+                </DockPanel>
+                <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" IsVisible="{Binding PairingMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
               <TextBlock Classes="title" Text="Computers" Margin="0,14,0,0" />
-              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Each computer keeps the stricter of these limits and the ones its owner set. It also starts fewer agents while it is busy." />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Each computer keeps the stricter of these limits and the ones its owner set. A busy computer also starts fewer agents, but this one never holds back your own work." />
               <ItemsControl ItemsSource="{Binding Hosts}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:HostViewModel">
@@ -104,7 +108,7 @@
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:NodeViewModel">
                   <DockPanel>
-                    <v:StatusDot Tone="{Binding Tone}" Margin="0,0,9,0" />
+                    <v:NodeStateView />
                     <StackPanel>
                       <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                       <TextBlock Classes="quiet" Text="{Binding HostName}" TextTrimming="CharacterEllipsis" />

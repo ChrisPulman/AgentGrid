@@ -149,7 +149,7 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     /// <returns>The description.</returns>
     private static string Describe(RunFailure failure) => failure switch
     {
-        RunFailure.UsageLimit => "Usage limit",
+        RunFailure.UsageLimit => "No usage left",
         RunFailure.HostCapacity => "Host too busy",
         RunFailure.Unreachable => "Lost",
         RunFailure.Refused => "Refused",

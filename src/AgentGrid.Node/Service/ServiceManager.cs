@@ -9,14 +9,15 @@ internal static class ServiceManager
 {
     /// <summary>Installs and starts the service.</summary>
     /// <param name="userSid">The Windows user whose agents the service runs, or an empty string for the current one.</param>
+    /// <param name="port">The port to open in Windows Firewall, or an empty string to follow the settings.</param>
     /// <param name="output">Receives messages.</param>
     /// <returns>Zero on success.</returns>
     /// <exception cref="PlatformNotSupportedException">The operating system is not supported.</exception>
-    internal static Task<int> InstallAsync(string userSid, TextWriter output)
+    internal static Task<int> InstallAsync(string userSid, string port, TextWriter output)
     {
         if (OperatingSystem.IsWindows())
         {
-            return WindowsServiceInstaller.InstallAsync(userSid, output);
+            return WindowsServiceInstaller.InstallAsync(userSid, port, output);
         }
 
         if (OperatingSystem.IsLinux())

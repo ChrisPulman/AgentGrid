@@ -51,6 +51,9 @@ internal sealed class NodeStore(string folder)
     /// <summary>Gets the file with the other hosts.</summary>
     private string GridPath { get; } = Path.Combine(folder, "grid.json");
 
+    /// <summary>Gets the file with the accounts that have no usage left.</summary>
+    private string AccountsPath { get; } = Path.Combine(folder, "accounts.json");
+
     /// <summary>Gets the folder with the tasks this host leads.</summary>
     private string TasksPath { get; } = Path.Combine(folder, "tasks");
 
@@ -115,6 +118,15 @@ internal sealed class NodeStore(string folder)
     /// <param name="grids">The hosts by master.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void SaveGrids(Dictionary<string, GridMember[]> grids) => Save(GridPath, grids, EngineJsonContext.Default.DictionaryStringGridMemberArray);
+
+    /// <summary>Loads the accounts that have no usage left.</summary>
+    /// <returns>The limits by agent.</returns>
+    internal Dictionary<string, AccountLimit> LoadAccounts() => LoadOrSetAside(AccountsPath, EngineJsonContext.Default.DictionaryStringAccountLimit) ?? [];
+
+    /// <summary>Saves the accounts that have no usage left, so that a restart does not forget them.</summary>
+    /// <param name="accounts">The limits by agent.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SaveAccounts(Dictionary<string, AccountLimit> accounts) => Save(AccountsPath, accounts, EngineJsonContext.Default.DictionaryStringAccountLimit);
 
     /// <summary>Loads the tasks this host was leading when it stopped, and the last ones that had ended.</summary>
     /// <returns>The tasks.</returns>

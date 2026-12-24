@@ -2,6 +2,8 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Net;
+using System.Text.Json.Serialization;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 
@@ -24,6 +26,10 @@ internal sealed record NodeSettings
 
     /// <summary>Gets the address to listen on. Use 0.0.0.0 to accept masters on other machines.</summary>
     public string Address { get; init; } = LoopbackAddress;
+
+    /// <summary>Gets a value indicating whether other machines may connect.</summary>
+    [JsonIgnore]
+    public bool IsShared => !IPAddress.TryParse(Address, out var address) || !IPAddress.IsLoopback(address);
 
     /// <summary>Gets the port to listen on.</summary>
     public int Port { get; init; } = ProtocolLimits.DefaultPort;

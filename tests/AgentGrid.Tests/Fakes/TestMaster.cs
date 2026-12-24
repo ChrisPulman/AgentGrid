@@ -47,6 +47,9 @@ internal sealed class TestMaster : IAsyncDisposable
     /// <summary>Gets the limits in force.</summary>
     public NodeLimits? Limits { get; private set; }
 
+    /// <summary>Gets or sets the host at which the user sits, as this master says.</summary>
+    public Guid MasterHostId { get; set; }
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
@@ -73,7 +76,7 @@ internal sealed class TestMaster : IAsyncDisposable
     internal Guid Start(string prompt, PermissionLevel permission = PermissionLevel.Supervised)
     {
         var request = new RunRequest(Guid.NewGuid(), Catalog[0].Id, "Tester", FakeDriver.Model, string.Empty, permission, string.Empty, string.Empty, prompt, string.Empty, Guid.Empty, 0);
-        _ = Link.StartRun(request);
+        _ = Link.StartRun(request with { MasterHostId = MasterHostId });
         return request.RunId;
     }
 

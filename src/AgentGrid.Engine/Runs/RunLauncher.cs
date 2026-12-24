@@ -35,7 +35,7 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
             catalog.SetServers(id, run.Servers);
             if (outcome.Reason == RunFailure.UsageLimit)
             {
-                catalog.SetLimited(id, outcome.ResetsAt);
+                catalog.SetLimited(id, outcome.Account, outcome.ResetsAt);
             }
 
             var phase = outcome.Reason == RunFailure.None ? RunPhase.Completed : RunPhase.Failed;

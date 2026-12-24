@@ -16,6 +16,9 @@ internal sealed class OrchestratorTests
     /// <summary>A plan with one sub-task for the first worker.</summary>
     private const string SinglePlan = FakeDriver.PlanMark + """{"tasks":[{"id":"a","node":"n1","prompt":"alpha"}]}""";
 
+    /// <summary>A plan whose sub-task asks for approval.</summary>
+    private const string QuestionPlan = FakeDriver.PlanMark + """{"tasks":[{"id":"a","node":"n1","prompt":"ask"}]}""";
+
     /// <summary>A plan whose sub-task never ends.</summary>
     private const string EndlessPlan = FakeDriver.PlanMark + """{"tasks":[{"id":"a","prompt":"wait"}]}""";
 
@@ -87,7 +90,7 @@ internal sealed class OrchestratorTests
 
         await Assert.That(observer.GetFailure(task, 1)).IsEqualTo(RunFailure.UsageLimit);
         await Assert.That(observer.GetLane(task, SecondLane)!.Host).IsEqualTo(North);
-        await Assert.That(observer.GetText(task)).Contains("usage limit reached until");
+        await Assert.That(observer.GetText(task)).Contains("usage limit reached, next try at");
         await Assert.That(grid.Masters[1].Catalog[0].IsAvailable(TimeProvider.System.GetUtcNow())).IsFalse();
     }
 
@@ -107,6 +110,28 @@ internal sealed class OrchestratorTests
 
         await Assert.That(observer.GetFailure(task, 1)).IsEqualTo(RunFailure.Unreachable);
         await Assert.That(observer.GetText(task, SecondLane)).IsEqualTo("alpha");
+    }
+
+    /// <summary>A host that gets another address in the middle of a sub-task keeps the sub-task.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task NewAddressKeepsTheSubTask()
+    {
+        await using var grid = await TestGrid.StartAsync(North, South);
+        var (master, observer) = (grid.Masters[0], grid.Masters[0].Observer);
+        var task = grid.Start(QuestionPlan, _first, _second);
+        await Wait.UntilAsync(() => observer.Approval > 0);
+
+        // The next task looks at the list of hosts again.
+        grid.Introduce("192.0.2.1", "127.0.0.1");
+        var other = grid.Start(SinglePlan, _first, _second);
+        await master.ReachAsync(other, RunPhase.Completed);
+        await Assert.That(observer.GetLane(other, 1)!.Host).IsEqualTo(South);
+
+        master.Link.ResolveApproval(task, observer.Approval, allowed: true);
+        await master.ReachAsync(task, RunPhase.Completed);
+        await Assert.That(observer.GetText(task, 1)).IsEqualTo("allowed");
+        await Assert.That(observer.GetLane(task, SecondLane)).IsNull();
     }
 
     /// <summary>The next orchestrator takes over when the first one is lost, and the first one steps back when it returns.</summary>
