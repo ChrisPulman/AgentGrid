@@ -26,6 +26,8 @@ const string Accounts = "net.exe";
 
 const string Absent = "agridtest";
 
+const string Firewall = "firewall";
+
 if (!OperatingSystem.IsWindows() || args.Length != InstallerParts || Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
 {
     await Console.Error.WriteLineAsync("This check installs AgentGrid for all users, so it only runs on a GitHub build server and needs two installers.");
@@ -47,9 +49,9 @@ await RequireAsync("RUNNING", "The service does not run after its installation."
 await RequireNodeAsync("The node does not answer after its installation.");
 
 // The rules stay with an update and go with AgentGrid.
-await RunAsync(node, "firewall", "open", "public");
+await RunAsync(node, Firewall, "open", "public");
 
-await RunAsync(node, "firewall");
+await RunAsync(node, Firewall);
 
 await RequireRulesAsync(isPresent: true, "The firewall has no rule for AgentGrid.");
 
@@ -127,7 +129,7 @@ static async Task RequireAsync(string state, string problem)
 
 static async Task RequireRulesAsync(bool isPresent, string problem)
 {
-    var status = await Process.RunAsync("netsh", ["advfirewall", "firewall", "show", "rule", "name=AgentGrid Node"]);
+    var status = await Process.RunAsync("netsh", ["advfirewall", Firewall, "show", "rule", "name=AgentGrid Node"]);
     if (status.ExitCode == 0 != isPresent)
     {
         throw new InvalidOperationException(problem);
