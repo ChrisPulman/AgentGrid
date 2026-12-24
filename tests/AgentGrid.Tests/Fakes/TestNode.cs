@@ -26,8 +26,10 @@ internal sealed class TestNode : IAsyncDisposable
 
     /// <summary>Initializes a new instance of the <see cref="TestNode"/> class.</summary>
     /// <param name="name">The host's name.</param>
-    public TestNode(string name = "Host")
+    /// <param name="skills">The skills of its agent.</param>
+    public TestNode(string name = "Host", params SkillInfo[] skills)
     {
+        Driver.Skills.AddRange(skills);
         Store = new(_folder.Path);
         LocalAgent[] agents = [new() { Kind = AgentKind.Claude, Name = $"Agent of {name}", Path = "fake" }];
         Settings = new() { Name = name, Port = 0, DefaultFolder = _folder.Path, Limits = _limits, Agents = agents, Orchestrator = _options };

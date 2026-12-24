@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
+using AgentGrid.Engine.Projects;
 
 namespace AgentGrid.Engine.Drivers;
 
@@ -21,8 +22,8 @@ internal static class AgentVersion
             info.Environment[name] = value;
         }
 
-        var result = await Process.RunAndCaptureTextAsync(info, cancellationToken).ConfigureAwait(false);
-        return Parse(result.StandardOutput);
+        var result = await ToolProcess.RunAsync(info, cancellationToken).ConfigureAwait(false);
+        return Parse(result.Output);
     }
 
     /// <summary>Finds the version number in a line such as <c>codex-cli 0.180.0</c>.</summary>

@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using AgentGrid.Engine.Projects;
 
 namespace AgentGrid.Engine.Drivers;
 
@@ -196,14 +197,9 @@ internal sealed class AgentProcess : IAsyncDisposable
     /// <summary>Stops the agent and everything it started.</summary>
     private void Kill()
     {
-        try
+        if (_process is not null)
         {
-            _process?.Kill(entireProcessTree: true);
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or AggregateException)
-        {
-            // The agent has already exited.
-            Debug.WriteLine(exception.Message);
+            ToolProcess.Stop(_process);
         }
     }
 

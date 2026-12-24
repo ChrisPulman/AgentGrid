@@ -123,8 +123,7 @@ internal static class Git
 
         try
         {
-            var result = await Process.RunAndCaptureTextAsync(start, cancellationToken).ConfigureAwait(false);
-            return new(result.ExitStatus.ExitCode, result.StandardOutput, result.StandardError.Trim());
+            return await ToolProcess.RunAsync(start, cancellationToken).ConfigureAwait(false);
         }
         catch (Win32Exception exception)
         {

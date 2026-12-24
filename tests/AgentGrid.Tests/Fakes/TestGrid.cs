@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 
@@ -33,13 +34,20 @@ internal sealed class TestGrid : IAsyncDisposable
     /// <summary>Starts a grid.</summary>
     /// <param name="names">The names of the hosts.</param>
     /// <returns>The grid.</returns>
-    internal static async Task<TestGrid> StartAsync(params string[] names)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Task<TestGrid> StartAsync(params string[] names) => StartAsync([], names);
+
+    /// <summary>Starts a grid whose last host has skills. The hosts know them from the start.</summary>
+    /// <param name="skills">The skills of the last host.</param>
+    /// <param name="names">The names of the hosts.</param>
+    /// <returns>The grid.</returns>
+    internal static async Task<TestGrid> StartAsync(SkillInfo[] skills, params string[] names)
     {
         var grid = new TestGrid();
         var hosts = new List<GridHost>();
         foreach (var name in names)
         {
-            var node = new TestNode(name);
+            var node = new TestNode(name, name == names[^1] ? skills : []);
             grid.Nodes.Add(node);
             grid.Masters.Add(new(node.Endpoint));
             hosts.Add(new(node.Settings.Id, name, ["127.0.0.1"], node.Relay.Port, node.Endpoint.Fingerprint));

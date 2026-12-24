@@ -99,11 +99,7 @@ internal sealed class SharedProjectTests
     internal async Task SkillDecidesWhoWorks()
     {
         const string Plan = FakeDriver.PlanMark + """{"tasks":[{"id":"a","tools":["painting","juggling"],"prompt":"alpha"},{"id":"b","tools":["Painting"],"prompt":"beta"}]}""";
-        await using var grid = await TestGrid.StartAsync(North, "West", South);
-        var painter = grid.Nodes[SecondLane];
-        painter.Driver.Skills.Add(new(Skill, "Paints a picture"));
-        _ = grid.Masters[SecondLane].Link.RefreshCatalog();
-        await Wait.UntilAsync(() => grid.Masters[SecondLane].Catalog is [{ Skills.Length: 1 }]);
+        await using var grid = await TestGrid.StartAsync([new(Skill, "Paints a picture")], North, "West", South);
         var request = grid.Create(Plan, _first, [1, SecondLane]) with { Tools = [Skill, "juggling"] };
         _ = grid.Masters[0].Link.StartTask(request);
         await grid.Masters[0].ReachAsync(request.TaskId, RunPhase.Completed);
