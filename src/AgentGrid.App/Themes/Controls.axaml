@@ -84,21 +84,35 @@
     <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="8,6" />
   </Style>
-  <Style Selector="Button.rank">
-    <Setter Property="Width" Value="26" />
-    <Setter Property="Height" Value="26" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="13" />
-    <Setter Property="FontSize" Value="12" />
+  <Style Selector="Border.rank">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="CornerRadius" Value="11" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="Border.rank TextBlock">
+    <Setter Property="FontSize" Value="11" />
     <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+  </Style>
+
+  <Style Selector="ListBox.icons ListBoxItem">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Padding" Value="0" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
+  </Style>
+  <Style Selector="ListBox.icons PathIcon">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
     <Setter Property="Foreground" Value="{DynamicResource QuietBrush}" />
   </Style>
-  <Style Selector="Button.rank.on">
-    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+  <Style Selector="ListBox.icons ListBoxItem:selected PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
 
   <Style Selector="Button.close">
@@ -125,6 +139,21 @@
     <Setter Property="MinHeight" Value="34" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Margin" Value="0,0,18,0" />
+  </Style>
+
+  <Style Selector="TabControl.pages > TabItem">
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Width" Value="190" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="Margin" Value="0,0,0,2" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Style Selector="^:selected">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
+    </Style>
+    <Style Selector="^ /template/ Border#PART_SelectedPipe">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
   </Style>
 
   <Style Selector="Border.code">

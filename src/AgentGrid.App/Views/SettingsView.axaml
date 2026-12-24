@@ -1,0 +1,129 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.SettingsView"
+             x:ClassModifier="internal"
+             x:DataType="vm:MainViewModel">
+  <Border Background="{DynamicResource WindowBrush}">
+    <DockPanel>
+      <Border DockPanel.Dock="Top" Classes="panel" BorderThickness="0,0,0,1" Padding="20,12">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="primary" Content="Done" Command="{Binding Settings.Close}" IsCancel="True" />
+          <TextBlock Text="Settings" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </DockPanel>
+      </Border>
+      <TabControl Classes="pages" TabStripPlacement="Left" SelectedIndex="{Binding Settings.Page}" Margin="12,16,0,0" Padding="28,4,0,0">
+
+        <TabItem Header="General">
+          <StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Left">
+            <TextBlock Classes="title" Text="Appearance" />
+            <v:ThemePicker HorizontalAlignment="Left" />
+            <TextBlock Classes="title" Text="About" Margin="0,18,0,0" />
+            <TextBlock Text="{Binding Settings.Version}" />
+            <SelectableTextBlock Text="{Binding Settings.Place}" TextWrapping="Wrap" Foreground="{DynamicResource QuietBrush}" FontSize="12" />
+          </StackPanel>
+        </TabItem>
+
+        <TabItem Header="Orchestrators">
+          <ScrollViewer>
+            <StackPanel Spacing="8" Width="620" HorizontalAlignment="Left" Margin="0,0,0,24">
+              <TextBlock Classes="title" Text="Orchestrators" />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="The first one leads every task. When it is lost or out of usage, the next one takes over." />
+              <ItemsControl ItemsSource="{Binding Orchestrators}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NodeViewModel">
+                    <Border Classes="box" Padding="12,8" Margin="0,0,0,6">
+                      <DockPanel>
+                        <Border DockPanel.Dock="Left" Classes="rank" Margin="0,0,12,0">
+                          <TextBlock Text="{Binding RankText}" />
+                        </Border>
+                        <Button DockPanel.Dock="Right" Classes="plain" Content="Remove"
+                                Command="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).ToggleOrchestrator}" CommandParameter="{Binding}" />
+                        <Button DockPanel.Dock="Right" Classes="plain" IsVisible="{Binding !IsFirst}" ToolTip.Tip="Move up" AutomationProperties.Name="Move up"
+                                Command="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).MoveUp}" CommandParameter="{Binding}">
+                          <PathIcon Data="{StaticResource UpIcon}" Width="14" Height="14" />
+                        </Button>
+                        <StackPanel>
+                          <TextBlock Text="{Binding FullName}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="quiet" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </DockPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="section" Text="Other nodes" Margin="0,10,0,0" IsVisible="{Binding Settings.HasOthers}" />
+              <ItemsControl ItemsSource="{Binding Settings.Nodes}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NodeViewModel">
+                    <DockPanel IsVisible="{Binding !IsOrchestrator}" Margin="12,2,0,4">
+                      <Button DockPanel.Dock="Right" Content="Add"
+                              Command="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).ToggleOrchestrator}" CommandParameter="{Binding}" />
+                      <StackPanel>
+                        <TextBlock Text="{Binding FullName}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="quiet" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </DockPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="Computers">
+          <ScrollViewer>
+            <StackPanel Spacing="8" Width="720" HorizontalAlignment="Left" Margin="0,0,0,24">
+              <TextBlock Classes="title" Text="Add a computer" />
+              <TextBlock Classes="quiet" TextWrapping="Wrap"
+                         Text="On the other computer, run agentgrid-node setup and then agentgrid-node pair. Paste the line it shows." />
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="primary" Content="Add" Command="{Binding PairAsync}" Margin="8,0,0,0" />
+                <TextBox Text="{Binding Ticket}" PlaceholderText="agentgrid://…" AutomationProperties.Name="Pairing code" />
+              </DockPanel>
+              <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" IsVisible="{Binding PairingMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <TextBlock Classes="title" Text="Computers" Margin="0,14,0,0" />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Each computer keeps the stricter of these limits and the ones its owner set. It also starts fewer agents while it is busy." />
+              <ItemsControl ItemsSource="{Binding Hosts}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:HostViewModel">
+                    <v:HostSettingsView />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="Nodes">
+          <Grid ColumnDefinitions="270,*" ColumnSpacing="24">
+            <ListBox ItemsSource="{Binding Settings.Nodes}" SelectedItem="{Binding Settings.Node}" AutomationProperties.Name="Nodes">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:NodeViewModel">
+                  <DockPanel>
+                    <v:StatusDot Tone="{Binding Tone}" Margin="0,0,9,0" />
+                    <StackPanel>
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="quiet" Text="{Binding HostName}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </DockPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <ScrollViewer Grid.Column="1">
+              <v:NodeSettingsView DataContext="{Binding Settings.Node}" HorizontalAlignment="Left" Width="560" Margin="0,0,0,24"
+                                  IsVisible="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).Settings.HasNode}" />
+            </ScrollViewer>
+          </Grid>
+        </TabItem>
+
+        <TabItem Header="This computer" IsVisible="{Binding Settings.HasLocal}">
+          <ScrollViewer>
+            <v:LocalNodeView DataContext="{Binding Settings}" Width="720" HorizontalAlignment="Left" Margin="0,0,0,24" />
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
+    </DockPanel>
+  </Border>
+</UserControl>

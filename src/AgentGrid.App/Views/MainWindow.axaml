@@ -8,113 +8,107 @@
         Title="AgentGrid"
         Width="1340" Height="860" MinWidth="900" MinHeight="520"
         WindowStartupLocation="CenterScreen">
-  <Grid ColumnDefinitions="260,*,350">
+  <Panel>
+    <Grid Name="Workspace" ColumnDefinitions="260,*,350" IsVisible="{Binding !Settings.IsOpen}">
 
-    <!-- Tasks -->
-    <Border Classes="panel" BorderThickness="0,0,1,0">
-      <DockPanel Margin="12">
-        <Button DockPanel.Dock="Top" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                Content="New task" Command="{Binding StartNew}" />
-        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-          <TextBlock Classes="quiet" Text="Theme" VerticalAlignment="Center" Margin="4,0,10,0" />
-          <ComboBox ItemsSource="{x:Static vm:MainViewModel.Themes}" SelectedItem="{Binding Theme}" HorizontalAlignment="Stretch"
-                    AutomationProperties.Name="Theme" />
+      <!-- Tasks -->
+      <Border Classes="panel" BorderThickness="0,0,1,0">
+        <DockPanel Margin="12">
+          <Button DockPanel.Dock="Top" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Content="New task" Command="{Binding StartNew}" />
+          <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <v:ThemePicker DockPanel.Dock="Right" VerticalAlignment="Center" />
+            <Button Classes="plain" Command="{Binding Settings.Open}" HotKey="Ctrl+OemComma" ToolTip.Tip="Ctrl+," AutomationProperties.Name="Settings">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Data="{StaticResource SettingsIcon}" Width="15" Height="15" />
+                <TextBlock Text="Settings" />
+              </StackPanel>
+            </Button>
+          </DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="4,16,0,6">
+            <Button DockPanel.Dock="Right" Classes="plain" Content="Open" Command="{Binding Projects.Finder.Open}" ToolTip.Tip="Open a folder or clone a repository">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                  <v:ProjectFinderView DataContext="{Binding Projects.Finder}" />
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <TextBlock Classes="section" Text="Project" VerticalAlignment="Center" />
+          </DockPanel>
+          <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Projects.Items}" SelectedItem="{Binding Projects.Selected}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Project">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ProjectViewModel">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock DockPanel.Dock="Top" Classes="section" Text="Tasks" Margin="4,16,0,6" />
+          <ListBox ItemsSource="{Binding Threads}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Tasks">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ThreadViewModel">
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+                  <v:StatusDot Tone="{Binding Main.Tone}" Margin="0,0,9,0" />
+                  <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Classes="quiet" Text="{Binding Main.PhaseText}" TextTrimming="CharacterEllipsis" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
         </DockPanel>
-        <DockPanel DockPanel.Dock="Top" Margin="4,16,0,6">
-          <Button DockPanel.Dock="Right" Classes="plain" Content="Open" Command="{Binding Projects.Finder.Open}" ToolTip.Tip="Open a folder or clone a repository">
-            <Button.Flyout>
-              <Flyout Placement="BottomEdgeAlignedLeft">
-                <v:ProjectFinderView DataContext="{Binding Projects.Finder}" />
-              </Flyout>
-            </Button.Flyout>
-          </Button>
-          <TextBlock Classes="section" Text="Project" VerticalAlignment="Center" />
-        </DockPanel>
-        <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Projects.Items}" SelectedItem="{Binding Projects.Selected}" HorizontalAlignment="Stretch"
-                  AutomationProperties.Name="Project">
-          <ComboBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:ProjectViewModel">
-              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-            </DataTemplate>
-          </ComboBox.ItemTemplate>
-        </ComboBox>
-        <TextBlock DockPanel.Dock="Top" Classes="section" Text="Tasks" Margin="4,16,0,6" />
-        <ListBox ItemsSource="{Binding Threads}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Tasks">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:ThreadViewModel">
-              <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
-                <v:StatusDot Tone="{Binding Main.Tone}" Margin="0,0,9,0" />
-                <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Classes="quiet" Text="{Binding Main.PhaseText}" TextTrimming="CharacterEllipsis" />
-              </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </DockPanel>
-    </Border>
-
-    <!-- The task that is shown -->
-    <Grid Grid.Column="1" RowDefinitions="*,Auto">
-      <StackPanel IsVisible="{Binding IsStart}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520" Spacing="10" Margin="24">
-        <TextBlock Text="What should the grid do?" FontSize="24" FontWeight="SemiBold" TextAlignment="Center" />
-        <TextBlock Classes="quiet" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
-                   Text="The first orchestrator plans the task, hands parts of it to the other nodes and gives you the result. If it is lost or out of usage, the next one takes over." />
-      </StackPanel>
-      <v:ThreadView DataContext="{Binding Selected}" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsStart}" />
-
-      <Border Background="{DynamicResource WindowBrush}" IsVisible="{Binding Projects.Selected.IsComparing}">
-        <v:DiffView DataContext="{Binding Projects.Selected}" />
       </Border>
 
-      <v:ComposerView Name="Composer" Grid.Row="1" Margin="20,8,20,16" />
+      <!-- The task that is shown -->
+      <Grid Grid.Column="1" RowDefinitions="*,Auto">
+        <StackPanel IsVisible="{Binding IsStart}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520" Spacing="10" Margin="24">
+          <TextBlock Text="What should the grid do?" FontSize="24" FontWeight="SemiBold" TextAlignment="Center" />
+          <TextBlock Classes="quiet" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
+                     Text="The first orchestrator plans the task, hands parts of it to the other nodes and gives you the result. If it is lost or out of usage, the next one takes over." />
+        </StackPanel>
+        <v:ThreadView DataContext="{Binding Selected}" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsStart}" />
+
+        <Border Background="{DynamicResource WindowBrush}" IsVisible="{Binding Projects.Selected.IsComparing}">
+          <v:DiffView DataContext="{Binding Projects.Selected}" />
+        </Border>
+
+        <v:ComposerView Name="Composer" Grid.Row="1" Margin="20,8,20,16" />
+      </Grid>
+
+      <Border Grid.Column="2" Classes="panel" BorderThickness="1,0,0,0">
+        <TabControl Name="Tabs" Margin="14,8,14,0" Padding="0,10,0,0">
+
+          <!-- Hosts and nodes -->
+          <TabItem Header="Grid">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <Button DockPanel.Dock="Right" Classes="plain" Content="Manage" Command="{Binding Settings.ShowHosts}" ToolTip.Tip="Add computers and set their limits" />
+                <TextBlock Classes="quiet" Text="Computers and their agents" VerticalAlignment="Center" />
+              </DockPanel>
+              <ScrollViewer>
+                <ItemsControl ItemsSource="{Binding Hosts}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HostViewModel">
+                      <v:HostView />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+          </TabItem>
+
+          <!-- Files, branches and pull requests -->
+          <TabItem Header="Project">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding !Projects.Selected.IsNone}">
+                <Button DockPanel.Dock="Right" Classes="plain" Content="Close" Command="{Binding Projects.Remove}" ToolTip.Tip="Take the project off the list. Its files stay." />
+                <TextBlock Classes="title" Text="{Binding Projects.Selected.Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+              <v:ProjectView DataContext="{Binding Projects.Selected}" />
+            </DockPanel>
+          </TabItem>
+        </TabControl>
+      </Border>
     </Grid>
-
-    <Border Grid.Column="2" Classes="panel" BorderThickness="1,0,0,0">
-      <TabControl Name="Tabs" Margin="14,8,14,0" Padding="0,10,0,0">
-
-        <!-- Hosts and nodes -->
-        <TabItem Header="Grid">
-          <DockPanel>
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-              <Button DockPanel.Dock="Right" Content="Add host">
-                <Button.Flyout>
-                  <Flyout Placement="BottomEdgeAlignedRight">
-                    <StackPanel Width="340" Spacing="8">
-                      <TextBlock Classes="title" Text="Add a host" />
-                      <TextBlock Classes="quiet" TextWrapping="Wrap"
-                                 Text="On the other computer, run agentgrid-node setup and then agentgrid-node pair. Paste the line it shows." />
-                      <TextBox Text="{Binding Ticket}" PlaceholderText="agentgrid://…" AutomationProperties.Name="Pairing code" />
-                      <Button Classes="primary" Content="Pair" Command="{Binding PairAsync}" />
-                      <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" />
-                    </StackPanel>
-                  </Flyout>
-                </Button.Flyout>
-              </Button>
-              <TextBlock Classes="quiet" Text="Computers and their agents" VerticalAlignment="Center" />
-            </DockPanel>
-            <ScrollViewer>
-              <ItemsControl ItemsSource="{Binding Hosts}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:HostViewModel">
-                    <v:HostView />
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-          </DockPanel>
-        </TabItem>
-
-        <!-- Files, branches and pull requests -->
-        <TabItem Header="Project">
-          <DockPanel>
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding !Projects.Selected.IsNone}">
-              <Button DockPanel.Dock="Right" Classes="plain" Content="Close" Command="{Binding Projects.Remove}" ToolTip.Tip="Take the project off the list. Its files stay." />
-              <TextBlock Classes="title" Text="{Binding Projects.Selected.Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            </DockPanel>
-            <v:ProjectView DataContext="{Binding Projects.Selected}" />
-          </DockPanel>
-        </TabItem>
-      </TabControl>
-    </Border>
-  </Grid>
+    <v:SettingsView Name="Settings" IsVisible="{Binding Settings.IsOpen}" />
+  </Panel>
 </Window>

@@ -1,0 +1,139 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Settings;
+
+namespace AgentGrid.App.ViewModels;
+
+/// <summary>Edits the settings that belong to the owner of this computer.</summary>
+/// <param name="store">The node's folder.</param>
+internal sealed class LocalNodeViewModel(NodeStore store) : ViewModel
+{
+    /// <summary>The address that accepts every computer.</summary>
+    private const string AnyAddress = "0.0.0.0";
+
+    /// <summary>Gets or sets the name of this computer.</summary>
+    public string? Name { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets the folder that agents use without a project.</summary>
+    public string? Folder { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets a value indicating whether other computers may connect.</summary>
+    public bool IsShared { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets the port.</summary>
+    public decimal? Port { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets how many agents may run at the same time.</summary>
+    public decimal? MaxAgents { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets the processor load above which no agent starts.</summary>
+    public decimal? MaxProcessor { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets the memory that stays free, in megabytes.</summary>
+    public decimal? ReserveMemory { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets the most access a master may ask for.</summary>
+    public PermissionLevel MaxPermission { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets how long a node may be unreachable, in seconds.</summary>
+    public decimal? Unreachable { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets how long a node may report nothing, in seconds.</summary>
+    public decimal? Silent { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets how long a node may keep work waiting, in seconds.</summary>
+    public decimal? Queued { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets after how many seconds the next orchestrator takes over.</summary>
+    public decimal? Takeover { get; set => Set(ref field, value); }
+
+    /// <summary>Gets what happened when the settings were saved.</summary>
+    public string Message
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    } = string.Empty;
+
+    /// <summary>Reads the settings.</summary>
+    internal void Load()
+    {
+        var settings = store.LoadSettings();
+        Name = settings.Name;
+        Folder = settings.DefaultFolder;
+        IsShared = settings.Address != NodeSettings.LoopbackAddress;
+        Port = settings.Port;
+        MaxAgents = settings.Limits.MaxAgents;
+        MaxProcessor = settings.Limits.MaxCpuPercent;
+        ReserveMemory = settings.Limits.ReserveMemoryMegabytes;
+        MaxPermission = settings.Limits.MaxPermission;
+        Unreachable = settings.Orchestrator.UnreachableSeconds;
+        Silent = settings.Orchestrator.SilentSeconds;
+        Queued = settings.Orchestrator.QueuedSeconds;
+        Takeover = settings.Orchestrator.TakeoverSeconds;
+        Message = string.Empty;
+    }
+
+    /// <summary>Saves the settings. The node reads them within a second.</summary>
+    internal void Save()
+    {
+        if (string.IsNullOrWhiteSpace(Name) || !Directory.Exists(Folder))
+        {
+            Message = string.IsNullOrWhiteSpace(Name) ? "This computer needs a name." : $"The folder {Folder} does not exist.";
+            return;
+        }
+
+        var old = store.LoadSettings();
+        var settings = old with
+        {
+            Name = Name.Trim(),
+            DefaultFolder = Path.GetFullPath(Folder),
+            Address = ChooseAddress(old.Address),
+            Port = (int)(Port ?? old.Port),
+            Limits = ReadLimits(old.Limits),
+            Orchestrator = ReadPatience(old.Orchestrator),
+        };
+        store.SaveSettings(settings);
+        var needsRestart = (old.Name, old.Address, old.Port) != (settings.Name, settings.Address, settings.Port);
+        Message = needsRestart ? "Saved. The name and the connection change when AgentGrid or its service starts again." : "Saved.";
+    }
+
+    /// <summary>Reads the limits. An empty box keeps its old value.</summary>
+    /// <param name="old">The old limits.</param>
+    /// <returns>The limits.</returns>
+    private NodeLimits ReadLimits(NodeLimits old) => old with
+    {
+        MaxAgents = (int)(MaxAgents ?? old.MaxAgents),
+        MaxCpuPercent = (int)(MaxProcessor ?? old.MaxCpuPercent),
+        ReserveMemoryMegabytes = (int)(ReserveMemory ?? old.ReserveMemoryMegabytes),
+        MaxPermission = MaxPermission,
+    };
+
+    /// <summary>Reads how patient an orchestrator is. An empty box keeps its old time.</summary>
+    /// <param name="old">The old times.</param>
+    /// <returns>The times.</returns>
+    private OrchestratorOptions ReadPatience(OrchestratorOptions old) => old with
+    {
+        UnreachableSeconds = (int)(Unreachable ?? old.UnreachableSeconds),
+        SilentSeconds = (int)(Silent ?? old.SilentSeconds),
+        QueuedSeconds = (int)(Queued ?? old.QueuedSeconds),
+        TakeoverSeconds = (int)(Takeover ?? old.TakeoverSeconds),
+    };
+
+    /// <summary>Chooses the address to listen on.</summary>
+    /// <param name="current">The address in the settings.</param>
+    /// <returns>The address.</returns>
+    private string ChooseAddress(string current)
+    {
+        if (!IsShared)
+        {
+            return NodeSettings.LoopbackAddress;
+        }
+
+        return current == NodeSettings.LoopbackAddress ? AnyAddress : current;
+    }
+}

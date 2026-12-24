@@ -21,11 +21,11 @@ Everything is C# on .NET 11, published ahead of time as native programs for Wind
 1. On each computer that has agents, run `agentgrid-node setup` and answer the questions.
 2. If another computer should use its agents, run `agentgrid-node listen 0.0.0.0`.
 3. Run `agentgrid-node install` to keep the node running in the background. This is a Windows service, a systemd service on Linux, and a launchd agent on macOS.
-4. Run `agentgrid-node pair` to create a one-time code. In AgentGrid on the other computer, choose **Add host** and paste the line it shows.
+4. Run `agentgrid-node pair` to create a one-time code. In AgentGrid on the other computer, open **Settings**, **Computers** and paste the line it shows.
 
 AgentGrid also finds the agents of the computer it runs on. Without an installed service they stop when you close it.
 
-Run `agentgrid-node help` to see how to add a second account, set limits or remove a master.
+**Settings** has everything you can configure: the orchestrators and their order, computers and their limits, the model and access of each node, and the agents of this computer. On a computer without a screen, run `agentgrid-node help` to see the same options as commands.
 
 ## How a task runs
 

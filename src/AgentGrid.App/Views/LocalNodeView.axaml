@@ -1,0 +1,96 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.LocalNodeView"
+             x:ClassModifier="internal"
+             x:DataType="vm:SettingsViewModel">
+  <StackPanel Spacing="8">
+    <TextBlock Classes="title" Text="This computer" />
+    <TextBlock Classes="quiet" TextWrapping="Wrap" Text="You own these settings. A master can tighten the limits but never loosen them, also a master on this computer." />
+
+    <Grid DataContext="{Binding Local}" ColumnDefinitions="*,Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8" Margin="0,6,0,0">
+      <TextBlock Text="Name" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Name}" AutomationProperties.Name="Name of this computer" />
+      <TextBlock Grid.Row="1" Text="Folder without a project" VerticalAlignment="Center" />
+      <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Folder}" AutomationProperties.Name="Folder without a project" />
+      <CheckBox Grid.Row="2" Grid.ColumnSpan="2" IsChecked="{Binding IsShared}" Content="Other computers may connect" />
+      <TextBlock Grid.Row="2" Grid.Column="2" Text="Port" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="2" Grid.Column="3" Width="130" Value="{Binding Port}" Minimum="0" Maximum="65535" FormatString="0" AutomationProperties.Name="Port" />
+
+      <TextBlock Grid.Row="3" Grid.ColumnSpan="4" Classes="section" Text="Limits" Margin="0,8,0,0" />
+      <TextBlock Grid.Row="4" Text="Agents at a time" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="4" Grid.Column="1" Width="130" Value="{Binding MaxAgents}" Minimum="1" Maximum="256" FormatString="0" AutomationProperties.Name="Agents at a time" />
+      <TextBlock Grid.Row="4" Grid.Column="2" Text="Highest CPU load, %" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="4" Grid.Column="3" Width="130" Value="{Binding MaxProcessor}" Minimum="1" Maximum="100" FormatString="0" AutomationProperties.Name="Highest CPU load" />
+      <TextBlock Grid.Row="5" Text="Memory to keep free, MB" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="5" Grid.Column="1" Width="130" Value="{Binding ReserveMemory}" Minimum="0" Maximum="10000000" Increment="256" FormatString="0" AutomationProperties.Name="Memory to keep free" />
+      <TextBlock Grid.Row="5" Grid.Column="2" Text="Most access" VerticalAlignment="Center" />
+      <ComboBox Grid.Row="5" Grid.Column="3" Width="130" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding MaxPermission}" AutomationProperties.Name="Most access" />
+
+      <TextBlock Grid.Row="6" Grid.ColumnSpan="4" Classes="section" Text="When an orchestrator here gives work to another node, in seconds" Margin="0,8,0,0" />
+      <TextBlock Grid.Row="7" Text="After it is unreachable for" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="7" Grid.Column="1" Width="130" Value="{Binding Unreachable}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Unreachable for" />
+      <TextBlock Grid.Row="7" Grid.Column="2" Text="After it reports nothing for" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="7" Grid.Column="3" Width="130" Value="{Binding Silent}" Minimum="30" Maximum="86400" Increment="60" FormatString="0" AutomationProperties.Name="Reports nothing for" />
+      <TextBlock Grid.Row="8" Text="After it keeps work waiting for" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="8" Grid.Column="1" Width="130" Value="{Binding Queued}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Keeps work waiting for" />
+      <TextBlock Grid.Row="8" Grid.Column="2" Text="Next orchestrator takes over after" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="8" Grid.Column="3" Width="130" Value="{Binding Takeover}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Next orchestrator takes over after" />
+    </Grid>
+    <DockPanel DataContext="{Binding Local}">
+      <Button Classes="primary" Content="Save" Command="{Binding Save}" />
+      <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0,0,0" />
+    </DockPanel>
+
+    <StackPanel DataContext="{Binding Agents}" Spacing="8" Margin="0,18,0,0">
+      <TextBlock Classes="title" Text="Agents" />
+      <ItemsControl ItemsSource="{Binding Items}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:LocalAgentViewModel">
+            <DockPanel Margin="0,0,0,6">
+              <Button DockPanel.Dock="Right" Classes="plain" Content="Remove" Command="{Binding Remove}" IsVisible="{Binding CanRemove}" />
+              <CheckBox IsChecked="{Binding IsEnabled}" ToolTip.Tip="Let the grid use this agent">
+                <StackPanel>
+                  <TextBlock Text="{Binding Name}" />
+                  <TextBlock Classes="quiet" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
+                </StackPanel>
+              </CheckBox>
+            </DockPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Classes="section" Text="Add another account or program" />
+      <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Give a second account a settings folder of its own, and sign in to it once in a terminal that uses that folder." />
+      <Grid ColumnDefinitions="110,*,2*,2*,Auto" ColumnSpacing="8">
+        <ComboBox ItemsSource="{x:Static vm:LocalAgentsViewModel.Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch" AutomationProperties.Name="Product" />
+        <TextBox Grid.Column="1" Text="{Binding Name}" PlaceholderText="Name" AutomationProperties.Name="Name of the agent" />
+        <TextBox Grid.Column="2" Text="{Binding Home}" PlaceholderText="Settings folder" AutomationProperties.Name="Settings folder" />
+        <TextBox Grid.Column="3" Text="{Binding Program}" PlaceholderText="Program, if not found" AutomationProperties.Name="Program" />
+        <Button Grid.Column="4" Content="Add" Command="{Binding Add}" />
+      </Grid>
+      <TextBlock Classes="error" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+
+    <StackPanel DataContext="{Binding Masters}" Spacing="8" Margin="0,18,0,0">
+      <TextBlock Classes="title" Text="Masters that may use this computer" />
+      <ItemsControl ItemsSource="{Binding Items}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:TrustedMasterViewModel">
+            <DockPanel Margin="0,0,0,6">
+              <Button DockPanel.Dock="Right" Content="Revoke" Command="{Binding Revoke}" />
+              <StackPanel>
+                <TextBlock Text="{Binding Name}" />
+                <TextBlock Classes="quiet" Text="{Binding Detail}" />
+              </StackPanel>
+            </DockPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <DockPanel>
+        <Button DockPanel.Dock="Left" Content="Create pairing code" Command="{Binding CreateCode}" />
+        <TextBox Text="{Binding Code, Mode=OneWay}" IsReadOnly="True" Margin="8,0,0,0" PlaceholderText="Paste the code into Settings, Computers on the other computer" AutomationProperties.Name="Pairing code of this computer" />
+      </DockPanel>
+      <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

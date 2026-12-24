@@ -71,7 +71,23 @@ internal sealed class NodeViewModel : ViewModel
     /// <summary>Gets the agent's name.</summary>
     public string Name => _agent.Name;
 
-    /// <summary>Gets the agent's name and version.</summary>
+    /// <summary>Gets the name of the node and its host.</summary>
+    public string FullName => $"{_agent.Name} on {HostName}";
+
+    /// <summary>Gets or sets the name of its host.</summary>
+    public string HostName
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value))
+            {
+                Raise(nameof(FullName));
+            }
+        }
+    } = string.Empty;
+
+    /// <summary>Gets the name and version of the agent.</summary>
     public string Heading => $"{_agent.Name} {_agent.Version}";
 
     /// <summary>Gets the models to choose from.</summary>
@@ -102,7 +118,15 @@ internal sealed class NodeViewModel : ViewModel
     public string Instructions { get; set => Change(ref field, value ?? string.Empty); } = string.Empty;
 
     /// <summary>Gets or sets a value indicating whether orchestrators may give it work.</summary>
-    public bool IsWorker { get; set => Change(ref field, value); }
+    public bool IsWorker
+    {
+        get;
+        set
+        {
+            Change(ref field, value);
+            Raise(nameof(IsIdle));
+        }
+    }
 
     /// <summary>Gets or sets its place among the orchestrators, or zero.</summary>
     public int Rank
@@ -113,6 +137,8 @@ internal sealed class NodeViewModel : ViewModel
             Change(ref field, value);
             Raise(nameof(RankText));
             Raise(nameof(IsOrchestrator));
+            Raise(nameof(IsFirst));
+            Raise(nameof(IsIdle));
         }
     }
 
@@ -122,12 +148,14 @@ internal sealed class NodeViewModel : ViewModel
     /// <summary>Gets a value indicating whether it may lead.</summary>
     public bool IsOrchestrator => Rank > 0;
 
+    /// <summary>Gets a value indicating whether the node leads every task.</summary>
+    public bool IsFirst => Rank == 1;
+
+    /// <summary>Gets a value indicating whether the grid does not use the node.</summary>
+    public bool IsIdle => !IsWorker && !IsOrchestrator;
+
     /// <summary>Gets a value indicating whether it can take work now.</summary>
     public bool IsReady => Tone is Tone.Good;
-
-    /// <summary>Moves the node to the front of the orchestrators.</summary>
-    /// <remarks>The master numbers them again from one, so any smaller number is the first.</remarks>
-    internal void MakeFirst() => Rank = int.MinValue;
 
     /// <summary>Applies what the host reports about the agent.</summary>
     /// <param name="agent">The agent.</param>

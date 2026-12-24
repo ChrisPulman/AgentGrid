@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.HostSettingsView"
+             x:ClassModifier="internal"
+             x:DataType="vm:HostViewModel">
+  <Border Classes="box" Padding="16,14" Margin="0,0,0,12">
+    <StackPanel Spacing="10">
+      <DockPanel>
+        <v:StatusDot Tone="{Binding Tone}" Margin="0,0,9,0" />
+        <TextBlock Classes="title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+      <StackPanel Spacing="2">
+        <TextBlock Classes="quiet" Text="{Binding Summary}" TextWrapping="Wrap" />
+        <TextBlock Classes="quiet" Text="{Binding Place}" TextWrapping="Wrap" />
+      </StackPanel>
+      <Grid ColumnDefinitions="*,Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8" IsEnabled="{Binding IsOnline}">
+        <TextBlock Text="Agents at a time" VerticalAlignment="Center" />
+        <NumericUpDown Grid.Column="1" Width="130" Value="{Binding MaxAgents}" Minimum="1" Maximum="256" FormatString="0" AutomationProperties.Name="Agents at a time" />
+        <TextBlock Grid.Column="2" Text="Highest CPU load, %" VerticalAlignment="Center" />
+        <NumericUpDown Grid.Column="3" Width="130" Value="{Binding MaxProcessor}" Minimum="1" Maximum="100" FormatString="0" AutomationProperties.Name="Highest CPU load" />
+        <TextBlock Grid.Row="1" Text="Memory to keep free, MB" VerticalAlignment="Center" />
+        <NumericUpDown Grid.Row="1" Grid.Column="1" Width="130" Value="{Binding ReserveMemory}" Minimum="0" Maximum="10000000" Increment="256" FormatString="0" AutomationProperties.Name="Memory to keep free" />
+        <TextBlock Grid.Row="1" Grid.Column="2" Text="Most access" VerticalAlignment="Center" />
+        <ComboBox Grid.Row="1" Grid.Column="3" Width="130" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding MaxPermission}" AutomationProperties.Name="Most access" />
+      </Grid>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Classes="primary" Content="Apply limits" Command="{Binding ApplyLimits}" IsEnabled="{Binding IsOnline}" />
+        <Button Content="Look for agents" Command="{Binding Refresh}" IsEnabled="{Binding IsOnline}" />
+        <Button Content="Remove" IsVisible="{Binding CanRemove}">
+          <Button.Flyout>
+            <Flyout>
+              <StackPanel Width="260" Spacing="8">
+                <TextBlock TextWrapping="Wrap" Text="Remove this computer from the grid? You need a new code to add it again." />
+                <Button Content="Remove computer" Command="{Binding Remove}" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

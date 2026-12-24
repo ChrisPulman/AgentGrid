@@ -88,16 +88,10 @@ internal static class NodeCommands
     /// <returns>Zero on success.</returns>
     private static async Task<int> PairAsync(string address, TextWriter output)
     {
-        var store = new NodeStore(AgentGridPaths.Node);
-        var settings = store.LoadSettings();
-        var isLocal = settings.Address == NodeSettings.LoopbackAddress;
-        var ownAddress = isLocal ? NodeSettings.LoopbackAddress : Environment.MachineName;
-        var host = address.Length > 0 ? address : ownAddress;
-        var endpoint = NodeHost.ReadEndpoint(AgentGridPaths.Node);
-        var ticket = new PairingTicket(host, settings.Port, NodeAuthority.CreateOffer(store, TimeProvider.System), endpoint.Fingerprint);
-        await output.WriteLineAsync("Paste this line into Add host on the master. It works once, for 10 minutes:").ConfigureAwait(false);
+        var ticket = NodeHost.CreateTicket(AgentGridPaths.Node, address);
+        await output.WriteLineAsync("Paste this line into Settings, Computers on the master. It works once, for 10 minutes:").ConfigureAwait(false);
         await output.WriteLineAsync(ticket.ToString()).ConfigureAwait(false);
-        if (isLocal)
+        if (new NodeStore(AgentGridPaths.Node).LoadSettings().Address == NodeSettings.LoopbackAddress)
         {
             await output.WriteLineAsync("Only this machine can connect now. To allow others, run: agentgrid-node listen 0.0.0.0").ConfigureAwait(false);
         }

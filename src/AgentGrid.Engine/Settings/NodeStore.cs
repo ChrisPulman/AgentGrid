@@ -69,7 +69,7 @@ internal sealed class NodeStore(string folder)
         return settings;
     }
 
-    /// <summary>Saves the owner's settings. Only commands run on the node itself call this.</summary>
+    /// <summary>Saves the owner's settings. Only programs that the owner runs on the node itself call this.</summary>
     /// <param name="settings">The settings.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void SaveSettings(NodeSettings settings) => Save(SettingsPath, settings, EngineJsonContext.Default.NodeSettings);

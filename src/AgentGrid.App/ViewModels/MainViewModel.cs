@@ -56,6 +56,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         _sequencer = sequencer;
         _inbox = new(sequencer, OnEvent);
         Composer = new(store.PastedPath);
+        Settings = new(local);
         if (local is not null)
         {
             var endpoint = local.Endpoint;
@@ -69,9 +70,6 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
 
         Projects = CreateProjects();
     }
-
-    /// <summary>Gets the themes to choose from.</summary>
-    public static ThemeChoice[] Themes { get; } = [ThemeChoice.System, ThemeChoice.Light, ThemeChoice.Dark];
 
     /// <summary>Gets the hosts.</summary>
     public ObservableCollection<HostViewModel> Hosts { get; } = [];
@@ -108,6 +106,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     /// <summary>Gets what the user is about to send.</summary>
     public ComposerViewModel Composer { get; }
 
+    /// <summary>Gets the settings.</summary>
+    public SettingsViewModel Settings { get; }
+
     /// <summary>Gets the projects.</summary>
     public ProjectListViewModel Projects { get; }
 
@@ -141,6 +142,21 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
             _settings = _settings with { Theme = value };
             _store.Save(_settings);
             Raise(nameof(Theme));
+            Raise(nameof(ThemeIndex));
+        }
+    }
+
+    /// <summary>Gets or sets the position of the theme among the buttons.</summary>
+    public int ThemeIndex
+    {
+        get => (int)Theme;
+        set
+        {
+            var theme = (ThemeChoice)value;
+            if (theme != Theme && Enum.IsDefined(theme))
+            {
+                Theme = theme;
+            }
         }
     }
 
@@ -168,6 +184,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         }
 
         RankOrchestrators();
+        Settings.SetNodes(ListNodes());
         SaveNodes();
         ShowTeam();
     }
@@ -233,6 +250,23 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     /// <param name="node">The node.</param>
     internal void ToggleOrchestrator(NodeViewModel node) => node.Rank = node.IsOrchestrator ? 0 : Orchestrators.Count + 1;
 
+    /// <summary>Lets an orchestrator lead before the one above it.</summary>
+    /// <param name="node">The orchestrator.</param>
+    internal void MoveUp(NodeViewModel node)
+    {
+        var place = Orchestrators.IndexOf(node);
+        if (place <= 0)
+        {
+            return;
+        }
+
+        _isRanking = true;
+        Orchestrators[place - 1].Rank = place + 1;
+        node.Rank = place;
+        _isRanking = false;
+        OnNodesChanged();
+    }
+
     /// <summary>Stops the task that is shown.</summary>
     internal void Stop()
     {
@@ -256,7 +290,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         if (line.Length == 0)
         {
             Error = Projects.Selected.IsNone
-                ? "No orchestrator is ready. Choose one with the number button next to a node."
+                ? "No orchestrator is ready. Choose one in Settings, Orchestrators."
                 : $"No orchestrator that has {Projects.Selected.Name} is ready. Clone the project to its computer in the Project tab.";
             return;
         }

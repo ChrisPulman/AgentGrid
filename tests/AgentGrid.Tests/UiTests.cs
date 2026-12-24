@@ -57,15 +57,15 @@ internal sealed class UiTests
         var remote = south.Endpoint;
         var settings = new MasterSettings { Hosts = [new(south.Settings.Id, Server, "127.0.0.1", south.Relay.Port, remote.Fingerprint, remote.Token)] };
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
-        var local = new LocalNode(null, north.Settings.Id, Studio, north.Endpoint);
+        var local = new LocalNode(null, north.Folder, north.Settings.Id, Studio, north.Endpoint);
         await using var main = new MainViewModel(store, settings, themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
-        await Wait.UntilAsync(() => main.Orchestrators.Count == 1 && main.Hosts[1].Nodes.Count == 1 && main.Hosts[1].Nodes[0].IsReady);
+        await Wait.UntilAsync(() => main.Settings.Nodes.Count == main.Hosts.Count && main.Settings.Nodes[0].IsReady && main.Settings.Nodes[1].IsReady);
         await SaveAsync(window, "start-light");
 
-        main.ToggleOrchestrator(main.Hosts[1].Nodes[0]);
-        await Assert.That(main.Hosts[1].Nodes[0].Rank).IsEqualTo(main.Orchestrators.Count);
+        SetOrder(main);
+        await Assert.That(main.Hosts[1].Nodes[0].Rank).IsEqualTo(main.Hosts.Count);
         main.Composer.Prompt = Task;
         await main.SendAsync();
         var thread = main.Threads[0];
@@ -98,7 +98,7 @@ internal sealed class UiTests
         await using var node = new TestNode(Studio);
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
-        var local = new LocalNode(null, node.Settings.Id, Studio, node.Endpoint);
+        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint);
         await using var main = new MainViewModel(new(folder.Path), new(), themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -129,7 +129,7 @@ internal sealed class UiTests
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
         var store = new MasterStore(folder.Path);
-        var local = new LocalNode(null, node.Settings.Id, Studio, node.Endpoint);
+        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint);
         await using var main = new MainViewModel(store, new(), themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -191,7 +191,7 @@ internal sealed class UiTests
         node.Driver.Skills.Add(new("painting", "Paints a picture"));
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
-        var local = new LocalNode(null, node.Settings.Id, Studio, node.Endpoint);
+        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint);
         await using var main = new MainViewModel(new(folder.Path), new(), themes, local, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -220,6 +220,103 @@ internal sealed class UiTests
         await Assert.That(Directory.GetFiles(Path.Combine(folder.Path, "pasted"))).IsEmpty();
         window.Close();
     });
+
+    /// <summary>Everything that can be configured is in the settings, and the theme is chosen with three buttons.</summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SettingsHoldTheConfiguration() => HeadlessApp.RunAsync(async () =>
+    {
+        await using var north = new TestNode(Studio);
+        await using var south = new TestNode(Server);
+        using var folder = new TestFolder();
+        var remote = south.Endpoint;
+        var saved = new MasterSettings { Hosts = [new(south.Settings.Id, Server, "127.0.0.1", remote.Port, remote.Fingerprint, remote.Token)] };
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        var local = new LocalNode(null, north.Folder, north.Settings.Id, Studio, north.Endpoint);
+        await using var main = new MainViewModel(new(folder.Path), saved, themes, local, AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        var settings = main.Settings;
+        await Wait.UntilAsync(() => settings.Nodes.Count == main.Hosts.Count && settings.Nodes[0].IsReady && settings.Nodes[1].IsReady);
+        await SaveAsync(window, "start-light");
+
+        // A node of the grid opens its settings.
+        settings.Show(settings.Nodes[1]);
+        await SaveAsync(window, "settings-node-light");
+        SetOrder(main);
+        main.MoveUp(settings.Nodes[1]);
+        await Assert.That(settings.Nodes[1].IsFirst).IsTrue();
+        settings.Page = 1;
+        await SaveAsync(window, "settings-orchestrators-light");
+        settings.ShowHosts();
+        await SaveAsync(window, "settings-computers-light");
+
+        // The owner's settings of this computer are saved in its own file, and the node uses them at once.
+        await ConfigureAsync(settings, north);
+        await Wait.UntilAsync(() => main.Hosts[0].MaxAgents == 1);
+        settings.Page++;
+        settings.Page++;
+        main.ThemeIndex = (int)ThemeChoice.Dark;
+        await SaveAsync(window, "settings-local-dark");
+        await Assert.That(window.ActualThemeVariant).IsEqualTo(ThemeVariant.Dark);
+        settings.Close();
+        await SaveAsync(window, "start-dark");
+        window.Close();
+    });
+
+    /// <summary>Makes every node an orchestrator in the order of the hosts. Before that, the node that was ready first leads.</summary>
+    /// <param name="main">The master.</param>
+    private static void SetOrder(MainViewModel main)
+    {
+        foreach (var node in main.Settings.Nodes)
+        {
+            if (node.IsOrchestrator)
+            {
+                main.ToggleOrchestrator(node);
+            }
+        }
+
+        foreach (var node in main.Settings.Nodes)
+        {
+            if (!node.IsOrchestrator)
+            {
+                main.ToggleOrchestrator(node);
+            }
+        }
+
+        main.MoveUp(main.Settings.Nodes[0]);
+    }
+
+    /// <summary>Changes the settings of this computer.</summary>
+    /// <param name="settings">The settings.</param>
+    /// <param name="node">This computer.</param>
+    /// <returns>A task that ends when they are saved.</returns>
+    private static async Task ConfigureAsync(SettingsViewModel settings, TestNode node)
+    {
+        const string Second = "Second account";
+        var (local, agents, masters) = (settings.Local!, settings.Agents!, settings.Masters!);
+        local.Folder = "missing folder";
+        local.Save();
+        await Assert.That(local.Message).Contains("does not exist");
+        local.Folder = node.Folder;
+        local.MaxAgents = 1;
+        local.IsShared = true;
+        local.Save();
+        await Assert.That(node.Store.LoadSettings().Limits.MaxAgents).IsEqualTo(1);
+        await Assert.That(node.Store.LoadSettings().Address).IsEqualTo("0.0.0.0");
+        (agents.Name, agents.Program, agents.Home) = (Second, Environment.ProcessPath, node.Folder);
+        agents.Add();
+        await Assert.That(agents.Message).IsEmpty();
+        var added = agents.Items[^1];
+        await Assert.That(added.Name).IsEqualTo(Second);
+        added.IsEnabled = false;
+        await Assert.That(node.Store.LoadSettings().DisabledAgents).HasSingleItem();
+        added.Remove();
+        await Assert.That(node.Store.LoadSettings().Agents).HasSingleItem();
+        masters.CreateCode();
+        await Assert.That(masters.Code).StartsWith("agentgrid://");
+    }
 
     /// <summary>Finds the folder of a project and opens it.</summary>
     /// <param name="main">The master.</param>

@@ -164,6 +164,19 @@ internal sealed class NodeHost : IAsyncDisposable
         return new([HostAddresses.FindOwn(settings.Address)], settings.Port, CertificatePin.GetFingerprint(certificate), store.LoadLocalToken());
     }
 
+    /// <summary>Creates a code that lets a master use the node on this machine, whether or not it is running.</summary>
+    /// <param name="folder">The node's folder.</param>
+    /// <param name="address">The address the master will use, or an empty string for this machine's name.</param>
+    /// <returns>The code.</returns>
+    internal static PairingTicket CreateTicket(string folder, string address)
+    {
+        var store = new NodeStore(folder);
+        var settings = store.LoadSettings();
+        var ownAddress = settings.Address == NodeSettings.LoopbackAddress ? NodeSettings.LoopbackAddress : Environment.MachineName;
+        var code = NodeAuthority.CreateOffer(store, TimeProvider.System);
+        return new(address.Length > 0 ? address : ownAddress, settings.Port, code, ReadEndpoint(folder).Fingerprint);
+    }
+
     /// <summary>Waits until the node is told to stop.</summary>
     /// <param name="cancellationToken">Ends the wait.</param>
     /// <returns>A task that fails when the node can no longer serve.</returns>

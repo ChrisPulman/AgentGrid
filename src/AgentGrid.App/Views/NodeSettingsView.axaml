@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.NodeSettingsView"
+             x:ClassModifier="internal"
+             x:DataType="vm:NodeViewModel">
+  <StackPanel Spacing="8" MaxWidth="560" HorizontalAlignment="Stretch">
+    <TextBlock Classes="title" Text="{Binding Heading}" />
+    <TextBlock Classes="quiet" Text="These settings apply to work from this grid only. The agent's own setup stays as it is." TextWrapping="Wrap" />
+    <CheckBox IsChecked="{Binding IsWorker}" Content="Orchestrators may give work to this node" />
+    <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+      <TextBlock Text="Model" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" HorizontalAlignment="Stretch" AutomationProperties.Name="Model" />
+      <TextBlock Grid.Row="1" Text="Effort" VerticalAlignment="Center" />
+      <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Efforts}" SelectedItem="{Binding Effort}" HorizontalAlignment="Stretch" AutomationProperties.Name="Effort" />
+      <TextBlock Grid.Row="2" Text="Access" VerticalAlignment="Center" />
+      <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding Permission}" HorizontalAlignment="Stretch" AutomationProperties.Name="Access" />
+      <TextBlock Grid.Row="3" Text="Folder without a project" VerticalAlignment="Center" />
+      <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding WorkingDirectory, UpdateSourceTrigger=LostFocus}" PlaceholderText="The host's default folder" AutomationProperties.Name="Folder" />
+      <TextBlock Grid.Row="4" Text="Instructions" Margin="0,8,0,0" />
+      <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Instructions, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="200"
+               PlaceholderText="Added to every task" AutomationProperties.Name="Instructions" />
+    </Grid>
+    <TextBlock Classes="section" Text="Skills and MCP servers" Margin="0,8,0,0" />
+    <SelectableTextBlock Text="{Binding Tools}" TextWrapping="Wrap" FontSize="12" />
+  </StackPanel>
+</UserControl>

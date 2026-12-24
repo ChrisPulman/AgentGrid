@@ -84,7 +84,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     public string Name { get; private set => Set(ref field, value); }
 
     /// <summary>Gets the platform and version.</summary>
-    public string Platform { get; private set => Set(ref field, value); } = string.Empty;
+    public string Place { get; private set => Set(ref field, value); } = string.Empty;
 
     /// <summary>Gets the state of the connection or the load in words.</summary>
     public string Summary { get; private set => Set(ref field, value); } = string.Empty;
@@ -162,7 +162,11 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
         _identity = identity;
         Name = identity.Name;
-        Platform = $"{identity.Platform}, AgentGrid {identity.Version}";
+        Place = $"{identity.Platform}, AgentGrid {identity.Version.Split('+')[0]}, {Saved.Address}:{Saved.Port}";
+        foreach (var node in Nodes)
+        {
+            node.HostName = Name;
+        }
     }
 
     /// <summary>Shows the limits in force.</summary>
@@ -208,7 +212,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
             if (known is null)
             {
-                Nodes.Add(new(Saved.Id, agent, _owner.FindSetup(Saved.Id, agent.Id), _owner.OnNodesChanged));
+                Nodes.Add(new(Saved.Id, agent, _owner.FindSetup(Saved.Id, agent.Id), _owner.OnNodesChanged) { HostName = Name });
             }
             else
             {
