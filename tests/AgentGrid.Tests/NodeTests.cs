@@ -2,6 +2,9 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
@@ -15,6 +18,9 @@ internal sealed class NodeTests
 {
     /// <summary>The agents the test node allows.</summary>
     private const int AllowedAgents = 2;
+
+    /// <summary>Less than the time an address has to answer.</summary>
+    private static readonly TimeSpan _quick = TimeSpan.FromSeconds(6);
 
     /// <summary>Limits that are looser than the node's, except for the CPU.</summary>
     private static readonly NodeLimits _requested = new(50, 60, 0, 1, PermissionLevel.Full);
@@ -35,6 +41,19 @@ internal sealed class NodeTests
         await Assert.That(master.Observer.GetText(run)).IsEqualTo("héllo");
         await Assert.That(master.Observer.Session).IsEqualTo("session-1");
         await Assert.That(node.Driver.Requests.ToArray()[0].WorkingDirectory).IsEqualTo(node.Folder);
+    }
+
+    /// <summary>An address that does not answer does not hold up the one that does.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task SilentAddressIsPassedOver()
+    {
+        await using var node = new TestNode();
+        using var silent = new TcpListener(IPAddress.IPv6Loopback, node.Endpoint.Port);
+        silent.Start();
+        var startedAt = Stopwatch.GetTimestamp();
+        await using var link = await NodeConnector.ConnectAsync(node.Endpoint with { Hosts = ["::1", .. node.Endpoint.Hosts] }, CancellationToken.None);
+        await Assert.That(Stopwatch.GetElapsedTime(startedAt)).IsLessThan(_quick);
     }
 
     /// <summary>An approval waits for the master's answer.</summary>

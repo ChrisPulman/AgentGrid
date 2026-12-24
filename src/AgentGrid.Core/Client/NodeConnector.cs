@@ -17,6 +17,9 @@ internal static class NodeConnector
     /// <summary>How long a node may take to answer.</summary>
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(8);
 
+    /// <summary>How long an address may take before the next one is tried as well.</summary>
+    private static readonly TimeSpan HeadStart = TimeSpan.FromMilliseconds(250);
+
     /// <summary>Exchanges a pairing ticket for a lasting token.</summary>
     /// <param name="ticket">The ticket.</param>
     /// <param name="cancellationToken">Stops the attempt.</param>
@@ -28,7 +31,7 @@ internal static class NodeConnector
         return link.Acceptance;
     }
 
-    /// <summary>Opens a link with a token, using the first address that works.</summary>
+    /// <summary>Opens a link with a token. A host can have addresses that do not work from here, so the first one that answers is used.</summary>
     /// <param name="endpoint">The host.</param>
     /// <param name="cancellationToken">Stops the attempt.</param>
     /// <returns>The open link.</returns>
@@ -36,21 +39,64 @@ internal static class NodeConnector
     internal static async Task<OpenLink> ConnectAsync(NodeEndpoint endpoint, CancellationToken cancellationToken)
     {
         var greeting = new Greeting(ProtocolLimits.Version, IsPairing: false, endpoint.Token, Environment.MachineName);
-        Exception problem = new IOException("This host only accepts connections from its own machine.");
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var attempts = new List<Task<OpenLink>>(endpoint.Hosts.Length);
         foreach (var host in endpoint.Hosts)
         {
-            try
-            {
-                return await OpenAsync(host, endpoint.Port, endpoint.Fingerprint, greeting, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is IOException or SocketException or AuthenticationException or InvalidDataException)
-            {
-                problem = exception;
-            }
+            attempts.Add(OpenAsync(HeadStart * attempts.Count, host, endpoint, greeting, ending.Token));
         }
 
+        Exception problem = new IOException("This host only accepts connections from its own machine.");
+        while (attempts.Count > 0)
+        {
+            var attempt = await Task.WhenAny(attempts).ConfigureAwait(false);
+            _ = attempts.Remove(attempt);
+            if (attempt.IsCompletedSuccessfully)
+            {
+                await ending.CancelAsync().ConfigureAwait(false);
+                await CloseAsync(attempts).ConfigureAwait(false);
+                return await attempt.ConfigureAwait(false);
+            }
+
+            // An answer says more than an address that nobody listens on.
+            problem = problem is AuthenticationException ? problem : attempt.Exception?.InnerException ?? problem;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
         ExceptionDispatchInfo.Throw(problem);
         throw problem;
+    }
+
+    /// <summary>Closes the links that were opened a moment too late.</summary>
+    /// <param name="attempts">The other attempts.</param>
+    /// <returns>A task that completes when all attempts are over.</returns>
+    private static async Task CloseAsync(List<Task<OpenLink>> attempts)
+    {
+        foreach (var attempt in attempts)
+        {
+            await ((Task)attempt).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (attempt.IsCompletedSuccessfully)
+            {
+                await (await attempt.ConfigureAwait(false)).DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Tries one address after the ones before it had a head start.</summary>
+    /// <param name="delay">The head start.</param>
+    /// <param name="host">The address.</param>
+    /// <param name="endpoint">The node.</param>
+    /// <param name="greeting">The credentials.</param>
+    /// <param name="cancellationToken">Stops the attempt.</param>
+    /// <returns>The open link.</returns>
+    private static async Task<OpenLink> OpenAsync(TimeSpan delay, string host, NodeEndpoint endpoint, Greeting greeting, CancellationToken cancellationToken)
+    {
+        if (delay > TimeSpan.Zero)
+        {
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await OpenAsync(host, endpoint.Port, endpoint.Fingerprint, greeting, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Connects, verifies the node and presents credentials.</summary>

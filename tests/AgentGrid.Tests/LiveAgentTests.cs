@@ -2,12 +2,18 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using AgentGrid.App.Services;
+using AgentGrid.App.ViewModels;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Hosting;
 using AgentGrid.Engine.Settings;
 using AgentGrid.Tests.Fakes;
+using Avalonia;
+using ReactiveUI.Primitives.Concurrency;
 using SkiaSharp;
 
 namespace AgentGrid.Tests;
@@ -139,6 +145,74 @@ internal sealed class LiveAgentTests
         await Wait.UntilAsync(() => master.Observer.GetPhase(request.TaskId) is { IsFinished: true }, _patience);
         await Assert.That(master.Observer.GetMessage(request.TaskId)).IsEmpty();
         await Assert.That(master.Observer.GetText(request.TaskId)).Contains("red", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A host on another computer is paired and works on a project of this one. Set AGENTGRID_TICKET to the line that agentgrid-node pair shows.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [Explicit]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task RemoteHostJoins() => HeadlessApp.RunAsync(async () =>
+    {
+        using var folder = new TestFolder();
+        using var masterFolder = new TestFolder();
+        using var repository = await TestRepository.CreateAsync();
+        var settings = new NodeSettings { Port = 0 };
+        new NodeStore(folder.Path).SaveSettings(settings);
+        await using var host = NodeHost.TryStart(folder.Path)!;
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var local = new LocalNode(null, folder.Path, settings.Id, settings.Name, host.Endpoint);
+        await using var main = new MainViewModel(new(masterFolder.Path), new(), themes, local, AvaloniaScheduler.Instance);
+        main.Ticket = Environment.GetEnvironmentVariable("AGENTGRID_TICKET") ?? string.Empty;
+        await main.PairAsync();
+        await Assert.That(main.PairingMessage).Contains("was added");
+        await Wait.UntilAsync(() => Array.TrueForAll([.. main.Hosts], static item => Array.Exists([.. item.Nodes], static node => node.IsReady)), _patience);
+        main.Projects.Finder.Open();
+        main.Projects.Finder.Folder = repository.Root;
+        await main.Projects.Finder.UseFolderAsync();
+        foreach (var node in main.Settings.Nodes)
+        {
+            node.Permission = PermissionLevel.AutoEdit;
+            node.IsWorker = node.HostId != settings.Id;
+            if (node.IsWorker == node.IsOrchestrator)
+            {
+                main.ToggleOrchestrator(node);
+            }
+        }
+
+        main.Composer.Prompt = "Have another node create the file system.txt with the operating system it runs on, such as Windows or Linux. Then tell me what it says.";
+        await main.SendAsync();
+        await Assert.That(main.Error).IsEmpty();
+        await WatchAsync(main.Threads[0]);
+        await TestContext.Current!.OutputWriter.WriteLineAsync($"{main.Hosts[1].Name}, {main.Hosts[1].Place}: {repository.Read("system.txt")}");
+        await Assert.That(main.Threads[0].Main.Phase).IsEqualTo(RunPhase.Completed);
+        await Assert.That(main.Threads[0].Lanes[1].Place).Contains(main.Hosts[1].Name);
+    });
+
+    /// <summary>Waits for the end of a task, allows what its agents ask for and shows what they said.</summary>
+    /// <param name="thread">The task.</param>
+    /// <returns>A task that completes when the agents are done.</returns>
+    private static async Task WatchAsync(ThreadViewModel thread)
+    {
+        var end = Stopwatch.GetTimestamp() + (long)(_patience.TotalSeconds * Stopwatch.Frequency);
+        while (thread.IsActive && Stopwatch.GetTimestamp() < end)
+        {
+            if (thread.Approvals.Count > 0)
+            {
+                thread.Approvals[0].Allow();
+            }
+
+            await Task.Delay(_interval);
+        }
+
+        foreach (var lane in thread.Lanes)
+        {
+            await TestContext.Current!.OutputWriter.WriteLineAsync($"{lane.Place}: {lane.PhaseText}");
+            foreach (var item in lane.Items)
+            {
+                await TestContext.Current.OutputWriter.WriteLineAsync($"  {item.Kind}: {item.Text}");
+            }
+        }
     }
 
     /// <summary>Creates the profile of an installed agent that may edit files without asking.</summary>
