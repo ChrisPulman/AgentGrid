@@ -12,7 +12,7 @@ You give a task to an orchestrator. It plans the work, hands parts of it to the 
 
 Everything is C# on .NET 11, with an Avalonia desktop application and a node that can run without a screen. Both publish ahead of time as native programs for Windows, Linux and macOS.
 
-[Get started](#get-started) · [Connect another computer](#connect-another-computer) · [Desktop guide](#desktop-guide) · [Settings](#settings) · [Projects](#projects) · [Node commands](#node-command-reference) · [Background services](#background-services) · [Troubleshooting](#troubleshooting) · [Build](#build)
+[Get started](#get-started) · [Connect another computer](#connect-another-computer) · [Desktop guide](#desktop-guide) · [Settings](#settings) · [Projects](#projects) · [Node commands](#node-command-reference) · [Background services](#background-services) · [Updates](#updates) · [Troubleshooting](#troubleshooting) · [Build](#build)
 
 ![A task in AgentGrid. The orchestrator has shared the work between two computers, and one agent asks before it runs a command.](docs/images/task.png)
 
@@ -153,7 +153,7 @@ agentgrid-node agent install claude
 
 ### General
 
-The theme, the version and the folder with AgentGrid's files.
+The theme, the version and the folder with AgentGrid's files. **Keep the other computers up to date** brings this version to every computer with an older one, see [Updates](#updates).
 
 ### Orchestrators
 
@@ -172,6 +172,7 @@ The first node leads every task. When it is lost or its subscription is used up,
 | **Agents at a time**, **Highest CPU load**, **Memory to keep free**, **Most access** | Your limits for this computer. **Apply limits** sends them. The stricter of your value and the owner's value counts. |
 | **Look for agents** | Asks the computer again for its agents, models, skills and MCP servers, for example after you signed in to one. |
 | **Install agents…** | Installs an agent that is missing there. |
+| **Update**, **Update now**, **Try again** | Appear when the computer has an older version, see [Updates](#updates). **Update now** stops the agents that work there. |
 | **This computer** | Marks the computer you are at. It is always in the grid, so it has no **Remove**. |
 | **Remove** | Forgets the computer. To withdraw your access there as well, use **Revoke** on that computer. |
 
@@ -204,6 +205,7 @@ Your own work starts here even when the CPU or memory limit is reached. These se
 | **Open the firewall…** | Appears when the firewall keeps other computers out. | `firewall`, `firewall open` |
 | **Only over Tailscale** | Refuses every connection that does not come over Tailscale or from this computer. | `network`, `setup` |
 | **Masters may install missing agents** | Lets paired masters use **Install agents…** here. | `setup` |
+| **Newer versions from masters** | Install when no agent works, ask you first, or never. See [Updates](#updates). | `updates <automatic, ask or never>` |
 | **Keep this computer awake** | See [Sleep and shutdown](#sleep-and-shutdown). | `awake <working, always or never>` |
 | **Agents at a time** | The most agents that run together. | `limit agents <number>` |
 | **Highest CPU load** | Above this load no agent starts for others. | `limit cpu <percent>` |
@@ -295,6 +297,8 @@ Run commands as the owner of the agent installations. Quote names or paths conta
 | `install` / `uninstall` | Install and start, or stop and remove, the background service. Settings remain after uninstalling. |
 | `startup` | Show whether the node starts with this computer. The exit code is 0 when it does. |
 | `awake <working\|always\|never>` | Choose when this computer must not sleep. |
+| `updates <automatic\|ask\|never>` | Choose whether masters may bring newer versions. |
+| `update` | Install the version that waits for you to agree. |
 | `network` | Install and connect Tailscale where that is needed, and accept other computers over it. |
 | `status` | Show host load and discovered agents. |
 | `agent list` | List detected and manually registered agents and whether each is enabled. |
@@ -338,7 +342,7 @@ Turn on **Run the node on start-up** in the settings, or run `agentgrid-node ins
 | Linux | Run `agentgrid-node install` as the intended user. Creates `~/.config/systemd/user/agentgrid-node.service` and attempts `loginctl enable-linger` so it survives sign-out. If that fails, installation reports that sign-out will stop it. | `systemctl --user restart agentgrid-node`; `systemctl --user status agentgrid-node`; `journalctl --user -u agentgrid-node`. |
 | macOS | Run `agentgrid-node install` as the signed-in user. Creates `~/Library/LaunchAgents/com.chrispulman.agentgrid.node.plist`. Runs while that user is signed in, because agents keep their sign-ins in a store that macOS opens at sign-in. | `launchctl print gui/$(id -u)/com.chrispulman.agentgrid.node`; run `agentgrid-node install` again to reload it. |
 
-To update, publish or obtain the new native programs, replace the executable in its deployment folder and run `install` again. Linux/macOS installation captures the terminal's `PATH`; reinstall after changing agent executable locations. `uninstall` keeps AgentGrid settings and account configuration.
+Linux/macOS installation captures the terminal's `PATH`; run `install` again after changing agent executable locations. `uninstall` keeps AgentGrid settings and account configuration.
 
 ### After a lost connection, a restart or a power cut
 
@@ -369,6 +373,16 @@ Except with **Never**, AgentGrid also holds back a shutdown while agents work, a
 
 No program can stop a closed lid, the power button, a forced update or a power cut. Work that was interrupted continues when the node runs again.
 
+## Updates
+
+Update AgentGrid on the computer you work at. It sends the new version to every other computer of the grid, which installs it when no agent works there. A version that does not work is taken back, and **Settings → Computers** shows why.
+
+- This needs a signed release on your computer. A build of your own or from CI does not update others.
+- A node from before this feature needs the new version by hand once: replace the programs in its folder and run `agentgrid-node install` again.
+- The owner of a computer decides whether it takes updates. Settings, pairings and agents stay as they are.
+
+[Updates](docs/updates.md) has the details.
+
 ## State and configuration
 
 AgentGrid stores state under the current user's **LocalApplicationData/AgentGrid** folder (`%LOCALAPPDATA%\AgentGrid` on Windows). **Settings → General** shows the actual location. Set `AGENTGRID_HOME` before starting the app or node to use another root; both must use the same root to share a local node.
@@ -383,12 +397,14 @@ If you use a custom root with a background service, ensure that service's enviro
 | `node/files`, `node/attached` | Transferred prompt files and copies exposed to agents. |
 | `master/master.json` | Saved computers, projects, node choices and desktop preferences. |
 | `master/pasted` | Temporary pasted prompt material. |
+| `master/updates` | Files of this version for other systems. |
 
 State contains credentials and project material. Keep it private and back it up securely if you need to preserve pairings and host identity. Removing a computer from the desktop grid and revoking a master's authorization on a host are separate operations; use **This computer → Masters → Revoke** or the `revoke` command to remove host-side authorization.
 
 ## What a master cannot change
 
 - Agents keep their own settings, sign-ins, skills and MCP servers. AgentGrid reads what they offer and never writes to them.
+- The owner of a host decides whether masters may update AgentGrid there. Only files that the publisher of AgentGrid has signed are installed.
 - The limits in `node.json` belong to the host. A master can only make them stricter.
 - A host starts agents for others only while it has enough free memory and processor time, whatever the master asks for.
 - Agents ask before they change something, up to the access level that the host allows.
@@ -404,8 +420,8 @@ A paired master can run agents on the host with the rights of the user who insta
 | Symptom | What to check |
 | --- | --- |
 | No agents appear | Run `agentgrid-node agent list`; verify that the agent's own program works and is signed in as the node user. Register `path=<file>` for a missing executable, enable disabled agents, then **Look for agents**. **Install agents…** shows what is missing. |
-| Pairing fails or a host stays offline | Check that the node is running, remote listening is enabled, the code is fresh, and both computers have the same version of AgentGrid. Run `agentgrid-node firewall` on the host, or look for a notice under **Settings → This computer**; see [Firewall](docs/agents.md#firewall). The message in the app says which addresses were tried and what happened. With **Only over Tailscale**, the master has to be connected to the same Tailscale network. |
-| A host is refused after an update | All computers of a grid must run the same version of AgentGrid. |
+| Pairing fails or a host stays offline | Check that the node is running, remote listening is enabled, and the code is fresh. Run `agentgrid-node firewall` on the host, or look for a notice under **Settings → This computer**; see [Firewall](docs/agents.md#firewall). The message in the app says which addresses were tried and what happened. With **Only over Tailscale**, the master has to be connected to the same Tailscale network. |
+| A computer is outdated or keeps its old version | **Settings → Computers** shows how far its update is and what is wrong. A version without updates needs the new programs by hand once, see [Updates](docs/updates.md). |
 | The node does not start with Windows | Open the Windows event viewer, **Application**, source `AgentGridNode`. It says what the problem was. |
 | Tailscale stays disconnected | Open Tailscale itself and sign in there. On Linux run `sudo tailscale up`. Then choose **Check again**. |
 | No orchestrator is ready | Add a ready node in **Settings → Orchestrators**. For a project task, clone the project to its host through the **Project** tab. |

@@ -10,6 +10,10 @@
     <MediaTemplate EmbedCab="yes" />
 
     <Icon Id="AgentGrid.ico" SourceFile="..\src\AgentGrid.App\Assets\AgentGrid.ico" />
+
+    <!-- A master may have brought newer programs than the installed package. The files of a package belong together, so all of them are replaced. -->
+    <SetProperty Id="REINSTALLMODE" Value="amus" Before="CostInitialize" Sequence="both" />
+
     <Property Id="ARPPRODUCTICON" Value="AgentGrid.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/ChrisPulman/AgentGrid" />
     <Property Id="ARPHELPLINK" Value="https://github.com/ChrisPulman/AgentGrid/issues" />
@@ -23,6 +27,8 @@
       <Directory Id="INSTALLFOLDER" Name="AgentGrid">
         <Component Id="App">
           <File Id="AgentGrid.exe" Source="$(Programs)\AgentGrid.exe" KeyPath="yes" />
+          <!-- A version from a master may have brought a library that this package does not know. -->
+          <RemoveFile Id="Libraries" Name="*.dll" On="uninstall" />
         </Component>
         <Component Id="Node">
           <File Id="AgentGridNode.exe" Source="$(Programs)\agentgrid-node.exe" KeyPath="yes" />
@@ -42,6 +48,9 @@
         <Component Id="Skia">
           <File Source="$(Programs)\libSkiaSharp.dll" KeyPath="yes" />
         </Component>
+        <Component Id="Update">
+          <File Source="$(Programs)\agentgrid.update" KeyPath="yes" />
+        </Component>
         <Component Id="License">
           <File Source="..\LICENSE" Name="LICENSE.txt" KeyPath="yes" />
         </Component>
@@ -55,10 +64,10 @@
       </Component>
     </StandardDirectory>
 
-    <!-- The node opens the firewall when its owner wants that, so only the node knows how to take it back. -->
-    <CustomAction Id="CloseFirewall" FileRef="AgentGridNode.exe" ExeCommand="firewall close" Execute="deferred" Impersonate="no" Return="ignore" />
+    <!-- Only the node knows how to take back what it has added: the rules of the firewall and the folder of its updates. -->
+    <CustomAction Id="CleanUp" FileRef="AgentGridNode.exe" ExeCommand="remove" Execute="deferred" Impersonate="no" Return="ignore" />
     <InstallExecuteSequence>
-      <Custom Action="CloseFirewall" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="CleanUp" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     </InstallExecuteSequence>
 
     <Feature Id="Main">
@@ -68,6 +77,7 @@
       <ComponentRef Id="Angle" />
       <ComponentRef Id="HarfBuzz" />
       <ComponentRef Id="Skia" />
+      <ComponentRef Id="Update" />
       <ComponentRef Id="License" />
       <ComponentRef Id="StartMenu" />
     </Feature>

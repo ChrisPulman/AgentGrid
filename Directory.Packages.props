@@ -24,5 +24,6 @@
     <PackageVersion Include="PerformanceSharp.Analyzers" Version="$(RoslynAnalysersVersion)" />
     <PackageVersion Include="SecuritySharp.Analyzers" Version="$(RoslynAnalysersVersion)" />
     <PackageVersion Include="MinVer" Version="8.0.0" />
+    <PackageVersion Include="SafeSign.Providers" Version="1.5.0" />
   </ItemGroup>
 </Project>

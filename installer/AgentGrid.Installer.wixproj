@@ -1,11 +1,12 @@
 <Project Sdk="WixToolset.Sdk/5.0.2">
   <PropertyGroup>
-    <OutputName>AgentGrid-$(ProductVersion)-$(Platform)</OutputName>
+    <!-- Windows Installer only knows three numbers. The name says more, such as 1.2.3-rc.4. -->
+    <OutputName>AgentGrid-$(PackageVersion)-$(Platform)</OutputName>
     <InstallerPlatform>$(Platform)</InstallerPlatform>
     <DefineConstants>ProductVersion=$(ProductVersion);Programs=$(Programs)</DefineConstants>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <DebugType>none</DebugType>
     <!-- WiX does not notice a changed version, so each version is built in a folder of its own. -->
-    <IntermediateOutputPath>obj\$(Platform)\$(ProductVersion)\</IntermediateOutputPath>
+    <IntermediateOutputPath>obj\$(Platform)\$(PackageVersion)\</IntermediateOutputPath>
   </PropertyGroup>
 </Project>

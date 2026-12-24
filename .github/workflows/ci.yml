@@ -20,7 +20,7 @@ jobs:
   build:
     name: ${{ matrix.runtime }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -55,14 +55,6 @@ jobs:
       - name: Check the native node
         run: ./artifacts/${{ matrix.runtime }}/agentgrid-node help
 
-      - name: Install, update and remove
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          dotnet run build/package.cs win-x64 0.0.1 artifacts/older
-          dotnet run build/package.cs win-x64 0.0.2 artifacts/newer
-          dotnet run build/check-installer.cs artifacts/older/AgentGrid-0.0.1-x64.msi artifacts/newer/AgentGrid-0.0.2-x64.msi
-
       - name: Upload native programs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -73,3 +65,32 @@ jobs:
             !artifacts/**/*.dbg
             !artifacts/**/*.dSYM
           if-no-files-found: error
+
+      # A build that is no release has no signed list. This one comes from a certificate that no program trusts.
+      - name: Install, update and remove
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          SAFESIGN_PROVIDER: file
+          SAFESIGN_CERT_FILE: artifacts/test/publisher.pfx
+          UPDATE_ROOT: artifacts/test/root.cer
+        run: |
+          dotnet run build/test-certificate.cs artifacts/test 'AgentGrid Test'
+          dotnet run build/list-update.cs 0.0.2 artifacts/win-x64
+          dotnet run build/package.cs win-x64 0.0.1 artifacts/older
+          dotnet run build/package.cs win-x64 0.0.2 artifacts/newer
+          dotnet run build/check-installer.cs artifacts/older/AgentGrid-0.0.1-x64.msi artifacts/newer/AgentGrid-0.0.2-x64.msi artifacts/win-x64
+
+      - name: Build the nodes for the update
+        run: dotnet run build/update-versions.cs ${{ matrix.runtime }}
+
+      # Services of a user need the user's service manager, which a build server does not start by itself.
+      - name: Start the service manager of the user
+        if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl start "user@$(id -u).service"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+
+      - name: Update a node from a master
+        run: dotnet run build/check-update.cs ${{ matrix.runtime }}

@@ -1,6 +1,6 @@
 # Release
 
-The **ReleaseBuild** workflow builds and tests AgentGrid on every system, signs the Windows files with [SafeSign](https://github.com/glennawatson/SafeSign), creates the installers and publishes a GitHub release.
+The **ReleaseBuild** workflow builds and tests AgentGrid on every system, signs the Windows files and the list of files for updates with [SafeSign](https://github.com/glennawatson/SafeSign), packs everything and publishes a GitHub release.
 
 | File | For |
 | --- | --- |
@@ -24,6 +24,19 @@ Whoever has `CERTUM_OTP_URI` can sign with your certificate, so keep it only in 
 
 The workflow signs `AgentGrid.exe`, `agentgrid-node.exe` and the installers. The graphics libraries already have the signature of Avalonia or Microsoft and keep it. Every signature has a time stamp, so it stays valid when the certificate expires. SafeSign does not sign programs for Linux and macOS.
 
+## The list for updates
+
+Every package contains `agentgrid.update` next to the programs. It names the files of this version for all systems with their SHA-256 hashes and has a signature from the same certificate. A master sends a node only files of this list, and a node installs only those. The programs trust the publisher's name in the certificate together with Certum's root certificate, which is built into them. A new certificate from Certum with the same name needs no change, but one from another authority or with another name does: older versions would refuse the update.
+
+The workflow keeps this order, because the list describes the finished files:
+
+1. Sign the Windows programs.
+2. Write and sign the list with `build/list-update.cs`, which then reads it as a node does.
+3. Pack for all systems.
+4. Sign the installers.
+5. Check the packages with `build/check-packages.cs`. The released Windows node has to accept the list, and it has to refuse the same list from a stranger with the same name.
+6. Install, update and remove the installer. It also has to replace programs that a master has updated in the meantime.
+
 ## Publish a version
 
 Start **ReleaseBuild** under **Actions**, or:
@@ -32,7 +45,7 @@ Start **ReleaseBuild** under **Actions**, or:
 gh workflow run ReleaseBuild.yml -f version=1.0.0
 ```
 
-Add `-f publish=false` to try it. The signed files are then only kept with the run.
+Add `-f publish=false` to try it. The signed files are then only kept with the run, and their version has the number of the run, such as `1.0.0-rc.12`. It is older than `1.0.0` and newer than the trials before it, so nodes update from one to the next. Windows Installer only sees `1.0.0`: remove a trial version before you install another one or the release with the same number.
 
 ## WinGet
 
@@ -53,8 +66,14 @@ The installer adds AgentGrid to the start menu and `agentgrid-node` to the path.
 
 ## Try the scripts
 
-`build/sign.cs` can use a certificate file in place of Certum:
+`build/sign.cs` and `build/list-update.cs` can use a certificate file in place of Certum. `build/test-certificate.cs` makes one:
 
 ```text
-SAFESIGN_PROVIDER=file SAFESIGN_CERT_FILE=test.pfx SAFESIGN_CERT_PASSWORD=... dotnet run build/sign.cs artifacts/win-x64
+dotnet run build/test-certificate.cs artifacts/test "AgentGrid Test"
+SAFESIGN_PROVIDER=file SAFESIGN_CERT_FILE=artifacts/test/publisher.pfx UPDATE_ROOT=artifacts/test/root.cer dotnet run build/list-update.cs 1.0.0 artifacts/win-x64
+dotnet run build/package.cs win-x64 1.0.0
 ```
+
+No released program accepts such a list.
+
+The **ci** workflow proves on Windows, Linux and macOS that updates work. `build/update-versions.cs` builds native nodes that trust a test certificate, one of them with a mistake. `build/check-update.cs` runs the old one, as a service wherever the build server allows that, updates it from a master, and checks that the settings stay and that the node goes back by itself when the new version does not work.

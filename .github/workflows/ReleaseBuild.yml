@@ -1,4 +1,4 @@
-# Builds the native programs, signs the Windows programs, libraries and installers with SafeSign, and publishes a release.
+# Builds the native programs, signs the Windows programs, the installers and the list of files for updates with SafeSign, and publishes a release.
 # docs/release.md explains the secrets and how to publish the release with WinGet.
 name: ReleaseBuild
 
@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       publish:
-        description: 'Publish the release. Without this, the signed files are only kept with the run.'
+        description: 'Publish the release. Without this, the signed files are a trial version that is only kept with the run.'
         required: true
         type: boolean
         default: true
@@ -26,17 +26,22 @@ env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   TESTINGPLATFORM_TELEMETRY_OPTOUT: 1
-  VERSION: ${{ inputs.version }}
 
 jobs:
   check:
     name: Check the version
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
+      # A trial version is older than its release and newer than the trials before it, so nodes update from one to the next.
       - name: Check that the version is new and has three numbers
+        id: version
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          TRIAL: ${{ !inputs.publish && format('-rc.{0}', github.run_number) || '' }}
         run: |
           if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Windows installers need a version with three numbers, such as 1.2.3."
@@ -46,6 +51,7 @@ jobs:
             echo "::error::Version $VERSION has already been released."
             exit 1
           fi
+          echo "version=$VERSION$TRIAL" >> "$GITHUB_OUTPUT"
 
   build:
     name: ${{ matrix.runtime }}
@@ -67,7 +73,7 @@ jobs:
           - os: macos-latest
             runtime: osx-arm64
     env:
-      MinVerVersionOverride: ${{ inputs.version }}
+      MinVerVersionOverride: ${{ needs.check.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -92,26 +98,25 @@ jobs:
       - name: Check the native node
         run: ./artifacts/${{ matrix.runtime }}/agentgrid-node help
 
-      # The Windows programs are packed after they are signed.
-      - name: Pack for Linux and macOS
-        if: runner.os != 'Windows'
-        run: dotnet run build/package.cs ${{ matrix.runtime }} "$VERSION"
-
-      - name: Upload
+      - name: Upload the programs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ runner.os == 'Windows' && 'programs' || 'packages' }}-${{ matrix.runtime }}
+          name: ${{ matrix.runtime }}
           path: |
-            artifacts/${{ runner.os == 'Windows' && matrix.runtime || 'release' }}
+            artifacts/${{ matrix.runtime }}
             !artifacts/**/*.pdb
+            !artifacts/**/*.dbg
+            !artifacts/**/*.dSYM
           if-no-files-found: error
 
   sign:
     name: Sign and pack
-    needs: build
+    needs: [check, build]
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: release
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     defaults:
       run:
         shell: bash
@@ -129,24 +134,11 @@ jobs:
       - name: Restore SafeSign
         run: dotnet tool restore
 
-      - name: Download the x64 programs
+      - name: Download the programs of all systems
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: programs-win-x64
-          path: artifacts/win-x64
-
-      - name: Download the arm64 programs
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: programs-win-arm64
-          path: artifacts/win-arm64
-
-      - name: Download the packages for Linux and macOS
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: packages-*
-          merge-multiple: true
-          path: artifacts/release
+          pattern: '*64'
+          path: artifacts
 
       - name: Sign the programs and libraries
         env:
@@ -155,10 +147,19 @@ jobs:
           CERTUM_CERT_FINGERPRINT: ${{ secrets.CERTUM_CERT_FINGERPRINT }}
         run: dotnet run build/sign.cs artifacts/win-x64 artifacts/win-arm64
 
-      - name: Create the installers
+      # Masters only send files of this list, and nodes only take those. From here on, no program may change any more.
+      - name: List the files of all systems and sign the list
+        env:
+          CERTUM_USER_ID: ${{ secrets.CERTUM_USER_ID }}
+          CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
+          CERTUM_CERT_FINGERPRINT: ${{ secrets.CERTUM_CERT_FINGERPRINT }}
+        run: dotnet run build/list-update.cs "$VERSION" artifacts/win-x64 artifacts/win-arm64 artifacts/linux-x64 artifacts/linux-arm64 artifacts/osx-arm64
+
+      - name: Pack
         run: |
-          dotnet run build/package.cs win-x64 "$VERSION"
-          dotnet run build/package.cs win-arm64 "$VERSION"
+          for runtime in win-x64 win-arm64 linux-x64 linux-arm64 osx-arm64; do
+            dotnet run build/package.cs "$runtime" "$VERSION"
+          done
 
       - name: Sign the installers
         env:
@@ -167,10 +168,22 @@ jobs:
           CERTUM_CERT_FINGERPRINT: ${{ secrets.CERTUM_CERT_FINGERPRINT }}
         run: dotnet run build/sign.cs artifacts/release
 
+      # A stranger with the same name signs the same files, to see that the released program notices.
+      - name: Check the packages
+        env:
+          SAFESIGN_PROVIDER: file
+          SAFESIGN_CERT_FILE: artifacts/stranger/publisher.pfx
+          UPDATE_ROOT: artifacts/stranger/root.cer
+        run: |
+          dotnet run build/test-certificate.cs artifacts/stranger 'Open Source Developer Christopher Mark Pulman'
+          cp -r artifacts/win-x64 artifacts/stranger
+          dotnet run build/list-update.cs "$VERSION" artifacts/stranger/win-x64
+          dotnet run build/check-packages.cs artifacts/release "$VERSION" artifacts/stranger/win-x64/agentgrid.update
+
       - name: Install, update and remove
         run: |
           dotnet run build/package.cs win-x64 0.0.1 artifacts/older
-          dotnet run build/check-installer.cs "artifacts/older/AgentGrid-0.0.1-x64.msi" "artifacts/release/AgentGrid-$VERSION-x64.msi"
+          dotnet run build/check-installer.cs "artifacts/older/AgentGrid-0.0.1-x64.msi" "artifacts/release/AgentGrid-$VERSION-x64.msi" artifacts/win-x64
 
       - name: Describe the release for WinGet
         run: dotnet run build/winget.cs "$VERSION"
@@ -196,7 +209,7 @@ jobs:
   publish:
     name: Publish
     if: inputs.publish
-    needs: sign
+    needs: [check, sign]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -211,4 +224,5 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: gh release create "v$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AgentGrid $VERSION" --generate-notes

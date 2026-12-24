@@ -56,5 +56,8 @@
     <InternalsVisibleTo Include="AgentGrid" />
     <InternalsVisibleTo Include="AgentGrid.Tests" />
     <InternalsVisibleTo Include="AgentGrid.Benchmarks" />
+    <InternalsVisibleTo Include="list-update" />
+    <InternalsVisibleTo Include="check-packages" />
+    <InternalsVisibleTo Include="check-update" />
   </ItemGroup>
 </Project>
