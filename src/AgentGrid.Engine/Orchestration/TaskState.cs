@@ -23,6 +23,12 @@ internal sealed class TaskState
     /// <summary>Gets or sets a value indicating whether the task has ended.</summary>
     public bool IsFinished { get; set; }
 
+    /// <summary>Gets or sets how the task ended.</summary>
+    public PhaseChange End { get; set; }
+
+    /// <summary>Gets or sets the answer of a finished task. Only its own host keeps it.</summary>
+    public string Result { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the leader's conversation, or an empty string.</summary>
     public string Session { get; set; } = string.Empty;
 

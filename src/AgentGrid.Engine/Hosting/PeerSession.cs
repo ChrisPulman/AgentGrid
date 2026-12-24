@@ -5,6 +5,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using AgentGrid.Core;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 using AgentGrid.Engine.Settings;
 using ReactiveUI.Primitives;
@@ -15,36 +16,53 @@ namespace AgentGrid.Engine.Hosting;
 /// <summary>Serves one connected master or host.</summary>
 /// <param name="node">The parts of this host.</param>
 /// <param name="access">What the peer may do.</param>
+/// <param name="linkId">What stays the same when the peer connects again.</param>
 /// <param name="reader">Reads the peer's messages.</param>
 /// <param name="sender">Sends messages to the peer.</param>
 internal sealed class PeerSession(
     NodeServices node,
     PeerAccess access,
+    Guid linkId,
     FrameReader reader,
     FrameSender sender)
 {
+    /// <summary>The smallest change of the processor load that is worth a message, in percent.</summary>
+    private const double LoadStep = 10;
+
+    /// <summary>The smallest change of the free memory that is worth a message, as a part of all memory.</summary>
+    private const int MemoryStep = 50;
+
+    /// <summary>The load the peer knows.</summary>
+    private NodeStatus _known;
+
     /// <summary>Serves the peer until it leaves.</summary>
-    /// <param name="cancellationToken">Ends the session.</param>
+    /// <param name="ending">Ends the session.</param>
     /// <returns>A task that ends with the session.</returns>
-    internal async Task RunAsync(CancellationToken cancellationToken)
+    internal async Task RunAsync(CancellationTokenSource ending)
     {
+        var sending = sender.RunAsync(ending.Token);
+        var beating = BeatAsync(ending.Token);
+
         // The list of runs comes first, so that a peer knows what it can attach to.
         using var subscriptions = new MultipleDisposable(
             node.Orchestrator.Changes.Subscribe(_ => sender.Send(MessageKind.Runs, node.ListRuns(), WireCodec.WriteRuns)),
             node.Limits.Current.Subscribe(value => sender.Send(MessageKind.Limits, value, WireCodec.WriteLimits)),
             node.Catalog.Installations.Subscribe(value => sender.Send(MessageKind.Catalog, value, WireCodec.WriteCatalog)),
-            node.Scheduler.Status.Subscribe(value => sender.Send(MessageKind.Status, value, static (buffer, status) => WireCodec.WriteStatus(buffer, status))));
+            node.Scheduler.Status.Subscribe(OnStatus));
         try
         {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            while (await reader.ReadAsync(ending.Token).ConfigureAwait(false))
             {
-                Dispatch(cancellationToken);
+                Dispatch(ending.Token);
             }
         }
         finally
         {
             node.Scheduler.Detach(sender);
             node.Orchestrator.Detach(sender);
+            await ending.CancelAsync().ConfigureAwait(false);
+            await sending.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await beating.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
@@ -67,6 +85,40 @@ internal sealed class PeerSession(
         }
     }
 
+    /// <summary>Sends the load now and then, which also shows that this side is still there.</summary>
+    /// <param name="cancellationToken">Ends with the session.</param>
+    /// <returns>A task that ends with the session.</returns>
+    private async Task BeatAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(ProtocolLimits.Heartbeat);
+        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+        {
+            SendStatus(node.Scheduler.Status.Value);
+        }
+    }
+
+    /// <summary>Sends the load at once when it matters to the peer. Small changes wait for the next regular message.</summary>
+    /// <param name="status">The load.</param>
+    private void OnStatus(NodeStatus status)
+    {
+        var known = _known;
+        if (status.TotalMemory != known.TotalMemory
+            || (status.Running, status.Queued, status.Capacity, status.Pressure) != (known.Running, known.Queued, known.Capacity, known.Pressure)
+            || Math.Abs(status.CpuPercent - known.CpuPercent) >= LoadStep
+            || Math.Abs(status.AvailableMemory - known.AvailableMemory) >= status.TotalMemory / MemoryStep)
+        {
+            SendStatus(status);
+        }
+    }
+
+    /// <summary>Sends the load.</summary>
+    /// <param name="status">The load.</param>
+    private void SendStatus(in NodeStatus status)
+    {
+        _known = status;
+        sender.Send(MessageKind.Status, status, static (buffer, value) => WireCodec.WriteStatus(buffer, value));
+    }
+
     /// <summary>Handles one message.</summary>
     /// <param name="cancellationToken">Stops work that a message starts.</param>
     private void Dispatch(CancellationToken cancellationToken)
@@ -87,7 +139,13 @@ internal sealed class PeerSession(
 
             case MessageKind.Call:
                 {
-                    node.Calls.Handle(access.Role, new(reader.Payload), sender);
+                    node.Calls.Handle(access, linkId, new(reader.Payload), sender);
+                    break;
+                }
+
+            case MessageKind.Confirm:
+                {
+                    sender.Send(MessageKind.Confirmed, new WireReader(reader.Payload).ReadVarint(), static (buffer, number) => buffer.WriteVarint(number));
                     break;
                 }
 

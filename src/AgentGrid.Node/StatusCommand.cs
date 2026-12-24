@@ -25,7 +25,7 @@ internal static class StatusCommand
     internal static async Task<int> RunAsync(TextWriter output)
     {
         using var deadline = new CancellationTokenSource(Patience);
-        await using var link = await NodeConnector.ConnectAsync(NodeHost.ReadEndpoint(AgentGridPaths.Node), deadline.Token).ConfigureAwait(false);
+        await using var link = await NodeConnector.ConnectAsync(NodeHost.ReadEndpoint(AgentGridPaths.Node), Guid.Empty, deadline.Token).ConfigureAwait(false);
         var node = link.Acceptance.Node;
         await output.WriteLineAsync($"{node.Name} ({node.Platform}), AgentGrid {node.Version}").ConfigureAwait(false);
         var hasStatus = false;

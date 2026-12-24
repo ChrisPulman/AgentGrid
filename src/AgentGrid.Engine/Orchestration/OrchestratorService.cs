@@ -120,8 +120,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
         if (state.Active < 0)
         {
             state.IsFinished = true;
+            state.End = new(RunPhase.Failed, RunFailure.Refused, "None of the orchestrators is on this host.");
             task.Work = Task.CompletedTask;
-            task.Log.SetPhase(0, new(RunPhase.Failed, RunFailure.Refused, "None of the orchestrators is on this host."));
+            task.Log.SetPhase(0, state.End);
         }
         else
         {
@@ -185,6 +186,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
         {
             if (_tasks.TryGetValue(taskId, out var task) && task.IsDone)
             {
+                _store.DeleteTask(taskId);
                 _ = _tasks.Remove(taskId);
                 task.Dispose();
             }
@@ -215,7 +217,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
             {
                 if (task.End != TaskEnd.TakenOver)
                 {
-                    items.Add(new(task.State.Request.TaskId, IsTask: true, task.State.Epoch, task.Log.Phase, task.State.Request.Prompt));
+                    items.Add(new(task.State.Request.TaskId, IsTask: true, task.Log.Id, task.State.Epoch, task.Log.Phase, task.State.Request.Prompt));
                 }
             }
 
@@ -259,6 +261,25 @@ internal sealed class OrchestratorService : IAsyncDisposable
         await Task.WhenAll(work).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
+    /// <summary>Records the outcome of a task that ended before this host was restarted, for masters that have not seen it.</summary>
+    /// <param name="task">The task.</param>
+    private static void Show(ActiveTask task)
+    {
+        var state = task.State;
+        if (state.Session.Length > 0)
+        {
+            task.Log.Session(0, state.Session);
+        }
+
+        if (state.Result.Length > 0)
+        {
+            task.Log.Text(0, OutputChannel.Answer, System.Text.Encoding.UTF8.GetBytes(state.Result));
+        }
+
+        task.Log.SetPhase(0, state.End);
+        task.Work = Task.CompletedTask;
+    }
+
     /// <summary>Continues the tasks this host was leading when it stopped.</summary>
     private void Resume()
     {
@@ -276,7 +297,14 @@ internal sealed class OrchestratorService : IAsyncDisposable
                 task = Add(state);
             }
 
-            Launch(task);
+            if (state.IsFinished)
+            {
+                Show(task);
+            }
+            else
+            {
+                Launch(task);
+            }
         }
 
         Announce();
@@ -302,6 +330,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
             }
 
             _tasks.RemoveAt(index);
+            _store.DeleteTask(oldest.State.Request.TaskId);
             oldest.Dispose();
             break;
         }
@@ -353,17 +382,14 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="task">The task.</param>
     private void Save(ActiveTask task)
     {
+        // The other hosts only need to know that the task has ended.
         var state = task.State;
+        var result = state.Result;
+        state.Result = string.Empty;
         var content = JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState);
         task.Checkpoint = content;
-        if (state.IsFinished)
-        {
-            _store.DeleteTask(state.Request.TaskId);
-        }
-        else
-        {
-            _store.SaveTask(state.Request.TaskId, content);
-        }
+        state.Result = result;
+        _store.SaveTask(state.Request.TaskId, result.Length == 0 ? content : JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState));
 
         foreach (var orchestrator in state.Request.Orchestrators)
         {

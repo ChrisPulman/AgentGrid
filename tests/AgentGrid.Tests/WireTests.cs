@@ -48,7 +48,7 @@ internal sealed class WireTests
         await Assert.That(received.Attachments).IsEquivalentTo(request.Attachments);
         await Assert.That(WireCodec.ReadStatus(Encode(_status, static (buffer, value) => WireCodec.WriteStatus(buffer, value)))).IsEqualTo(_status);
         await Assert.That(WireCodec.ReadLimits(Encode(_limits, WireCodec.WriteLimits))).IsEqualTo(_limits);
-        var run = new RunSummary(request.RunId, IsTask: true, 1, RunPhase.Running, "go");
+        var run = new RunSummary(request.RunId, IsTask: true, Guid.NewGuid(), 1, RunPhase.Running, "go");
         await Assert.That(WireCodec.ReadRuns(Encode(new[] { run }, WireCodec.WriteRuns))[0]).IsEqualTo(run);
         var copy = WireCodec.ReadCatalog(Encode(new[] { agent }, WireCodec.WriteCatalog))[0];
         await Assert.That(copy).IsEqualTo(agent with { Models = copy.Models, Skills = copy.Skills, Servers = copy.Servers });
@@ -62,7 +62,7 @@ internal sealed class WireTests
     [Test]
     internal async Task DamagedMessagesAreRejected()
     {
-        var bytes = Encode(new[] { new RunSummary(Guid.NewGuid(), IsTask: false, 1, RunPhase.Running, "go") }, WireCodec.WriteRuns);
+        var bytes = Encode(new[] { new RunSummary(Guid.NewGuid(), IsTask: false, Guid.NewGuid(), 1, RunPhase.Running, "go") }, WireCodec.WriteRuns);
         for (var length = 0; length < bytes.Length; length++)
         {
             await Assert.That(() => WireCodec.ReadRuns(bytes.AsSpan(0, length))).Throws<InvalidDataException>();

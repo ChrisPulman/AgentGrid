@@ -76,6 +76,9 @@ internal sealed class UserProcess : IDisposable
     /// <summary>Gets a value indicating whether the process has ended.</summary>
     public bool HasExited => NativeMethods.WaitForSingleObject(_process, 0) == 0;
 
+    /// <summary>Gets the exit code, which says something once the process has ended.</summary>
+    public uint ExitCode => NativeMethods.GetExitCodeProcess(_process, out var code) ? code : 0;
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -97,25 +100,20 @@ internal sealed class UserProcess : IDisposable
     /// <summary>Starts a process for a user who is not signed in.</summary>
     /// <param name="userSid">The user.</param>
     /// <param name="command">The command line.</param>
-    /// <returns>The process, or <see langword="null"/> when Windows does not allow it for this user.</returns>
-    internal static UserProcess? TryStartAway(string userSid, string command)
+    /// <returns>The process.</returns>
+    /// <exception cref="Win32Exception">Windows does not allow it for this user.</exception>
+    internal static UserProcess StartAway(string userSid, string command)
     {
-        var user = UserLogon.TryCreate(userSid);
-        if (user is null)
-        {
-            return null;
-        }
-
+        var user = UserLogon.Create(userSid);
         try
         {
             // Without a name, Windows creates a desktop nobody sees.
             return Start(user.Token, command, string.Empty, user);
         }
-        catch (Win32Exception exception)
+        catch
         {
-            System.Diagnostics.Debug.WriteLine(exception.Message);
             user.Dispose();
-            return null;
+            throw;
         }
     }
 

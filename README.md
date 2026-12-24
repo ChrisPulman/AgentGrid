@@ -200,7 +200,9 @@ To update, publish or obtain the new native programs, replace the executable in 
 ### After a lost connection, a restart or a power cut
 
 - A master and the hosts look for each other again by themselves, at least every 30 seconds. A host that got another address from the router is found by its other addresses or its name.
-- Work on a host goes on while the master is away, and the master gets what it missed. An orchestrator continues its task after a restart. A sub-task that a restarted host lost goes to a node again.
+- Work on a host goes on while the master is away, and the master gets what it missed, even when the host was restarted in between. An orchestrator continues its task after a restart. A sub-task that a restarted host lost goes to a node again.
+- What you do while a host is away, such as **Stop**, **Allow** or **Deny**, reaches it later. A commit, merge or file transfer that loses its connection goes on over the next one and is done once. Without a connection for a minute it is reported as failed.
+- A connection that is dead without saying so is noticed after 20 seconds.
 - On Windows, some Git and agent sign-ins only open once the user has signed in. The node moves into the user's session after the sign-in, as soon as it is idle. A Microsoft Entra account has to sign in before the node starts.
 - On a Mac, turn on automatic sign-in if the node must come back without you. macOS offers that only without FileVault.
 - Let the computer start when the power returns. On a PC this is a setting of the firmware, often called *Restore on AC power loss*. On a Mac it is **Start up automatically after a power failure**.
@@ -216,7 +218,7 @@ If you use a custom root with a background service, ensure that service's enviro
 | --- | --- |
 | `node/node.json` | Host identity, address, port, owner limits, registered agents and orchestrator recovery settings. Prefer the wizard or **This computer** to edit these. |
 | `node/` | Certificate, local token, trusted masters, pairing state and master-imposed limits. |
-| `node/tasks`, `node/projects`, `node/work` | Persisted task state, transferred project snapshots and isolated workspaces. |
+| `node/tasks`, `node/projects`, `node/work` | Tasks that are not finished and the outcome of the last 40, transferred project snapshots and isolated workspaces. |
 | `node/files`, `node/attached` | Transferred prompt files and copies exposed to agents. |
 | `master/master.json` | Saved computers, projects, node choices and desktop preferences. |
 | `master/pasted` | Temporary pasted prompt material. |
@@ -232,7 +234,7 @@ State contains credentials and project material. Keep it private and back it up 
 
 ## Security
 
-Connections use TLS with a certificate that is pinned when you pair. A code works once, for ten minutes. Every master has its own token, which `agentgrid-node revoke` removes.
+All connections, between the master and hosts and between hosts, use TLS with a certificate that is pinned when you pair, and everything after the greeting is compressed. A code works once, for ten minutes. Every master has its own token, which `agentgrid-node revoke` removes.
 
 A paired master can run agents on the host with the rights of the user who installed it, so pair only your own computers. To reach a host across the internet, use a private network such as Tailscale instead of opening a port.
 

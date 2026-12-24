@@ -55,6 +55,10 @@ internal sealed class FrameBuffer : IDisposable
         Length = 0;
     }
 
+    /// <summary>Counts bytes that were written into the reserved room.</summary>
+    /// <param name="count">The number of bytes.</param>
+    internal void Advance(int count) => Length += count;
+
     /// <summary>Forgets the content and keeps the storage.</summary>
     internal void Clear() => Length = 0;
 
@@ -156,7 +160,7 @@ internal sealed class FrameBuffer : IDisposable
     /// <summary>Makes room after the written bytes.</summary>
     /// <param name="size">The number of bytes needed.</param>
     /// <returns>Exactly the requested room.</returns>
-    private Span<byte> Reserve(int size)
+    internal Span<byte> Reserve(int size)
     {
         if (_bytes.Length - Length < size)
         {

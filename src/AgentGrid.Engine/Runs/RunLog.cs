@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 
@@ -36,8 +37,8 @@ internal sealed class RunLog(Guid runId) : IDisposable
     /// <summary>The number of the last event.</summary>
     private uint _sequence;
 
-    /// <summary>The number of the last question.</summary>
-    private int _lastQuestion;
+    /// <summary>Gets what tells this record from the one before a restart of the host.</summary>
+    public Guid Id { get; } = Guid.NewGuid();
 
     /// <summary>Gets the phase of the run itself.</summary>
     public RunPhase Phase { get; private set; }
@@ -180,9 +181,13 @@ internal sealed class RunLog(Guid runId) : IDisposable
         var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
-            _lastQuestion++;
-            questionId = _lastQuestion;
-            _questions.Add(questionId, (lane, answer));
+            do
+            {
+                // An answer that is late must not fit a question that was asked after a restart.
+                questionId = RandomNumberGenerator.GetInt32(1, int.MaxValue);
+            }
+            while (!_questions.TryAdd(questionId, (lane, answer)));
+
             var start = Begin(MessageKind.RunApproval, lane);
             _log.WriteCount(questionId);
             _log.WriteString(activity.Title);

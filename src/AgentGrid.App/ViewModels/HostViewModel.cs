@@ -127,7 +127,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     internal void ApplyLimits()
     {
         const decimal DefaultLoad = 90;
-        _ = _link.SetLimits(new((int)(MaxAgents ?? 1), (int)(MaxProcessor ?? DefaultLoad), (int)(ReserveMemory ?? 0), AgentMemory, MaxPermission));
+        _link.SetLimits(new((int)(MaxAgents ?? 1), (int)(MaxProcessor ?? DefaultLoad), (int)(ReserveMemory ?? 0), AgentMemory, MaxPermission));
     }
 
     /// <summary>Asks the host to look for agents again.</summary>

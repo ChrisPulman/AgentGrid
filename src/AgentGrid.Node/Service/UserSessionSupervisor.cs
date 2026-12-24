@@ -2,7 +2,9 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.ComponentModel;
 using System.Runtime.Versioning;
+using System.Security.Principal;
 
 namespace AgentGrid.Node.Service;
 
@@ -43,6 +45,11 @@ internal sealed class UserSessionSupervisor(string userSid)
                     continue;
                 }
 
+                if (node is { ExitCode: not 0 })
+                {
+                    ServiceLog.Warn($"The node ended with 0x{node.ExitCode:X8}. It is started again.");
+                }
+
                 node?.Dispose();
                 _ = signal.Reset();
                 node = Start();
@@ -65,19 +72,26 @@ internal sealed class UserSessionSupervisor(string userSid)
     private UserProcess? Start()
     {
         var command = $"\"{Environment.ProcessPath}\" run";
-        if (UserProcess.TryStart(userSid, command) is { } node)
+        try
         {
-            return node;
-        }
+            if (UserProcess.TryStart(userSid, command) is { } node)
+            {
+                return node;
+            }
 
-        if (_pause > 0)
-        {
+            if (_pause == 0)
+            {
+                return UserProcess.StartAway(userSid, $"{command} {NodeRunner.Away}");
+            }
+
             _pause--;
-            return null;
+        }
+        catch (Exception exception) when (exception is Win32Exception or IdentityNotMappedException)
+        {
+            ServiceLog.Warn($"The node could not start: {exception.Message}");
+            _pause = Patience;
         }
 
-        var away = UserProcess.TryStartAway(userSid, $"{command} {NodeRunner.Away}");
-        _pause = away is null ? Patience : 0;
-        return away;
+        return null;
     }
 }

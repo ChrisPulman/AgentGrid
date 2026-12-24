@@ -26,19 +26,20 @@ internal static class NodeConnector
     /// <returns>The node's answer, which holds the token.</returns>
     internal static async Task<Acceptance> PairAsync(PairingTicket ticket, CancellationToken cancellationToken)
     {
-        var greeting = new Greeting(ProtocolLimits.Version, IsPairing: true, ticket.Code, Environment.MachineName);
+        var greeting = new Greeting(ProtocolLimits.Version, IsPairing: true, ticket.Code, Environment.MachineName, Guid.Empty);
         await using var link = await OpenAsync(ticket.Host, ticket.Port, ticket.Fingerprint, greeting, cancellationToken).ConfigureAwait(false);
         return link.Acceptance;
     }
 
     /// <summary>Opens a link with a token. A host can have addresses that do not work from here, so the first one that answers is used.</summary>
     /// <param name="endpoint">The host.</param>
+    /// <param name="linkId">What stays the same when the caller connects again.</param>
     /// <param name="cancellationToken">Stops the attempt.</param>
     /// <returns>The open link.</returns>
     /// <exception cref="IOException">The host has no address that other machines can use.</exception>
-    internal static async Task<OpenLink> ConnectAsync(NodeEndpoint endpoint, CancellationToken cancellationToken)
+    internal static async Task<OpenLink> ConnectAsync(NodeEndpoint endpoint, Guid linkId, CancellationToken cancellationToken)
     {
-        var greeting = new Greeting(ProtocolLimits.Version, IsPairing: false, endpoint.Token, Environment.MachineName);
+        var greeting = new Greeting(ProtocolLimits.Version, IsPairing: false, endpoint.Token, Environment.MachineName, linkId);
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var attempts = new List<Task<OpenLink>>(endpoint.Hosts.Length);
         foreach (var host in endpoint.Hosts)
@@ -118,19 +119,16 @@ internal static class NodeConnector
         deadline.CancelAfter(Timeout);
         var client = new TcpClient { NoDelay = true };
         SslStream? stream = null;
-        FrameReader? reader = null;
         try
         {
             await client.ConnectAsync(host, port, deadline.Token).ConfigureAwait(false);
             stream = new(client.GetStream());
             await stream.AuthenticateAsClientAsync(CreateOptions(fingerprint), deadline.Token).ConfigureAwait(false);
-            await SendGreetingAsync(stream, greeting, deadline.Token).ConfigureAwait(false);
-            reader = new(stream) { MaxPayload = ProtocolLimits.MaxPayload };
-            return new(client, stream, reader, await ReadAnswerAsync(reader, deadline.Token).ConfigureAwait(false));
+            await Handshake.SendAsync(stream, MessageKind.Hello, greeting, WireCodec.WriteGreeting, deadline.Token).ConfigureAwait(false);
+            return new(client, stream, await ReadAnswerAsync(stream, deadline.Token).ConfigureAwait(false));
         }
         catch (Exception exception)
         {
-            reader?.Dispose();
             if (stream is not null)
             {
                 await stream.DisposeAsync().ConfigureAwait(false);
@@ -156,41 +154,21 @@ internal static class NodeConnector
         RemoteCertificateValidationCallback = (_, certificate, _, _) => CertificatePin.Matches(certificate, fingerprint),
     };
 
-    /// <summary>Sends the credentials.</summary>
-    /// <param name="stream">The encrypted stream.</param>
-    /// <param name="greeting">The credentials.</param>
-    /// <param name="cancellationToken">Stops the write.</param>
-    /// <returns>A task that ends when the credentials are sent.</returns>
-    private static async Task SendGreetingAsync(SslStream stream, Greeting greeting, CancellationToken cancellationToken)
-    {
-        using var buffer = new FrameBuffer();
-        var start = buffer.BeginFrame(MessageKind.Hello);
-        WireCodec.WriteGreeting(buffer, greeting);
-        buffer.EndFrame(start);
-        await stream.WriteAsync(buffer.Written, cancellationToken).ConfigureAwait(false);
-    }
-
     /// <summary>Reads the node's answer to the credentials.</summary>
-    /// <param name="reader">The reader.</param>
+    /// <param name="stream">The encrypted stream.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns>The acceptance.</returns>
     /// <exception cref="AuthenticationException">The node refused the credentials.</exception>
     /// <exception cref="IOException">The node closed the link.</exception>
-    private static async Task<Acceptance> ReadAnswerAsync(FrameReader reader, CancellationToken cancellationToken)
+    private static async Task<Acceptance> ReadAnswerAsync(SslStream stream, CancellationToken cancellationToken)
     {
-        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        var (kind, payload) = await Handshake.ReadAsync(stream, cancellationToken).ConfigureAwait(false);
+        return kind switch
         {
-            throw new IOException("The node closed the connection.");
-        }
-
-        return reader.Kind == MessageKind.Welcome
-            ? WireCodec.ReadAcceptance(reader.Payload)
-            : throw new AuthenticationException(ReadRefusal(reader));
+            MessageKind.Welcome => WireCodec.ReadAcceptance(payload),
+            MessageKind.Refused => throw new AuthenticationException(new WireReader(payload).ReadString()),
+            MessageKind.None => throw new IOException("The node closed the connection."),
+            _ => throw new AuthenticationException("The node gave an unexpected answer."),
+        };
     }
-
-    /// <summary>Reads why the node refused.</summary>
-    /// <param name="reader">The reader.</param>
-    /// <returns>The reason.</returns>
-    private static string ReadRefusal(FrameReader reader) =>
-        reader.Kind == MessageKind.Refused ? new WireReader(reader.Payload).ReadString() : "The node gave an unexpected answer.";
 }

@@ -37,6 +37,9 @@ internal enum MessageKind
     /// <summary>Node to peer: answers a call.</summary>
     Reply = 14,
 
+    /// <summary>Node to peer: everything up to a numbered <see cref="Confirm"/> has arrived and was handled.</summary>
+    Confirmed = 15,
+
     /// <summary>Master to node: start a run.</summary>
     StartRun = 20,
 
@@ -69,6 +72,9 @@ internal enum MessageKind
 
     /// <summary>Peer to node: asks for something and expects one reply.</summary>
     Call = 30,
+
+    /// <summary>Peer to node: asks for a <see cref="Confirmed"/> with the same number.</summary>
+    Confirm = 31,
 
     /// <summary>Node to master: a run moved to another phase.</summary>
     RunPhase = 40,

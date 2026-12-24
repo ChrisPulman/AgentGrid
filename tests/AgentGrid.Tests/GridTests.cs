@@ -93,7 +93,7 @@ internal sealed class GridTests
 
         await using var peer = new TestMaster(node.Endpoint with { Token = token });
         await peer.ReadyAsync();
-        _ = peer.Link.SetLimits(new(1, 1, 0, 1, PermissionLevel.ReadOnly));
+        peer.Link.SetLimits(new(1, 1, 0, 1, PermissionLevel.ReadOnly));
         var run = peer.Start("hello");
         await peer.ReachAsync(run, RunPhase.Completed);
 

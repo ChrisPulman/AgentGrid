@@ -2,7 +2,6 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
@@ -16,9 +15,6 @@ internal sealed class PeerHost : IAsyncDisposable
 {
     /// <summary>Passes events to the runs an orchestrator waits for.</summary>
     private readonly RunRouter _router;
-
-    /// <summary>The runs to stop once the host can be reached.</summary>
-    private readonly ConcurrentQueue<Guid> _abandoned = [];
 
     /// <summary>The link.</summary>
     private readonly NodeLink _link;
@@ -113,7 +109,7 @@ internal sealed class PeerHost : IAsyncDisposable
     internal void Forget(Guid runId)
     {
         _router.Remove(runId);
-        _ = _link.ForgetRun(runId);
+        _link.ForgetRun(runId);
     }
 
     /// <summary>Stops a run, now or as soon as the host can be reached.</summary>
@@ -121,10 +117,7 @@ internal sealed class PeerHost : IAsyncDisposable
     internal void Abandon(Guid runId)
     {
         _router.Remove(runId);
-        if (!_link.CancelRun(runId))
-        {
-            _abandoned.Enqueue(runId);
-        }
+        _link.CancelRun(runId);
     }
 
     /// <summary>Stops listening to a run without stopping it.</summary>
@@ -198,11 +191,6 @@ internal sealed class PeerHost : IAsyncDisposable
     /// <param name="runs">The runs the host remembers.</param>
     private void Reattach(RunSummary[] runs)
     {
-        while (_abandoned.TryDequeue(out var abandoned))
-        {
-            _ = _link.CancelRun(abandoned);
-        }
-
         foreach (var (id, run) in _router.Runs)
         {
             if (Array.Exists(runs, item => item.RunId == id))
@@ -249,6 +237,6 @@ internal sealed class PeerHost : IAsyncDisposable
     private async Task AskAsync(RemoteRun run, int approvalId, RunActivity activity)
     {
         var allowed = await run.AskAsync(approvalId, activity).ConfigureAwait(false);
-        _ = _link.ResolveApproval(run.Request.RunId, approvalId, allowed);
+        _link.ResolveApproval(run.Request.RunId, approvalId, allowed);
     }
 }

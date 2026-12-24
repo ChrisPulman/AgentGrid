@@ -11,22 +11,23 @@ namespace AgentGrid.Core.Client;
 /// <summary>Owns the resources of one authenticated connection.</summary>
 /// <param name="client">The socket.</param>
 /// <param name="stream">The encrypted stream.</param>
-/// <param name="reader">The frame reader.</param>
 /// <param name="acceptance">The node's answer.</param>
 internal sealed class OpenLink(
     TcpClient client,
     SslStream stream,
-    FrameReader reader,
     Acceptance acceptance) : IAsyncDisposable
 {
     /// <summary>Gets the node's answer.</summary>
     public Acceptance Acceptance => acceptance;
 
-    /// <summary>Gets the frame reader.</summary>
-    public FrameReader Reader => reader;
+    /// <summary>Gets the frame reader. The connection ends when nothing arrives for too long.</summary>
+    public FrameReader Reader { get; } = new(stream);
 
     /// <summary>Gets the frame sender.</summary>
     public FrameSender Sender { get; } = new(stream);
+
+    /// <summary>Gets what ends the connection.</summary>
+    public CancellationTokenSource Ending { get; } = new();
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
@@ -34,6 +35,7 @@ internal sealed class OpenLink(
         await stream.DisposeAsync().ConfigureAwait(false);
         client.Dispose();
         Sender.Dispose();
-        reader.Dispose();
+        Reader.Dispose();
+        Ending.Dispose();
     }
 }

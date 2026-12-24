@@ -52,7 +52,7 @@ internal sealed class NodeTests
         using var silent = new TcpListener(IPAddress.IPv6Loopback, node.Endpoint.Port);
         silent.Start();
         var startedAt = Stopwatch.GetTimestamp();
-        await using var link = await NodeConnector.ConnectAsync(node.Endpoint with { Hosts = ["::1", .. node.Endpoint.Hosts] }, CancellationToken.None);
+        await using var link = await NodeConnector.ConnectAsync(node.Endpoint with { Hosts = ["::1", .. node.Endpoint.Hosts] }, Guid.Empty, CancellationToken.None);
         await Assert.That(Stopwatch.GetElapsedTime(startedAt)).IsLessThan(_quick);
     }
 
@@ -71,7 +71,7 @@ internal sealed class NodeTests
 
         var run = master.Start(FakeDriver.AskPrompt);
         await master.ReachAsync(run, RunPhase.AwaitingApproval);
-        await Assert.That(master.Link.ResolveApproval(run, master.Observer.Approval, allow)).IsTrue();
+        master.Link.ResolveApproval(run, master.Observer.Approval, allow);
         await master.ReachAsync(run, RunPhase.Completed);
 
         await Assert.That(master.Observer.GetText(run)).IsEqualTo(expected);
@@ -103,7 +103,7 @@ internal sealed class NodeTests
         await using var master = new TestMaster(node.Endpoint);
         await Wait.UntilAsync(() => master.Limits is not null);
 
-        _ = master.Link.SetLimits(_requested);
+        master.Link.SetLimits(_requested);
         await Wait.UntilAsync(() => master.Limits?.MaxCpuPercent == _requested.MaxCpuPercent);
 
         await Assert.That(master.Limits!.MaxAgents).IsEqualTo(AllowedAgents);
@@ -127,7 +127,7 @@ internal sealed class NodeTests
         await Wait.UntilAsync(() => master.Status is { Running: AllowedAgents, Queued: 1 });
         await Assert.That(master.Observer.GetPhase(third)).IsEqualTo(RunPhase.Queued);
 
-        _ = master.Link.CancelRun(first);
+        master.Link.CancelRun(first);
         await master.ReachAsync(first, RunPhase.Cancelled);
         await master.ReachAsync(third, RunPhase.Completed);
         await Assert.That(master.Observer.GetPhase(second)).IsEqualTo(RunPhase.Running);

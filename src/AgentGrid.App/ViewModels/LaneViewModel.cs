@@ -89,9 +89,14 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
         return string.Join("\n\n", parts);
     }
 
-    /// <summary>Removes all entries.</summary>
+    /// <summary>Removes the current request and what followed it.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void Clear() => _transcript.Clear();
+    internal void Rewind() => _transcript.Rewind();
+
+    /// <summary>Ends the part, because its host does not know it any more.</summary>
+    /// <param name="reason">Why.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Lose(string reason) => SetPhase(new(RunPhase.Failed, RunFailure.Unreachable, reason));
 
     /// <summary>Applies an event.</summary>
     /// <param name="item">The event.</param>

@@ -280,7 +280,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     {
         if (Selected is { } thread)
         {
-            _ = FindHost(thread.HostId)?.Link.CancelRun(thread.TaskId);
+            FindHost(thread.HostId)?.Link.CancelRun(thread.TaskId);
         }
     }
 
@@ -361,6 +361,17 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         return text.Length > MaxHistory ? text[^MaxHistory..] : text;
     }
 
+    /// <summary>Shows a task from its start.</summary>
+    /// <param name="thread">The conversation.</param>
+    /// <param name="run">The task.</param>
+    /// <param name="host">The host that leads it.</param>
+    private static void Restart(ThreadViewModel thread, RunSummary run, HostViewModel host)
+    {
+        host.Feed.Reset(run.RunId);
+        thread.Restart(run, host.Saved.Id);
+        thread.Main.SetNode(host.Name);
+    }
+
     /// <summary>Starts a task.</summary>
     /// <param name="prompt">What to do.</param>
     /// <param name="line">The orchestrators.</param>
@@ -413,7 +424,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         var isSameLeader = thread?.Leader?.IsSameNode(line[0]) == true;
         var session = isSameLeader ? thread!.Session : string.Empty;
         var history = thread is null || isSameLeader ? string.Empty : CreateHistory(thread);
-        summary = new(Guid.NewGuid(), IsTask: true, 0, RunPhase.Queued, prompt);
+        summary = new(Guid.NewGuid(), IsTask: true, Guid.Empty, 0, RunPhase.Queued, prompt);
         var project = Projects.Selected.IsNone ? null : Projects.Selected.Info;
         return new(summary.RunId, prompt, line, ListWorkers(), session, history) { Project = project, Tools = Composer.ListPicked() };
     }
@@ -589,28 +600,51 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
 
         foreach (var run in runs)
         {
-            if (!run.IsTask)
+            if (run.IsTask)
+            {
+                OnTask(host, run);
+            }
+        }
+
+        EndLostTasks(host, runs);
+    }
+
+    /// <summary>Follows a task of a host.</summary>
+    /// <param name="host">The host.</param>
+    /// <param name="run">The task.</param>
+    private void OnTask(HostViewModel host, RunSummary run)
+    {
+        if (!_threads.TryGetValue(run.RunId, out var thread))
+        {
+            thread = Follow(run, host.Saved.Id, null);
+        }
+        else if (thread.MustRestart(run, host.Saved.Id))
+        {
+            Restart(thread, run, host);
+        }
+        else if (thread.HostId != host.Saved.Id)
+        {
+            return;
+        }
+
+        thread.LogId = thread.TaskId == run.RunId ? run.LogId : thread.LogId;
+        _ = host.Link.AttachRun(run.RunId, host.Feed.GetLast(run.RunId));
+    }
+
+    /// <summary>Ends the tasks a host has forgotten, so that nobody waits for them. Another host that took one over shows it again.</summary>
+    /// <param name="host">The host.</param>
+    /// <param name="runs">Its runs and tasks.</param>
+    private void EndLostTasks(HostViewModel host, RunSummary[] runs)
+    {
+        foreach (var thread in Threads)
+        {
+            if (thread.HostId != host.Saved.Id || !thread.IsActive || !thread.IsConfirmed || Array.Exists(runs, run => run.RunId == thread.TaskId))
             {
                 continue;
             }
 
-            if (!_threads.TryGetValue(run.RunId, out var thread))
-            {
-                _ = Follow(run, hostId, null);
-            }
-            else if (thread.HostId != hostId)
-            {
-                if (run.Epoch <= thread.Epoch || thread.TaskId != run.RunId)
-                {
-                    continue;
-                }
-
-                host.Feed.Reset(run.RunId);
-                thread.Restart(run, hostId);
-                thread.Main.SetNode(host.Name);
-            }
-
-            _ = host.Link.AttachRun(run.RunId, host.Feed.GetLast(run.RunId));
+            thread.Main.Lose($"{host.Name} no longer has this task.");
+            thread.Refresh();
         }
     }
 
@@ -639,6 +673,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     /// <param name="thread">The conversation.</param>
     /// <param name="approval">The question.</param>
     /// <param name="isAllowed">The decision.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void Answer(ThreadViewModel thread, ApprovalViewModel approval, bool isAllowed) =>
-        _ = FindHost(thread.HostId)?.Link.ResolveApproval(approval.Lane.Key.RunId, approval.Number, isAllowed);
+        FindHost(thread.HostId)?.Link.ResolveApproval(approval.Lane.Key.RunId, approval.Number, isAllowed);
 }

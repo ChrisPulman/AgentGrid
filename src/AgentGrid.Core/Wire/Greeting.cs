@@ -9,8 +9,10 @@ namespace AgentGrid.Core.Wire;
 /// <param name="IsPairing">Whether the credential is a one-time pairing code rather than a token.</param>
 /// <param name="Credential">The pairing code or token.</param>
 /// <param name="MasterName">The master's display name.</param>
+/// <param name="LinkId">What stays the same when the master connects again.</param>
 internal sealed record Greeting(
     int Version,
     bool IsPairing,
     string Credential,
-    string MasterName);
+    string MasterName,
+    Guid LinkId);

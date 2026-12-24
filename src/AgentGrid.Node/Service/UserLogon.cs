@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -87,42 +88,31 @@ internal sealed class UserLogon : IDisposable
 
     /// <summary>Signs a user in and loads the user's profile.</summary>
     /// <param name="userSid">The user.</param>
-    /// <returns>The user, or <see langword="null"/> when Windows needs a password for this kind of account.</returns>
-    internal static UserLogon? TryCreate(string userSid)
+    /// <returns>What acts for the user.</returns>
+    /// <exception cref="Win32Exception">Windows refused, for example because this kind of account needs a password.</exception>
+    /// <exception cref="IdentityNotMappedException">The domain of the user cannot be asked now.</exception>
+    internal static UserLogon Create(string userSid)
     {
-        string account;
-        try
-        {
-            account = new SecurityIdentifier(userSid).Translate(typeof(NTAccount)).Value;
-        }
-        catch (IdentityNotMappedException)
-        {
-            // The domain cannot be asked now.
-            return null;
-        }
-
+        var account = new SecurityIdentifier(userSid).Translate(typeof(NTAccount)).Value;
         var slash = account.IndexOf('\\', StringComparison.Ordinal);
         var name = account[(slash + 1)..];
-        if (SignIn(name, account[..Math.Max(slash, 0)]) is not { } full)
+        var token = DropAdministratorRights(SignIn(name, account[..Math.Max(slash, 0)]));
+        try
         {
-            return null;
+            return new(token, LoadProfile(token, name));
         }
-
-        var token = DropAdministratorRights(full);
-        if (LoadProfile(token, name) is { } settings)
+        catch
         {
-            return new(token, settings);
+            token.Dispose();
+            throw;
         }
-
-        token.Dispose();
-        return null;
     }
 
     /// <summary>Signs a user in.</summary>
     /// <param name="name">The user's name.</param>
     /// <param name="domain">The computer or domain that knows the user.</param>
-    /// <returns>The token, or <see langword="null"/> when Windows refuses.</returns>
-    private static SafeAccessTokenHandle? SignIn(string name, string domain)
+    /// <returns>The token.</returns>
+    private static SafeAccessTokenHandle SignIn(string name, string domain)
     {
         var isLocal = StringComparer.OrdinalIgnoreCase.Compare(domain, Environment.MachineName) == 0;
         var origin = Marshal.StringToHGlobalAnsi(Program);
@@ -151,25 +141,17 @@ internal sealed class UserLogon : IDisposable
     /// <param name="method">Describes who checks the user.</param>
     /// <param name="request">The request.</param>
     /// <param name="length">Its length in bytes.</param>
-    /// <returns>The token, or <see langword="null"/> when Windows refuses.</returns>
-    private static SafeAccessTokenHandle? SignIn(Span<nint> origin, Span<nint> method, nint request, int length)
+    /// <returns>The token.</returns>
+    private static SafeAccessTokenHandle SignIn(Span<nint> origin, Span<nint> method, nint request, int length)
     {
-        if (NativeMethods.LsaRegisterLogonProcess(ref origin[0], out var authority, out _) != 0)
-        {
-            return null;
-        }
-
+        Check(NativeMethods.LsaRegisterLogonProcess(ref origin[0], out var authority, out _), "Windows does not let this service sign users in");
         Span<ulong> source = stackalloc ulong[SourceFields];
         source.Clear();
         "AgentGrd"u8.CopyTo(MemoryMarshal.AsBytes(source));
         Span<ulong> quotas = stackalloc ulong[QuotaFields];
         try
         {
-            if (NativeMethods.LsaLookupAuthenticationPackage(authority, ref method[0], out var package) != 0)
-            {
-                return null;
-            }
-
+            Check(NativeMethods.LsaLookupAuthenticationPackage(authority, ref method[0], out var package), "Windows does not know this kind of account");
             var status = NativeMethods.LsaLogonUser(
                 authority,
                 ref origin[0],
@@ -185,12 +167,7 @@ internal sealed class UserLogon : IDisposable
                 out var token,
                 ref quotas[0],
                 out _);
-            if (status != 0)
-            {
-                token.Dispose();
-                return null;
-            }
-
+            Check(status, "Windows did not sign the user in");
             _ = NativeMethods.LsaFreeReturnBuffer(answer);
             return token;
         }
@@ -198,6 +175,21 @@ internal sealed class UserLogon : IDisposable
         {
             _ = NativeMethods.LsaDeregisterLogonProcess(authority);
         }
+    }
+
+    /// <summary>Checks a status of the sign-in.</summary>
+    /// <param name="status">The status.</param>
+    /// <param name="problem">What a bad status means.</param>
+    /// <exception cref="Win32Exception">The status is bad.</exception>
+    private static void Check(int status, string problem)
+    {
+        if (status == 0)
+        {
+            return;
+        }
+
+        var error = NativeMethods.LsaNtStatusToWinError(status);
+        throw new Win32Exception(error, $"{problem}: {Marshal.GetPInvokeErrorMessage(error)} (0x{status:X8})");
     }
 
     /// <summary>Describes the length of a text and of the memory it is in, which are the same.</summary>
@@ -237,8 +229,9 @@ internal sealed class UserLogon : IDisposable
     /// <summary>Loads the profile, which holds the user's folders and variables.</summary>
     /// <param name="token">The user's token.</param>
     /// <param name="name">The user's name.</param>
-    /// <returns>The opened settings, or <see langword="null"/> when the profile cannot be loaded.</returns>
-    private static SafeRegistryHandle? LoadProfile(SafeAccessTokenHandle token, string name)
+    /// <returns>The opened settings.</returns>
+    /// <exception cref="Win32Exception">The profile cannot be loaded.</exception>
+    private static SafeRegistryHandle LoadProfile(SafeAccessTokenHandle token, string name)
     {
         Span<nint> profile = stackalloc nint[ProfileFields];
         profile.Clear();
@@ -246,7 +239,7 @@ internal sealed class UserLogon : IDisposable
         profile[1] = Marshal.StringToHGlobalUni(name);
         try
         {
-            return NativeMethods.LoadUserProfileW(token, ref profile[0]) ? new(profile[SettingsField], ownsHandle: false) : null;
+            return NativeMethods.LoadUserProfileW(token, ref profile[0]) ? new(profile[SettingsField], ownsHandle: false) : throw new Win32Exception();
         }
         finally
         {

@@ -19,8 +19,8 @@ namespace AgentGrid.Engine.Hosting;
 /// <param name="certificate">Identifies the node.</param>
 internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X509Certificate2 certificate) : IDisposable
 {
-    /// <summary>The most connections to serve at once.</summary>
-    private const int MaxConnections = 64;
+    /// <summary>The most callers to listen to at once before they have presented credentials. Known peers do not count, so strangers cannot keep them out.</summary>
+    private const int MaxStrangers = 64;
 
     /// <summary>How long a peer may take to present credentials.</summary>
     private static readonly TimeSpan GreetingTimeout = TimeSpan.FromSeconds(10);
@@ -31,8 +31,8 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     /// <summary>The peers that are connected.</summary>
     private readonly ConcurrentDictionary<CancellationTokenSource, PeerAccess> _peers = [];
 
-    /// <summary>The number of open connections.</summary>
-    private int _connections;
+    /// <summary>The number of callers that have not presented credentials.</summary>
+    private int _strangers;
 
     /// <summary>Gets the port in use.</summary>
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -76,16 +76,6 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         }
     }
 
-    /// <summary>Gives a refusal time to arrive before the connection closes.</summary>
-    /// <param name="sender">The sender.</param>
-    /// <param name="ending">Ends the connection.</param>
-    /// <returns>A task that ends when the message is sent.</returns>
-    private static async Task SendLastAsync(FrameSender sender, CancellationTokenSource ending)
-    {
-        ending.CancelAfter(TimeSpan.FromSeconds(1));
-        await sender.RunAsync(ending.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-    }
-
     /// <summary>Serves one connection. A broken connection never affects the others.</summary>
     /// <param name="client">The socket.</param>
     /// <param name="cancellationToken">Stops the server.</param>
@@ -96,78 +86,89 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         {
             using (client)
             {
-                if (Interlocked.Increment(ref _connections) > MaxConnections)
-                {
-                    return;
-                }
-
                 client.NoDelay = true;
                 await using var stream = new SslStream(client.GetStream());
-                await GreetAsync(stream, cancellationToken).ConfigureAwait(false);
+                using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                if (await GreetAsync(stream, ending).ConfigureAwait(false) is { } peer)
+                {
+                    await ServePeerAsync(peer.Access, peer.LinkId, stream, ending).ConfigureAwait(false);
+                }
             }
         }
         catch (Exception exception) when (exception is IOException or SocketException or AuthenticationException or InvalidDataException or OperationCanceledException or ObjectDisposedException)
         {
             System.Diagnostics.Debug.WriteLine(exception.Message);
         }
+    }
+
+    /// <summary>Lets a caller present its credentials, unless too many strangers are doing so.</summary>
+    /// <param name="stream">The stream of the connection.</param>
+    /// <param name="ending">Ends the connection.</param>
+    /// <returns>Who it is, or <see langword="null"/> when it was refused.</returns>
+    private async Task<(PeerAccess Access, Guid LinkId)?> GreetAsync(SslStream stream, CancellationTokenSource ending)
+    {
+        try
+        {
+            if (Interlocked.Increment(ref _strangers) > MaxStrangers)
+            {
+                return null;
+            }
+
+            ending.CancelAfter(GreetingTimeout);
+            await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate }, ending.Token).ConfigureAwait(false);
+            return await IdentifyAsync(stream, ending.Token).ConfigureAwait(false);
+        }
         finally
         {
-            _ = Interlocked.Decrement(ref _connections);
+            _ = Interlocked.Decrement(ref _strangers);
         }
     }
 
-    /// <summary>Checks the peer's credentials and serves it when they are good.</summary>
+    /// <summary>Checks the credentials of a caller and answers it.</summary>
     /// <param name="stream">The encrypted stream.</param>
-    /// <param name="cancellationToken">Stops the server.</param>
-    /// <returns>A task that ends with the connection.</returns>
-    private async Task GreetAsync(SslStream stream, CancellationToken cancellationToken)
+    /// <param name="cancellationToken">Stops the exchange.</param>
+    /// <returns>Who it is, or <see langword="null"/> when it was refused.</returns>
+    private async Task<(PeerAccess Access, Guid LinkId)?> IdentifyAsync(SslStream stream, CancellationToken cancellationToken)
     {
-        using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        ending.CancelAfter(GreetingTimeout);
-        await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate }, ending.Token).ConfigureAwait(false);
-        using var reader = new FrameReader(stream);
-        if (!await reader.ReadAsync(ending.Token).ConfigureAwait(false) || reader.Kind != MessageKind.Hello)
+        var (kind, payload) = await Handshake.ReadAsync(stream, cancellationToken).ConfigureAwait(false);
+        if (kind != MessageKind.Hello)
         {
-            return;
+            return null;
         }
 
-        var problem = authority.Check(WireCodec.ReadGreeting(reader.Payload), out var token, out var access);
-        using var sender = new FrameSender(stream);
+        var greeting = WireCodec.ReadGreeting(payload);
+        var problem = authority.Check(greeting, out var token, out var access);
         if (problem.Length > 0)
         {
-            sender.Send(MessageKind.Refused, problem, static (buffer, reason) => buffer.WriteString(reason));
-            await SendLastAsync(sender, ending).ConfigureAwait(false);
-            return;
+            await Handshake.SendAsync(stream, MessageKind.Refused, problem, static (buffer, reason) => buffer.WriteString(reason), cancellationToken).ConfigureAwait(false);
+            return null;
         }
-
-        ending.CancelAfter(Timeout.InfiniteTimeSpan);
-        reader.MaxPayload = ProtocolLimits.MaxPayload;
 
         // The addresses may have changed since the start, or the network was not there yet.
         var identity = node.Identity with { Addresses = HostAddresses.Find(((IPEndPoint)_listener.LocalEndpoint).Address.ToString()) };
-        sender.Send(MessageKind.Welcome, new Acceptance(identity, token), WireCodec.WriteAcceptance);
-        await ServePeerAsync(access, reader, sender, ending).ConfigureAwait(false);
+        await Handshake.SendAsync(stream, MessageKind.Welcome, new Acceptance(identity, token), WireCodec.WriteAcceptance, cancellationToken).ConfigureAwait(false);
+        return (access, greeting.LinkId);
     }
 
-    /// <summary>Reads and writes until either side ends.</summary>
+    /// <summary>Reads and writes until either side ends, or the peer is silent for too long.</summary>
     /// <param name="access">What the peer may do.</param>
-    /// <param name="reader">The reader.</param>
-    /// <param name="sender">The sender.</param>
+    /// <param name="linkId">What stays the same when the peer connects again.</param>
+    /// <param name="stream">The encrypted stream.</param>
     /// <param name="ending">Ends the connection.</param>
     /// <returns>A task that ends with the connection.</returns>
-    private async Task ServePeerAsync(PeerAccess access, FrameReader reader, FrameSender sender, CancellationTokenSource ending)
+    private async Task ServePeerAsync(PeerAccess access, Guid linkId, SslStream stream, CancellationTokenSource ending)
     {
-        var sending = sender.RunAsync(ending.Token);
+        using var reader = new FrameReader(stream) { Watch = ending };
+        using var sender = new FrameSender(stream);
         _peers[ending] = access;
         try
         {
-            await new PeerSession(node, access, reader, sender).RunAsync(ending.Token).ConfigureAwait(false);
+            ending.CancelAfter(ProtocolLimits.SilenceLimit);
+            await new PeerSession(node, access, linkId, reader, sender).RunAsync(ending).ConfigureAwait(false);
         }
         finally
         {
             _ = _peers.TryRemove(ending, out _);
-            await ending.CancelAsync().ConfigureAwait(false);
-            await sending.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 }

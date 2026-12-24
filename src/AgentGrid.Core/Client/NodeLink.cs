@@ -6,7 +6,6 @@ using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Security.Authentication;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 using ReactiveUI.Primitives.Signals;
@@ -31,14 +30,20 @@ internal sealed class NodeLink(
     /// <summary>How much longer each wait is than the one before.</summary>
     private const int DelayGrowth = 2;
 
-    /// <summary>How long a silent node is trusted. Nodes report their load every second.</summary>
-    private static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(20);
+    /// <summary>How long a call waits for a host that went away.</summary>
+    private static readonly TimeSpan CallPatience = TimeSpan.FromMinutes(1);
+
+    /// <summary>Tells the host that a new connection belongs to the same caller, so that it does not do the same call twice.</summary>
+    private readonly Guid _id = Guid.NewGuid();
 
     /// <summary>Stops the link.</summary>
     private readonly CancellationTokenSource _stop = new();
 
     /// <summary>The calls that wait for a reply.</summary>
     private readonly CallTable _calls = new();
+
+    /// <summary>The commands that must arrive.</summary>
+    private readonly Outbox _outbox = new();
 
     /// <summary>The state of the link.</summary>
     private readonly StateSignal<LinkStatus> _link = new(default);
@@ -60,6 +65,9 @@ internal sealed class NodeLink(
 
     /// <summary>The addresses the node had last. They change when a router or a network gives it another one.</summary>
     private string[] _addresses = [];
+
+    /// <summary>When the last connection was lost.</summary>
+    private long _lostAt;
 
     /// <summary>The loop that keeps the link alive.</summary>
     private Task _loop = Task.CompletedTask;
@@ -89,6 +97,7 @@ internal sealed class NodeLink(
 
         await _stop.CancelAsync().ConfigureAwait(false);
         await _loop.ConfigureAwait(false);
+        _calls.Abandon();
         _stop.Dispose();
         _link.Dispose();
         _identity.Dispose();
@@ -104,19 +113,15 @@ internal sealed class NodeLink(
     /// <param name="request">The request.</param>
     /// <returns>Whether the node is connected.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool StartRun(RunRequest request) => TrySend(MessageKind.StartRun, request, WireCodec.WriteRequest);
+    internal bool StartRun(RunRequest request) => _outbox.Send(MessageKind.StartRun, request, WireCodec.WriteRequest, canWait: false);
 
-    /// <summary>Stops a run.</summary>
+    /// <summary>Stops a run, now or as soon as the node can be reached.</summary>
     /// <param name="runId">The run.</param>
-    /// <returns>Whether the node is connected.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool CancelRun(Guid runId) => TrySend(MessageKind.CancelRun, runId, static (buffer, id) => buffer.WriteGuid(id));
+    internal void CancelRun(Guid runId) => _ = _outbox.Send(MessageKind.CancelRun, runId, static (buffer, id) => buffer.WriteGuid(id), canWait: true);
 
     /// <summary>Removes a finished run from the node.</summary>
     /// <param name="runId">The run.</param>
-    /// <returns>Whether the node is connected.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool ForgetRun(Guid runId) => TrySend(MessageKind.ForgetRun, runId, static (buffer, id) => buffer.WriteGuid(id));
+    internal void ForgetRun(Guid runId) => _ = _outbox.Send(MessageKind.ForgetRun, runId, static (buffer, id) => buffer.WriteGuid(id), canWait: true);
 
     /// <summary>Replays a run from an event and follows it.</summary>
     /// <param name="runId">The run.</param>
@@ -132,13 +137,11 @@ internal sealed class NodeLink(
             buffer.WriteVarint(state.afterSequence);
         });
 
-    /// <summary>Answers an approval.</summary>
+    /// <summary>Answers an approval, now or as soon as the node can be reached.</summary>
     /// <param name="runId">The run.</param>
     /// <param name="approvalId">The approval.</param>
     /// <param name="allowed">The answer.</param>
-    /// <returns>Whether the node is connected.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool ResolveApproval(Guid runId, int approvalId, bool allowed) => TrySend(
+    internal void ResolveApproval(Guid runId, int approvalId, bool allowed) => _ = _outbox.Send(
         MessageKind.ResolveApproval,
         (runId, approvalId, allowed),
         static (buffer, state) =>
@@ -146,25 +149,31 @@ internal sealed class NodeLink(
             buffer.WriteGuid(state.runId);
             buffer.WriteCount(state.approvalId);
             buffer.WriteBoolean(state.allowed);
-        });
+        },
+        canWait: true);
 
     /// <summary>Changes the node's limits, which the node combines with its own.</summary>
     /// <param name="limits">The limits.</param>
-    /// <returns>Whether the node is connected.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool SetLimits(NodeLimits limits) => TrySend(MessageKind.SetLimits, limits, WireCodec.WriteLimits);
+    internal void SetLimits(NodeLimits limits) => _ = _outbox.Send(MessageKind.SetLimits, limits, WireCodec.WriteLimits, canWait: true);
 
     /// <summary>Asks the host to lead a task.</summary>
     /// <param name="request">The task.</param>
     /// <returns>Whether the host is connected.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool StartTask(TaskRequest request) => SendJson(MessageKind.StartTask, request, ControlJsonContext.Default.TaskRequest);
+    internal bool StartTask(TaskRequest request) => _outbox.Send(
+        MessageKind.StartTask,
+        JsonSerializer.SerializeToUtf8Bytes(request, ControlJsonContext.Default.TaskRequest),
+        static (buffer, bytes) => buffer.WriteRaw(bytes),
+        canWait: false);
 
     /// <summary>Tells the host about the other hosts.</summary>
     /// <param name="members">The other hosts.</param>
     /// <returns>Whether the host is connected.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool SetGrid(GridMember[] members) => SendJson(MessageKind.SetGrid, members, ControlJsonContext.Default.GridMemberArray);
+    internal bool SetGrid(GridMember[] members) => TrySend(
+        MessageKind.SetGrid,
+        JsonSerializer.SerializeToUtf8Bytes(members, ControlJsonContext.Default.GridMemberArray),
+        static (buffer, bytes) => buffer.WriteRaw(bytes));
 
     /// <summary>Gives the host the state of a task.</summary>
     /// <param name="checkpoint">The encoded state.</param>
@@ -177,7 +186,7 @@ internal sealed class NodeLink(
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool RefreshCatalog() => TrySend(MessageKind.RefreshCatalog, 0, static (_, _) => { });
 
-    /// <summary>Asks the host for something.</summary>
+    /// <summary>Asks the host for something. The question outlives a short loss of the connection.</summary>
     /// <typeparam name="TState">The type of the state.</typeparam>
     /// <param name="call">What to ask for.</param>
     /// <param name="state">The state for the writer.</param>
@@ -187,22 +196,10 @@ internal sealed class NodeLink(
     /// <exception cref="IOException">The host is not connected, was lost or reported a problem.</exception>
     internal async Task<byte[]> CallAsync<TState>(HostCall call, TState state, Action<FrameBuffer, TState> write, CancellationToken cancellationToken)
     {
-        var reply = _calls.Add(out var id);
-        var isSent = TrySend(MessageKind.Call, (id, call, state, write), static (buffer, question) =>
-        {
-            buffer.WriteVarint(question.id);
-            buffer.WriteCount((int)question.call);
-            question.write(buffer, question.state);
-        });
-        if (!isSent)
-        {
-            _calls.Remove(id);
-            throw new IOException("The host is not connected.");
-        }
-
+        var reply = _calls.Send(call, state, write, out var id);
         try
         {
-            return await reply.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await reply.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -210,17 +207,18 @@ internal sealed class NodeLink(
         }
     }
 
-    /// <summary>Sends a message as JSON.</summary>
-    /// <typeparam name="T">The kind of content.</typeparam>
-    /// <param name="kind">The kind of message.</param>
-    /// <param name="value">The content.</param>
-    /// <param name="type">How to serialize it.</param>
-    /// <returns>Whether the host is connected.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool SendJson<T>(MessageKind kind, T value, JsonTypeInfo<T> type) => TrySend(
-        kind,
-        JsonSerializer.SerializeToUtf8Bytes(value, type),
-        static (buffer, bytes) => buffer.WriteRaw(bytes));
+    /// <summary>Shows the host that this side is still there.</summary>
+    /// <param name="sender">The sender of the connection.</param>
+    /// <param name="cancellationToken">Ends with the connection.</param>
+    /// <returns>A task that ends with the connection.</returns>
+    private static async Task BeatAsync(FrameSender sender, CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(ProtocolLimits.Heartbeat);
+        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+        {
+            sender.Send(MessageKind.Ping);
+        }
+    }
 
     /// <summary>Shows that a connection is being made, unless the host refused the last one.</summary>
     private void AnnounceAttempt()
@@ -249,13 +247,14 @@ internal sealed class NodeLink(
     private async Task RunAsync()
     {
         var delay = 1;
+        _lostAt = timeProvider.GetTimestamp();
         while (!_stop.IsCancellationRequested)
         {
             var reason = string.Empty;
             try
             {
                 AnnounceAttempt();
-                await using var link = await NodeConnector.ConnectAsync(endpoint.With(_addresses), _stop.Token).ConfigureAwait(false);
+                await using var link = await NodeConnector.ConnectAsync(endpoint.With(_addresses), _id, _stop.Token).ConfigureAwait(false);
                 delay = 1;
                 await ServeAsync(link).ConfigureAwait(false);
             }
@@ -263,6 +262,7 @@ internal sealed class NodeLink(
             {
                 // The host may learn about this caller later, so a refusal is not final.
                 _link.Value = new(LinkState.Refused, exception.Message);
+                _calls.Abandon();
                 delay = Math.Min(await WaitAsync(delay).ConfigureAwait(false), MaxRefusedDelaySeconds);
                 continue;
             }
@@ -276,6 +276,11 @@ internal sealed class NodeLink(
             }
 
             _link.Value = new(LinkState.Offline, reason);
+            if (timeProvider.GetElapsedTime(_lostAt) > CallPatience)
+            {
+                _calls.Abandon();
+            }
+
             delay = await WaitAsync(delay).ConfigureAwait(false);
         }
     }
@@ -294,27 +299,34 @@ internal sealed class NodeLink(
     /// <returns>A task that ends with the connection.</returns>
     private async Task ServeAsync(OpenLink link)
     {
-        using var ending = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-        var sending = link.Sender.RunAsync(ending.Token);
+        await using var stopping = _stop.Token.UnsafeRegister(static state => ((CancellationTokenSource)state!).Cancel(), link.Ending);
+        var token = link.Ending.Token;
+        var sending = link.Sender.RunAsync(token);
+        var beating = BeatAsync(link.Sender, token);
         try
         {
             _sender = link.Sender;
             _addresses = link.Acceptance.Node.Addresses;
             _identity.Value = link.Acceptance.Node;
+            _outbox.Open(link.Sender);
+            _calls.Open(link.Sender);
             _link.Value = new(LinkState.Online, string.Empty);
-            ending.CancelAfter(SilenceLimit);
-            while (await link.Reader.ReadAsync(ending.Token).ConfigureAwait(false))
+            link.Reader.Watch = link.Ending;
+            link.Ending.CancelAfter(ProtocolLimits.SilenceLimit);
+            while (await link.Reader.ReadAsync(token).ConfigureAwait(false))
             {
-                ending.CancelAfter(SilenceLimit);
                 Dispatch(link.Reader.Kind, link.Reader.Payload);
             }
         }
         finally
         {
             _sender = null;
-            _calls.Abandon();
-            await ending.CancelAsync().ConfigureAwait(false);
+            _outbox.Close();
+            _calls.Close();
+            _lostAt = timeProvider.GetTimestamp();
+            await link.Ending.CancelAsync().ConfigureAwait(false);
             await sending.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await beating.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
@@ -340,6 +352,12 @@ internal sealed class NodeLink(
             case MessageKind.Limits:
                 {
                     _limits.Value = WireCodec.ReadLimits(payload);
+                    break;
+                }
+
+            case MessageKind.Confirmed:
+                {
+                    _outbox.Confirm(new WireReader(payload).ReadVarint());
                     break;
                 }
 

@@ -70,5 +70,6 @@ internal sealed class TestNode : IAsyncDisposable
     {
         await _host.DisposeAsync().ConfigureAwait(false);
         _host = NodeHost.TryStart(_folder.Path, [Driver])!;
+        Relay.Target = _host.Endpoint.Port;
     }
 }

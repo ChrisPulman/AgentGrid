@@ -116,13 +116,17 @@ internal sealed class NodeStore(string folder)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void SaveGrids(Dictionary<string, GridMember[]> grids) => Save(GridPath, grids, EngineJsonContext.Default.DictionaryStringGridMemberArray);
 
-    /// <summary>Loads the tasks this host was leading when it stopped.</summary>
+    /// <summary>Loads the tasks this host was leading when it stopped, and the last ones that had ended.</summary>
     /// <returns>The tasks.</returns>
     internal List<TaskState> LoadTasks()
     {
         PrivateFile.CreateFolder(TasksPath);
         var tasks = new List<TaskState>();
-        foreach (var path in Directory.GetFiles(TasksPath, "*.json"))
+        var paths = Directory.GetFiles(TasksPath, "*.json");
+
+        // The oldest finished tasks are the first to be forgotten.
+        Array.Sort(paths, static (left, right) => File.GetLastWriteTimeUtc(left).CompareTo(File.GetLastWriteTimeUtc(right)));
+        foreach (var path in paths)
         {
             if (LoadOrSetAside(path, EngineJsonContext.Default.TaskState) is { } task)
             {

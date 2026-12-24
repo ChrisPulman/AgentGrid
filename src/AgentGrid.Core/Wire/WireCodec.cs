@@ -24,6 +24,7 @@ internal static class WireCodec
         buffer.WriteBoolean(value.IsPairing);
         buffer.WriteString(value.Credential);
         buffer.WriteString(value.MasterName);
+        buffer.WriteGuid(value.LinkId);
     }
 
     /// <summary>Reads credentials.</summary>
@@ -32,7 +33,7 @@ internal static class WireCodec
     internal static Greeting ReadGreeting(ReadOnlySpan<byte> payload)
     {
         var reader = new WireReader(payload);
-        return new(reader.ReadNumber(), reader.ReadBoolean(), reader.ReadString(), reader.ReadString());
+        return new(reader.ReadNumber(), reader.ReadBoolean(), reader.ReadString(), reader.ReadString(), reader.ReadGuid());
     }
 
     /// <summary>Writes the answer to accepted credentials.</summary>
@@ -228,6 +229,7 @@ internal static class WireCodec
         {
             buffer.WriteGuid(item.RunId);
             buffer.WriteBoolean(item.IsTask);
+            buffer.WriteGuid(item.LogId);
             buffer.WriteCount(item.Epoch);
             buffer.WriteCount((int)item.Phase);
             buffer.WriteString(item.Prompt);
@@ -243,7 +245,7 @@ internal static class WireCodec
         var items = new RunSummary[reader.ReadCount()];
         for (var index = 0; index < items.Length; index++)
         {
-            items[index] = new(reader.ReadGuid(), reader.ReadBoolean(), reader.ReadNumber(), (RunPhase)reader.ReadNumber(), reader.ReadString());
+            items[index] = new(reader.ReadGuid(), reader.ReadBoolean(), reader.ReadGuid(), reader.ReadNumber(), (RunPhase)reader.ReadNumber(), reader.ReadString());
         }
 
         return items;

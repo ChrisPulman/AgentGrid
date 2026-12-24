@@ -59,7 +59,7 @@ internal sealed class RunScheduler(
     private NodeLimits _limits = limits;
 
     /// <summary>Gets the node's load.</summary>
-    public IObservable<NodeStatus> Status => _status;
+    public StateSignal<NodeStatus> Status => _status;
 
     /// <summary>Gets a value indicating whether no agent is at work.</summary>
     public bool IsIdle
@@ -202,7 +202,7 @@ internal sealed class RunScheduler(
             for (var index = 0; index < items.Length; index++)
             {
                 var run = _runs.GetAt(index).Value;
-                items[index] = new(run.Request.RunId, IsTask: false, run.Request.Epoch, run.Log.Phase, run.Request.Prompt);
+                items[index] = new(run.Request.RunId, IsTask: false, run.Log.Id, run.Request.Epoch, run.Log.Phase, run.Request.Prompt);
             }
 
             return items;

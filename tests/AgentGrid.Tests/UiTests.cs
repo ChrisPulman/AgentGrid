@@ -120,6 +120,35 @@ internal sealed class UiTests
         window.Close();
     });
 
+    /// <summary>A task goes on after its host was restarted, and the app shows all of it although the host counts from one again.</summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task RestartedHostIsFollowed() => HeadlessApp.RunAsync(async () =>
+    {
+        await using var node = new TestNode(Studio);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var local = new LocalNode(null, node.Folder, node.Settings.Id, Studio, node.Endpoint with { Port = node.Relay.Port });
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, local, AvaloniaScheduler.Instance);
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        node.Driver.IsStuck = true;
+        main.Composer.Prompt = "the same words";
+        await main.SendAsync();
+        var thread = main.Threads[0];
+        await Wait.UntilAsync(() => thread.Session.Length > 0);
+
+        node.Driver.IsStuck = false;
+        await node.RestartAsync();
+        await Wait.UntilAsync(() => !thread.IsActive);
+
+        await Assert.That(thread.Main.Phase).IsEqualTo(RunPhase.Completed);
+        await Assert.That(thread.Main.GetAnswer()).Contains("the same words");
+        await Assert.That(main.Threads.Count).IsEqualTo(1);
+        await Assert.That(thread.Main.Items[0].IsPrompt).IsTrue();
+        await Assert.That(thread.Main.Items[1].IsPrompt).IsFalse();
+    });
+
     /// <summary>A project is opened, compared, committed and merged, and the grid gets its conflicts.</summary>
     /// <returns>A task that ends with the test.</returns>
     [Test]

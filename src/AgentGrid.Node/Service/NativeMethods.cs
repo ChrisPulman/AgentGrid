@@ -162,6 +162,12 @@ internal static partial class NativeMethods
     [LibraryImport(Authority)]
     internal static partial int LsaFreeReturnBuffer(nint answer);
 
+    /// <summary>Translates a status of the sign-in into an error of Windows.</summary>
+    /// <param name="status">The status.</param>
+    /// <returns>The error.</returns>
+    [LibraryImport(Security)]
+    internal static partial int LsaNtStatusToWinError(int status);
+
     /// <summary>Frees environment variables.</summary>
     /// <param name="environment">The variables.</param>
     /// <returns>Whether the call succeeded.</returns>
@@ -242,4 +248,50 @@ internal static partial class NativeMethods
     [LibraryImport(Kernel, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool TerminateProcess(SafeProcessHandle process, uint exitCode);
+
+    /// <summary>Gets how a process ended.</summary>
+    /// <param name="process">The process.</param>
+    /// <param name="exitCode">Its exit code.</param>
+    /// <returns>Whether the call succeeded.</returns>
+    [LibraryImport(Kernel, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetExitCodeProcess(SafeProcessHandle process, out uint exitCode);
+
+    /// <summary>Opens the event log.</summary>
+    /// <param name="server">Nothing for this machine.</param>
+    /// <param name="source">The name for the entries.</param>
+    /// <returns>The log, or zero.</returns>
+    [LibraryImport(Security, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial nint RegisterEventSourceW(string? server, string source);
+
+    /// <summary>Closes the event log.</summary>
+    /// <param name="log">The log.</param>
+    /// <returns>Whether the call succeeded.</returns>
+    [LibraryImport(Security, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool DeregisterEventSource(nint log);
+
+    /// <summary>Adds an entry to the event log.</summary>
+    /// <param name="log">The log.</param>
+    /// <param name="kind">The kind of entry.</param>
+    /// <param name="category">Zero for none.</param>
+    /// <param name="number">The number of the event.</param>
+    /// <param name="user">Zero for none.</param>
+    /// <param name="textCount">The number of texts.</param>
+    /// <param name="dataSize">The size of the data.</param>
+    /// <param name="texts">The first pointer to a text.</param>
+    /// <param name="data">Zero for no data.</param>
+    /// <returns>Whether the call succeeded.</returns>
+    [LibraryImport(Security, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ReportEventW(
+        nint log,
+        ushort kind,
+        ushort category,
+        uint number,
+        nint user,
+        ushort textCount,
+        uint dataSize,
+        in nint texts,
+        nint data);
 }

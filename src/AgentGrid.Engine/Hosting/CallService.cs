@@ -25,6 +25,21 @@ internal sealed class CallService(
     /// <summary>The most calls to answer at the same time.</summary>
     private const int MaxOpen = 8;
 
+    /// <summary>The largest answer that fits in a message with room for the rest.</summary>
+    private const int MaxAnswer = ProtocolLimits.MaxPayload - ProtocolLimits.MaxGreeting;
+
+    /// <summary>The most answers to keep for callers that lost the connection before they had them.</summary>
+    private const int MaxKept = 16;
+
+    /// <summary>Guards the calls.</summary>
+    private readonly Lock _gate = new();
+
+    /// <summary>The calls that are being answered and the last ones that were. A caller that asks again gets the same answer, so that nothing is done twice.</summary>
+    private readonly Dictionary<CallKey, OpenCall> _calls = [];
+
+    /// <summary>The calls that were answered, the oldest first.</summary>
+    private readonly Queue<CallKey> _answered = [];
+
     /// <summary>Limits the calls that are answered at the same time.</summary>
     private readonly SemaphoreSlim _room = new(MaxOpen, MaxOpen);
 
@@ -46,18 +61,55 @@ internal sealed class CallService(
     }
 
     /// <summary>Answers a call without holding up the messages behind it.</summary>
-    /// <param name="role">Who calls.</param>
+    /// <param name="access">Who calls.</param>
+    /// <param name="linkId">What stays the same when the caller connects again.</param>
     /// <param name="message">The call.</param>
     /// <param name="sender">Sends the reply.</param>
-    internal void Handle(PeerRole role, WireReader message, FrameSender sender)
+    internal void Handle(PeerAccess access, Guid linkId, WireReader message, FrameSender sender)
     {
-        var id = message.ReadVarint();
+        var key = new CallKey(access.Hash, linkId, message.ReadVarint());
+        OpenCall open;
+        lock (_gate)
+        {
+            if (_calls.TryGetValue(key, out var known))
+            {
+                known.Sender = sender;
+                if (known.Reply is { } reply)
+                {
+                    Send(sender, key.Number, reply);
+                }
+
+                return;
+            }
+
+            open = new() { Sender = sender };
+            _calls.Add(key, open);
+        }
+
         var call = (HostCall)message.ReadNumber();
         var body = message.ReadRest().ToArray();
 
         // A command goes on when its caller is gone, because half a commit helps nobody.
-        _ = Task.Run(() => AnswerAsync(role, id, call, body, sender, _stop.Token), _stop.Token);
+        _ = Task.Run(() => AnswerAsync(access.Role, key, call, body, open, _stop.Token), _stop.Token);
     }
+
+    /// <summary>Checks whether a call can simply be done again. Its answer can be large, so it is not kept.</summary>
+    /// <param name="call">The call.</param>
+    /// <returns>Whether it can.</returns>
+    private static bool IsRepeatable(HostCall call) => call is HostCall.FindFile or HostCall.PutFile or HostCall.GetFile;
+
+    /// <summary>Sends a reply.</summary>
+    /// <param name="sender">The connection of the caller.</param>
+    /// <param name="number">The number of the call.</param>
+    /// <param name="reply">The reply.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static void Send(FrameSender sender, uint number, CallReply reply) =>
+        sender.Send(MessageKind.Reply, (number, reply), static (buffer, state) =>
+        {
+            buffer.WriteVarint(state.number);
+            buffer.WriteString(state.reply.Problem);
+            buffer.WriteRaw(state.reply.Answer);
+        });
 
     /// <summary>Writes a value as JSON.</summary>
     /// <typeparam name="T">The type of the value.</typeparam>
@@ -95,39 +147,58 @@ internal sealed class CallService(
         return (transfer, hash, offset, total, body.AsMemory(body.Length - reader.ReadRest().Length));
     }
 
+    /// <summary>Remembers the last replies.</summary>
+    /// <param name="key">The caller and the number of the call.</param>
+    /// <param name="open">The call.</param>
+    /// <param name="reply">The reply, or <see langword="null"/> when the call can be done again.</param>
+    private void Keep(in CallKey key, OpenCall open, CallReply? reply)
+    {
+        if (reply is null)
+        {
+            _ = _calls.Remove(key);
+            return;
+        }
+
+        open.Reply = reply;
+        _answered.Enqueue(key);
+        if (_answered.Count > MaxKept)
+        {
+            _ = _calls.Remove(_answered.Dequeue());
+        }
+    }
+
     /// <summary>Answers a call.</summary>
     /// <param name="role">Who calls.</param>
-    /// <param name="id">The number of the call.</param>
+    /// <param name="key">The caller and the number of the call.</param>
     /// <param name="call">What is asked for.</param>
     /// <param name="body">The question.</param>
-    /// <param name="sender">Sends the reply.</param>
+    /// <param name="open">Who waits for the reply.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>A task that ends when the reply is on its way.</returns>
-    private async Task AnswerAsync(PeerRole role, uint id, HostCall call, byte[] body, FrameSender sender, CancellationToken cancellationToken)
+    private async Task AnswerAsync(PeerRole role, CallKey key, HostCall call, byte[] body, OpenCall open, CancellationToken cancellationToken)
     {
         await _room.WaitAsync(cancellationToken).ConfigureAwait(false);
-        var problem = string.Empty;
-        byte[] answer = [];
+        CallReply reply;
         try
         {
-            answer = await AnswerAsync(role, call, body, cancellationToken).ConfigureAwait(false);
+            var answer = await AnswerAsync(role, call, body, cancellationToken).ConfigureAwait(false);
+            reply = answer.Length <= MaxAnswer ? new(string.Empty, answer) : new("The answer is too large to send.", []);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
             or ArgumentException or JsonException)
         {
-            problem = exception.Message.Length > 0 ? exception.Message : "The host could not do this.";
+            reply = new(exception.Message.Length > 0 ? exception.Message : "The host could not do this.", []);
         }
         finally
         {
             _ = _room.Release();
         }
 
-        sender.Send(MessageKind.Reply, (id, problem, answer), static (buffer, reply) =>
+        lock (_gate)
         {
-            buffer.WriteVarint(reply.id);
-            buffer.WriteString(reply.problem);
-            buffer.WriteRaw(reply.answer);
-        });
+            Keep(key, open, IsRepeatable(call) ? null : reply);
+            Send(open.Sender, key.Number, reply);
+        }
     }
 
     /// <summary>Finds the answer to a call.</summary>

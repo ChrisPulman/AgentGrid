@@ -240,7 +240,7 @@ internal sealed class LiveAgentTests
         {
             if (master.Observer.Approval > 0)
             {
-                _ = master.Link.ResolveApproval(request.RunId, master.Observer.Approval, allowed: true);
+                master.Link.ResolveApproval(request.RunId, master.Observer.Approval, allowed: true);
             }
 
             _ = await timer.WaitForNextTickAsync(deadline.Token);

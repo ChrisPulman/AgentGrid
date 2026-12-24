@@ -37,13 +37,18 @@ internal sealed class Transcript
     /// <summary>Gets the entries.</summary>
     public ObservableCollection<TranscriptItem> Items { get; } = [];
 
-    /// <summary>Removes everything.</summary>
-    internal void Clear()
+    /// <summary>Removes the last request and everything after it.</summary>
+    internal void Rewind()
     {
         Close();
         _kind = ItemKind.Prompt;
         _isPlan = false;
-        Items.Clear();
+        var isPrompt = false;
+        while (Items.Count > 0 && !isPrompt)
+        {
+            isPrompt = Items[^1].IsPrompt;
+            Items.RemoveAt(Items.Count - 1);
+        }
     }
 
     /// <summary>Adds an entry that is complete.</summary>

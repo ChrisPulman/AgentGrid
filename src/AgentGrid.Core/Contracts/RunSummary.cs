@@ -7,12 +7,14 @@ namespace AgentGrid.Core.Contracts;
 /// <summary>Describes a run or task that a host remembers.</summary>
 /// <param name="RunId">The run or task.</param>
 /// <param name="IsTask">Whether an orchestrator leads it.</param>
+/// <param name="LogId">Which record of the events it is. A host that was restarted starts a new one, and its events are numbered from one again.</param>
 /// <param name="Epoch">How often the task has changed hands. The highest number is in charge.</param>
 /// <param name="Phase">The current phase.</param>
 /// <param name="Prompt">What was asked.</param>
 internal sealed record RunSummary(
     Guid RunId,
     bool IsTask,
+    Guid LogId,
     int Epoch,
     RunPhase Phase,
     string Prompt);

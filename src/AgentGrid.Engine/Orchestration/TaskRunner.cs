@@ -57,9 +57,7 @@ internal sealed class TaskRunner(
             board.Adopt();
             save();
             var end = await LeadAsync(board, cancellationToken).ConfigureAwait(false);
-            state.IsFinished = true;
-            log.SetPhase(0, end);
-            save();
+            Finish(end);
         }
         catch (OperationCanceledException)
         {
@@ -82,6 +80,16 @@ internal sealed class TaskRunner(
         return host.IsOnline && host.FindAgent(leader.InstallationId) is { IsUsable: true } ? RunFailure.UsageLimit : RunFailure.Agent;
     }
 
+    /// <summary>Ends the task. The outcome is on the disk before anyone hears of it, so a restart cannot lose it.</summary>
+    /// <param name="end">How it ended.</param>
+    private void Finish(PhaseChange end)
+    {
+        state.IsFinished = true;
+        state.End = end;
+        save();
+        log.SetPhase(0, end);
+    }
+
     /// <summary>Records why the work was stopped.</summary>
     /// <param name="board">The sub-tasks.</param>
     /// <param name="reason">Why the work was stopped.</param>
@@ -94,9 +102,7 @@ internal sealed class TaskRunner(
         else if (reason != TaskEnd.Suspended)
         {
             board.StopAll();
-            state.IsFinished = true;
-            log.SetPhase(0, new(RunPhase.Cancelled));
-            save();
+            Finish(new(RunPhase.Cancelled));
         }
     }
 
@@ -115,6 +121,7 @@ internal sealed class TaskRunner(
                 _isRetry = false;
                 if (!ReadPlan(answer))
                 {
+                    state.Result = answer;
                     return end;
                 }
             }

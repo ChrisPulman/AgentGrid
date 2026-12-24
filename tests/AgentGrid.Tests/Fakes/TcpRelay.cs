@@ -20,11 +20,17 @@ internal sealed class TcpRelay : IAsyncDisposable
     /// <summary>Stops the relay.</summary>
     private readonly CancellationTokenSource _stop = new();
 
-    /// <summary>The port of the real host.</summary>
-    private readonly int _target;
-
     /// <summary>The work.</summary>
     private readonly Task _work;
+
+    /// <summary>The number of the newest connection.</summary>
+    private int _last;
+
+    /// <summary>The connections up to this number lose everything without telling anyone.</summary>
+    private volatile int _silent;
+
+    /// <summary>The bytes that went through.</summary>
+    private long _bytes;
 
     /// <summary>Whether the network is cut.</summary>
     private volatile bool _isCut;
@@ -33,13 +39,19 @@ internal sealed class TcpRelay : IAsyncDisposable
     /// <param name="target">The port of the real host.</param>
     public TcpRelay(int target)
     {
-        _target = target;
+        Target = target;
         _listener.Start();
         _work = Task.Run(AcceptAsync);
     }
 
     /// <summary>Gets the port of the relay.</summary>
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+    /// <summary>Gets or sets the port of the real host.</summary>
+    public int Target { get; set; }
+
+    /// <summary>Gets the number of bytes that went through in both directions.</summary>
+    public long Bytes => Interlocked.Read(ref _bytes);
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
@@ -64,6 +76,27 @@ internal sealed class TcpRelay : IAsyncDisposable
     /// <summary>Lets connections through again.</summary>
     internal void Restore() => _isCut = false;
 
+    /// <summary>Loses everything on the open connections without closing them, as when a cable is pulled. New connections work.</summary>
+    internal void Silence() => _silent = Volatile.Read(ref _last);
+
+    /// <summary>Copies one direction of a connection.</summary>
+    /// <param name="connection">The number of the connection.</param>
+    /// <param name="source">The side that sends.</param>
+    /// <param name="target">The side that receives.</param>
+    /// <returns>A task that ends when the sender closes its side.</returns>
+    private async Task CopyAsync(int connection, NetworkStream source, NetworkStream target)
+    {
+        var buffer = new byte[ushort.MaxValue];
+        while (await source.ReadAsync(buffer, _stop.Token).ConfigureAwait(false) is > 0 and var size)
+        {
+            _ = Interlocked.Add(ref _bytes, size);
+            if (connection > _silent)
+            {
+                await target.WriteAsync(buffer.AsMemory(0, size), _stop.Token).ConfigureAwait(false);
+            }
+        }
+    }
+
     /// <summary>Copies both directions of a connection until one side closes it.</summary>
     /// <param name="client">The caller.</param>
     /// <returns>A task that ends with the connection.</returns>
@@ -78,11 +111,12 @@ internal sealed class TcpRelay : IAsyncDisposable
         using var target = new TcpClient();
         try
         {
-            await target.ConnectAsync(IPAddress.Loopback, _target, _stop.Token).ConfigureAwait(false);
+            await target.ConnectAsync(IPAddress.Loopback, Target, _stop.Token).ConfigureAwait(false);
             _clients.Add(client);
             _clients.Add(target);
-            var up = client.GetStream().CopyToAsync(target.GetStream(), _stop.Token);
-            var down = target.GetStream().CopyToAsync(client.GetStream(), _stop.Token);
+            var connection = Interlocked.Increment(ref _last);
+            var up = CopyAsync(connection, client.GetStream(), target.GetStream());
+            var down = CopyAsync(connection, target.GetStream(), client.GetStream());
             _ = await Task.WhenAny(up, down).ConfigureAwait(false);
             client.Close();
             target.Close();

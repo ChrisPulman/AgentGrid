@@ -177,10 +177,10 @@ internal sealed class OrchestratorTests
         var task = grid.Start(EndlessPlan, _first, _second);
         await Wait.UntilAsync(() => grid.Masters[1].Status.Running == 1);
 
-        _ = grid.Masters[0].Link.CancelRun(task);
+        grid.Masters[0].Link.CancelRun(task);
 
         await grid.Masters[0].ReachAsync(task, RunPhase.Cancelled);
         await Wait.UntilAsync(() => grid.Masters[1].Status.Running == 0);
-        await Assert.That(grid.Nodes[0].Store.LoadTasks()).IsEmpty();
+        await Assert.That(grid.Nodes[0].Store.LoadTasks()[0].End.Phase).IsEqualTo(RunPhase.Cancelled);
     }
 }

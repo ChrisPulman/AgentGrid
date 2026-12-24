@@ -2,61 +2,133 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Collections.Concurrent;
 using AgentGrid.Core.Wire;
 
 namespace AgentGrid.Core.Client;
 
-/// <summary>Remembers the calls that a host has not answered yet.</summary>
+/// <summary>Matches replies with the calls that wait for them. A call that lost its connection is asked again over the next one, and the host does the work once.</summary>
 internal sealed class CallTable
 {
-    /// <summary>The open calls by number.</summary>
-    private readonly ConcurrentDictionary<uint, TaskCompletionSource<byte[]>> _open = [];
+    /// <summary>Guards everything below.</summary>
+    private readonly Lock _gate = new();
+
+    /// <summary>The calls without a reply.</summary>
+    private readonly Dictionary<uint, (FrameBuffer Question, TaskCompletionSource<byte[]> Reply)> _open = [];
+
+    /// <summary>The current connection.</summary>
+    private FrameSender? _sender;
+
+    /// <summary>Whether the host was there a moment ago, so that a call can wait for the next connection.</summary>
+    private bool _isExpected;
 
     /// <summary>The number of the last call.</summary>
     private uint _last;
 
-    /// <summary>Remembers a new call.</summary>
+    /// <summary>Sends a call.</summary>
+    /// <typeparam name="TState">The type of the content.</typeparam>
+    /// <param name="call">What to ask for.</param>
+    /// <param name="state">The content.</param>
+    /// <param name="write">Writes the content.</param>
     /// <param name="id">The number of the call.</param>
-    /// <returns>A task that ends with the reply.</returns>
-    internal Task<byte[]> Add(out uint id)
+    /// <returns>What the reply completes.</returns>
+    /// <exception cref="IOException">The host is not connected.</exception>
+    internal TaskCompletionSource<byte[]> Send<TState>(HostCall call, TState state, Action<FrameBuffer, TState> write, out uint id)
     {
-        id = Interlocked.Increment(ref _last);
-        var completion = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _open[id] = completion;
-        return completion.Task;
+        lock (_gate)
+        {
+            if (_sender is null && !_isExpected)
+            {
+                throw new IOException("The host is not connected.");
+            }
+
+            id = ++_last;
+            var question = new FrameBuffer();
+            var start = question.BeginFrame(MessageKind.Call);
+            question.WriteVarint(id);
+            question.WriteCount((int)call);
+            write(question, state);
+            question.EndFrame(start);
+            var reply = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _open.Add(id, (question, reply));
+            _sender?.SendEncoded(question.WrittenSpan);
+            return reply;
+        }
+    }
+
+    /// <summary>Uses a new connection and asks everything again that has no reply.</summary>
+    /// <param name="sender">The sender of the connection.</param>
+    internal void Open(FrameSender sender)
+    {
+        lock (_gate)
+        {
+            _sender = sender;
+            foreach (var (question, _) in _open.Values)
+            {
+                sender.SendEncoded(question.WrittenSpan);
+            }
+        }
+    }
+
+    /// <summary>Stops using a connection.</summary>
+    internal void Close()
+    {
+        lock (_gate)
+        {
+            _sender = null;
+            _isExpected = true;
+        }
     }
 
     /// <summary>Forgets a call.</summary>
     /// <param name="id">The number of the call.</param>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    internal void Remove(uint id) => _ = _open.TryRemove(id, out _);
+    internal void Remove(uint id) => _ = Take(id);
 
     /// <summary>Completes a call.</summary>
     /// <param name="payload">The reply.</param>
     internal void Complete(ReadOnlySpan<byte> payload)
     {
         var reader = new WireReader(payload);
-        if (!_open.TryRemove(reader.ReadVarint(), out var completion))
+        if (Take(reader.ReadVarint()) is not { } reply)
         {
             return;
         }
 
         var problem = reader.ReadString();
         _ = problem.Length == 0
-            ? completion.TrySetResult(reader.ReadRest().ToArray())
-            : completion.TrySetException(new InvalidOperationException(problem));
+            ? reply.TrySetResult(reader.ReadRest().ToArray())
+            : reply.TrySetException(new InvalidOperationException(problem));
     }
 
-    /// <summary>Ends all calls because the link is lost.</summary>
+    /// <summary>Gives up all calls, because the host stays away.</summary>
     internal void Abandon()
     {
-        foreach (var (id, _) in _open)
+        lock (_gate)
         {
-            if (_open.TryRemove(id, out var completion))
+            foreach (var (question, reply) in _open.Values)
             {
-                _ = completion.TrySetException(new IOException("The connection to the host was lost."));
+                question.Dispose();
+                _ = reply.TrySetException(new IOException("The connection to the host was lost. The host may have done it all the same."));
             }
+
+            _open.Clear();
+            _isExpected = false;
+        }
+    }
+
+    /// <summary>Takes a call out of the table.</summary>
+    /// <param name="id">The number of the call.</param>
+    /// <returns>Its reply, or <see langword="null"/> when nobody waits for it.</returns>
+    private TaskCompletionSource<byte[]>? Take(uint id)
+    {
+        lock (_gate)
+        {
+            if (!_open.Remove(id, out var call))
+            {
+                return null;
+            }
+
+            call.Question.Dispose();
+            return call.Reply;
         }
     }
 }

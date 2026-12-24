@@ -109,7 +109,7 @@ internal sealed class SharedProjectTests
     {
         const string Plan = FakeDriver.PlanMark + """{"tasks":[{"id":"a","tools":["painting","juggling"],"prompt":"alpha"},{"id":"b","tools":["Painting"],"prompt":"beta"}]}""";
         await using var grid = await TestGrid.StartAsync([new(Skill, "Paints a picture")], North, "West", South);
-        _ = grid.Masters[^1].Link.SetLimits(_oneAgent);
+        grid.Masters[^1].Link.SetLimits(_oneAgent);
         await Wait.UntilAsync(() => grid.Masters[^1].Limits == _oneAgent);
         var request = grid.Create(Plan, _first, [1, SecondLane]) with { Tools = [Skill, "juggling"] };
         _ = grid.Masters[0].Link.StartTask(request);
@@ -131,7 +131,7 @@ internal sealed class SharedProjectTests
         await using var grid = await TestGrid.StartAsync([new(Skill, "Paints a picture")], North, "West", South);
         var painter = grid.Masters[^1];
         grid.Nodes[0].Store.SaveSettings(grid.Nodes[0].Settings with { Limits = _oneAgent, Orchestrator = new() { QueuedSeconds = Patience } });
-        _ = painter.Link.SetLimits(_oneAgent);
+        painter.Link.SetLimits(_oneAgent);
         await Wait.UntilAsync(() => grid.Masters[0].Limits == _oneAgent && painter.Limits == _oneAgent);
         await painter.ReachAsync(painter.Start(FakeDriver.WaitPrompt), RunPhase.Running);
         var task = grid.Start(Plan, _first, [1, SecondLane]);

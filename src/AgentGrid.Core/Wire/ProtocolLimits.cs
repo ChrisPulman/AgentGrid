@@ -8,7 +8,7 @@ namespace AgentGrid.Core.Wire;
 internal static class ProtocolLimits
 {
     /// <summary>The protocol version.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     /// <summary>The port a node listens on unless told otherwise.</summary>
     public const int DefaultPort = 47_821;
@@ -24,4 +24,10 @@ internal static class ProtocolLimits
 
     /// <summary>The most unsent bytes kept for a slow peer before the link is dropped.</summary>
     public const int MaxBacklog = 32 * 1024 * 1024;
+
+    /// <summary>How often each side sends something, even when there is nothing to say.</summary>
+    public static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long a silent peer is trusted before the link is given up.</summary>
+    public static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(20);
 }

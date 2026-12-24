@@ -78,6 +78,13 @@ internal sealed class FileStore(string folder, TimeProvider timeProvider)
 
         PrivateFile.CreateFolder(folder);
         var part = Path.Combine(folder, $"{transfer:N}.part");
+        if (Touch(hash))
+        {
+            // The last part can come twice when the connection was lost before the answer arrived.
+            File.Delete(part);
+            return;
+        }
+
         await using (var stream = new FileStream(part, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
         {
             stream.Position = offset;

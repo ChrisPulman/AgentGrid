@@ -70,6 +70,12 @@ internal sealed class ThreadViewModel : ViewModel
     /// <summary>Gets how often the task has changed hosts.</summary>
     public int Epoch { get; private set; }
 
+    /// <summary>Gets or sets which record of the task's events is shown.</summary>
+    public Guid LogId { get; set; }
+
+    /// <summary>Gets a value indicating whether the host has told something about the task.</summary>
+    public bool IsConfirmed { get; private set; }
+
     /// <summary>Gets the leader's conversation, or an empty string when a new leader could not continue it.</summary>
     public string Session { get; private set; } = string.Empty;
 
@@ -88,6 +94,7 @@ internal sealed class ThreadViewModel : ViewModel
     internal void Begin(RunSummary summary, Guid hostId)
     {
         (TaskId, HostId, Epoch, Prompt) = (summary.RunId, hostId, summary.Epoch, summary.Prompt);
+        (LogId, IsConfirmed) = (Guid.Empty, false);
         var key = new LaneKey(summary.RunId, 0);
         _lanes[key] = Main;
         Main.Begin(key, summary.Prompt);
@@ -95,18 +102,31 @@ internal sealed class ThreadViewModel : ViewModel
         Raise(nameof(IsActive));
     }
 
-    /// <summary>Shows the task again from the start, because another host leads it now.</summary>
+    /// <summary>Checks whether a host tells the task from the start: it took the task over, or it was restarted and numbers its events from one again.</summary>
+    /// <param name="summary">What the host says about the task.</param>
+    /// <param name="hostId">The host.</param>
+    /// <returns>Whether what is shown must be replaced.</returns>
+    internal bool MustRestart(RunSummary summary, Guid hostId) => TaskId == summary.RunId
+        && (HostId == hostId ? IsActive && LogId != Guid.Empty && LogId != summary.LogId : summary.Epoch > Epoch);
+
+    /// <summary>Shows the task again from the start, because another host leads it now or its host was restarted. What was said before stays.</summary>
     /// <param name="summary">The task.</param>
     /// <param name="hostId">The host that leads it.</param>
     internal void Restart(RunSummary summary, Guid hostId)
     {
-        _lanes.Clear();
         Approvals.Clear();
-        Main.Clear();
+        Main.Rewind();
         SelectedLane = Main;
-        while (Lanes.Count > 1)
+        for (var index = Lanes.Count - 1; index > 0; index--)
         {
-            Lanes.RemoveAt(Lanes.Count - 1);
+            // The sub-tasks of earlier requests stay.
+            if (Lanes[index].Key.RunId != summary.RunId)
+            {
+                continue;
+            }
+
+            _ = _lanes.Remove(Lanes[index].Key);
+            Lanes.RemoveAt(index);
         }
 
         Session = string.Empty;
@@ -115,10 +135,18 @@ internal sealed class ThreadViewModel : ViewModel
         Begin(summary, hostId);
     }
 
+    /// <summary>Tells the views that the task may have ended.</summary>
+    internal void Refresh()
+    {
+        Approvals.Clear();
+        Raise(nameof(IsActive));
+    }
+
     /// <summary>Applies an event.</summary>
     /// <param name="item">The event.</param>
     internal void Apply(in FeedEvent item)
     {
+        IsConfirmed = true;
         if (item is { Kind: FeedKind.Lane, Value: LaneInfo info })
         {
             AddLane(item.Lane, info);
