@@ -10,11 +10,24 @@ using System.Reflection.PortableExecutable;
 
 const string Certum = "certum";
 
+const string UserVariable = "CERTUM_USER_ID";
+
+const string CodeVariable = "CERTUM_OTP_URI";
+
+const string FingerprintVariable = "CERTUM_CERT_FINGERPRINT";
+
 const int CodeSeconds = 30;
 
 var provider = Environment.GetEnvironmentVariable("SAFESIGN_PROVIDER") is { Length: > 0 } chosen ? chosen : Certum;
 
-if (provider == Certum && (!IsSet("CERTUM_USER_ID") || !IsSet("CERTUM_OTP_URI")))
+// Secrets that are pasted often end with a space or a line break.
+var user = Read(UserVariable);
+
+var code = Read(CodeVariable);
+
+var fingerprint = Read(FingerprintVariable);
+
+if (provider == Certum && (user.Length == 0 || code.Length == 0))
 {
     await Console.Error.WriteLineAsync("Certum needs the secrets CERTUM_USER_ID and CERTUM_OTP_URI. docs/release.md explains where to find them.");
     return 1;
@@ -39,23 +52,40 @@ if (files.Count == 0)
     return 0;
 }
 
-if (provider == Certum)
-{
-    // Every run signs in with a code that is valid for half a minute and works once. The run before may have used the current one.
-    await Task.Delay(TimeSpan.FromSeconds(CodeSeconds - (DateTimeOffset.UtcNow.ToUnixTimeSeconds() % CodeSeconds)));
-}
-
 string[] arguments =
 [
     "tool", "run", "safesign", "sign", .. files, "--provider", provider, "--hash", "SHA256", "--timestamp-url", "http://time.certum.pl",
     "--description", "AgentGrid", "--description-url", "https://github.com/ChrisPulman/AgentGrid",
 ];
 
-var status = await Process.RunAsync("dotnet", arguments);
+var start = new ProcessStartInfo("dotnet", arguments);
+
+if (provider == Certum)
+{
+    // GitHub hides the secrets as they are stored. Without the spaces they are other texts.
+    if (Read("GITHUB_ACTIONS") == "true")
+    {
+        foreach (var secret in Array.FindAll([user, code, fingerprint], static secret => secret.Length > 0))
+        {
+            await Console.Out.WriteLineAsync($"::add-mask::{secret}");
+        }
+    }
+
+    // SafeSign looks for the variable "username" before CERTUM_USER_ID. On Windows that is USERNAME, the account of the computer, so the user is an option.
+    start.ArgumentList.Add("--provider-option");
+    start.ArgumentList.Add($"email={user}");
+    start.Environment[CodeVariable] = code;
+    start.Environment[FingerprintVariable] = fingerprint;
+
+    // Every run signs in with a code that is valid for half a minute and works once. The run before may have used the current one.
+    await Task.Delay(TimeSpan.FromSeconds(CodeSeconds - (DateTimeOffset.UtcNow.ToUnixTimeSeconds() % CodeSeconds)));
+}
+
+var status = await Process.RunAsync(start);
 
 return status.ExitCode;
 
-static bool IsSet(string name) => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name));
+static string Read(string name) => Environment.GetEnvironmentVariable(name)?.Trim() ?? string.Empty;
 
 static bool IsSigned(string file)
 {
