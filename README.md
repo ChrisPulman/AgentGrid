@@ -1,11 +1,18 @@
-# AgentGrid
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="branding/hero-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="branding/hero-light.png">
+  <img src="branding/hero-light.png" alt="AgentGrid — One grid. Every agent. A prismatic orchestration core connects six illuminated agent nodes." width="100%">
+</picture>
 
 [![ci](https://github.com/ChrisPulman/AgentGrid/actions/workflows/ci.yml/badge.svg)](https://github.com/ChrisPulman/AgentGrid/actions/workflows/ci.yml)
 
 AgentGrid runs coding agents such as Claude Code and OpenAI Codex as one team, on this computer and on others.
 You give a task to an orchestrator. It plans the work, hands parts of it to the other nodes, and gives you the result.
 
-Everything is C# on .NET 11, published ahead of time as native programs for Windows, Linux and macOS.
+Everything is C# on .NET 11, with an Avalonia desktop application and a node that can run without a screen. Both publish ahead of time as native programs for Windows, Linux and macOS.
+
+[Get started](#get-started) · [Desktop guide](#desktop-guide) · [Projects](#projects) · [Node commands](#node-command-reference) · [Background services](#background-services) · [Troubleshooting](#troubleshooting) · [Build](#build)
 
 ## Words
 
@@ -16,16 +23,80 @@ Everything is C# on .NET 11, published ahead of time as native programs for Wind
 | Node | One agent on a host, such as Claude Code or Codex. A host can have any number of them. |
 | Orchestrator | The node that leads a task. You choose it, and you can choose others that take over if it is lost. |
 
-## Start
+## Get started
 
-1. On each computer that has agents, run `agentgrid-node setup` and answer the questions.
-2. If another computer should use its agents, run `agentgrid-node listen 0.0.0.0`.
-3. Run `agentgrid-node install` to keep the node running in the background. This is a Windows service, a systemd service on Linux, and a launchd agent on macOS.
-4. Run `agentgrid-node pair` to create a one-time code. In AgentGrid on the other computer, open **Settings**, **Computers** and paste the line it shows.
+### What each computer needs
 
-AgentGrid also finds the agents of the computer it runs on. Without an installed service they stop when you close it.
+- Install Claude Code, OpenAI Codex, or both on each host that will do work. Sign in to each agent in a terminal under the same user account that will run AgentGrid. AgentGrid uses these existing installations and accounts.
+- Make the `claude` or `codex` executable available to that user. You can also register an explicit executable path with `agent add`.
+- Install Git 2.40 or newer for repository work. For GitHub pull requests, install the [GitHub command line](https://cli.github.com) and run `gh auth login` on the host holding the project.
+- Put the native AgentGrid programs in a stable folder. CI uploads `agentgrid-win-x64`, `agentgrid-linux-x64` and `agentgrid-osx-arm64` artifacts from successful runs of the [CI workflow](https://github.com/ChrisPulman/AgentGrid/actions/workflows/ci.yml). You can also [build from source](#build). Native published programs do not require the .NET SDK to run.
 
-**Settings** has everything you can configure: the orchestrators and their order, computers and their limits, the model and access of each node, and the agents of this computer. On a computer without a screen, run `agentgrid-node help` to see the same options as commands.
+Commands below assume `agentgrid-node` is on your `PATH`. Otherwise use its full path, `./agentgrid-node` on Linux/macOS, or `.\agentgrid-node.exe` in PowerShell. The desktop executable is `AgentGrid` (`AgentGrid.exe` on Windows).
+
+### Use this computer only
+
+1. Start **AgentGrid**. It connects to this user's running local node, or starts an embedded node when none is running.
+2. Open **Settings → This computer** to choose local agents and owner limits. You can instead run `agentgrid-node setup` before starting the app; pressing Enter in the wizard keeps the displayed answer.
+3. Open **Settings → Orchestrators**, add a ready node and put your preferred leader first.
+4. Choose **Open** to select a project folder, or leave the project unset to use the node's default working folder.
+5. Type a task and choose **Send** or press **Ctrl+Enter**.
+
+An embedded node stops when you close the desktop app. Install a [background service](#background-services) if it should keep running independently.
+
+### Add another computer
+
+On the computer whose agents you want to use:
+
+```text
+agentgrid-node setup
+agentgrid-node listen 0.0.0.0
+agentgrid-node run
+```
+
+The wizard can already enable remote connections; `listen` explicitly sets the listening address. Address and port changes take effect after the node restarts. `run` keeps the node in the current terminal; use a second terminal for the next command, or install its background service instead.
+
+```text
+agentgrid-node pair
+```
+
+Paste the complete `agentgrid://…` line into **Settings → Computers → Add a computer** on the master and choose **Add**. The node must be running and reachable when you pair. The code works once and expires after ten minutes.
+
+If the other computer cannot resolve the host's name, create the code with a reachable hostname or IP address, for example `agentgrid-node pair 192.168.1.20`. This selects the address in the code; it does not change the listening address. The default TCP port is **47821**. Allow it through the host firewall on your private network, and ensure hosts can reach one another for distributed work.
+
+After pairing, check the **Grid** tab for the computer and its agents. Add remote leaders under **Settings → Orchestrators**. For repository tasks, use **Project → Clone to …** so every host that might lead has its own project folder.
+
+## Desktop guide
+
+- **New task** starts a separate conversation. Select an existing task on the left to read its transcript and send a follow-up after it finishes.
+- **Send** starts work with the selected project and orchestrator order. A prompt must contain text, even when attachments are present.
+- **Stop** requests cancellation of the selected active task. Review the project afterward for changes already made.
+- The task view shows the leader, delegated work, progress and tool activity. Answer agent permission requests with **Allow** or **Deny**.
+- **Grid** shows computers and nodes. **Manage** opens their settings. **Project** shows the selected project's files, branches and pull requests.
+- **Settings** opens with **Ctrl+,**. **Done** returns to the workspace. The theme picker selects the appearance.
+
+### Settings
+
+| Page | What to configure |
+| --- | --- |
+| **General** | Appearance, application version and the location of AgentGrid's state. |
+| **Orchestrators** | Add or remove leaders and move them up in priority. The first available eligible node leads; subsequent entries provide takeover candidates. |
+| **Computers** | Pair or remove remote hosts, choose stricter concurrency/CPU/memory/access limits with **Apply limits**, and **Look for agents** after installing or changing an agent. |
+| **Nodes** | Whether a node accepts delegated work, its model, effort, access, default folder and instructions added to every task. Available models, skills and MCP servers come from the agent. |
+| **This computer** | Owner name, default folder, sharing address/port, resource and access ceilings, recovery timeouts, local agents and trusted masters. Choose **Save** for owner settings. |
+
+Node settings apply to work from this grid; they do not rewrite the agent's own configuration. Host owner limits always take precedence when they are stricter. A high CPU load or insufficient free memory can keep work queued even below the configured agent count.
+
+Owner resource and recovery settings are reloaded while the node runs. Changes to the host name, listening address or port require restarting the embedded node or service.
+
+| Access | Intended behavior |
+| --- | --- |
+| `ReadOnly` | Read and plan without changing files. |
+| `Supervised` | Ask before editing files or running commands. |
+| `AutoEdit` | Edit the workspace freely and ask for wider access. |
+| `Full` | Run without asking for approval. |
+
+Choose access deliberately: a host runs agents with its user's filesystem and account access. AgentGrid maps these levels to the agent's supported permission controls.
 
 ## How a task runs
 
@@ -38,21 +109,109 @@ The other orchestrators keep a copy of the state. When the first one is lost, th
 
 ## Projects
 
-Choose **Open** to use a folder of any host, or to clone a repository into it. The **Project** tab then shows branches and changed files. You can commit, fetch, pull, push, merge, solve conflicts, and work with pull requests.
+### Open or clone
 
-- Every node works on its own copy of the project, so nodes never disturb each other or your folder.
+Choose **Open**, select the host and browse or enter a folder on that host. Choose **Go** to navigate and **Open this folder** to use it. To clone, enter the repository address and choose **Clone**; the folder field is the destination on the selected host. Repository credentials and Git configuration belong to that host's user.
+
+Select a project from the list on the left. In **Project**, the folder selector chooses which host's checkout you inspect and operate on. **Close** removes the project from the list and keeps its files.
+
+### Work with repositories
+
+The **Project** tab provides:
+
+- A branch selector and **New** menu to create branches or merge another branch into the current one.
+- **Fetch**, **Pull** and **Push** when a remote is configured.
+- Changed files: select a file to inspect its diff; tick the files to include, enter a commit message, then choose **Commit** or **Commit and push**.
+- **Discard → Discard changes** to undo the ticked files. The application keeps a recovery copy in the repository.
+- **Let the grid solve it** for merge conflicts, **Finish merge** once conflicts are resolved, or **Abort merge**.
+- **Pull requests → List** to load requests, **Check out** to work on one, and **Merge** to choose a merge method and merge on GitHub. **New → Open pull request** pushes the current branch and creates a request with your title and description.
+
+For pull request titles and commit messages, use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), for example `feat: add project filtering` or `fix: reconnect a remote host`.
+
+### How project copies work
+
+- For a Git repository, delegated nodes work in isolated copies of the project.
 - The orchestrator merges the results into your folder. It never commits them, so you can look at them first.
 - Changes that do not fit together are marked in the files. **Let the grid solve it** hands them to the agents.
 
-Hosts need Git 2.40 or newer. Pull requests need the [GitHub command line](https://cli.github.com), signed in on the host that has the project.
+Ignored files, submodules and Git LFS content are not part of the copies. An orchestrator needs a folder of the project on its own host; use **Clone to …** for other orchestrator hosts.
 
-Ignored files, submodules and Git LFS content are not part of the copies. An orchestrator needs a folder of the project on its own host.
+For a plain folder without Git, agents on that computer share the folder directly and remote computers cannot see it. Choose **Create a repository** to enable repository workflows and isolated distributed copies.
 
 ## Prompts
 
-Paste or drop text, images and files into the prompt. Long text becomes a file. AgentGrid sends the files to every host that works on the task.
+Use **Attach**, paste or drag files and images into the prompt. Pasted text of 8,000 characters or more becomes a text attachment. Remove an attachment with its **×** button before sending. AgentGrid sends attachments to participating hosts and makes local paths available to their agents. Supported image handling depends on the agent; other files are supplied by path.
 
 **Skills and MCP** lists what the agents of the grid have. Work that needs a skill goes to a node that has it. A node without it skips the skill and says so.
+
+Open **Skills and MCP**, search and tick the capabilities you want the task to use. Install and configure skills or servers in the agent's own environment, then refresh discovery with **Look for agents**; this picker does not install them.
+
+## Node command reference
+
+Run commands as the owner of the agent installations. Quote names or paths containing spaces.
+
+| Command | Purpose |
+| --- | --- |
+| `help`, `--help`, `-h` | Show available commands. Running with no arguments also shows help. |
+| `setup` | Re-run the interactive wizard; optionally install a service and create a pairing code. |
+| `run` | Serve in the foreground until stopped. |
+| `install` / `uninstall` | Install and start, or stop and remove, the background service. Settings remain after uninstalling. |
+| `status` | Show host load and discovered agents. |
+| `agent list` | List detected and manually registered agents and whether each is enabled. |
+| `agent add <claude\|codex> <name> [home=<folder>] [path=<file>] [NAME=value]` | Register a named agent, optionally with its own settings folder, executable and environment variables. |
+| `agent remove <name>` | Remove a manually added agent. Automatically detected agents can be disabled instead. |
+| `agent disable <name>` / `agent enable <name>` | Exclude or restore an agent. |
+| `limit agents <number>` | Set the maximum concurrent agents; must be positive. |
+| `limit cpu <percent>` | Set the CPU threshold above which new work waits; use 1–100. |
+| `limit memory <megabytes>` | Reserve free memory; use zero or a positive number. |
+| `listen <address> [port]` | Set the listening IP and optional port for the next restart. `127.0.0.1` accepts local clients; `0.0.0.0` accepts connections on all IPv4 interfaces. |
+| `allow <level>` | Set the host's access ceiling: `ReadOnly`, `Supervised`, `AutoEdit` or `Full`. |
+| `pair [address]` | Generate a one-time pairing line, optionally advertising a specific reachable address. |
+| `masters` | List trusted masters and pairing dates. |
+| `revoke <name>` | Remove a master's authorization. |
+
+### Multiple accounts or executable locations
+
+Give each additional account a unique name and settings folder. `home=` becomes `CLAUDE_CONFIG_DIR` for Claude or `CODEX_HOME` for Codex. Sign in to that agent in a terminal with the same variable set before using it in the grid.
+
+```text
+agentgrid-node agent add codex work-codex home=/home/me/.codex-work
+agentgrid-node agent add claude work-claude home=/home/me/.claude-work path=/opt/agents/claude
+agentgrid-node agent disable work-codex
+agentgrid-node agent enable work-codex
+agentgrid-node agent remove work-codex
+```
+
+Replace the example paths with existing locations on your host. **Settings → This computer → Agents** offers the same add/enable/remove workflow. Refresh discovery after changes. Custom `NAME=value` options are stored in owner settings, so keep that state private.
+
+## Background services
+
+Use the published native node for `install`. Place it in its permanent location before installing on Linux/macOS because those service definitions point to the current executable. Do not run a second foreground node for the same state directory while the service is running.
+
+| System | Installation and lifetime | Restart / inspect |
+| --- | --- | --- |
+| Windows | Run `agentgrid-node install` in an administrator terminal for the intended user. Installs **AgentGridNode**, copies the executable to `%ProgramFiles%\AgentGrid`, and runs the node in that user's session. The user must be signed in; locking the screen is fine. | Elevated PowerShell: `Restart-Service AgentGridNode`; `Get-Service AgentGridNode`. |
+| Linux | Run `agentgrid-node install` as the intended user. Creates `~/.config/systemd/user/agentgrid-node.service` and attempts `loginctl enable-linger` so it survives sign-out. If that fails, installation reports that sign-out will stop it. | `systemctl --user restart agentgrid-node`; `systemctl --user status agentgrid-node`; `journalctl --user -u agentgrid-node`. |
+| macOS | Run `agentgrid-node install` as the signed-in user. Creates `~/Library/LaunchAgents/com.chrispulman.agentgrid.node.plist`. Runs while that user is signed in. | `launchctl print gui/$(id -u)/com.chrispulman.agentgrid.node`; run `agentgrid-node install` again to reload it. |
+
+To update, publish or obtain the new native programs, replace the executable in its deployment folder and run `install` again. On Windows, run the new executable elevated so it updates the protected service copy. Linux/macOS installation captures the terminal's `PATH`; reinstall after changing agent executable locations. `uninstall` keeps AgentGrid settings and account configuration.
+
+## State and configuration
+
+AgentGrid stores state under the current user's **LocalApplicationData/AgentGrid** folder (`%LOCALAPPDATA%\AgentGrid` on Windows). **Settings → General** shows the actual location. Set `AGENTGRID_HOME` before starting the app or node to use another root; both must use the same root to share a local node.
+
+If you use a custom root with a background service, ensure that service's environment also defines `AGENTGRID_HOME`; setting it only in your interactive terminal does not configure the service environment.
+
+| Location under that root | Content |
+| --- | --- |
+| `node/node.json` | Host identity, address, port, owner limits, registered agents and orchestrator recovery settings. Prefer the wizard or **This computer** to edit these. |
+| `node/` | Certificate, local token, trusted masters, pairing state and master-imposed limits. |
+| `node/tasks`, `node/projects`, `node/work` | Persisted task state, transferred project snapshots and isolated workspaces. |
+| `node/files`, `node/attached` | Transferred prompt files and copies exposed to agents. |
+| `master/master.json` | Saved computers, projects, node choices and desktop preferences. |
+| `master/pasted` | Temporary pasted prompt material. |
+
+State contains credentials and project material. Keep it private and back it up securely if you need to preserve pairings and host identity. Removing a computer from the desktop grid and revoking a master's authorization on a host are separate operations; use **This computer → Masters → Revoke** or the `revoke` command to remove host-side authorization.
 
 ## What a master cannot change
 
@@ -67,15 +226,57 @@ Connections use TLS with a certificate that is pinned when you pair. A code work
 
 A paired master can run agents on the host with the rights of the user who installed it, so pair only your own computers. To reach a host across the internet, use a private network such as Tailscale instead of opening a port.
 
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| No agents appear | Run `agentgrid-node agent list`; verify `claude`/`codex` works and is signed in as the node user. Register `path=<file>` for a missing executable, enable disabled agents, then **Look for agents**. |
+| Pairing fails or a host stays offline | Check that the node is running, remote listening is enabled, the code is fresh, its advertised address resolves, and TCP 47821 (or your custom port) is reachable. Restart after changing `listen`. |
+| No orchestrator is ready | Add a ready node in **Settings → Orchestrators**. For a project task, clone the project to its host through the **Project** tab. |
+| Work waits despite available agents | Check host and master concurrency limits, CPU load, free memory, node worker eligibility and agent usage limits. |
+| Tools or models are missing | Configure them in the agent's own installation/account and refresh discovery. Check the node's displayed probe/error details. |
+| Git or pull request operations fail | Run Git or `gh auth status` as the user on the selected project host; check remote credentials, repository state and network access. |
+| Closing the app stops the local node | It was embedded. Install the background service to keep it independent of the app. |
+| Service cannot find an agent | Check the service user's sign-in and executable path. Linux/macOS capture `PATH` during install; register an explicit path or reinstall from the correct environment. |
+| The node is already running | Use the existing node or stop its service/foreground process before starting another against the same state. |
+
 ## Build
 
-```
-dotnet build AgentGrid.slnx
-dotnet test --project tests/AgentGrid.Tests
-dotnet run build/publish.cs
+Install the SDK selected by [global.json](global.json) (**.NET 11.0.100**, with `latestFeature` roll-forward), then run from the repository root:
+
+```text
+dotnet restore AgentGrid.slnx
+dotnet build AgentGrid.slnx -c Release
+dotnet test --project tests/AgentGrid.Tests -c Release --no-build
+dotnet run --project src/AgentGrid.App
 ```
 
-The last command writes the native programs for this system to `artifacts`. `benchmarks` measures the parts that run for every message.
+The tests use **TUnit** with **Microsoft.Testing.Platform**. Repository automation and agents should run or inspect them through **Mtpunittestmcp**, and use TUnit assertions for new tests.
+
+To exercise the node from source, pass commands after `--`, for example:
+
+```text
+dotnet run --project src/AgentGrid.Node -- help
+dotnet run --project src/AgentGrid.Node -- setup
+dotnet run --project src/AgentGrid.Node -- run
+```
+
+### Publish native programs
+
+Native AOT publishing requires the target platform's native build toolchain. Build on the target operating system; an optional runtime identifier selects the target architecture supported by that environment.
+
+```text
+dotnet run build/publish.cs
+dotnet run build/publish.cs win-x64
+```
+
+The first command selects the current runtime. Output goes to `artifacts/<runtime>/` and contains both `AgentGrid` and `agentgrid-node`. CI publishes `win-x64`, `linux-x64` and `osx-arm64` on their matching systems. This is executable publishing; the solution is not currently distributed as NuGet packages.
+
+To run the message-processing benchmarks:
+
+```text
+dotnet run --project benchmarks/AgentGrid.Benchmarks -c Release
+```
 
 | Folder | Content |
 | --- | --- |
@@ -83,10 +284,10 @@ The last command writes the native programs for this system to `artifacts`. `ben
 | `src/AgentGrid.Engine` | Agents, limits, projects and the orchestrator. |
 | `src/AgentGrid.Node` | The node program and its services. |
 | `src/AgentGrid.App` | The desktop program. |
-
-## Thanks
-
-[T3 Code](https://github.com/pingdotgg/t3code) showed how to link hosts: the host owns its agents and sign-ins, one-time pairing links, sessions that can be revoked, and limits that a client can only tighten.
+| `tests/AgentGrid.Tests` | TUnit tests for the protocol, engine, desktop models and node. |
+| `benchmarks/AgentGrid.Benchmarks` | BenchmarkDotNet measurements. |
+| `build/publish.cs` | Native publishing for both programs. |
+| `branding` | Hero, logo and application/package artwork. |
 
 ## License
 
