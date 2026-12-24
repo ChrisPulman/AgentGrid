@@ -267,7 +267,7 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
     {
         try
         {
-            return File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllBytes(path), type) : null;
+            return File.Exists(path) ? JsonSerializer.Deserialize(PrivateFile.Read(path), type) : null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {

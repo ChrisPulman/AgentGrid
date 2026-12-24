@@ -23,8 +23,11 @@ internal sealed class OwnerSettings
     public OwnerSettings(NodeStore store)
     {
         _store = store;
-        _current = store.LoadSettings();
+
+        // The first call creates the file. The owner may change it before the time is known, so it is read again.
+        _ = store.LoadSettings();
         _changedAt = ReadChangeTime();
+        _current = store.LoadSettings();
     }
 
     /// <summary>Gets the settings.</summary>
@@ -40,14 +43,21 @@ internal sealed class OwnerSettings
             return false;
         }
 
-        _changedAt = changedAt;
         try
         {
             _current = _store.LoadSettings();
+            _changedAt = changedAt;
             return true;
         }
-        catch (Exception exception) when (exception is InvalidDataException or IOException)
+        catch (InvalidDataException exception)
         {
+            System.Diagnostics.Debug.WriteLine(exception.Message);
+            _changedAt = changedAt;
+            return false;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Another program still holds the file, so the next call tries it again.
             System.Diagnostics.Debug.WriteLine(exception.Message);
             return false;
         }

@@ -62,14 +62,16 @@ internal sealed class NodeStore(string folder)
     internal NodeSettings LoadSettings()
     {
         PrivateFile.CreateFolder(folder);
-        var settings = Load(SettingsPath, EngineJsonContext.Default.NodeSettings);
-        if (settings is null)
+        if (Load(SettingsPath, EngineJsonContext.Default.NodeSettings) is { } settings)
         {
-            settings = new();
-            SaveSettings(settings);
+            return settings;
         }
 
-        return settings;
+        // The service and a command of the owner may both be the first. They must not end up with two names for the host.
+        var created = new NodeSettings();
+        return PrivateFile.TryCreate(SettingsPath, JsonSerializer.SerializeToUtf8Bytes(created, EngineJsonContext.Default.NodeSettings))
+            ? created
+            : Load(SettingsPath, EngineJsonContext.Default.NodeSettings) ?? created;
     }
 
     /// <summary>Saves the owner's settings. Only programs that the owner runs on the node itself call this.</summary>
@@ -164,14 +166,12 @@ internal sealed class NodeStore(string folder)
     /// <returns>The token.</returns>
     internal string LoadLocalToken()
     {
-        if (File.Exists(LocalTokenPath))
+        if (!File.Exists(LocalTokenPath))
         {
-            return File.ReadAllText(LocalTokenPath);
+            _ = PrivateFile.TryCreate(LocalTokenPath, System.Text.Encoding.UTF8.GetBytes(Secrets.CreateToken()));
         }
 
-        var token = Secrets.CreateToken();
-        PrivateFile.Write(LocalTokenPath, System.Text.Encoding.UTF8.GetBytes(token));
-        return token;
+        return System.Text.Encoding.UTF8.GetString(PrivateFile.Read(LocalTokenPath));
     }
 
     /// <summary>Reads a file the node can do without. A damaged one is set aside, so that the node starts after a power cut.</summary>
@@ -205,7 +205,7 @@ internal sealed class NodeStore(string folder)
     {
         try
         {
-            return File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllBytes(path), type) : null;
+            return File.Exists(path) ? JsonSerializer.Deserialize(PrivateFile.Read(path), type) : null;
         }
         catch (JsonException exception)
         {

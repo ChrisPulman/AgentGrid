@@ -22,7 +22,7 @@ internal static class NodeCertificate
     {
         if (!File.Exists(store.CertificatePath))
         {
-            PrivateFile.Write(store.CertificatePath, Create());
+            _ = PrivateFile.TryCreate(store.CertificatePath, Create());
         }
 
         try
