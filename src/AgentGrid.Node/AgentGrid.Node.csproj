@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>agentgrid-node</AssemblyName>
+    <ApplicationIcon>Assets/AgentGrid.Node.ico</ApplicationIcon>
     <PublishAot>true</PublishAot>
     <OptimizationPreference>Speed</OptimizationPreference>
     <StackTraceSupport>true</StackTraceSupport>
