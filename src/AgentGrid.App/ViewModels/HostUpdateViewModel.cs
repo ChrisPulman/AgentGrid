@@ -133,7 +133,7 @@ internal sealed class HostUpdateViewModel(NodeLink link, Action<HostUpdateViewMo
     /// <param name="library">The files.</param>
     /// <param name="wish">What the user wants.</param>
     /// <param name="cancellationToken">Stops the transfer.</param>
-    /// <returns>Whether the host has answered. When it has not, it can be asked again later.</returns>
+    /// <returns>Whether the host needs nothing more. It can be asked again later when it has not answered, and when it refuses, because its owner may change their mind.</returns>
     internal async Task<bool> SendAsync(UpdateLibrary library, UpdateWish wish, CancellationToken cancellationToken)
     {
         if (_gone.IsCancellationRequested)
@@ -150,7 +150,7 @@ internal sealed class HostUpdateViewModel(NodeLink link, Action<HostUpdateViewMo
             var status = await UpdateSender.SendAsync(link, new(wish, library.Package.Content), library.Package, library.OpenAsync, Report, ending.Token);
             (_isBusy, IsSending) = (false, false);
             ShowAnswer(status);
-            return true;
+            return status.State != UpdateState.Refused;
         }
         catch (InvalidOperationException exception) when (exception.Message == HostCalls.UnknownCall)
         {

@@ -11,6 +11,7 @@ using AgentGrid.Engine.Hosting;
 using AgentGrid.Engine.Network;
 using AgentGrid.Engine.Settings;
 using AgentGrid.Tests.Fakes;
+using ReactiveUI.Primitives;
 
 namespace AgentGrid.Tests;
 
@@ -81,9 +82,14 @@ internal sealed class NetworkTests
         store.SaveSettings(settings);
         await using var node = NodeHost.TryStart(folder.Path, [new FakeDriver()], sampler: new FakeSampler())!;
         await Assert.That(node.IsAtChosenAddress).IsFalse();
-        await Assert.That(await NodeHost.CheckAsync(folder.Path)).IsEmpty();
+        await Assert.That(await NodeHost.CheckAsync(folder.Path)).Contains(settings.Address);
         await using var master = new TestMaster(node.Endpoint);
-        await Wait.UntilAsync(() => master.State.State == LinkState.Online);
+        string[] addresses = [];
+        using var subscription = master.Link.Identity.Subscribe(value => addresses = value?.Addresses ?? addresses);
+        await Wait.UntilAsync(() => master.State.State == LinkState.Online && addresses.Length > 0);
+
+        // It is still the right one when the computer is back in that network.
+        await Assert.That(addresses[0]).IsEqualTo(settings.Address);
         if (OperatingSystem.IsMacOS())
         {
             return;

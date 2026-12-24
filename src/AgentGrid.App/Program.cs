@@ -49,9 +49,7 @@ internal static class Program
             .WithInterFont()
             .StartWithClassicDesktopLifetime(args);
 
-        // Nothing handles the messages of the window any more, so this must not wait for them.
-        Task.Run(app!.FinishAsync).GetAwaiter().GetResult();
-        if (app.Next is { } isMinimized)
+        if (app?.Next is { } isMinimized)
         {
             ProgramRestart.StartNext(isMinimized);
         }

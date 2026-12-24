@@ -267,6 +267,53 @@ internal sealed class UpdateUiTests
         await Assert.That(update.Text).Contains("starts again");
     }
 
+    /// <summary>A user who comes back keeps the window, unless they have asked for the other version. What they begin after that is not lost either.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task WindowStaysForItsUser()
+    {
+        var time = new ManualTime();
+        var presence = new Presence(time);
+        var restart = new ProgramRestart(static () => true, static () => true);
+        time.Advance(TimeSpan.FromHours(1));
+        restart.Request();
+        await Assert.That(restart.CanStop(presence)).IsTrue();
+        presence.Touch();
+        await Assert.That(restart.CanStop(presence)).IsFalse();
+
+        restart.Ask();
+        await Assert.That(restart.CanStop(presence)).IsTrue();
+        presence.HasDraft = static () => true;
+        await Assert.That(restart.CanStop(presence)).IsFalse();
+
+        // Here the prompt was there before the click.
+        var other = new ProgramRestart(static () => true, static () => true);
+        other.Ask();
+        await Assert.That(other.CanStop(presence)).IsTrue();
+    }
+
+    /// <summary>A computer whose owner does not want updates is asked again later, but not after it has left the grid.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task RefusalIsNotFinal() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var other = new OlderNode();
+        await using var node = new UpdatableNode(UpdateChoice.Never);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = await OpenAsync(other, node, folder, themes);
+        var library = await CreateLibraryAsync(node, folder);
+        var host = main.Hosts[1];
+        await Wait.UntilAsync(() => host.Update.IsOutdated);
+        await Assert.That(await host.Update.SendAsync(library, UpdateWish.None, CancellationToken.None)).IsFalse();
+        await Assert.That(host.Update.Status.State).IsEqualTo(UpdateState.Refused);
+
+        host.Remove();
+        await Wait.UntilAsync(() => main.Hosts.Count == 1);
+        await Assert.That(await host.Update.SendAsync(library, UpdateWish.None, CancellationToken.None)).IsTrue();
+    });
+
     /// <summary>Settings from before there were updates keep the grid up to date as well.</summary>
     /// <returns>The test.</returns>
     [Test]

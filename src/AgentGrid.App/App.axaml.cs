@@ -13,6 +13,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using ReactiveUI.Primitives.Concurrency;
 
 namespace AgentGrid.App;
@@ -26,11 +27,14 @@ internal sealed class App : Application, IDisposable
     /// <summary>How often to look for it.</summary>
     private static readonly TimeSpan _interval = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>How long the node may take to stop when the system ends the program.</summary>
+    private static readonly TimeSpan _finishTime = TimeSpan.FromSeconds(30);
+
     /// <summary>Ends what watches over the program.</summary>
     private readonly CancellationTokenSource _ending = new();
 
-    /// <summary>Whether everything that runs in the background has stopped.</summary>
-    private bool _isStopped;
+    /// <summary>Not zero once everything that runs in the background has stopped, or stops because the system ends the program.</summary>
+    private int _stopped;
 
     /// <summary>The check of a version that is new here.</summary>
     private Task _proof = Task.CompletedTask;
@@ -63,30 +67,6 @@ internal sealed class App : Application, IDisposable
         }
 
         base.OnFrameworkInitializationCompleted();
-    }
-
-    /// <summary>Stops the node when the system has ended the program without waiting for that. The version that waits is installed then as well.</summary>
-    /// <returns>A task that ends when the process may end.</returns>
-    internal async Task FinishAsync()
-    {
-        if (_ending.IsCancellationRequested)
-        {
-            return;
-        }
-
-        try
-        {
-            if (Began == ProgramStart.Trial)
-            {
-                await Folder.ForgiveAsync().ConfigureAwait(false);
-            }
-
-            await _stopNode().ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            System.Diagnostics.Trace.TraceError(exception.Message);
-        }
     }
 
     /// <summary>Keeps a version that has just been installed when it works, and goes back to the old one when it does not.</summary>
@@ -129,15 +109,15 @@ internal sealed class App : Application, IDisposable
     }
 
     /// <summary>Waits until another program runs the node of this computer again. This program would take the node away from it otherwise.</summary>
-    /// <param name="presence">Knows whether the user has begun something in the meantime.</param>
+    /// <param name="restart">Knows whether the user has asked for the other version.</param>
+    /// <param name="presence">Knows whether the user is back, or has begun something, in the meantime.</param>
     /// <param name="cancellationToken">Ends the wait.</param>
     /// <returns>A task that ends when the node is there, or does not come back.</returns>
-    private static async Task WaitForNodeAsync(Presence presence, CancellationToken cancellationToken)
+    private static async Task WaitForNodeAsync(ProgramRestart restart, Presence presence, CancellationToken cancellationToken)
     {
-        var hadDraft = presence.HasDraft();
         var start = TimeProvider.System.GetTimestamp();
         using var timer = new PeriodicTimer(_interval);
-        while ((presence.HasDraft() && !hadDraft) || (!NodeHost.IsRunning(AgentGridPaths.Node) && TimeProvider.System.GetElapsedTime(start) < _patience))
+        while (!restart.CanStop(presence) || (!NodeHost.IsRunning(AgentGridPaths.Node) && TimeProvider.System.GetElapsedTime(start) < _patience))
         {
             _ = await timer.WaitForNextTickAsync(cancellationToken);
         }
@@ -181,8 +161,46 @@ internal sealed class App : Application, IDisposable
 
         // The main program starts the next version once the desktop has let this one go.
         Next = restarts ? isMinimized : null;
-        _isStopped = true;
+        _ = Interlocked.Exchange(ref _stopped, 1);
         desktop.Shutdown();
+    }
+
+    /// <summary>Stops the node before the system ends the process. A Mac that is being turned off does that right after the program has said yes.</summary>
+    private void Finish()
+    {
+        if (Interlocked.Exchange(ref _stopped, 1) != 0)
+        {
+            return;
+        }
+
+        var frame = new DispatcherFrame(exitWhenRequested: false);
+        _ = EndAsync();
+        Dispatcher.PushFrame(frame);
+
+        async Task EndAsync()
+        {
+            _ = await Task.WhenAny(Task.Run(FinishAsync), Task.Delay(_finishTime));
+            frame.Continue = false;
+        }
+    }
+
+    /// <summary>Stops the node. The version that waits is installed then as well.</summary>
+    /// <returns>A task that ends when the process may end.</returns>
+    private async Task FinishAsync()
+    {
+        try
+        {
+            if (Began == ProgramStart.Trial)
+            {
+                await Folder.ForgiveAsync().ConfigureAwait(false);
+            }
+
+            await _stopNode().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceError(exception.Message);
+        }
     }
 
     /// <summary>Starts the program again when another version has taken its place.</summary>
@@ -199,7 +217,7 @@ internal sealed class App : Application, IDisposable
             await restart.WatchAsync(local?.Replaced ?? Task.Delay(Timeout.Infinite), local is { IsEmbedded: true }, main.OwnUpdate.Refresh, _ending.Token);
             if (local is { IsEmbedded: false })
             {
-                await WaitForNodeAsync(presence, _ending.Token);
+                await WaitForNodeAsync(restart, presence, _ending.Token);
             }
 
             await StopAsync(desktop, main, restarts: true);
@@ -236,9 +254,9 @@ internal sealed class App : Application, IDisposable
         {
             // While the window is still there, the user signs out or turns the computer off. On a Mac nothing tells that apart from closing the program.
             var mayBeSystem = OperatingSystem.IsMacOS() || desktop.Windows.Count > 0;
-            if (_isStopped || (mayBeSystem && !_ending.IsCancellationRequested && !main.HoldsShutdown))
+            if (Volatile.Read(ref _stopped) != 0 || (mayBeSystem && !_ending.IsCancellationRequested && !main.HoldsShutdown))
             {
-                // The system would stop turning off when a program says no. An idle AgentGrid stops its node after the window has gone.
+                // The system would stop turning off when a program says no. An idle AgentGrid stops its node after its window has closed.
                 return;
             }
 
@@ -246,6 +264,7 @@ internal sealed class App : Application, IDisposable
             args.Cancel = true;
             _ = StopAsync(desktop, main, restarts: false);
         };
+        desktop.Exit += (_, _) => Finish();
         window.Show();
         _ = WatchAsync(desktop, main, local, presence, restart);
         if (Began == ProgramStart.Trial)

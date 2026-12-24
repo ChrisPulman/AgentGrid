@@ -53,6 +53,23 @@ internal static class HostAddresses
                 && (numbers[1] & PrivateMask) == PrivateBits);
     }
 
+    /// <summary>Checks whether this machine has an address at the moment. A laptop loses the ones of the office on its way home.</summary>
+    /// <param name="address">The address.</param>
+    /// <returns>Whether a program can listen on it.</returns>
+    internal static bool IsHere(IPAddress address)
+    {
+        using var probe = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+        try
+        {
+            probe.Bind(new IPEndPoint(address, 0));
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Finds the address of this machine in the network of Tailscale. It stays the same.</summary>
     /// <returns>The address, or an empty string when the machine is not connected.</returns>
     internal static string FindPrivate()

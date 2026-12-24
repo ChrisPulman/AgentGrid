@@ -138,10 +138,24 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         IsAtChosenAddress = problem == SocketError.Success;
     }
 
-    /// <summary>Tells the peers when this machine has other addresses than before.</summary>
+    /// <summary>Listens for the programs of this machine when the machine has lost the chosen address. The node looks for that from time to time.</summary>
+    internal void LeaveMissingAddress()
+    {
+        if (_closed is null && _listener.LocalEndpoint is IPEndPoint current && !HostAddresses.IsHere(current.Address)
+            && Open(new(IPAddress.Loopback, current.Port)) == SocketError.Success)
+        {
+            IsAtChosenAddress = false;
+        }
+    }
+
+    /// <summary>Tells the peers when this machine has other addresses than before. One that is missing at the moment stays on the list.</summary>
     internal void UpdateAddresses()
     {
-        var addresses = HostAddresses.Find((_closed ?? (IPEndPoint)_listener.LocalEndpoint).Address.ToString(), node.Settings.Current.IsPrivate);
+        var chosen = node.Settings.Current.Address;
+        var listening = (_closed ?? (IPEndPoint)_listener.LocalEndpoint).Address;
+        var isMissing = !IsAtChosenAddress && IPAddress.IsLoopback(listening) && IPAddress.TryParse(chosen, out var wanted) && !HostAddresses.IsHere(wanted);
+        var address = isMissing ? chosen : listening.ToString();
+        var addresses = HostAddresses.Find(address, node.Settings.Current.IsPrivate);
         if (!node.Addresses.Value.AsSpan().SequenceEqual(addresses))
         {
             node.Addresses.Value = addresses;

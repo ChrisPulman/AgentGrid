@@ -40,11 +40,17 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
     /// <summary>Ends when the program has to stop and start again.</summary>
     private readonly TaskCompletionSource _requested = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>Whether the user had begun something when they asked for the other version, or <see langword="null"/> when they have not asked.</summary>
+    private bool? _hadDraft;
+
     /// <summary>Gets the path of this program.</summary>
     public static string Program => _path;
 
     /// <summary>Gets a task that ends when the program has to stop and start again.</summary>
     public Task Requested => _requested.Task;
+
+    /// <summary>Gets a value indicating whether the user has asked for the other version.</summary>
+    public bool IsAsked { get; private set; }
 
     /// <summary>Gets a value indicating whether another version is in the place of this program.</summary>
     public bool IsReplaced => isReplaced();
@@ -100,6 +106,27 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
     /// <summary>Asks the program to start again.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Request() => _ = _requested.TrySetResult();
+
+    /// <summary>Starts the program again because the user wants that. It does not matter then that they use the window.</summary>
+    internal void Ask()
+    {
+        IsAsked = true;
+        Request();
+    }
+
+    /// <summary>Checks whether the window may close now. Nobody loses what they have begun after they asked for the other version, or when they did not ask.</summary>
+    /// <param name="presence">Knows whether somebody uses the window.</param>
+    /// <returns>Whether it may.</returns>
+    internal bool CanStop(Presence presence)
+    {
+        if (!IsAsked)
+        {
+            return presence.IsAway;
+        }
+
+        _hadDraft ??= presence.HasDraft();
+        return _hadDraft.Value || !presence.HasDraft();
+    }
 
     /// <summary>Waits until another version is there.</summary>
     /// <param name="replaced">Ends when the node inside this program has to make room, or never when another program runs the node.</param>

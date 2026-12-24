@@ -12,7 +12,7 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="timeProvider">The clock.</param>
 internal sealed class UpdateQueue(Task<UpdateLibrary?> library, TimeProvider timeProvider) : IDisposable
 {
-    /// <summary>How long to wait before a host that did not answer is asked again.</summary>
+    /// <summary>How long to wait before a host that did not answer or has refused is asked again.</summary>
     private static readonly TimeSpan _pause = TimeSpan.FromMinutes(15);
 
     /// <summary>The hosts that wait.</summary>
@@ -96,9 +96,8 @@ internal sealed class UpdateQueue(Task<UpdateLibrary?> library, TimeProvider tim
                     continue;
                 }
 
-                if (!await host.SendAsync(source, wish, _stop.Token) || host.Status.State == UpdateState.Refused)
+                if (!await host.SendAsync(source, wish, _stop.Token))
                 {
-                    // The owner of a host that refuses may change their mind.
                     _ = RepeatAsync(host);
                 }
             }

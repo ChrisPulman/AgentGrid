@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -269,6 +270,11 @@ internal sealed class NodeHost : IAsyncDisposable
     internal static async Task<string> CheckAsync(string folder)
     {
         var endpoint = ReadEndpoint(folder);
+        if (!HostAddresses.IsHere(IPAddress.Parse(endpoint.Hosts[0])))
+        {
+            return $"This computer does not have the address {endpoint.Hosts[0]} at the moment, so no other computer can use the code. Choose another address for AgentGrid, or wait until it is back.";
+        }
+
         return await AnswersAsync(endpoint).ConfigureAwait(false)
             ? string.Empty
             : $"No AgentGrid node answers on port {endpoint.Port} of this computer, so the code does not work yet. Start AgentGrid here, or start it again when you have changed the port.";
@@ -386,6 +392,7 @@ internal sealed class NodeHost : IAsyncDisposable
 
             if (Volatile.Read(ref _settling) > 0 && Interlocked.Decrement(ref _settling) == 0)
             {
+                _server.LeaveMissingAddress();
                 _server.UpdateAddresses();
             }
 

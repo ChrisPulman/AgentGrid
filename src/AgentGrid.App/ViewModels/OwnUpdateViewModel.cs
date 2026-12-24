@@ -41,7 +41,7 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
         var version = ProgramVersion.Shorten(status.Version);
         (Text, Action) = status.State switch
         {
-            _ when restart.Requested.IsCompleted => ("AgentGrid starts again as soon as the node of this computer is ready.", RestartAction),
+            _ when restart.IsAsked => ("AgentGrid starts again as soon as the node of this computer is ready and nothing new waits in your prompt.", RestartAction),
             _ when restart.IsReplaced => ("Another version of AgentGrid is installed. It starts when you have not used this window for a while.", RestartAction),
             UpdateState.Asking => ($"AgentGrid {version} is ready to be installed.", "Install"),
             UpdateState.Waiting when local is { IsEmbedded: true } && status.Problem.Length == 0 =>
@@ -57,7 +57,7 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
     {
         if (restart.IsReplaced || host is null || local is null)
         {
-            restart.Request();
+            restart.Ask();
             IsReady = false;
             Refresh();
             return;
@@ -71,7 +71,8 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
             var (isDone, text) = await local.RunProgram(["update"]);
             if (isDone && restart.IsReplaced)
             {
-                restart.Request();
+                restart.Ask();
+                Refresh();
                 return;
             }
 
