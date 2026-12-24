@@ -1,0 +1,214 @@
+# Builds the native programs, signs the Windows programs, libraries and installers with SafeSign, and publishes a release.
+# docs/release.md explains the secrets and how to publish the release with WinGet.
+name: ReleaseBuild
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The new version, such as 1.2.3'
+        required: true
+        type: string
+      publish:
+        description: 'Publish the release. Without this, the signed files are only kept with the run.'
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: 1
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  check:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check that the version is new and has three numbers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Windows installers need a version with three numbers, such as 1.2.3."
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --silent 2>/dev/null; then
+            echo "::error::Version $VERSION has already been released."
+            exit 1
+          fi
+
+  build:
+    name: ${{ matrix.runtime }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            runtime: win-x64
+          - os: windows-11-arm
+            runtime: win-arm64
+          - os: ubuntu-latest
+            runtime: linux-x64
+          - os: ubuntu-24.04-arm
+            runtime: linux-arm64
+          - os: macos-latest
+            runtime: osx-arm64
+    env:
+      MinVerVersionOverride: ${{ inputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build AgentGrid.slnx -c Release
+
+      - name: Test
+        run: dotnet test --project tests/AgentGrid.Tests -c Release --no-build
+
+      - name: Publish native programs
+        run: dotnet run build/publish.cs ${{ matrix.runtime }}
+
+      - name: Check the native node
+        run: ./artifacts/${{ matrix.runtime }}/agentgrid-node help
+
+      # The Windows programs are packed after they are signed.
+      - name: Pack for Linux and macOS
+        if: runner.os != 'Windows'
+        run: dotnet run build/package.cs ${{ matrix.runtime }} "$VERSION"
+
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ runner.os == 'Windows' && 'programs' || 'packages' }}-${{ matrix.runtime }}
+          path: |
+            artifacts/${{ runner.os == 'Windows' && matrix.runtime || 'release' }}
+            !artifacts/**/*.pdb
+          if-no-files-found: error
+
+  sign:
+    name: Sign and pack
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    environment: release
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore SafeSign
+        run: dotnet tool restore
+
+      - name: Download the x64 programs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: programs-win-x64
+          path: artifacts/win-x64
+
+      - name: Download the arm64 programs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: programs-win-arm64
+          path: artifacts/win-arm64
+
+      - name: Download the packages for Linux and macOS
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: artifacts/release
+
+      - name: Sign the programs and libraries
+        env:
+          CERTUM_USER_ID: ${{ secrets.CERTUM_USER_ID }}
+          CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
+          CERTUM_CERT_FINGERPRINT: ${{ secrets.CERTUM_CERT_FINGERPRINT }}
+        run: dotnet run build/sign.cs artifacts/win-x64 artifacts/win-arm64
+
+      - name: Create the installers
+        run: |
+          dotnet run build/package.cs win-x64 "$VERSION"
+          dotnet run build/package.cs win-arm64 "$VERSION"
+
+      - name: Sign the installers
+        env:
+          CERTUM_USER_ID: ${{ secrets.CERTUM_USER_ID }}
+          CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
+          CERTUM_CERT_FINGERPRINT: ${{ secrets.CERTUM_CERT_FINGERPRINT }}
+        run: dotnet run build/sign.cs artifacts/release
+
+      - name: Install, update and remove
+        run: |
+          dotnet run build/package.cs win-x64 0.0.1 artifacts/older
+          dotnet run build/check-installer.cs "artifacts/older/AgentGrid-0.0.1-x64.msi" "artifacts/release/AgentGrid-$VERSION-x64.msi"
+
+      - name: Describe the release for WinGet
+        run: dotnet run build/winget.cs "$VERSION"
+
+      - name: Write the checksums
+        working-directory: artifacts/release
+        run: sha256sum --binary * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt .
+
+      - name: Upload the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: artifacts/release
+          if-no-files-found: error
+
+      - name: Upload the WinGet files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget
+          path: artifacts/winget
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    if: inputs.publish
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the release
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AgentGrid $VERSION" --generate-notes

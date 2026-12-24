@@ -273,6 +273,8 @@ dotnet run build/publish.cs win-x64
 
 The first command selects the current runtime. Output goes to `artifacts/<runtime>/` and contains both `AgentGrid` and `agentgrid-node`. CI publishes `win-x64`, `linux-x64` and `osx-arm64` on their matching systems. This is executable publishing; the solution is not currently distributed as NuGet packages.
 
+See [Release](docs/release.md) for the signed installers and WinGet.
+
 To run the message-processing benchmarks:
 
 ```text

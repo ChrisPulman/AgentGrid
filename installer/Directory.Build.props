@@ -1,0 +1,3 @@
+<Project>
+  <!-- The installer is no C# project, so the settings and analyzers of the solution do not apply to it. -->
+</Project>

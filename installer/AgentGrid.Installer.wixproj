@@ -1,0 +1,9 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputName>AgentGrid-$(ProductVersion)-$(Platform)</OutputName>
+    <InstallerPlatform>$(Platform)</InstallerPlatform>
+    <DefineConstants>ProductVersion=$(ProductVersion);Programs=$(Programs)</DefineConstants>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+</Project>
