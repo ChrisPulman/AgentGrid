@@ -136,6 +136,9 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <summary>Gets a task that ends when the program has to stop the node and start again, because another version takes over.</summary>
     public Task Replaced => _services.Updates.Ready;
 
+    /// <summary>Gets a value indicating whether masters can connect. This computer may not have the address at the moment that its owner has chosen.</summary>
+    public bool IsListening => _server.IsListening;
+
     /// <summary>Gets a value indicating whether no agent works or waits.</summary>
     public bool IsIdle => _services.Scheduler.IsIdle;
 
@@ -229,7 +232,7 @@ internal sealed class NodeHost : IAsyncDisposable
 
             return false;
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return true;
         }

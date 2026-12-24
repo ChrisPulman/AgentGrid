@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using AgentGrid.Core.Security;
+using AgentGrid.Core.Updates;
 using AgentGrid.Engine.Settings;
 
 namespace AgentGrid.Engine.Updates;
@@ -35,7 +36,7 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
     /// <summary>The file that records a replacement.</summary>
     private readonly string _journalPath = Path.Combine(Path.GetDirectoryName(program)!, WorkName, "journal.json");
 
-    /// <summary>The file that remembers a version that did not work.</summary>
+    /// <summary>The file that remembers the versions that did not work.</summary>
     private readonly string _failurePath = Path.Combine(Path.GetDirectoryName(program)!, WorkName, "failed.json");
 
     /// <summary>Gets the name of the node program.</summary>
@@ -79,18 +80,27 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
         }
     }
 
-    /// <summary>Loads the version that did not work here.</summary>
-    /// <returns>The version, or <see langword="null"/>.</returns>
+    /// <summary>Loads the versions that did not work here.</summary>
+    /// <returns>The versions.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal UpdateFailure? LoadFailure() => Load(_failurePath, EngineJsonContext.Default.UpdateFailure);
+    internal UpdateFailure[] LoadFailures() => Load(_failurePath, EngineJsonContext.Default.UpdateFailureArray) ?? [];
 
-    /// <summary>Remembers a version that did not work.</summary>
+    /// <summary>Remembers a version that did not work, as far as the disk allows it.</summary>
     /// <param name="version">The version.</param>
     /// <param name="problem">What was wrong.</param>
     internal void SaveFailure(string version, string problem)
     {
-        PrivateFile.CreateFolder(WorkPath);
-        Save(_failurePath, new(version, problem, timeProvider.GetUtcNow()), EngineJsonContext.Default.UpdateFailure);
+        try
+        {
+            PrivateFile.CreateFolder(WorkPath);
+            var others = Array.FindAll(LoadFailures(), failure => failure.Version != version);
+            Save(_failurePath, [.. others, new(version, problem, timeProvider.GetUtcNow())], EngineJsonContext.Default.UpdateFailureArray);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A full disk must not end the work of the node. The version is tried again then.
+            System.Diagnostics.Debug.WriteLine(exception.Message);
+        }
     }
 
     /// <summary>Looks at the last update before the program does anything else. Only the program that runs the node calls this, once.</summary>
@@ -152,6 +162,11 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
             throw new IOException("The last update is not finished yet.");
         }
 
+        if (!File.Exists(Path.Combine(NextPath, UpdatePackage.FileName)))
+        {
+            throw new IOException("The new version is not complete.");
+        }
+
         var files = List(NextPath);
         var journal = new UpdateJournal(
             UpdatePhase.Switching,
@@ -176,13 +191,15 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
         }
 
         await using var gate = await LockAsync().ConfigureAwait(false);
-        if (Load(_journalPath, EngineJsonContext.Default.UpdateJournal) is not { Phase: UpdatePhase.Trial })
+        if (Load(_journalPath, EngineJsonContext.Default.UpdateJournal) is not { Phase: UpdatePhase.Trial } journal)
         {
             return;
         }
 
+        // What was wrong with older versions does not matter any more.
+        var newer = Array.FindAll(LoadFailures(), failure => ReleaseVersion.IsNewer(failure.Version, journal.Version));
+        Save(_failurePath, newer, EngineJsonContext.Default.UpdateFailureArray);
         File.Delete(_journalPath);
-        File.Delete(_failurePath);
         CleanUp();
     }
 
@@ -267,7 +284,7 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void Save<T>(string path, T value, JsonTypeInfo<T> type) => PrivateFile.Write(path, JsonSerializer.SerializeToUtf8Bytes(value, type));
 
-    /// <summary>Moves a file. Windows does not let it take the place of a running program, so there the caller moves that away first.</summary>
+    /// <summary>Moves a file. On Linux and macOS it can take the place of a running program.</summary>
     /// <param name="source">The file.</param>
     /// <param name="target">Its new place.</param>
     /// <returns>A task that ends when the file is there.</returns>
@@ -278,6 +295,60 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
             return Task.FromResult(true);
         },
         CancellationToken.None).ConfigureAwait(false);
+
+    /// <summary>Lets a file take the place of another one, which is kept. Windows leaves no program in that place in between, so both steps follow each other at once or not at all.</summary>
+    /// <param name="next">The file.</param>
+    /// <param name="current">The place.</param>
+    /// <param name="away">Where the other one goes.</param>
+    /// <returns>A task that ends when the file is there.</returns>
+    private static async Task SwapAsync(string next, string current, string away) => _ = await Persistence.RunAsync(
+        () =>
+        {
+            Swap(next, current, away);
+            return Task.FromResult(true);
+        },
+        CancellationToken.None).ConfigureAwait(false);
+
+    /// <summary>Tries that once. When it does not work, for example because a virus scanner reads the file, the old one is back.</summary>
+    /// <param name="next">The file.</param>
+    /// <param name="current">The place.</param>
+    /// <param name="away">Where the other one goes.</param>
+    private static void Swap(string next, string current, string away)
+    {
+        if (File.Exists(current) && !File.Exists(away))
+        {
+            File.Move(current, away);
+        }
+
+        try
+        {
+            File.Move(next, current);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            if (!File.Exists(current) && File.Exists(away))
+            {
+                File.Move(away, current);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>Copies a program that still has to be there, and makes sure that the copy survives a power cut.</summary>
+    /// <param name="source">The program.</param>
+    /// <param name="target">The copy. Its name appears only when it is complete.</param>
+    private static void Keep(string source, string target)
+    {
+        var part = $"{target}.part";
+        File.Copy(source, part, overwrite: true);
+        using (var copy = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            RandomAccess.FlushToDisk(copy.SafeFileHandle);
+        }
+
+        File.Move(part, target);
+    }
 
     /// <summary>Puts the names of new files in the order in which they are installed. As long as the node program is the old one, it can still finish or take back the rest.</summary>
     /// <param name="folder">The folder with the files.</param>
@@ -361,19 +432,16 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
             return;
         }
 
+        if (OperatingSystem.IsWindows())
+        {
+            await SwapAsync(next, current, old).ConfigureAwait(false);
+            return;
+        }
+
         if (File.Exists(current) && !File.Exists(old))
         {
-            if (OperatingSystem.IsWindows())
-            {
-                await MoveAsync(current, old).ConfigureAwait(false);
-            }
-            else
-            {
-                // A copy leaves no moment without a program, and the name appears only when the copy is complete.
-                var part = $"{old}.part";
-                File.Copy(current, part, overwrite: true);
-                File.Move(part, old);
-            }
+            // A copy leaves no moment without a program.
+            Keep(current, old);
         }
 
         await MoveAsync(next, current).ConfigureAwait(false);
@@ -401,14 +469,13 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
         {
             var (current, old) = (Path.Combine(Location, name), Path.Combine(WorkPath, journal.Previous, name));
             var isNew = Array.IndexOf(journal.Added, name) >= 0 && !File.Exists(Path.Combine(NextPath, name));
-            if (File.Exists(current) && (isNew || (File.Exists(old) && OperatingSystem.IsWindows())))
-            {
-                await MoveAsync(current, Path.Combine(bin, name)).ConfigureAwait(false);
-            }
-
             if (File.Exists(old))
             {
-                await MoveAsync(old, current).ConfigureAwait(false);
+                await (OperatingSystem.IsWindows() ? SwapAsync(old, current, Path.Combine(bin, name)) : MoveAsync(old, current)).ConfigureAwait(false);
+            }
+            else if (isNew && File.Exists(current))
+            {
+                await MoveAsync(current, Path.Combine(bin, name)).ConfigureAwait(false);
             }
         }
 

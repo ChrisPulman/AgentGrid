@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Net.Sockets;
 using AgentGrid.Node.Service;
 
 namespace AgentGrid.Node;
@@ -10,7 +11,7 @@ namespace AgentGrid.Node;
 internal static class Program
 {
     /// <summary>The exit code of a command that failed.</summary>
-    private const int Failure = 1;
+    internal const int Failure = 1;
 
     /// <summary>Runs a command.</summary>
     /// <param name="args">The command and its options.</param>
@@ -69,6 +70,6 @@ internal static class Program
     /// <param name="exception">The exception.</param>
     /// <returns>Whether it is.</returns>
     private static bool IsExpected(Exception exception) => exception is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException
-        or System.Net.Sockets.SocketException or System.ComponentModel.Win32Exception
+        or SocketException or System.ComponentModel.Win32Exception
         or System.Security.Authentication.AuthenticationException or System.Security.Cryptography.CryptographicException;
 }

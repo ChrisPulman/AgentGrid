@@ -27,6 +27,9 @@ internal sealed class HostUpdateViewModel(NodeLink link, Action<HostUpdateViewMo
     /// <summary>The version that this program can send, or an empty string.</summary>
     private string _offered = string.Empty;
 
+    /// <summary>Whether this program is updating the host at the moment.</summary>
+    private bool _isBusy;
+
     /// <summary>Gets a value indicating whether the host is connected and has an older version than this program can send.</summary>
     public bool IsOutdated { get; private set => Set(ref field, value); }
 
@@ -91,7 +94,7 @@ internal sealed class HostUpdateViewModel(NodeLink link, Action<HostUpdateViewMo
             ShowStatus(status);
             return status;
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or OperationCanceledException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or OperationCanceledException)
         {
             ShowProblem(exception.Message);
             return null;
@@ -139,26 +142,25 @@ internal sealed class HostUpdateViewModel(NodeLink link, Action<HostUpdateViewMo
         }
 
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _gone.Token);
-        (CanStart, CanRetry) = (false, false);
+        (_isBusy, CanStart, CanRetry) = (true, false, false);
         Text = $"Getting AgentGrid {library.Version} ready for this computer…";
         var progress = new Progress<double>(ShowProgress);
         try
         {
             var status = await UpdateSender.SendAsync(link, new(wish, library.Package.Content), library.Package, library.OpenAsync, Report, ending.Token);
-            IsSending = false;
+            (_isBusy, IsSending) = (false, false);
             ShowAnswer(status);
             return true;
         }
         catch (InvalidOperationException exception) when (exception.Message == HostCalls.UnknownCall)
         {
-            IsSending = false;
-            IsUnable = true;
+            (_isBusy, IsSending, IsUnable) = (false, false, true);
             ShowProblem($"AgentGrid {_version} cannot be updated from here yet. Install AgentGrid {library.Version} on that computer once. It gets every later version by itself.");
             return true;
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or OperationCanceledException)
         {
-            IsSending = false;
+            (_isBusy, IsSending) = (false, false);
             ShowProblem($"AgentGrid {library.Version} was not sent. {(exception is OperationCanceledException ? "It took too long." : exception.Message)}");
             return ending.IsCancellationRequested;
         }
@@ -166,24 +168,24 @@ internal sealed class HostUpdateViewModel(NodeLink link, Action<HostUpdateViewMo
         void Report(long sent, long total) => ((IProgress<double>)progress).Report(total == 0 ? Full : Math.Floor(Full * sent / total));
     }
 
-    /// <summary>Shows what the host says about its update.</summary>
-    /// <param name="status">How far it is.</param>
+    /// <summary>Shows how far the update is.</summary>
+    /// <param name="status">What the host says.</param>
     internal void ShowStatus(UpdateStatus status)
     {
         Status = status;
-        if (IsSending)
+        if (_isBusy || IsSending)
         {
             return;
         }
 
         var version = ProgramVersion.Shorten(status.Version);
-        CanStart = IsOutdated && status.State == UpdateState.None;
+        CanStart = IsOutdated && status.State is UpdateState.None or UpdateState.Receiving;
         CanHurry = status.State == UpdateState.Waiting;
         CanRetry = IsOutdated && status.State is UpdateState.Failed or UpdateState.Refused;
         Text = status.State switch
         {
             UpdateState.None => IsOutdated ? $"AgentGrid {_offered} is available for this computer." : string.Empty,
-            UpdateState.Receiving => $"AgentGrid {version} is on its way.",
+            UpdateState.Receiving => $"The computer waits for the files of AgentGrid {version}.",
             UpdateState.Checking => $"The computer tries AgentGrid {version}.",
             UpdateState.Waiting when status.Problem.Length > 0 => status.Problem,
             UpdateState.Waiting => $"The computer changes to AgentGrid {version} when no agent works on it.",

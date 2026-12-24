@@ -24,7 +24,7 @@ internal sealed class ServiceUpdate(string userSid)
     private static readonly TimeSpan _trialTime = TimeSpan.FromSeconds(60);
 
     /// <summary>The programs of the service.</summary>
-    private readonly ProgramFolder _program = new(Restart.Program, TimeProvider.System);
+    private readonly ProgramFolder _program = new(Restart.Location, TimeProvider.System);
 
     /// <summary>How often the node of a new version has stopped.</summary>
     private int _stops;

@@ -95,7 +95,11 @@ internal static class UpdateCommand
         }
 
         var stage = ServiceUpdate.FindStage(new SecurityIdentifier(userSid).Value);
-        var program = new ProgramFolder(Restart.Program, TimeProvider.System);
+        var program = new ProgramFolder(Restart.Location, TimeProvider.System);
+
+        // An installation that was interrupted is finished or taken back first. Only an administrator can do that here.
+        _ = await program.BeginAsync().ConfigureAwait(false);
+        await program.ConfirmAsync().ConfigureAwait(false);
         var package = await UpdateStage.ReadAsync(UpdateTrust.BuiltIn, Open, CancellationToken.None).ConfigureAwait(false);
         await UpdateStage.InstallAsync(program, package, Open, CancellationToken.None).ConfigureAwait(false);
 

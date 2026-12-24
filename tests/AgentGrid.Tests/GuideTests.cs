@@ -18,7 +18,7 @@ namespace AgentGrid.Tests;
 internal sealed class GuideTests
 {
     /// <summary>A height that shows a whole settings page.</summary>
-    private const int TallWindow = 1190;
+    private const int TallWindow = 1230;
 
     /// <summary>A height that shows one step of the connection.</summary>
     private const int StepWindow = 385;

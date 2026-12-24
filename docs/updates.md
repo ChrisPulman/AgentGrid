@@ -9,7 +9,7 @@ You update AgentGrid on the computer you work at. It brings the new version to e
 1. The master connects to a host and compares the versions. A host with an older one gets the signed list of files of the new version.
 2. The host checks the signature and asks for the files it does not have. The master sends them over the connection of the grid, so the host needs no internet access. A transfer that breaks off goes on with the next connection.
 3. The host checks every file, then tries the new programs with a copy of its settings, while the old ones still work.
-4. It waits until no agent works, and until nobody uses the AgentGrid window on that computer. Work from others waits after some time, so that a busy host gets its update too. **Update now** stops the agents instead.
+4. It waits until no agent works, and until nobody uses the AgentGrid window on that computer. Work from others waits after some time, so that a busy host gets its update too. **Update now** stops the agents instead. When AgentGrid is closed before that, it installs the version on its way out.
 5. It replaces its programs and starts again. The master connects again by itself, and tasks go on.
 6. The new version has one minute to prove that it works. If it stops three times or does not answer, the old version comes back, and the master shows why. That version is not tried again until you choose **Try again**.
 
@@ -18,11 +18,13 @@ Computers that only help are updated first, one after the other, and the ones wi
 | Situation | What happens |
 | --- | --- |
 | The host is off or offline | It gets the version when it connects again. |
+| A transfer broke off and automatic updates are off | **Settings → Computers** offers **Update** again, which sends only what is missing. |
+| The computer has lost the address that its owner chose for the node | The node starts, waits for the address, and proves the new version once it is there. |
 | The host is newer than the master | It keeps its version. A host never goes back to an older version of a master. |
 | Two masters have different versions | The newer one counts. |
 | The power fails in the middle | The next start finishes the change or takes it back. |
 | The versions cannot talk to each other | The host takes the update, but no work until it is done. |
-| The new version does not work on a host | The host keeps the old one and says what was wrong. |
+| The new version does not work on a host | The host goes back to the old one and says what was wrong. It remembers every version that failed until a newer one works. |
 
 ## Where the files come from
 

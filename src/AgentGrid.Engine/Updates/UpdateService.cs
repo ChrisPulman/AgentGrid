@@ -50,8 +50,8 @@ internal sealed class UpdateService(
     /// <summary>The version on its way.</summary>
     private UpdateJob? _job;
 
-    /// <summary>The last version that did not work.</summary>
-    private UpdateFailure? _failure = setup?.Program.LoadFailure();
+    /// <summary>The versions that did not work.</summary>
+    private UpdateFailure[] _failures = setup?.Program.LoadFailures() ?? [];
 
     /// <summary>Since when the update waits for the agents, as a timestamp, or zero.</summary>
     private long _waitingSince;
@@ -95,7 +95,7 @@ internal sealed class UpdateService(
             if (_job is { } job && (package is null || !ReleaseVersion.IsNewer(package.Version, job.Package.Version)))
             {
                 Encourage(job, offer.Wish, isOwner);
-                return _status.Value;
+                return Describe(job, setup.Route);
             }
 
             if (package is null || !ReleaseVersion.IsNewer(package.Version, ProgramVersion.Current))
@@ -126,6 +126,9 @@ internal sealed class UpdateService(
         {
             var wasHolding = _isHolding;
             _isHolding = false;
+
+            // Only a version that is still wanted, complete and checked at the last look may be installed when the host stops.
+            _next = string.Empty;
             if (setup.Program.IsReplaced)
             {
                 // The owner or an installer was faster. What runs here is not what is installed.
@@ -148,7 +151,14 @@ internal sealed class UpdateService(
     /// <returns>A task that ends when the program can start again.</returns>
     internal async Task FinishAsync()
     {
-        if (setup is null || _next.Length == 0 || setup.Route != UpdateRoute.InPlace)
+        if (setup is null || _next.Length == 0 || setup.Route != UpdateRoute.InPlace || setup.Program.IsReplaced)
+        {
+            return;
+        }
+
+        // The owner may have changed their mind a moment ago.
+        _ = owner.Reload();
+        if (_job is not { } job || !IsAllowed(job))
         {
             return;
         }
@@ -179,6 +189,26 @@ internal sealed class UpdateService(
         job.Attempts = 0;
         job.NotBefore = default;
     }
+
+    /// <summary>Tells how far a version is that was on its way before.</summary>
+    /// <param name="job">The version.</param>
+    /// <param name="route">Who replaces the programs.</param>
+    /// <returns>The status. When the owner has agreed and the host still asks, it needs an administrator.</returns>
+    private UpdateStatus Describe(UpdateJob job, UpdateRoute route)
+    {
+        var goesOn = _status.Value.State == UpdateState.Asking && route != UpdateRoute.Owner && (job.Wish & UpdateWish.Approve) != UpdateWish.None;
+        return goesOn ? new(UpdateState.Waiting, job.Package.Version, string.Empty, []) : _status.Value;
+    }
+
+    /// <summary>Checks whether the owner of this host lets a version in.</summary>
+    /// <param name="job">The version.</param>
+    /// <returns>Whether they do.</returns>
+    private bool IsAllowed(UpdateJob job) => owner.Current.Updates switch
+    {
+        UpdateChoice.Never => false,
+        UpdateChoice.Ask => (job.Wish & UpdateWish.Approve) != UpdateWish.None,
+        _ => true,
+    };
 
     /// <summary>Checks whether this host wants a newer version, and which files it needs.</summary>
     /// <param name="package">The version.</param>
@@ -229,8 +259,8 @@ internal sealed class UpdateService(
     private UpdateFailure? FindFailure(string version)
     {
         // The service does not always know which version it could not read. Such a failure counts for a while.
-        var isRecent = _failure is { Version.Length: 0 } failure && timeProvider.GetUtcNow() - failure.At < _pause;
-        return isRecent || _failure?.Version == version ? _failure : null;
+        var limit = timeProvider.GetUtcNow() - _pause;
+        return Array.Find(_failures, failure => failure.Version == version || (failure.Version.Length == 0 && failure.At > limit));
     }
 
     /// <summary>Tells the masters how far the update is.</summary>
@@ -265,7 +295,7 @@ internal sealed class UpdateService(
             return;
         }
 
-        if (options.Program.IsOnTrial)
+        if (options.Route != UpdateRoute.Owner && options.Program.IsOnTrial)
         {
             _ = Publish(UpdateState.Waiting, version, "The host still checks the version it has just installed.");
             return;
@@ -289,7 +319,7 @@ internal sealed class UpdateService(
             job.IsChecked = true;
         }
 
-        if ((job.Wish & UpdateWish.Approve) == UpdateWish.None && owner.Current.Updates == UpdateChoice.Ask)
+        if (!IsAllowed(job))
         {
             _ = Publish(UpdateState.Asking, version, "The owner of this host has to agree.");
             return;
@@ -340,7 +370,7 @@ internal sealed class UpdateService(
             return;
         }
 
-        _failure = new(job.Package.Version, problem, timeProvider.GetUtcNow());
+        _failures = [.. Array.FindAll(_failures, failure => failure.Version != job.Package.Version), new(job.Package.Version, problem, timeProvider.GetUtcNow())];
         _job = null;
         _ = Publish(UpdateState.Failed, job.Package.Version, problem);
         if (setup!.Route == UpdateRoute.InPlace)

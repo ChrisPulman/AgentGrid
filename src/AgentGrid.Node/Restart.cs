@@ -5,6 +5,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using AgentGrid.Engine.Updates;
 
 namespace AgentGrid.Node;
 
@@ -17,11 +18,14 @@ internal static partial class Restart
     /// <summary>Tells a program in a terminal that the one before it is still there and starts the next one.</summary>
     private const string WatchedVariable = "AGENTGRID_WATCHED";
 
+    /// <summary>How long to wait before a new version that has crashed is started again.</summary>
+    private static readonly TimeSpan _pause = TimeSpan.FromSeconds(1);
+
     /// <summary>The program. Linux forgets the path of a program once another file has its place, so it is read at the start.</summary>
     private static readonly string _program = Environment.ProcessPath!;
 
     /// <summary>Gets the path of this program.</summary>
-    public static string Program => _program;
+    public static string Location => _program;
 
     /// <summary>Starts the program again with the same arguments.</summary>
     /// <param name="args">The arguments.</param>
@@ -62,10 +66,18 @@ internal static partial class Restart
             start.Environment[WatchedVariable] = "1";
             using var process = Process.Start(start)!;
             var status = await process.WaitForExitStatusAsync(CancellationToken.None).ConfigureAwait(false);
-            if (status.ExitCode != ExitCode)
+            if (status.ExitCode == ExitCode)
+            {
+                continue;
+            }
+
+            // A new version that crashes is started again until it gives up and brings the old one back.
+            if (status.ExitCode is 0 or Program.Failure || !new ProgramFolder(_program, TimeProvider.System).IsOnTrial)
             {
                 return status.ExitCode;
             }
+
+            await Task.Delay(_pause).ConfigureAwait(false);
         }
     }
 }

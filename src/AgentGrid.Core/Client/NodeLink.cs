@@ -416,7 +416,13 @@ internal sealed class NodeLink(
 
             case MessageKind.Update:
                 {
-                    _update.Value = WireCodec.ReadUpdate(payload);
+                    // The host may repeat this. That is no news, and must not hide what a master shows about its own part of the update.
+                    var status = WireCodec.ReadUpdate(payload);
+                    if (_update.Value is not { } known || status with { Missing = known.Missing } != known)
+                    {
+                        _update.Value = status;
+                    }
+
                     break;
                 }
 

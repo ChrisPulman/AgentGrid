@@ -65,7 +65,7 @@ internal sealed class UpdateUiTests
         var host = main.Hosts[0];
         await Wait.UntilAsync(() => host.Update.CanStart && host.Nodes.Count == 1 && host.Nodes[0].IsReady);
         await Assert.That(host.Update.Text).Contains("is available");
-        await Assert.That(node.Sent).IsEmpty();
+        await Assert.That(host.Update.Status).IsEqualTo(UpdateStatus.None);
         main.Settings.ShowHosts();
         await Pictures.SaveAsync(window, "update-available");
 
@@ -139,6 +139,62 @@ internal sealed class UpdateUiTests
         await Assert.That(node.Received.ToArray()).DoesNotContain(static kind => kind is not (MessageKind.Call or MessageKind.Ping));
     });
 
+    /// <summary>A computer whose answer cannot be read does not keep the others from their update.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task MalformedAnswerStopsNobody() => HeadlessApp.RunAsync(static async () =>
+    {
+        // The files of an earlier master did not arrive completely, so the user can start the update again.
+        await using var broken = new OlderNode { IsMalformed = true, Status = new(UpdateState.Receiving, TestPublisher.Newer, string.Empty, []) };
+        await using var node = new UpdatableNode();
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = await OpenAsync(broken, node, folder, themes);
+        var (first, second) = (main.Hosts[0].Update, main.Hosts[1].Update);
+        await Wait.UntilAsync(() => first is { CanStart: true, Status.State: UpdateState.Receiving } && second.CanStart);
+        await Assert.That(first.Text).Contains("waits for the files");
+
+        first.Start();
+        second.Start();
+        await Wait.UntilAsync(() => second.Status.State == UpdateState.Installing);
+        await Assert.That(first.Text).Contains("was not sent");
+        await Assert.That(first.CanRetry).IsTrue();
+        await node.Host.RunUntilAsync(CancellationToken.None);
+    });
+
+    /// <summary>When the user turns the automatic updates off, computers that still wait for their turn keep their version, except those the user has asked for.</summary>
+    /// <param name="isAsked">Whether the user has asked for the computer.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task WaitingHostsAreLeftAlone(bool isAsked) => HeadlessApp.RunAsync(async () =>
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var slow = new OlderNode { Gate = gate.Task };
+        await using var node = new UpdatableNode();
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = await OpenAsync(slow, node, folder, themes);
+        var (first, second) = (main.Hosts[0].Update, main.Hosts[1].Update);
+        await Wait.UntilAsync(() => first.CanStart && second.CanStart);
+        main.UpdatesHosts = true;
+        await Wait.UntilAsync(() => !slow.Offers.IsEmpty);
+        await Assert.That(second.Text).Contains("follows");
+        if (isAsked)
+        {
+            second.Start();
+        }
+
+        main.UpdatesHosts = false;
+        gate.SetResult();
+        await Wait.UntilAsync(() => first.Status.State == UpdateState.Checking);
+        await Wait.UntilAsync(() => isAsked ? second.Status.State == UpdateState.Installing : second.CanStart);
+        await Assert.That(second.Status.State == UpdateState.None).IsNotEqualTo(isAsked);
+    });
+
     /// <summary>The user of this computer sees that another version is ready, and starts the program again with it.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -204,6 +260,19 @@ internal sealed class UpdateUiTests
         var settings = new MasterStore(folder.Path).Load();
         await Assert.That(settings.Theme).IsEqualTo(ThemeChoice.Dark);
         await Assert.That(settings.UpdatesHosts).IsTrue();
+    }
+
+    /// <summary>Opens a master with two computers that it does not update by itself.</summary>
+    /// <param name="first">The first computer.</param>
+    /// <param name="second">The second one.</param>
+    /// <param name="folder">The folder for the master.</param>
+    /// <param name="themes">The theme.</param>
+    /// <returns>The master.</returns>
+    private static async Task<MainViewModel> OpenAsync(OlderNode first, UpdatableNode second, TestFolder folder, ThemeService themes)
+    {
+        var settings = new MasterSettings { Hosts = [Save(first.Endpoint, first.Id), Save(second.Remote, second.Settings.Id)], UpdatesHosts = false };
+        var library = Task.FromResult<UpdateLibrary?>(await CreateLibraryAsync(second, folder));
+        return new(new(folder.Path), settings, themes, null, AvaloniaScheduler.Instance, library);
     }
 
     /// <summary>Describes a paired computer.</summary>

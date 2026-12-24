@@ -64,7 +64,7 @@ internal sealed class WindowsNodeService(string userSid) : ServiceBase
     /// <exception cref="InvalidOperationException">Another process already runs the node.</exception>
     private async Task RunNodeAsync()
     {
-        var program = new ProgramFolder(Restart.Program, TimeProvider.System);
+        var program = new ProgramFolder(Restart.Location, TimeProvider.System);
         if (await program.BeginAsync().ConfigureAwait(false) == ProgramStart.Restart)
         {
             return;

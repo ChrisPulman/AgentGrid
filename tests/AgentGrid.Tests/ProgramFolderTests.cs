@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.Core.Updates;
 using AgentGrid.Engine.Updates;
 using AgentGrid.Tests.Fakes;
 
@@ -56,14 +57,14 @@ internal sealed class ProgramFolderTests
         await Assert.That(programs.IsOld()).IsTrue();
         var old = programs.Open();
         await Assert.That(await old.BeginAsync()).IsEqualTo(ProgramStart.Normal);
-        await Assert.That(old.LoadFailure()!.Version).IsEqualTo(TestPublisher.Newer);
+        await Assert.That(old.LoadFailures()[0].Version).IsEqualTo(TestPublisher.Newer);
 
         // Another version can come later.
         programs.Stage();
         await old.SwitchAsync("99.2.0");
         await programs.Open().ConfirmAsync();
         await Assert.That(programs.IsNew()).IsTrue();
-        await Assert.That(old.LoadFailure()).IsNull();
+        await Assert.That(old.LoadFailures()).IsEmpty();
     }
 
     /// <summary>A program that is told to stop before it could prove itself does not count against its version.</summary>
@@ -95,6 +96,8 @@ internal sealed class ProgramFolderTests
     [Arguments(4)]
     [Arguments(5)]
     [Arguments(6)]
+    [Arguments(7)]
+    [Arguments(8)]
     internal async Task SwitchIsFinishedAfterAPowerCut(int done)
     {
         using var programs = new TestPrograms();
@@ -116,6 +119,7 @@ internal sealed class ProgramFolderTests
     [Arguments(0)]
     [Arguments(1)]
     [Arguments(2)]
+    [Arguments(3)]
     internal async Task ReturnIsFinishedAfterAPowerCut(int done)
     {
         using var programs = new TestPrograms();
@@ -136,7 +140,7 @@ internal sealed class ProgramFolderTests
 
         await Assert.That(await programs.Open().BeginAsync()).IsEqualTo(ProgramStart.Restart);
         await Assert.That(programs.IsOld()).IsTrue();
-        await Assert.That(programs.Open().LoadFailure()!.Problem).IsEqualTo(Problem);
+        await Assert.That(programs.Open().LoadFailures()[0].Problem).IsEqualTo(Problem);
     }
 
     /// <summary>When somebody installs AgentGrid by hand in between, that version stays.</summary>
@@ -184,7 +188,62 @@ internal sealed class ProgramFolderTests
         await Assert.That(programs.IsOld()).IsTrue();
         await Assert.That(Directory.Exists(obstacle)).IsTrue();
         await Assert.That(await programs.Open().BeginAsync()).IsEqualTo(ProgramStart.Normal);
-        await Assert.That(programs.Open().LoadFailure()!.Version).IsEqualTo(TestPublisher.Newer);
+        await Assert.That(programs.Open().LoadFailures()[0].Version).IsEqualTo(TestPublisher.Newer);
+    }
+
+    /// <summary>Two masters with a different version each that does not work here do not make the host try them in turn for ever.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task EveryFailureIsRemembered()
+    {
+        const string Other = "99.2.0";
+        const string Good = "99.1.5";
+        using var programs = new TestPrograms();
+        programs.Program.SaveFailure(TestPublisher.Newer, "An older problem.");
+        programs.Program.SaveFailure(Other, Problem);
+        programs.Program.SaveFailure(TestPublisher.Newer, Problem);
+        await Assert.That(Array.ConvertAll(programs.Open().LoadFailures(), static failure => failure.Version)).IsEquivalentTo([Other, TestPublisher.Newer]);
+        await Assert.That(programs.Open().LoadFailures()[1].Problem).IsEqualTo(Problem);
+
+        // What was wrong with older versions does not matter once a newer one works.
+        programs.Stage();
+        await programs.Program.SwitchAsync(Good);
+        await programs.Open().ConfirmAsync();
+        await Assert.That(programs.Open().LoadFailures()).HasSingleItem();
+        await Assert.That(programs.Open().LoadFailures()[0].Version).IsEqualTo(Other);
+    }
+
+    /// <summary>While another program reads a new file, Windows cannot move it. The old program is back in its place until that works.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task ReaderDelaysTheSwitch()
+    {
+        using var programs = new TestPrograms();
+        programs.Stage();
+        Task work;
+        await using (new FileStream(Path.Combine(programs.Program.NextPath, ProgramFolder.NodeName), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            work = programs.Program.SwitchAsync(TestPublisher.Newer);
+            await Wait.UntilAsync(() => programs.Read(ProgramFolder.AppName) == TestPrograms.New);
+            await Wait.UntilAsync(() => work.IsCompleted || programs.Read(ProgramFolder.NodeName) == TestPrograms.Old);
+        }
+
+        await work;
+        await Assert.That(programs.IsNew()).IsTrue();
+    }
+
+    /// <summary>Files that are not complete never take the place of the programs.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task UnfinishedFilesAreNotInstalled()
+    {
+        using var programs = new TestPrograms();
+        programs.Stage();
+        File.Delete(Path.Combine(programs.Program.NextPath, UpdatePackage.FileName));
+
+        await Assert.That(async () => await programs.Program.SwitchAsync(TestPublisher.Newer)).Throws<IOException>().WithMessageContaining("not complete");
+        await Assert.That(programs.IsOld()).IsTrue();
+        await Assert.That(File.Exists(programs.Journal)).IsFalse();
     }
 
     /// <summary>Replaces files up to a moment, in the way the program does it.</summary>

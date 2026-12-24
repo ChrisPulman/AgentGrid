@@ -16,6 +16,12 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
     /// <summary>The argument for a program that takes over from one whose window was out of the way.</summary>
     internal const string Minimized = "--minimized";
 
+    /// <summary>How often a version may crash before nobody starts it any more. It has gone back to the old one before that, when it can.</summary>
+    private const int MaxAttempts = 6;
+
+    /// <summary>How long a program has to run until it is clear that it starts here.</summary>
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(30);
+
     /// <summary>How often to look for another version.</summary>
     private static readonly TimeSpan _interval = TimeSpan.FromSeconds(2);
 
@@ -34,17 +40,14 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
     /// <summary>Gets a value indicating whether another version is in the place of this program.</summary>
     public bool IsReplaced => isReplaced();
 
-    /// <summary>Starts the program that is in the place of this one now. It outlives this one.</summary>
+    /// <summary>Starts the program that is in the place of this one now, and stays until it is clear that it runs here. Nobody else would start it again after a crash.</summary>
+    /// <param name="isOnTrial">Says whether the version still has to show that it works. Such a version counts its starts and goes back to the old one in the end.</param>
     /// <param name="isMinimized">Whether its window stays out of the way.</param>
-    internal static void Start(bool isMinimized)
+    internal static void Run(Func<bool> isOnTrial, bool isMinimized)
     {
-        try
+        for (var attempt = 0; attempt < MaxAttempts && HasCrashed(isMinimized) && isOnTrial(); attempt++)
         {
-            Process.Start(new ProcessStartInfo(_path, isMinimized ? [Minimized] : []) { StartDetached = true })?.Dispose();
-        }
-        catch (Win32Exception exception)
-        {
-            Trace.TraceError(exception.Message);
+            Thread.Sleep(_interval);
         }
     }
 
@@ -75,6 +78,24 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
             {
                 Request();
             }
+        }
+    }
+
+    /// <summary>Starts the program. It outlives this one.</summary>
+    /// <param name="isMinimized">Whether its window stays out of the way.</param>
+    /// <returns>Whether it has ended with an error soon after that.</returns>
+    private static bool HasCrashed(bool isMinimized)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(_path, isMinimized ? [Minimized] : []) { StartDetached = true })!;
+            return process.WaitForExit(_patience) && process.WaitForExitStatus().ExitCode != 0;
+        }
+        catch (Win32Exception exception)
+        {
+            // A virus scanner may still look at the new file.
+            Trace.TraceError(exception.Message);
+            return true;
         }
     }
 }

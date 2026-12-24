@@ -31,6 +31,8 @@ internal sealed partial class MainWindow : Window
         // The user may have changed files in another program.
         Activated += OnActivated;
         AddHandler(PointerMovedEvent, OnUsed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, OnUsed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerWheelChangedEvent, OnUsed, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyDownEvent, OnUsed, RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 

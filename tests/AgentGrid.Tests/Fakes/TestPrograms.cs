@@ -68,7 +68,15 @@ internal sealed class TestPrograms : IDisposable
     internal string Read(string name)
     {
         var path = System.IO.Path.Combine(Path, name);
-        return File.Exists(path) ? File.ReadAllText(path) : string.Empty;
+        try
+        {
+            return File.Exists(path) ? File.ReadAllText(path) : string.Empty;
+        }
+        catch (FileNotFoundException)
+        {
+            // The program is just replacing it.
+            return string.Empty;
+        }
     }
 
     /// <summary>Writes a file.</summary>
@@ -85,12 +93,15 @@ internal sealed class TestPrograms : IDisposable
         {
             File.WriteAllText(System.IO.Path.Combine(Program.NextPath, name), New);
         }
+
+        // The list comes last and says that all files are there.
+        File.WriteAllText(System.IO.Path.Combine(Program.NextPath, UpdatePackage.FileName), Added);
     }
 
     /// <summary>Checks whether every file is the one of the old version.</summary>
     /// <returns>Whether it is.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool IsOld() => Read(ProgramFolder.NodeName) == Old && Read(ProgramFolder.AppName) == Old && Read(Added).Length == 0;
+    internal bool IsOld() => Read(ProgramFolder.NodeName) == Old && Read(ProgramFolder.AppName) == Old && Read(Added).Length == 0 && Read(UpdatePackage.FileName).Length == 0;
 
     /// <summary>Checks whether every file belongs to the new version.</summary>
     /// <returns>Whether it does.</returns>

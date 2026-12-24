@@ -2,7 +2,9 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.CompilerServices;
+using AgentGrid.App.Services;
+using AgentGrid.Core;
+using AgentGrid.Engine.Hosting;
 using AgentGrid.Engine.Updates;
 using Avalonia;
 
@@ -17,12 +19,36 @@ internal static class Program
     [STAThread]
     internal static int Main(string[] args)
     {
-        // A node asks this before it installs the program. It shows that the program starts here, also on a computer without a screen.
-        return args is [Rehearsal.Command] ? 0 : BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        if (args is [Rehearsal.Command])
+        {
+            // A node asks this before it installs the program. It shows that the program starts here, also on a computer without a screen.
+            return 0;
+        }
+
+        // Whoever runs the node also looks after its programs. That is somebody else when the node is there already.
+        // This comes before everything that needs a screen, so that a new version counts its starts even when it cannot show a window here.
+        var folder = new ProgramFolder(ProgramRestart.Program, TimeProvider.System);
+        var start = NodeHost.IsRunning(AgentGridPaths.Node) ? ProgramStart.Normal : folder.BeginAsync().GetAwaiter().GetResult();
+        if (start == ProgramStart.Restart)
+        {
+            return RunNext(folder, args is [ProgramRestart.Minimized]);
+        }
+
+        App? app = null;
+        var code = AppBuilder.Configure(() => app = new() { Folder = folder, Began = start })
+            .UsePlatformDetect()
+            .WithInterFont()
+            .StartWithClassicDesktopLifetime(args);
+        return app?.Next is { } isMinimized ? RunNext(folder, isMinimized) : code;
     }
 
-    /// <summary>Configures the application.</summary>
-    /// <returns>The configuration.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont();
+    /// <summary>Starts the version that is in the place of this one now.</summary>
+    /// <param name="folder">The program folder.</param>
+    /// <param name="isMinimized">Whether its window stays out of the way.</param>
+    /// <returns>Zero.</returns>
+    private static int RunNext(ProgramFolder folder, bool isMinimized)
+    {
+        ProgramRestart.Run(() => folder.IsOnTrial, isMinimized);
+        return 0;
+    }
 }

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.Engine.Hosting;
+using AgentGrid.Engine.Settings;
 
 namespace AgentGrid.Engine.Updates;
 
@@ -30,11 +31,16 @@ internal static class Trial
 
         try
         {
-            await Task.Delay(_checkTime, cancellationToken).ConfigureAwait(false);
-            var problem = await NodeHost.CheckAsync(home).ConfigureAwait(false);
-            if (problem.Length > 0)
+            // The owner may have chosen an address that this computer does not always have. No version could answer there without it.
+            do
             {
-                throw new InvalidOperationException(problem);
+                await Task.Delay(_checkTime, cancellationToken).ConfigureAwait(false);
+            }
+            while (!HostAddresses.IsHere(new NodeStore(home).LoadSettings().Address));
+
+            if ((await NodeHost.CheckAsync(home).ConfigureAwait(false)).Length > 0)
+            {
+                throw new InvalidOperationException("The node of the new version does not answer.");
             }
 
             await Task.Delay(_time - _checkTime, cancellationToken).ConfigureAwait(false);

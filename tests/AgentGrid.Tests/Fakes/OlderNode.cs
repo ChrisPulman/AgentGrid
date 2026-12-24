@@ -59,6 +59,15 @@ internal sealed class OlderNode : IAsyncDisposable
     /// <summary>Gets the wishes that came with a version.</summary>
     public ConcurrentQueue<UpdateOffer> Offers { get; } = [];
 
+    /// <summary>Gets a value indicating whether the answers to a version cannot be read.</summary>
+    public bool IsMalformed { get; init; }
+
+    /// <summary>Gets when the host answers.</summary>
+    public Task Gate { get; init; } = Task.CompletedTask;
+
+    /// <summary>Gets how far the update is.</summary>
+    public UpdateStatus Status { get; init; } = UpdateStatus.None;
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
@@ -97,28 +106,53 @@ internal sealed class OlderNode : IAsyncDisposable
 
         // The form of this message has changed since, so the master must not read it.
         sender.Send(MessageKind.Status, 0, static (buffer, _) => buffer.WriteRaw([1]));
+        sender.Send(MessageKind.Update, Status, WireCodec.WriteUpdate);
         while (await reader.ReadAsync(_stop.Token).ConfigureAwait(false))
         {
             Received.Enqueue(reader.Kind);
-            if (reader.Kind == MessageKind.Call)
+            if (reader.Kind != MessageKind.Call)
             {
-                Answer(sender, reader.Payload);
+                continue;
             }
+
+            var number = Read(reader.Payload);
+            await Gate.WaitAsync(_stop.Token).ConfigureAwait(false);
+            Answer(sender, number);
         }
 
         await _stop.CancelAsync().ConfigureAwait(false);
         await sending.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
-    /// <summary>Answers the offer of a version.</summary>
-    /// <param name="sender">Sends the answer.</param>
+    /// <summary>Reads the offer of a version.</summary>
     /// <param name="payload">The call.</param>
-    private void Answer(FrameSender sender, ReadOnlySpan<byte> payload)
+    /// <returns>The number of the call.</returns>
+    private uint Read(ReadOnlySpan<byte> payload)
     {
         var message = new WireReader(payload);
         var number = message.ReadVarint();
         _ = message.ReadNumber();
         Offers.Enqueue(WireCodec.ReadOffer(message.ReadRest()));
+        return number;
+    }
+
+    /// <summary>Answers the offer of a version.</summary>
+    /// <param name="sender">Sends the answer.</param>
+    /// <param name="number">The number of the call.</param>
+    private void Answer(FrameSender sender, uint number)
+    {
+        if (IsMalformed)
+        {
+            // The status is missing. The host also repeats what it has said before, as real ones do.
+            sender.Send(MessageKind.Reply, number, static (buffer, number) =>
+            {
+                buffer.WriteVarint(number);
+                buffer.WriteString(string.Empty);
+            });
+            sender.Send(MessageKind.Update, Status, WireCodec.WriteUpdate);
+            return;
+        }
+
         var status = new UpdateStatus(UpdateState.Checking, TestPublisher.Newer, string.Empty, []);
         sender.Send(MessageKind.Update, status, WireCodec.WriteUpdate);
         sender.Send(MessageKind.Reply, (number, status), static (buffer, state) =>

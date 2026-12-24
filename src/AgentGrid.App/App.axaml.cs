@@ -13,7 +13,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using Avalonia.Threading;
 using ReactiveUI.Primitives.Concurrency;
 
 namespace AgentGrid.App;
@@ -21,6 +20,12 @@ namespace AgentGrid.App;
 /// <summary>Is the desktop application.</summary>
 internal sealed class App : Application, IDisposable
 {
+    /// <summary>How long the service may take to run the node of this computer again after an update. Windows waits up to a minute before it starts the service.</summary>
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(90);
+
+    /// <summary>How often to look for it.</summary>
+    private static readonly TimeSpan _interval = TimeSpan.FromMilliseconds(250);
+
     /// <summary>Ends what watches over the program.</summary>
     private readonly CancellationTokenSource _ending = new();
 
@@ -29,6 +34,15 @@ internal sealed class App : Application, IDisposable
 
     /// <summary>The check of a version that is new here.</summary>
     private Task _proof = Task.CompletedTask;
+
+    /// <summary>Gets the program folder.</summary>
+    internal ProgramFolder Folder { get; init; } = new(ProgramRestart.Program, TimeProvider.System);
+
+    /// <summary>Gets how the program goes on after its last update.</summary>
+    internal ProgramStart Began { get; init; }
+
+    /// <summary>Gets a value indicating whether the window of the next version stays out of the way, or <see langword="null"/> when none follows this one.</summary>
+    internal bool? Next { get; private set; }
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -42,7 +56,7 @@ internal sealed class App : Application, IDisposable
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            _ = BeginAsync(desktop);
+            Start(desktop);
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -57,19 +71,45 @@ internal sealed class App : Application, IDisposable
     {
         try
         {
-            await Trial.RunAsync(program, AgentGridPaths.Node, cancellationToken);
-        }
-        catch (InvalidOperationException exception)
-        {
-            if (await program.ReturnAsync(exception.Message))
+            var problem = await FindProblemAsync(program, cancellationToken);
+            if (problem.Length > 0 && await program.ReturnAsync(problem))
             {
                 restart.Request();
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or OperationCanceledException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
         {
             // The next start of the program tries it again.
             System.Diagnostics.Trace.TraceInformation(exception.Message);
+        }
+    }
+
+    /// <summary>Checks a version that has just been installed.</summary>
+    /// <param name="program">The program folder.</param>
+    /// <param name="cancellationToken">Ends with the program.</param>
+    /// <returns>What is wrong with it, or an empty string.</returns>
+    private static async Task<string> FindProblemAsync(ProgramFolder program, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Trial.RunAsync(program, AgentGridPaths.Node, cancellationToken);
+            return string.Empty;
+        }
+        catch (InvalidOperationException exception)
+        {
+            return exception.Message;
+        }
+    }
+
+    /// <summary>Waits until another program runs the node of this computer again. This program would take the node away from it otherwise.</summary>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    /// <returns>A task that ends when the node is there, or does not come back.</returns>
+    private static async Task WaitForNodeAsync(CancellationToken cancellationToken)
+    {
+        var start = TimeProvider.System.GetTimestamp();
+        while (!NodeHost.IsRunning(AgentGridPaths.Node) && TimeProvider.System.GetElapsedTime(start) < _patience)
+        {
+            await Task.Delay(_interval, cancellationToken);
         }
     }
 
@@ -90,23 +130,6 @@ internal sealed class App : Application, IDisposable
         }
     }
 
-    /// <summary>Finishes an update that was interrupted, and starts the program.</summary>
-    /// <param name="desktop">The desktop.</param>
-    /// <returns>A task that ends before the window is there.</returns>
-    private async Task BeginAsync(IClassicDesktopStyleApplicationLifetime desktop)
-    {
-        // Whoever runs the node also looks after its programs. That is somebody else when the node is there already.
-        var program = new ProgramFolder(ProgramRestart.Program, TimeProvider.System);
-        var start = NodeHost.IsRunning(AgentGridPaths.Node) ? ProgramStart.Normal : await program.BeginAsync();
-        Dispatcher.UIThread.Post(
-            static state =>
-            {
-                var (app, desktop, program, start) = ((App, IClassicDesktopStyleApplicationLifetime, ProgramFolder, ProgramStart))state!;
-                app.Start(desktop, program, start);
-            },
-            (this, desktop, program, start));
-    }
-
     /// <summary>Stops everything that runs in the background and closes the program.</summary>
     /// <param name="desktop">The desktop.</param>
     /// <param name="main">The master.</param>
@@ -122,7 +145,7 @@ internal sealed class App : Application, IDisposable
 
         var isMinimized = desktop.MainWindow is { WindowState: WindowState.Minimized };
         await _ending.CancelAsync();
-        await _proof;
+        await _proof.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
         desktop.MainWindow?.Hide();
         await main.DisposeAsync();
         if (local is not null)
@@ -131,11 +154,8 @@ internal sealed class App : Application, IDisposable
             await local.DisposeAsync();
         }
 
-        if (restarts)
-        {
-            ProgramRestart.Start(isMinimized);
-        }
-
+        // The main program starts the next version once the desktop has let this one go.
+        Next = restarts ? isMinimized : null;
         _isStopped = true;
         desktop.Shutdown();
     }
@@ -151,6 +171,11 @@ internal sealed class App : Application, IDisposable
         try
         {
             await restart.WatchAsync(local?.Replaced ?? Task.Delay(Timeout.Infinite), local is { IsEmbedded: true }, main.OwnUpdate.Refresh, _ending.Token);
+            if (local is { IsEmbedded: false })
+            {
+                await WaitForNodeAsync(_ending.Token);
+            }
+
             await StopAsync(desktop, main, local, restarts: true);
         }
         catch (OperationCanceledException) when (_ending.IsCancellationRequested)
@@ -161,24 +186,15 @@ internal sealed class App : Application, IDisposable
 
     /// <summary>Creates the parts of the program and shows the window.</summary>
     /// <param name="desktop">The desktop.</param>
-    /// <param name="program">The program folder.</param>
-    /// <param name="start">How the program goes on after its last update.</param>
-    private void Start(IClassicDesktopStyleApplicationLifetime desktop, ProgramFolder program, ProgramStart start)
+    private void Start(IClassicDesktopStyleApplicationLifetime desktop)
     {
-        if (start == ProgramStart.Restart)
-        {
-            ProgramRestart.Start(isMinimized: false);
-            desktop.Shutdown();
-            return;
-        }
-
         var store = new MasterStore(AgentGridPaths.Master);
         var settings = store.Load();
         var themes = new ThemeService(this, settings.Theme);
         var presence = new Presence(TimeProvider.System);
-        var restart = new ProgramRestart(() => program.IsReplaced, () => presence.IsAway);
-        var local = OpenNode(UpdateSetup.Create(program, isService: false, () => presence.IsAway));
-        var library = Task.Run(() => UpdateLibrary.Load(program.Location, store.UpdatesPath));
+        var restart = new ProgramRestart(() => Folder.IsReplaced, () => presence.IsAway && NodeHost.IsRunning(AgentGridPaths.Node));
+        var local = OpenNode(UpdateSetup.Create(Folder, isService: false, () => presence.IsAway));
+        var library = Task.Run(() => UpdateLibrary.Load(Folder.Location, store.UpdatesPath));
         var main = new MainViewModel(store, settings, themes, local, AvaloniaScheduler.Instance, library, restart);
         presence.HasDraft = () => main.Composer.HasDraft || main.IsSending || main.IsPairing;
         var window = new MainWindow { DataContext = main, Presence = presence };
@@ -203,9 +219,9 @@ internal sealed class App : Application, IDisposable
         };
         window.Show();
         _ = WatchAsync(desktop, main, local, restart);
-        if (start == ProgramStart.Trial)
+        if (Began == ProgramStart.Trial)
         {
-            _proof = ProveAsync(program, restart, _ending.Token);
+            _proof = ProveAsync(Folder, restart, _ending.Token);
         }
     }
 }

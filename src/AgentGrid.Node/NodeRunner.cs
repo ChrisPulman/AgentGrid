@@ -2,6 +2,8 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using AgentGrid.Core;
@@ -33,12 +35,10 @@ internal static class NodeRunner
         using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
         using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
 
-        // The Windows service looks after the programs itself. Everybody else who runs the node does it here.
-        var program = new ProgramFolder(Restart.Program, TimeProvider.System);
-        var start = OperatingSystem.IsWindows() && mode is Wait or Away ? ProgramStart.Normal : await program.BeginAsync().ConfigureAwait(false);
-        return start == ProgramStart.Restart
-            ? Restart.ExitCode
-            : await RunAsync(mode, program, output, stop.Token).ConfigureAwait(false);
+        var code = await TryAsync(mode, new(Restart.Location, TimeProvider.System), output, stop.Token).ConfigureAwait(false);
+
+        // Somebody may have stopped the program while it changed its files. The Windows service still has to hear that a version is ready.
+        return code == Restart.ExitCode && stop.IsCancellationRequested && !IsServiced(mode) ? 0 : code;
 
         void Stop(PosixSignalContext context)
         {
@@ -65,6 +65,50 @@ internal static class NodeRunner
         await proof.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
+    /// <summary>Checks whether a service manager runs the node, which starts it again after a problem.</summary>
+    /// <param name="mode">Who runs it.</param>
+    /// <returns>Whether that is so.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsManaged(string mode) => mode is Wait or Away;
+
+    /// <summary>Checks whether the Windows service runs the node. It looks after the programs itself.</summary>
+    /// <param name="mode">Who runs it.</param>
+    /// <returns>Whether it does.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsServiced(string mode) => OperatingSystem.IsWindows() && IsManaged(mode);
+
+    /// <summary>Finishes an update that was interrupted, runs the node, and goes back to the old version when the new one does not work.</summary>
+    /// <param name="mode">Who runs it.</param>
+    /// <param name="program">The program folder.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <param name="cancellationToken">Stops the node.</param>
+    /// <returns>The exit code.</returns>
+    private static async Task<int> TryAsync(string mode, ProgramFolder program, TextWriter output, CancellationToken cancellationToken)
+    {
+        // Whoever runs the node also looks after its programs. That may be another program at the moment.
+        var start = IsServiced(mode) || NodeHost.IsRunning(AgentGridPaths.Node) ? ProgramStart.Normal : await program.BeginAsync().ConfigureAwait(false);
+        if (start == ProgramStart.Restart)
+        {
+            return Restart.ExitCode;
+        }
+
+        try
+        {
+            return await RunAsync(mode, program, output, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (start == ProgramStart.Trial && !IsManaged(mode) && !cancellationToken.IsCancellationRequested && exception is not SocketException)
+        {
+            // Nobody starts the program again in a terminal or a container, so the old version has to come back at once.
+            if (!await program.ReturnAsync(exception.Message).ConfigureAwait(false))
+            {
+                throw;
+            }
+
+            await output.WriteLineAsync($"The new version does not work here, so the old one is back. {exception.Message}".AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            return Restart.ExitCode;
+        }
+    }
+
     /// <summary>Runs the node until it is told to stop or another version is in place.</summary>
     /// <param name="mode">Who runs it.</param>
     /// <param name="program">The program folder.</param>
@@ -73,9 +117,8 @@ internal static class NodeRunner
     /// <returns>The exit code.</returns>
     private static async Task<int> RunAsync(string mode, ProgramFolder program, TextWriter output, CancellationToken cancellationToken)
     {
-        var isService = OperatingSystem.IsWindows() && mode is Wait or Away;
-        var setup = UpdateSetup.Create(program, isService, static () => true);
-        await using var host = await StartAsync(mode is Wait or Away, setup, cancellationToken).ConfigureAwait(false);
+        var setup = UpdateSetup.Create(program, IsServiced(mode), static () => true);
+        await using var host = await StartAsync(IsManaged(mode), setup, cancellationToken).ConfigureAwait(false);
         if (host is null)
         {
             await output.WriteLineAsync("The node is already running.".AsMemory(), CancellationToken.None).ConfigureAwait(false);
@@ -86,6 +129,11 @@ internal static class NodeRunner
         {
             // Another version was installed while this one waited for its turn.
             return Restart.ExitCode;
+        }
+
+        if (!host.IsListening)
+        {
+            await output.WriteLineAsync("This computer does not have the address of the node at the moment. The node waits for it.".AsMemory(), CancellationToken.None).ConfigureAwait(false);
         }
 
         await output.WriteLineAsync($"The node is listening on port {host.Endpoint.Port}. Press Ctrl+C to stop.".AsMemory(), CancellationToken.None).ConfigureAwait(false);

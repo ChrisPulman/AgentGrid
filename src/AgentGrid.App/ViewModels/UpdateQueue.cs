@@ -16,7 +16,7 @@ internal sealed class UpdateQueue(Task<UpdateLibrary?> library, TimeProvider tim
     private static readonly TimeSpan _pause = TimeSpan.FromMinutes(15);
 
     /// <summary>The hosts that wait.</summary>
-    private readonly List<(HostUpdateViewModel Host, UpdateWish Wish)> _hosts = [];
+    private readonly List<(HostUpdateViewModel Host, UpdateWish Wish, bool IsAsked)> _hosts = [];
 
     /// <summary>Stops the work.</summary>
     private readonly CancellationTokenSource _stop = new();
@@ -45,23 +45,26 @@ internal sealed class UpdateQueue(Task<UpdateLibrary?> library, TimeProvider tim
         host.Compare(version, source?.Version ?? string.Empty);
         if (IsAutomatic && host.IsOutdated)
         {
-            Add(host, UpdateWish.None);
+            Add(host, UpdateWish.None, isAsked: false);
         }
     }
 
     /// <summary>Updates a host when it is its turn.</summary>
     /// <param name="host">The host.</param>
     /// <param name="wish">What the user wants.</param>
-    internal void Add(HostUpdateViewModel host, UpdateWish wish)
+    /// <param name="isAsked">Whether the user has asked for this host. It stays in the line then when hosts are not updated without a question any more.</param>
+    internal void Add(HostUpdateViewModel host, UpdateWish wish, bool isAsked)
     {
         var place = _hosts.FindIndex(item => item.Host == host);
         if (place >= 0)
         {
-            _hosts[place] = (host, _hosts[place].Wish | wish);
-            return;
+            _hosts[place] = (host, _hosts[place].Wish | wish, _hosts[place].IsAsked || isAsked);
+        }
+        else
+        {
+            _hosts.Add((host, wish, isAsked));
         }
 
-        _hosts.Add((host, wish));
         if (_isBusy)
         {
             host.ShowTurn();
@@ -82,8 +85,14 @@ internal sealed class UpdateQueue(Task<UpdateLibrary?> library, TimeProvider tim
             {
                 // A leader gives work to the others, so they are ready first.
                 var place = Math.Max(0, _hosts.FindIndex(static item => !item.Host.IsLeading));
-                var (host, wish) = _hosts[place];
+                var (host, wish, isAsked) = _hosts[place];
                 _hosts.RemoveAt(place);
+                if (!isAsked && !IsAutomatic)
+                {
+                    host.ShowStatus(host.Status);
+                    continue;
+                }
+
                 if (!await host.SendAsync(source, wish, _stop.Token))
                 {
                     _ = RepeatAsync(host);
@@ -104,7 +113,7 @@ internal sealed class UpdateQueue(Task<UpdateLibrary?> library, TimeProvider tim
         await Task.Delay(_pause, timeProvider, _stop.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
         if (IsAutomatic && host is { IsOutdated: true, IsSending: false })
         {
-            Add(host, UpdateWish.None);
+            Add(host, UpdateWish.None, isAsked: false);
         }
     }
 }

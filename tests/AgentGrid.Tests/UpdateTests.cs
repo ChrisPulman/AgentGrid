@@ -103,10 +103,83 @@ internal sealed class UpdateTests
         await using var owner = new TestMaster(node.Host.Endpoint);
         await owner.ReadyAsync();
         await Assert.That(owner.Update.State).IsEqualTo(UpdateState.Asking);
-        _ = await UpdateSender.OfferAsync(owner.Link, new(UpdateWish.Approve, []), CancellationToken.None);
+        var answer = await UpdateSender.OfferAsync(owner.Link, new(UpdateWish.Approve, []), CancellationToken.None);
+
+        // The host goes on by itself, so nobody has to ask Windows for an administrator.
+        await Assert.That(answer.State).IsNotEqualTo(UpdateState.Asking);
         await node.Host.RunUntilAsync(CancellationToken.None);
         await node.StopAsync();
         await Assert.That(node.Programs.IsNew()).IsTrue();
+    }
+
+    /// <summary>A version that waits is not installed when the program is closed after its owner has forbidden it.</summary>
+    /// <param name="choice">What the owner wants now.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(UpdateChoice.Never)]
+    [Arguments(UpdateChoice.Ask)]
+    internal async Task OwnerChangesTheirMind(UpdateChoice choice)
+    {
+        await using var node = new UpdatableNode { CanRestart = false };
+        await using var master = new TestMaster(node.Remote);
+        await master.ReadyAsync();
+        _ = await node.SendAsync(master);
+        await Wait.UntilAsync(() => master.Update.State == UpdateState.Waiting);
+
+        node.Allow(choice);
+        await node.StopAsync();
+        await Assert.That(node.Programs.IsOld()).IsTrue();
+    }
+
+    /// <summary>A version that waits is installed when the program is closed.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task ClosingInstallsWhatWaits()
+    {
+        await using var node = new UpdatableNode { CanRestart = false };
+        await using var master = new TestMaster(node.Remote);
+        await master.ReadyAsync();
+        _ = await node.SendAsync(master);
+        await Wait.UntilAsync(() => master.Update.State == UpdateState.Waiting);
+
+        await node.StopAsync();
+        await Assert.That(node.Programs.IsNew()).IsTrue();
+    }
+
+    /// <summary>When a newer version takes the place of the one that waits and does not work, closing the program installs neither.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task BrokenVersionIsNotInstalledLater()
+    {
+        await using var node = new UpdatableNode { CanRestart = false };
+        await using var master = new TestMaster(node.Remote);
+        await master.ReadyAsync();
+        _ = await node.SendAsync(master);
+        await Wait.UntilAsync(() => master.Update.State == UpdateState.Waiting);
+        node.Problem = "It does not start.";
+        _ = await node.SendAsync(master, node.Publish(Next), UpdateWish.None);
+        await Wait.UntilAsync(() => master.Update.State == UpdateState.Failed);
+
+        await node.StopAsync();
+        await Assert.That(node.Programs.IsOld()).IsTrue();
+    }
+
+    /// <summary>What somebody installs by hand while a version waits stays.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task InstallationByHandStays()
+    {
+        const string Installed = "installed by hand";
+        await using var node = new UpdatableNode { CanRestart = false };
+        await using var master = new TestMaster(node.Remote);
+        await master.ReadyAsync();
+        _ = await node.SendAsync(master);
+        await Wait.UntilAsync(() => master.Update.State == UpdateState.Waiting);
+
+        node.Programs.Write(ProgramFolder.NodeName, Installed);
+        await node.StopAsync();
+        await Assert.That(node.Programs.Read(ProgramFolder.NodeName)).IsEqualTo(Installed);
+        await Assert.That(node.Programs.Read(ProgramFolder.AppName)).IsEqualTo(TestPrograms.Old);
     }
 
     /// <summary>A host whose owner forbids updates takes no files, and neither does one that nobody can update.</summary>

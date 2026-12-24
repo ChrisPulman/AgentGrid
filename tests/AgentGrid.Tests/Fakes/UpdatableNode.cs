@@ -99,6 +99,11 @@ internal sealed class UpdatableNode : IAsyncDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal NodeSettings Load() => new NodeStore(_folder.Path).LoadSettings();
 
+    /// <summary>Changes what the owner allows.</summary>
+    /// <param name="updates">The choice.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Allow(UpdateChoice updates) => new NodeStore(_folder.Path).SaveSettings(Settings with { Updates = updates });
+
     /// <summary>Sends the next version as a master does.</summary>
     /// <param name="master">The master.</param>
     /// <param name="wish">What it wants.</param>

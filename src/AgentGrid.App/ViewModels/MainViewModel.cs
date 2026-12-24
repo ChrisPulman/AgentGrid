@@ -269,7 +269,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Update(HostUpdateViewModel host, UpdateWish wish) => _updates.Add(host, wish);
+    public void Update(HostUpdateViewModel host, UpdateWish wish) => _updates.Add(host, wish, isAsked: true);
 
     /// <inheritdoc/>
     public void Save(SavedHost saved)
@@ -476,7 +476,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         {
             if (isAutomatic && host.Update.IsOutdated)
             {
-                Update(host.Update, UpdateWish.None);
+                _updates.Add(host.Update, UpdateWish.None, isAsked: false);
             }
         }
     }

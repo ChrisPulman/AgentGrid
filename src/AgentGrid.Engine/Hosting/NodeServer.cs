@@ -37,14 +37,17 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     /// <summary>The peers that are connected.</summary>
     private readonly ConcurrentDictionary<CancellationTokenSource, PeerAccess> _peers = [];
 
+    /// <summary>The number of callers from other machines that have not presented credentials.</summary>
+    private readonly StrongBox<int> _strangers = new();
+
+    /// <summary>The same for callers from this machine. Nobody in the network can keep them out, and a new version of this program has to reach itself.</summary>
+    private readonly StrongBox<int> _neighbors = new();
+
     /// <summary>Accepts connections.</summary>
     private volatile TcpListener _listener = new(IPAddress.Parse(node.Settings.Current.Address), node.Settings.Current.Port);
 
     /// <summary>What could not be opened again, or <see langword="null"/> while the server listens.</summary>
     private IPEndPoint? _closed;
-
-    /// <summary>The number of callers that have not presented credentials.</summary>
-    private int _strangers;
 
     /// <summary>Gets a value indicating whether peers can connect.</summary>
     public bool IsListening => _closed is null;
@@ -59,9 +62,18 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Dispose() => _listener.Dispose();
 
-    /// <summary>Starts listening.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void Start() => _listener.Start();
+    /// <summary>Starts listening. A computer that does not have the chosen address at the moment does that later.</summary>
+    internal void Start()
+    {
+        try
+        {
+            _listener.Start();
+        }
+        catch (SocketException exception) when (exception.SocketErrorCode == SocketError.AddressNotAvailable)
+        {
+            _closed = (IPEndPoint)_listener.LocalEndpoint;
+        }
+    }
 
     /// <summary>Accepts connections until stopped.</summary>
     /// <param name="cancellationToken">Stops the server.</param>
@@ -143,6 +155,13 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         }
     }
 
+    /// <summary>Checks whether a caller is a program on this machine.</summary>
+    /// <param name="socket">The connection.</param>
+    /// <returns>Whether it is.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsFromHere(Socket socket) =>
+        socket is { RemoteEndPoint: IPEndPoint caller, LocalEndPoint: IPEndPoint called } && caller.Address.Equals(called.Address);
+
     /// <summary>Opens a port and closes the one before.</summary>
     /// <param name="endpoint">The address and the port.</param>
     /// <returns>Why it did not work.</returns>
@@ -176,7 +195,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         {
             using (client)
             {
-                if (node.Settings.Current.IsPrivate && !(client.Client.LocalEndPoint is IPEndPoint called && HostAddresses.IsPrivate(called.Address)))
+                if (!IsOpenFor(client.Client))
                 {
                     return;
                 }
@@ -184,7 +203,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
                 client.NoDelay = true;
                 await using var stream = new SslStream(client.GetStream());
                 using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                if (await GreetAsync(stream, ending).ConfigureAwait(false) is { } peer)
+                if (await GreetAsync(stream, IsFromHere(client.Client) ? _neighbors : _strangers, ending).ConfigureAwait(false) is { } peer)
                 {
                     await ServePeerAsync(peer.Access, peer.LinkId, stream, ending).ConfigureAwait(false);
                 }
@@ -196,15 +215,22 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         }
     }
 
+    /// <summary>Checks whether the owner lets callers in over the network that a connection comes from.</summary>
+    /// <param name="socket">The connection.</param>
+    /// <returns>Whether they do.</returns>
+    private bool IsOpenFor(Socket socket) =>
+        !node.Settings.Current.IsPrivate || (socket.LocalEndPoint is IPEndPoint called && HostAddresses.IsPrivate(called.Address));
+
     /// <summary>Lets a caller present its credentials, unless too many strangers are doing so.</summary>
     /// <param name="stream">The stream of the connection.</param>
+    /// <param name="strangers">The number of callers like this one.</param>
     /// <param name="ending">Ends the connection.</param>
     /// <returns>Who it is, or <see langword="null"/> when it was refused.</returns>
-    private async Task<(PeerAccess Access, Guid LinkId)?> GreetAsync(SslStream stream, CancellationTokenSource ending)
+    private async Task<(PeerAccess Access, Guid LinkId)?> GreetAsync(SslStream stream, StrongBox<int> strangers, CancellationTokenSource ending)
     {
         try
         {
-            if (Interlocked.Increment(ref _strangers) > MaxStrangers)
+            if (Interlocked.Increment(ref strangers.Value) > MaxStrangers)
             {
                 return null;
             }
@@ -215,7 +241,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         }
         finally
         {
-            _ = Interlocked.Decrement(ref _strangers);
+            _ = Interlocked.Decrement(ref strangers.Value);
         }
     }
 

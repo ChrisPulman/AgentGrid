@@ -5,6 +5,7 @@
 using System.Net;
 using System.Net.Sockets;
 using AgentGrid.App.ViewModels;
+using AgentGrid.Core.Client;
 using AgentGrid.Core.Security;
 using AgentGrid.Engine.Hosting;
 using AgentGrid.Engine.Network;
@@ -58,6 +59,62 @@ internal sealed class NetworkTests
     [Arguments("203.0.113.7", false)]
     internal async Task PrivateAddressesAreKnown(string address, bool isPrivate) =>
         await Assert.That(HostAddresses.IsPrivate(IPAddress.Parse(address))).IsEqualTo(isPrivate);
+
+    /// <summary>A computer that does not have the chosen address when it starts gets its node anyway, and masters reach it once the address is there.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task MissingAddressIsUsedLater()
+    {
+        int port;
+        using (var free = new TcpListener(IPAddress.Loopback, 0))
+        {
+            free.Start();
+            port = ((IPEndPoint)free.LocalEndpoint).Port;
+        }
+
+        using var folder = new TestFolder();
+        var store = new NodeStore(folder.Path);
+        var settings = new NodeSettings { Name = "Host", DefaultFolder = folder.Path, Port = port, Address = "203.0.113.7" };
+        store.SaveSettings(settings);
+        await using var node = NodeHost.TryStart(folder.Path, [new FakeDriver()], sampler: new FakeSampler())!;
+        await Assert.That(node.IsListening).IsFalse();
+        await Assert.That(HostAddresses.IsHere(settings.Address)).IsFalse();
+        await Assert.That(HostAddresses.IsHere(NodeSettings.LoopbackAddress)).IsTrue();
+
+        store.SaveSettings(settings with { Address = NodeSettings.LoopbackAddress });
+        await Wait.UntilAsync(() => node.IsListening);
+        await Assert.That(CanConnect(IPAddress.Loopback, port)).IsTrue();
+    }
+
+    /// <summary>Strangers in the network who only hold connections open do not keep the programs of this computer away from its node.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task StrangersDoNotBlockThisComputer()
+    {
+        const int Strangers = 70;
+        Skip.When(OperatingSystem.IsMacOS(), "A Mac has only one address for itself.");
+        using var folder = new TestFolder();
+        new NodeStore(folder.Path).SaveSettings(new() { Name = "Host", DefaultFolder = folder.Path, Port = 0 });
+        await using var node = NodeHost.TryStart(folder.Path, [new FakeDriver()], sampler: new FakeSampler())!;
+        var strangers = new List<Socket>();
+        try
+        {
+            for (var stranger = 0; stranger < Strangers; stranger++)
+            {
+                var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                strangers.Add(socket);
+                socket.Bind(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+                await socket.ConnectAsync(IPAddress.Loopback, node.Endpoint.Port);
+            }
+
+            await using var channel = await HostFinder.FindAsync(node.Endpoint, CancellationToken.None);
+            await Assert.That(channel.Stream.IsAuthenticated).IsTrue();
+        }
+        finally
+        {
+            strangers.ForEach(static socket => socket.Dispose());
+        }
+    }
 
     /// <summary>The node uses a new address without a restart, keeps the old one when the new one is wrong, and stays connected.</summary>
     /// <returns>The test.</returns>
