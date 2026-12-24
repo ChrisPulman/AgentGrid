@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using AgentGrid.Engine.Updates;
@@ -52,32 +53,43 @@ internal static partial class Restart
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial int Replace(string path, [In] string?[] arguments);
 
+    /// <summary>Checks whether a new version has crashed. It is started again then until it gives up and brings the old one back.</summary>
+    /// <param name="exitCode">Its exit code.</param>
+    /// <returns>Whether it has.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool HasCrashedOnTrial(int exitCode) =>
+        exitCode is not (0 or Program.Failure) && new ProgramFolder(_program, TimeProvider.System).IsOnTrial;
+
     /// <summary>Starts the program in the same terminal, and again for every other version, until it ends for good.</summary>
     /// <param name="args">The arguments.</param>
     /// <returns>Its exit code.</returns>
     [SupportedOSPlatform("windows")]
     private static async Task<int> WatchAsync(string[] args)
     {
-        // The program gets Ctrl+C from the terminal as well and stops by itself.
-        using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, static context => context.Cancel = true);
+        // The program gets Ctrl+C from the terminal as well and stops by itself. It must not start again after that.
+        using var stop = new CancellationTokenSource();
+        using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, context =>
+        {
+            context.Cancel = true;
+            stop.Cancel();
+        });
         while (true)
         {
             var start = new ProcessStartInfo(_program, args) { KillOnParentExit = true };
             start.Environment[WatchedVariable] = "1";
-            using var process = Process.Start(start)!;
+            using var process = await Persistence.RunAsync(() => Task.FromResult(Process.Start(start)!), CancellationToken.None).ConfigureAwait(false);
             var status = await process.WaitForExitStatusAsync(CancellationToken.None).ConfigureAwait(false);
-            if (status.ExitCode == ExitCode)
-            {
-                continue;
-            }
-
-            // A new version that crashes is started again until it gives up and brings the old one back.
-            if (status.ExitCode is 0 or Program.Failure || !new ProgramFolder(_program, TimeProvider.System).IsOnTrial)
+            var isReplaced = status.ExitCode == ExitCode;
+            if (!isReplaced && !HasCrashedOnTrial(status.ExitCode))
             {
                 return status.ExitCode;
             }
 
-            await Task.Delay(_pause).ConfigureAwait(false);
+            await Task.Delay(isReplaced ? TimeSpan.Zero : _pause, stop.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (stop.IsCancellationRequested)
+            {
+                return isReplaced ? 0 : status.ExitCode;
+            }
         }
     }
 }

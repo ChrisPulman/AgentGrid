@@ -17,6 +17,9 @@ namespace AgentGrid.Tests;
 /// <summary>Tests the private network and the steps that connect two computers.</summary>
 internal sealed class NetworkTests
 {
+    /// <summary>Another address that Windows and Linux have for themselves.</summary>
+    private const string SecondAddress = "127.0.0.2";
+
     /// <summary>Longer than a node needs to notice new settings.</summary>
     private static readonly TimeSpan _settling = TimeSpan.FromSeconds(3);
 
@@ -60,7 +63,7 @@ internal sealed class NetworkTests
     internal async Task PrivateAddressesAreKnown(string address, bool isPrivate) =>
         await Assert.That(HostAddresses.IsPrivate(IPAddress.Parse(address))).IsEqualTo(isPrivate);
 
-    /// <summary>A computer that does not have the chosen address when it starts gets its node anyway, and masters reach it once the address is there.</summary>
+    /// <summary>A computer that does not have the chosen address when it starts reaches its own node anyway, and masters reach it once the address is there.</summary>
     /// <returns>The test.</returns>
     [Test]
     internal async Task MissingAddressIsUsedLater()
@@ -77,13 +80,20 @@ internal sealed class NetworkTests
         var settings = new NodeSettings { Name = "Host", DefaultFolder = folder.Path, Port = port, Address = "203.0.113.7" };
         store.SaveSettings(settings);
         await using var node = NodeHost.TryStart(folder.Path, [new FakeDriver()], sampler: new FakeSampler())!;
-        await Assert.That(node.IsListening).IsFalse();
-        await Assert.That(HostAddresses.IsHere(settings.Address)).IsFalse();
-        await Assert.That(HostAddresses.IsHere(NodeSettings.LoopbackAddress)).IsTrue();
+        await Assert.That(node.IsAtChosenAddress).IsFalse();
+        await Assert.That(await NodeHost.CheckAsync(folder.Path)).IsEmpty();
+        await using var master = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => master.State.State == LinkState.Online);
+        if (OperatingSystem.IsMacOS())
+        {
+            return;
+        }
 
-        store.SaveSettings(settings with { Address = NodeSettings.LoopbackAddress });
-        await Wait.UntilAsync(() => node.IsListening);
-        await Assert.That(CanConnect(IPAddress.Loopback, port)).IsTrue();
+        // Only Windows and Linux have more than one address for themselves.
+        var second = IPAddress.Parse(SecondAddress);
+        store.SaveSettings(settings with { Address = second.ToString() });
+        await Wait.UntilAsync(() => node.IsAtChosenAddress);
+        await Assert.That(CanConnect(second, port)).IsTrue();
     }
 
     /// <summary>Strangers in the network who only hold connections open do not keep the programs of this computer away from its node.</summary>
@@ -103,7 +113,7 @@ internal sealed class NetworkTests
             {
                 var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
                 strangers.Add(socket);
-                socket.Bind(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+                socket.Bind(new IPEndPoint(IPAddress.Parse(SecondAddress), 0));
                 await socket.ConnectAsync(IPAddress.Loopback, node.Endpoint.Port);
             }
 
@@ -131,7 +141,7 @@ internal sealed class NetworkTests
         // Only Windows and Linux have more than one address for themselves.
         if (!OperatingSystem.IsMacOS())
         {
-            var second = IPAddress.Parse("127.0.0.2");
+            var second = IPAddress.Parse(SecondAddress);
             node.Store.SaveSettings(node.Settings with { Address = second.ToString() });
             await Wait.UntilAsync(() => CanConnect(second, node.Endpoint.Port));
             await Assert.That(CanConnect(IPAddress.Loopback, node.Endpoint.Port)).IsFalse();

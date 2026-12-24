@@ -250,6 +250,23 @@ internal sealed class UpdateUiTests
         await Assert.That(seen).IsEqualTo(1);
     }
 
+    /// <summary>After a click the program says that it starts again, because that can take a moment.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task RestartIsAnnounced()
+    {
+        var restart = new ProgramRestart(static () => true, static () => false);
+        var update = new OwnUpdateViewModel(null, null, restart);
+        update.Refresh();
+        await Assert.That(update.Text).Contains("Another version");
+        await Assert.That(update.IsReady).IsTrue();
+
+        await update.ContinueAsync();
+        await Assert.That(restart.Requested.IsCompleted).IsTrue();
+        await Assert.That(update.IsReady).IsFalse();
+        await Assert.That(update.Text).Contains("starts again");
+    }
+
     /// <summary>Settings from before there were updates keep the grid up to date as well.</summary>
     /// <returns>The test.</returns>
     [Test]

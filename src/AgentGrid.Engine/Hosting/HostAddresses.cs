@@ -53,28 +53,6 @@ internal static class HostAddresses
                 && (numbers[1] & PrivateMask) == PrivateBits);
     }
 
-    /// <summary>Checks whether this machine has an address at the moment. A laptop loses the ones of the office on its way home.</summary>
-    /// <param name="address">The address.</param>
-    /// <returns>Whether a program can listen on it.</returns>
-    internal static bool IsHere(string address)
-    {
-        if (!IPAddress.TryParse(address, out var wanted))
-        {
-            return true;
-        }
-
-        using var probe = new Socket(wanted.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
-        try
-        {
-            probe.Bind(new IPEndPoint(wanted, 0));
-            return true;
-        }
-        catch (SocketException)
-        {
-            return false;
-        }
-    }
-
     /// <summary>Finds the address of this machine in the network of Tailscale. It stays the same.</summary>
     /// <returns>The address, or an empty string when the machine is not connected.</returns>
     internal static string FindPrivate()
@@ -160,13 +138,15 @@ internal static class HostAddresses
         return [.. found.ConvertAll(static item => item.Address)];
     }
 
-    /// <summary>Finds the address programs on this machine use.</summary>
-    /// <param name="listening">The address the host listens on.</param>
-    /// <returns>The address.</returns>
-    internal static string FindOwn(string listening)
+    /// <summary>Finds the addresses programs on this machine use.</summary>
+    /// <param name="listening">The address the host listens on. While this machine does not have it, the host listens for this machine only.</param>
+    /// <returns>The addresses. The most likely one comes first.</returns>
+    internal static string[] FindOwn(string listening)
     {
         var address = IPAddress.Parse(listening);
-        return address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) ? NodeSettings.LoopbackAddress : listening;
+        return address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) || address.Equals(IPAddress.Loopback)
+            ? [NodeSettings.LoopbackAddress]
+            : [listening, NodeSettings.LoopbackAddress];
     }
 
     /// <summary>Says how likely other machines reach an address. A network without a way out often only leads to the virtual machines on this one.</summary>

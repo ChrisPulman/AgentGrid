@@ -35,8 +35,11 @@ internal sealed class App : Application, IDisposable
     /// <summary>The check of a version that is new here.</summary>
     private Task _proof = Task.CompletedTask;
 
+    /// <summary>Stops the node of this machine when this program runs it. This also puts another version in the place of the program when one is ready.</summary>
+    private Func<ValueTask> _stopNode = static () => ValueTask.CompletedTask;
+
     /// <summary>Gets the program folder.</summary>
-    internal ProgramFolder Folder { get; init; } = new(ProgramRestart.Program, TimeProvider.System);
+    internal ProgramFolder Folder { get => field ??= new(ProgramRestart.Program, TimeProvider.System); init; }
 
     /// <summary>Gets how the program goes on after its last update.</summary>
     internal ProgramStart Began { get; init; }
@@ -60,6 +63,30 @@ internal sealed class App : Application, IDisposable
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>Stops the node when the system has ended the program without waiting for that. The version that waits is installed then as well.</summary>
+    /// <returns>A task that ends when the process may end.</returns>
+    internal async Task FinishAsync()
+    {
+        if (_ending.IsCancellationRequested)
+        {
+            return;
+        }
+
+        try
+        {
+            if (Began == ProgramStart.Trial)
+            {
+                await Folder.ForgiveAsync().ConfigureAwait(false);
+            }
+
+            await _stopNode().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceError(exception.Message);
+        }
     }
 
     /// <summary>Keeps a version that has just been installed when it works, and goes back to the old one when it does not.</summary>
@@ -102,14 +129,17 @@ internal sealed class App : Application, IDisposable
     }
 
     /// <summary>Waits until another program runs the node of this computer again. This program would take the node away from it otherwise.</summary>
+    /// <param name="presence">Knows whether the user has begun something in the meantime.</param>
     /// <param name="cancellationToken">Ends the wait.</param>
     /// <returns>A task that ends when the node is there, or does not come back.</returns>
-    private static async Task WaitForNodeAsync(CancellationToken cancellationToken)
+    private static async Task WaitForNodeAsync(Presence presence, CancellationToken cancellationToken)
     {
+        var hadDraft = presence.HasDraft();
         var start = TimeProvider.System.GetTimestamp();
-        while (!NodeHost.IsRunning(AgentGridPaths.Node) && TimeProvider.System.GetElapsedTime(start) < _patience)
+        using var timer = new PeriodicTimer(_interval);
+        while ((presence.HasDraft() && !hadDraft) || (!NodeHost.IsRunning(AgentGridPaths.Node) && TimeProvider.System.GetElapsedTime(start) < _patience))
         {
-            await Task.Delay(_interval, cancellationToken);
+            _ = await timer.WaitForNextTickAsync(cancellationToken);
         }
     }
 
@@ -133,10 +163,9 @@ internal sealed class App : Application, IDisposable
     /// <summary>Stops everything that runs in the background and closes the program.</summary>
     /// <param name="desktop">The desktop.</param>
     /// <param name="main">The master.</param>
-    /// <param name="local">This machine's node.</param>
     /// <param name="restarts">Whether the program starts again.</param>
     /// <returns>A task that ends when the program may close.</returns>
-    private async Task StopAsync(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel main, LocalNode? local, bool restarts)
+    private async Task StopAsync(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel main, bool restarts)
     {
         if (_ending.IsCancellationRequested)
         {
@@ -148,11 +177,7 @@ internal sealed class App : Application, IDisposable
         await _proof.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
         desktop.MainWindow?.Hide();
         await main.DisposeAsync();
-        if (local is not null)
-        {
-            // This also puts another version in the place of the program when one is ready.
-            await local.DisposeAsync();
-        }
+        await _stopNode();
 
         // The main program starts the next version once the desktop has let this one go.
         Next = restarts ? isMinimized : null;
@@ -164,19 +189,20 @@ internal sealed class App : Application, IDisposable
     /// <param name="desktop">The desktop.</param>
     /// <param name="main">The master.</param>
     /// <param name="local">This machine's node.</param>
+    /// <param name="presence">Knows whether the user has begun something.</param>
     /// <param name="restart">Knows when that is.</param>
     /// <returns>A task that ends with the program.</returns>
-    private async Task WatchAsync(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel main, LocalNode? local, ProgramRestart restart)
+    private async Task WatchAsync(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel main, LocalNode? local, Presence presence, ProgramRestart restart)
     {
         try
         {
             await restart.WatchAsync(local?.Replaced ?? Task.Delay(Timeout.Infinite), local is { IsEmbedded: true }, main.OwnUpdate.Refresh, _ending.Token);
             if (local is { IsEmbedded: false })
             {
-                await WaitForNodeAsync(_ending.Token);
+                await WaitForNodeAsync(presence, _ending.Token);
             }
 
-            await StopAsync(desktop, main, local, restarts: true);
+            await StopAsync(desktop, main, restarts: true);
         }
         catch (OperationCanceledException) when (_ending.IsCancellationRequested)
         {
@@ -192,8 +218,9 @@ internal sealed class App : Application, IDisposable
         var settings = store.Load();
         var themes = new ThemeService(this, settings.Theme);
         var presence = new Presence(TimeProvider.System);
-        var restart = new ProgramRestart(() => Folder.IsReplaced, () => presence.IsAway && NodeHost.IsRunning(AgentGridPaths.Node));
+        var restart = new ProgramRestart(() => Folder.IsReplaced, () => presence.IsAway);
         var local = OpenNode(UpdateSetup.Create(Folder, isService: false, () => presence.IsAway));
+        _stopNode = local is null ? _stopNode : local.DisposeAsync;
         var library = Task.Run(() => UpdateLibrary.Load(Folder.Location, store.UpdatesPath));
         var main = new MainViewModel(store, settings, themes, local, AvaloniaScheduler.Instance, library, restart);
         presence.HasDraft = () => main.Composer.HasDraft || main.IsSending || main.IsPairing;
@@ -207,18 +234,20 @@ internal sealed class App : Application, IDisposable
 
         desktop.ShutdownRequested += (_, args) =>
         {
-            if (_isStopped || (OperatingSystem.IsMacOS() && !main.HoldsShutdown))
+            // While the window is still there, the user signs out or turns the computer off. On a Mac nothing tells that apart from closing the program.
+            var mayBeSystem = OperatingSystem.IsMacOS() || desktop.Windows.Count > 0;
+            if (_isStopped || (mayBeSystem && !_ending.IsCancellationRequested && !main.HoldsShutdown))
             {
-                // A Mac that is being turned off would stop doing that. Tasks are always saved, so an idle AgentGrid can just end.
+                // The system would stop turning off when a program says no. An idle AgentGrid stops its node after the window has gone.
                 return;
             }
 
             // The node must stop before the process ends, so that tasks are saved.
             args.Cancel = true;
-            _ = StopAsync(desktop, main, local, restarts: false);
+            _ = StopAsync(desktop, main, restarts: false);
         };
         window.Show();
-        _ = WatchAsync(desktop, main, local, restart);
+        _ = WatchAsync(desktop, main, local, presence, restart);
         if (Began == ProgramStart.Trial)
         {
             _proof = ProveAsync(Folder, restart, _ending.Token);

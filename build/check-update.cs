@@ -159,7 +159,7 @@ async Task ReturnAsync(NodeLink link)
         status = IsRunning(New) ? await OfferAsync(link) : status;
     }
 
-    Require(status.Problem.Contains("broken on purpose", StringComparison.Ordinal), $"The broken version has failed for another reason: {status}");
+    Require(status.Problem.Contains("again and again", StringComparison.Ordinal), $"The broken version has failed for another reason: {status}");
 }
 
 async Task RequireNewAsync(Guid id, string content)

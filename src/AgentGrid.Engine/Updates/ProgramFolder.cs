@@ -15,7 +15,8 @@ namespace AgentGrid.Engine.Updates;
 
 /// <summary>
 /// Replaces the programs in a folder with those of another version and puts the old ones back when the new ones do not work.
-/// Every step can be repeated, so a power cut at any moment leaves a program that finishes the work at its next start.
+/// Every step can be repeated, so a program that was interrupted finishes the work at its next start. Only on Windows is there an instant
+/// between two moves in which the place of a program is empty, because Windows does not let a file take the place of a running program.
 /// </summary>
 /// <param name="program">The path of the running program.</param>
 /// <param name="timeProvider">The clock.</param>
@@ -181,7 +182,7 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
         await FinishSwitchAsync(journal).ConfigureAwait(false);
     }
 
-    /// <summary>Keeps the new version, because it works.</summary>
+    /// <summary>Keeps the new version, because it works. When that cannot be recorded now, the next start of the program does it.</summary>
     /// <returns>A task that ends when that is recorded.</returns>
     internal async Task ConfirmAsync()
     {
@@ -190,17 +191,15 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
             return;
         }
 
-        await using var gate = await LockAsync().ConfigureAwait(false);
-        if (Load(_journalPath, EngineJsonContext.Default.UpdateJournal) is not { Phase: UpdatePhase.Trial } journal)
+        try
         {
-            return;
+            await AcceptAsync().ConfigureAwait(false);
         }
-
-        // What was wrong with older versions does not matter any more.
-        var newer = Array.FindAll(LoadFailures(), failure => ReleaseVersion.IsNewer(failure.Version, journal.Version));
-        Save(_failurePath, newer, EngineJsonContext.Default.UpdateFailureArray);
-        File.Delete(_journalPath);
-        CleanUp();
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A version that works must not stop because of a full disk or a virus scanner.
+            System.Diagnostics.Debug.WriteLine(exception.Message);
+        }
     }
 
     /// <summary>Does not count the last start, because the program was told to stop before it could prove itself.</summary>
@@ -296,7 +295,7 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
         },
         CancellationToken.None).ConfigureAwait(false);
 
-    /// <summary>Lets a file take the place of another one, which is kept. Windows leaves no program in that place in between, so both steps follow each other at once or not at all.</summary>
+    /// <summary>Lets a file take the place of another one, which is kept. The place is empty only for an instant, and the other one comes back when the new one cannot be moved.</summary>
     /// <param name="next">The file.</param>
     /// <param name="current">The place.</param>
     /// <param name="away">Where the other one goes.</param>
@@ -341,13 +340,22 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
     private static void Keep(string source, string target)
     {
         var part = $"{target}.part";
-        File.Copy(source, part, overwrite: true);
-        using (var copy = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.Read))
+        try
         {
-            RandomAccess.FlushToDisk(copy.SafeFileHandle);
-        }
+            File.Copy(source, part, overwrite: true);
+            using (var copy = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                RandomAccess.FlushToDisk(copy.SafeFileHandle);
+            }
 
-        File.Move(part, target);
+            File.Move(part, target);
+        }
+        catch (IOException)
+        {
+            // Half a copy may have taken the last free space, which going back needs.
+            File.Delete(part);
+            throw;
+        }
     }
 
     /// <summary>Puts the names of new files in the order in which they are installed. As long as the node program is the old one, it can still finish or take back the rest.</summary>
@@ -358,6 +366,30 @@ internal sealed class ProgramFolder(string program, TimeProvider timeProvider)
         var names = Array.ConvertAll<string, string>(Directory.GetFiles(folder), Path.GetFileName!);
         Array.Sort(names, static (left, right) => (left == NodeName).CompareTo(right == NodeName));
         return names;
+    }
+
+    /// <summary>Gives up the old version for the new one.</summary>
+    /// <returns>A task that ends when that is recorded.</returns>
+    private async Task AcceptAsync()
+    {
+        await using var gate = await LockAsync().ConfigureAwait(false);
+        if (Load(_journalPath, EngineJsonContext.Default.UpdateJournal) is not { Phase: UpdatePhase.Trial } journal)
+        {
+            return;
+        }
+
+        File.Delete(_journalPath);
+        CleanUp();
+
+        // What was wrong with older versions does not matter any more.
+        var newer = Array.FindAll(LoadFailures(), failure => ReleaseVersion.IsNewer(failure.Version, journal.Version));
+        if (newer.Length == 0)
+        {
+            File.Delete(_failurePath);
+            return;
+        }
+
+        Save(_failurePath, newer, EngineJsonContext.Default.UpdateFailureArray);
     }
 
     /// <summary>Opens the file that only one program can open.</summary>

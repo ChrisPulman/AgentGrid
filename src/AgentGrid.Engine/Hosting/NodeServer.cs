@@ -62,7 +62,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Dispose() => _listener.Dispose();
 
-    /// <summary>Starts listening. A computer that does not have the chosen address at the moment does that later.</summary>
+    /// <summary>Starts listening. While this machine does not have the chosen address, only its own programs reach the node.</summary>
     internal void Start()
     {
         try
@@ -71,7 +71,12 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         }
         catch (SocketException exception) when (exception.SocketErrorCode == SocketError.AddressNotAvailable)
         {
-            _closed = (IPEndPoint)_listener.LocalEndpoint;
+            // A laptop does not have the address of the office at home. The node looks for it from time to time.
+            var port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            _listener.Dispose();
+            _listener = new(IPAddress.Loopback, port);
+            _listener.Start();
+            IsAtChosenAddress = false;
         }
     }
 

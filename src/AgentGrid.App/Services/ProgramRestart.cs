@@ -5,6 +5,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using AgentGrid.Core;
+using AgentGrid.Engine.Hosting;
+using AgentGrid.Engine.Updates;
 
 namespace AgentGrid.App.Services;
 
@@ -16,11 +19,17 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
     /// <summary>The argument for a program that takes over from one whose window was out of the way.</summary>
     internal const string Minimized = "--minimized";
 
+    /// <summary>The argument for a program without a window that starts the real one and looks after it.</summary>
+    internal const string Watch = "watch";
+
     /// <summary>How often a version may crash before nobody starts it any more. It has gone back to the old one before that, when it can.</summary>
     private const int MaxAttempts = 6;
 
-    /// <summary>How long a program has to run until it is clear that it starts here.</summary>
-    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(30);
+    /// <summary>How often to look at a new version, which is a little longer than it needs to prove itself.</summary>
+    private const int MaxLooks = 60;
+
+    /// <summary>How often to look for the node that the service starts.</summary>
+    private const int MaxWaits = 10;
 
     /// <summary>How often to look for another version.</summary>
     private static readonly TimeSpan _interval = TimeSpan.FromSeconds(2);
@@ -40,14 +49,51 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
     /// <summary>Gets a value indicating whether another version is in the place of this program.</summary>
     public bool IsReplaced => isReplaced();
 
-    /// <summary>Starts the program that is in the place of this one now, and stays until it is clear that it runs here. Nobody else would start it again after a crash.</summary>
-    /// <param name="isOnTrial">Says whether the version still has to show that it works. Such a version counts its starts and goes back to the old one in the end.</param>
-    /// <param name="isMinimized">Whether its window stays out of the way.</param>
-    internal static void Run(Func<bool> isOnTrial, bool isMinimized)
+    /// <summary>Lets the service start the node first when it has just installed this version. Only the service can replace the programs again.</summary>
+    /// <param name="folder">The program folder.</param>
+    internal static void WaitForService(ProgramFolder folder)
     {
-        for (var attempt = 0; attempt < MaxAttempts && HasCrashed(isMinimized) && isOnTrial(); attempt++)
+        for (var wait = 0; wait < MaxWaits && folder.IsOnTrial && !NodeHost.IsRunning(AgentGridPaths.Node) && !folder.CanChange(); wait++)
         {
             Thread.Sleep(_interval);
+        }
+    }
+
+    /// <summary>Starts the program that is in the place of this one now, and something that looks after it. Both outlive this one.</summary>
+    /// <param name="isMinimized">Whether its window stays out of the way.</param>
+    internal static void StartNext(bool isMinimized)
+    {
+        for (var attempt = 0; attempt < MaxAttempts; attempt++)
+        {
+            using var process = TryStart(isMinimized ? [Watch, Minimized] : [Watch]);
+            if (process is not null)
+            {
+                return;
+            }
+
+            Thread.Sleep(_interval);
+        }
+    }
+
+    /// <summary>Starts the program, and starts it again when a new version crashes. Such a version counts its starts and goes back to the old one in the end.</summary>
+    /// <param name="folder">The program folder.</param>
+    /// <param name="isMinimized">Whether its window stays out of the way.</param>
+    internal static void Run(ProgramFolder folder, bool isMinimized)
+    {
+        for (var attempt = 0; attempt < MaxAttempts; attempt++)
+        {
+            if (!HasCrashed(folder, isMinimized))
+            {
+                return;
+            }
+
+            Thread.Sleep(_interval);
+        }
+
+        if (folder.IsOnTrial)
+        {
+            // Another program runs the node and looks after the version. It does not see this by itself.
+            Trial.BlameApp(AgentGridPaths.Node);
         }
     }
 
@@ -82,20 +128,42 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
     }
 
     /// <summary>Starts the program. It outlives this one.</summary>
-    /// <param name="isMinimized">Whether its window stays out of the way.</param>
-    /// <returns>Whether it has ended with an error soon after that.</returns>
-    private static bool HasCrashed(bool isMinimized)
+    /// <param name="args">Its arguments.</param>
+    /// <returns>The program, or <see langword="null"/> when it cannot start at the moment.</returns>
+    private static Process? TryStart(string[] args)
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(_path, isMinimized ? [Minimized] : []) { StartDetached = true })!;
-            return process.WaitForExit(_patience) && process.WaitForExitStatus().ExitCode != 0;
+            return Process.Start(new ProcessStartInfo(_path, args) { StartDetached = true });
         }
         catch (Win32Exception exception)
         {
             // A virus scanner may still look at the new file.
             Trace.TraceError(exception.Message);
+            return null;
+        }
+    }
+
+    /// <summary>Starts the program, and looks at it for as long as its version has to prove itself.</summary>
+    /// <param name="folder">The program folder.</param>
+    /// <param name="isMinimized">Whether its window stays out of the way.</param>
+    /// <returns>Whether it has crashed, or did not start.</returns>
+    private static bool HasCrashed(ProgramFolder folder, bool isMinimized)
+    {
+        using var process = TryStart(isMinimized ? [Minimized] : []);
+        if (process is null)
+        {
             return true;
         }
+
+        for (var look = 0; look < MaxLooks && folder.IsOnTrial; look++)
+        {
+            if (process.WaitForExit(_interval))
+            {
+                return process.WaitForExitStatus().ExitCode != 0 && folder.IsOnTrial;
+            }
+        }
+
+        return false;
     }
 }

@@ -18,6 +18,9 @@ internal sealed class UpdateQueue(Task<UpdateLibrary?> library, TimeProvider tim
     /// <summary>The hosts that wait.</summary>
     private readonly List<(HostUpdateViewModel Host, UpdateWish Wish, bool IsAsked)> _hosts = [];
 
+    /// <summary>The hosts that are asked again after a while.</summary>
+    private readonly HashSet<HostUpdateViewModel> _repeats = [];
+
     /// <summary>Stops the work.</summary>
     private readonly CancellationTokenSource _stop = new();
 
@@ -93,8 +96,9 @@ internal sealed class UpdateQueue(Task<UpdateLibrary?> library, TimeProvider tim
                     continue;
                 }
 
-                if (!await host.SendAsync(source, wish, _stop.Token))
+                if (!await host.SendAsync(source, wish, _stop.Token) || host.Status.State == UpdateState.Refused)
                 {
+                    // The owner of a host that refuses may change their mind.
                     _ = RepeatAsync(host);
                 }
             }
@@ -110,7 +114,13 @@ internal sealed class UpdateQueue(Task<UpdateLibrary?> library, TimeProvider tim
     /// <returns>A task that ends when the host waits for its turn again, or needs nothing any more.</returns>
     private async Task RepeatAsync(HostUpdateViewModel host)
     {
+        if (!_repeats.Add(host))
+        {
+            return;
+        }
+
         await Task.Delay(_pause, timeProvider, _stop.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        _ = _repeats.Remove(host);
         if (IsAutomatic && host is { IsOutdated: true, IsSending: false })
         {
             Add(host, UpdateWish.None, isAsked: false);

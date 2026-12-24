@@ -30,7 +30,7 @@ const string Root = "root.cer";
 
 const string Place = "await output.WriteLineAsync($\"The node is listening";
 
-const string Defect = "await Task.FromException(new InvalidOperationException(\"This version is broken on purpose.\")).ConfigureAwait(false);";
+const string Defect = "await Task.FromException(new InvalidOperationException(\"This version stops again and again on purpose.\")).ConfigureAwait(false);";
 
 const long BuildMemory = 4L << 30;
 

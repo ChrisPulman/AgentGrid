@@ -55,6 +55,9 @@ internal sealed class UpdatableNode : IAsyncDisposable
     /// <summary>Gets the host.</summary>
     public NodeHost Host { get; }
 
+    /// <summary>Gets the host's folder.</summary>
+    public string Home => _folder.Path;
+
     /// <summary>Gets the host's settings.</summary>
     public NodeSettings Settings { get; }
 
@@ -66,6 +69,9 @@ internal sealed class UpdatableNode : IAsyncDisposable
 
     /// <summary>Gets or sets what is wrong with the next version.</summary>
     public string Problem { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets what happens while the host tries a version.</summary>
+    public Func<Task> Meanwhile { get; set; } = static () => Task.CompletedTask;
 
     /// <summary>Gets or sets a value indicating whether nobody uses the window of the program.</summary>
     public bool CanRestart { get; set; } = true;
@@ -98,6 +104,11 @@ internal sealed class UpdatableNode : IAsyncDisposable
     /// <returns>The settings.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal NodeSettings Load() => new NodeStore(_folder.Path).LoadSettings();
+
+    /// <summary>Changes the port that the host uses after its next start.</summary>
+    /// <param name="port">The port.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void UsePort(int port) => new NodeStore(_folder.Path).SaveSettings(Settings with { Port = port });
 
     /// <summary>Changes what the owner allows.</summary>
     /// <param name="updates">The choice.</param>
@@ -141,7 +152,10 @@ internal sealed class UpdatableNode : IAsyncDisposable
     /// <param name="home">The host's folder.</param>
     /// <param name="cancellationToken">Not used.</param>
     /// <returns>What is wrong with it.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Task<string> RehearseAsync(string folder, string home, CancellationToken cancellationToken) =>
-        Task.FromResult(File.Exists(Path.Combine(folder, ProgramFolder.NodeName)) ? Problem : $"There is no program in {folder}.");
+    private async Task<string> RehearseAsync(string folder, string home, CancellationToken cancellationToken)
+    {
+        var problem = File.Exists(Path.Combine(folder, ProgramFolder.NodeName)) ? Problem : $"There is no program in {folder}.";
+        await Meanwhile().ConfigureAwait(false);
+        return problem;
+    }
 }

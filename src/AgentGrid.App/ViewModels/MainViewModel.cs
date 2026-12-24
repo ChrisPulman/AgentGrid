@@ -76,7 +76,8 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         if (local is not null)
         {
             var endpoint = local.Endpoint;
-            Hosts.Add(CreateHost(new(local.Id, local.Name, endpoint.Hosts[0], endpoint.Port, endpoint.Fingerprint, endpoint.Token), isLocal: true));
+            var own = new SavedHost(local.Id, local.Name, endpoint.Hosts[0], endpoint.Port, endpoint.Fingerprint, endpoint.Token) { Addresses = endpoint.Hosts };
+            Hosts.Add(CreateHost(own, isLocal: true));
             Settings.Missing = Hosts[0].Missing;
         }
 
@@ -85,11 +86,11 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
             Hosts.Add(CreateHost(host, isLocal: false));
         }
 
-        var own = Hosts is [{ IsLocal: true } first, ..] ? first.Update : null;
-        OwnUpdate = new(own, local, restart ?? new(static () => false, static () => false));
-        if (own is not null)
+        var update = Hosts is [{ IsLocal: true } first, ..] ? first.Update : null;
+        OwnUpdate = new(update, local, restart ?? new(static () => false, static () => false));
+        if (update is not null)
         {
-            own.PropertyChanged += (_, args) => RefreshOwnUpdate(args.PropertyName);
+            update.PropertyChanged += (_, args) => RefreshOwnUpdate(args.PropertyName);
         }
 
         Projects = CreateProjects();

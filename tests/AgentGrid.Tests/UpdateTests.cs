@@ -10,6 +10,7 @@ using AgentGrid.Engine.Hosting;
 using AgentGrid.Engine.Settings;
 using AgentGrid.Engine.Updates;
 using AgentGrid.Tests.Fakes;
+using ReactiveUI.Primitives;
 
 namespace AgentGrid.Tests;
 
@@ -18,6 +19,9 @@ internal sealed class UpdateTests
 {
     /// <summary>A second version.</summary>
     private const string Next = "99.2.0";
+
+    /// <summary>What is wrong with a version.</summary>
+    private const string Problem = "It does not start.";
 
     /// <summary>How long to watch that nothing happens. The host looks once a second what there is to do.</summary>
     private static readonly TimeSpan _while = TimeSpan.FromSeconds(3);
@@ -156,12 +160,69 @@ internal sealed class UpdateTests
         await master.ReadyAsync();
         _ = await node.SendAsync(master);
         await Wait.UntilAsync(() => master.Update.State == UpdateState.Waiting);
-        node.Problem = "It does not start.";
+        node.Problem = Problem;
         _ = await node.SendAsync(master, node.Publish(Next), UpdateWish.None);
         await Wait.UntilAsync(() => master.Update.State == UpdateState.Failed);
 
         await node.StopAsync();
         await Assert.That(node.Programs.IsOld()).IsTrue();
+    }
+
+    /// <summary>A newer version that arrives while the host gives up an older one is not lost.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task VersionArrivesDuringACheck()
+    {
+        const int Attempts = 3;
+        await using var node = new UpdatableNode { Problem = Problem };
+        await using var master = new TestMaster(node.Remote);
+        await using var other = new TestMaster(node.Remote);
+        await master.ReadyAsync();
+        await other.ReadyAsync();
+        var (checks, failures) = (0, 0);
+        using var watch = master.Link.Update.Subscribe(status => failures += status.State == UpdateState.Failed ? 1 : 0);
+        node.Meanwhile = async () =>
+        {
+            checks++;
+            if (checks == Attempts)
+            {
+                node.Problem = string.Empty;
+                _ = await node.SendAsync(other, node.Publish(Next), UpdateWish.None);
+            }
+        };
+        for (var attempt = 1; attempt < Attempts; attempt++)
+        {
+            _ = await node.SendAsync(master, UpdateWish.Retry);
+            await Wait.UntilAsync(() => failures == attempt);
+        }
+
+        _ = await node.SendAsync(master, UpdateWish.Retry);
+        await node.Host.RunUntilAsync(CancellationToken.None);
+        await Wait.UntilAsync(() => master.Update is { State: UpdateState.Installing, Version: Next });
+        await node.StopAsync();
+        await Assert.That(node.Programs.IsNew()).IsTrue();
+    }
+
+    /// <summary>A new version is given up when its desktop application does not start, although its node works. Another port in the settings is no reason.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task BrokenApplicationIsNoticed()
+    {
+        using var programs = new TestPrograms();
+        programs.Stage();
+        await programs.Program.SwitchAsync(TestPublisher.Newer);
+        await using var node = new UpdatableNode();
+        node.UsePort(node.Host.Endpoint.Port);
+        var trial = Trial.RunAsync(programs.Open(), node.Home, CancellationToken.None);
+        node.UsePort(1);
+        Trial.BlameApp(node.Home);
+
+        await Assert.That(async () => await trial).Throws<InvalidOperationException>().WithMessageContaining("desktop application");
+
+        // The old version forgets that, so that the user can try the new one again.
+        await Assert.That(await programs.Open().ReturnAsync("It does not work.")).IsTrue();
+        await Trial.RunAsync(programs.Open(), node.Home, CancellationToken.None);
+        await Assert.That(Directory.GetFiles(node.Home, "app*")).IsEmpty();
     }
 
     /// <summary>What somebody installs by hand while a version waits stays.</summary>
@@ -228,7 +289,7 @@ internal sealed class UpdateTests
     [Test]
     internal async Task BrokenVersionIsNotInstalled()
     {
-        await using var node = new UpdatableNode { Problem = "It does not start." };
+        await using var node = new UpdatableNode { Problem = Problem };
         await using var master = new TestMaster(node.Remote);
         await master.ReadyAsync();
         _ = await node.SendAsync(master);

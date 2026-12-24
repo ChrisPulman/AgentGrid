@@ -11,7 +11,7 @@ You update AgentGrid on the computer you work at. It brings the new version to e
 3. The host checks every file, then tries the new programs with a copy of its settings, while the old ones still work.
 4. It waits until no agent works, and until nobody uses the AgentGrid window on that computer. Work from others waits after some time, so that a busy host gets its update too. **Update now** stops the agents instead. When AgentGrid is closed before that, it installs the version on its way out.
 5. It replaces its programs and starts again. The master connects again by itself, and tasks go on.
-6. The new version has one minute to prove that it works. If it stops three times or does not answer, the old version comes back, and the master shows why. That version is not tried again until you choose **Try again**.
+6. The new version has one minute to prove that it works. If it stops three times, does not answer, or its window does not open, the old version comes back, and the master shows why. That version is not tried again until you choose **Try again**.
 
 Computers that only help are updated first, one after the other, and the ones with orchestrators follow.
 
@@ -19,10 +19,10 @@ Computers that only help are updated first, one after the other, and the ones wi
 | --- | --- |
 | The host is off or offline | It gets the version when it connects again. |
 | A transfer broke off and automatic updates are off | **Settings → Computers** offers **Update** again, which sends only what is missing. |
-| The computer has lost the address that its owner chose for the node | The node starts, waits for the address, and proves the new version once it is there. |
+| The computer does not have the address that its owner chose for the node | The node starts and serves its own computer until the address is back. |
 | The host is newer than the master | It keeps its version. A host never goes back to an older version of a master. |
 | Two masters have different versions | The newer one counts. |
-| The power fails in the middle | The next start finishes the change or takes it back. |
+| The power fails in the middle | The next start finishes the change or takes it back. On Windows there is an instant without a program in its place. After a power cut in that instant, install AgentGrid there again. |
 | The versions cannot talk to each other | The host takes the update, but no work until it is done. |
 | The new version does not work on a host | The host goes back to the old one and says what was wrong. It remembers every version that failed until a newer one works. |
 

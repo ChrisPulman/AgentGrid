@@ -25,13 +25,22 @@ internal static class Program
             return 0;
         }
 
+        var folder = new ProgramFolder(ProgramRestart.Program, TimeProvider.System);
+        if (args is [ProgramRestart.Watch, .. var rest])
+        {
+            // This process has no window, so nothing in the system waits for it.
+            ProgramRestart.Run(folder, rest is [ProgramRestart.Minimized]);
+            return 0;
+        }
+
         // Whoever runs the node also looks after its programs. That is somebody else when the node is there already.
         // This comes before everything that needs a screen, so that a new version counts its starts even when it cannot show a window here.
-        var folder = new ProgramFolder(ProgramRestart.Program, TimeProvider.System);
+        ProgramRestart.WaitForService(folder);
         var start = NodeHost.IsRunning(AgentGridPaths.Node) ? ProgramStart.Normal : folder.BeginAsync().GetAwaiter().GetResult();
         if (start == ProgramStart.Restart)
         {
-            return RunNext(folder, args is [ProgramRestart.Minimized]);
+            ProgramRestart.Run(folder, args is [ProgramRestart.Minimized]);
+            return 0;
         }
 
         App? app = null;
@@ -39,16 +48,14 @@ internal static class Program
             .UsePlatformDetect()
             .WithInterFont()
             .StartWithClassicDesktopLifetime(args);
-        return app?.Next is { } isMinimized ? RunNext(folder, isMinimized) : code;
-    }
 
-    /// <summary>Starts the version that is in the place of this one now.</summary>
-    /// <param name="folder">The program folder.</param>
-    /// <param name="isMinimized">Whether its window stays out of the way.</param>
-    /// <returns>Zero.</returns>
-    private static int RunNext(ProgramFolder folder, bool isMinimized)
-    {
-        ProgramRestart.Run(() => folder.IsOnTrial, isMinimized);
-        return 0;
+        // Nothing handles the messages of the window any more, so this must not wait for them.
+        Task.Run(app!.FinishAsync).GetAwaiter().GetResult();
+        if (app.Next is { } isMinimized)
+        {
+            ProgramRestart.StartNext(isMinimized);
+        }
+
+        return code;
     }
 }

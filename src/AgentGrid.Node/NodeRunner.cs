@@ -131,9 +131,9 @@ internal static class NodeRunner
             return Restart.ExitCode;
         }
 
-        if (!host.IsListening)
+        if (!host.IsAtChosenAddress)
         {
-            await output.WriteLineAsync("This computer does not have the address of the node at the moment. The node waits for it.".AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            await output.WriteLineAsync("This computer does not have the chosen address now, so only its own programs reach the node.".AsMemory(), CancellationToken.None).ConfigureAwait(false);
         }
 
         await output.WriteLineAsync($"The node is listening on port {host.Endpoint.Port}. Press Ctrl+C to stop.".AsMemory(), CancellationToken.None).ConfigureAwait(false);

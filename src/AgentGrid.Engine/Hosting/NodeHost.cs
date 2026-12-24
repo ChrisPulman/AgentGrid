@@ -119,7 +119,7 @@ internal sealed class NodeHost : IAsyncDisposable
         _workspaces = new(store.ProjectsPath, store.WorkPath, _files);
         var launcher = new RunLauncher(catalog, _workspaces, _promptFiles);
         var scheduler = new RunScheduler(launcher.LaunchAsync, launcher.Release, limits.Current.Value, TimeProvider.System, Environment.ProcessorCount);
-        Endpoint = new([HostAddresses.FindOwn(settings.Address)], settings.Port, CertificatePin.GetFingerprint(_certificate), store.LoadLocalToken());
+        Endpoint = new(HostAddresses.FindOwn(settings.Address), settings.Port, CertificatePin.GetFingerprint(_certificate), store.LoadLocalToken());
         var grid = new GridDirectory(store);
         var orchestrator = new OrchestratorService(identity, () => Endpoint, owner, store, grid, _files, TimeProvider.System);
         _installer = new(owner, drivers, install);
@@ -136,8 +136,8 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <summary>Gets a task that ends when the program has to stop the node and start again, because another version takes over.</summary>
     public Task Replaced => _services.Updates.Ready;
 
-    /// <summary>Gets a value indicating whether masters can connect. This computer may not have the address at the moment that its owner has chosen.</summary>
-    public bool IsListening => _server.IsListening;
+    /// <summary>Gets a value indicating whether the node listens on the address that its owner has chosen. This computer may not have it at the moment.</summary>
+    public bool IsAtChosenAddress => _server.IsAtChosenAddress;
 
     /// <summary>Gets a value indicating whether no agent works or waits.</summary>
     public bool IsIdle => _services.Scheduler.IsIdle;
@@ -246,7 +246,7 @@ internal sealed class NodeHost : IAsyncDisposable
         var store = new NodeStore(folder);
         var settings = store.LoadSettings();
         using var certificate = NodeCertificate.Load(store);
-        return new([HostAddresses.FindOwn(settings.Address)], settings.Port, CertificatePin.GetFingerprint(certificate), store.LoadLocalToken());
+        return new(HostAddresses.FindOwn(settings.Address), settings.Port, CertificatePin.GetFingerprint(certificate), store.LoadLocalToken());
     }
 
     /// <summary>Creates a code that lets a master use the node on this machine, whether or not it is running.</summary>
@@ -269,13 +269,23 @@ internal sealed class NodeHost : IAsyncDisposable
     internal static async Task<string> CheckAsync(string folder)
     {
         var endpoint = ReadEndpoint(folder);
+        return await AnswersAsync(endpoint).ConfigureAwait(false)
+            ? string.Empty
+            : $"No AgentGrid node answers on port {endpoint.Port} of this computer, so the code does not work yet. Start AgentGrid here, or start it again when you have changed the port.";
+    }
+
+    /// <summary>Checks whether a node answers.</summary>
+    /// <param name="endpoint">How to reach it.</param>
+    /// <returns>Whether it does.</returns>
+    internal static async Task<bool> AnswersAsync(NodeEndpoint endpoint)
+    {
         using var timer = new PeriodicTimer(CheckInterval);
         for (var attempt = 1; attempt < MaxChecks; attempt++)
         {
             try
             {
                 await using var channel = await HostFinder.FindAsync(endpoint, CancellationToken.None).ConfigureAwait(false);
-                return string.Empty;
+                return true;
             }
             catch (IOException exception)
             {
@@ -285,7 +295,7 @@ internal sealed class NodeHost : IAsyncDisposable
             }
         }
 
-        return $"No AgentGrid node answers on port {endpoint.Port} of this computer, so the code does not work yet. Start AgentGrid here, or start it again when you have changed the port.";
+        return false;
     }
 
     /// <summary>Waits until the node is told to stop, or has to make room for another version.</summary>

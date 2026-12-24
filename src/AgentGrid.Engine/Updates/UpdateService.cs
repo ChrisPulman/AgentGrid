@@ -92,7 +92,7 @@ internal sealed class UpdateService(
         try
         {
             var package = offer.Package.Length > 0 ? UpdatePackage.Read(offer.Package, setup.Trust) : null;
-            if (_job is { } job && (package is null || !ReleaseVersion.IsNewer(package.Version, job.Package.Version)))
+            if (Volatile.Read(ref _job) is { } job && (package is null || !ReleaseVersion.IsNewer(package.Version, job.Package.Version)))
             {
                 Encourage(job, offer.Wish, isOwner);
                 return Describe(job, setup.Route);
@@ -132,7 +132,7 @@ internal sealed class UpdateService(
             if (setup.Program.IsReplaced)
             {
                 // The owner or an installer was faster. What runs here is not what is installed.
-                await RestartAsync(_status.Value.Version, _job?.Wish ?? UpdateWish.None, hasOtherProtocol: false, cancellationToken).ConfigureAwait(false);
+                await RestartAsync(_status.Value.Version, Volatile.Read(ref _job)?.Wish ?? UpdateWish.None, hasOtherProtocol: false, cancellationToken).ConfigureAwait(false);
             }
             else if (Volatile.Read(ref _job) is { } job)
             {
@@ -158,7 +158,7 @@ internal sealed class UpdateService(
 
         // The owner may have changed their mind a moment ago.
         _ = owner.Reload();
-        if (_job is not { } job || !IsAllowed(job))
+        if (Volatile.Read(ref _job) is not { } job || !IsAllowed(job))
         {
             return;
         }
@@ -290,8 +290,11 @@ internal sealed class UpdateService(
         var version = job.Package.Version;
         if (owner.Current.Updates == UpdateChoice.Never)
         {
-            _job = null;
-            _ = Publish(UpdateState.Refused, version, "The owner of this host does not allow updates.");
+            if (Interlocked.CompareExchange(ref _job, null, job) == job)
+            {
+                _ = Publish(UpdateState.Refused, version, "The owner of this host does not allow updates.");
+            }
+
             return;
         }
 
@@ -366,16 +369,25 @@ internal sealed class UpdateService(
         if (job.Attempts < MaxAttempts)
         {
             job.NotBefore = timeProvider.GetUtcNow() + _pause;
-            _ = Publish(UpdateState.Failed, job.Package.Version, $"{problem} The host tries it again in an hour.");
+            Report($"{problem} The host tries it again in an hour.");
             return;
         }
 
         _failures = [.. Array.FindAll(_failures, failure => failure.Version != job.Package.Version), new(job.Package.Version, problem, timeProvider.GetUtcNow())];
-        _job = null;
-        _ = Publish(UpdateState.Failed, job.Package.Version, problem);
+        Report(problem);
+        _ = Interlocked.CompareExchange(ref _job, null, job);
         if (setup!.Route == UpdateRoute.InPlace)
         {
             program.SaveFailure(job.Package.Version, problem);
+        }
+
+        void Report(string text)
+        {
+            // A master may have brought a newer version while this one was checked. That one goes on.
+            if (Volatile.Read(ref _job) == job)
+            {
+                _ = Publish(UpdateState.Failed, job.Package.Version, text);
+            }
         }
     }
 

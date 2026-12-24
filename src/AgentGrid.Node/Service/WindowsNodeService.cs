@@ -65,7 +65,7 @@ internal sealed class WindowsNodeService(string userSid) : ServiceBase
     private async Task RunNodeAsync()
     {
         var program = new ProgramFolder(Restart.Location, TimeProvider.System);
-        if (await program.BeginAsync().ConfigureAwait(false) == ProgramStart.Restart)
+        if (!NodeHost.IsRunning(AgentGridPaths.Node) && await program.BeginAsync().ConfigureAwait(false) == ProgramStart.Restart)
         {
             return;
         }

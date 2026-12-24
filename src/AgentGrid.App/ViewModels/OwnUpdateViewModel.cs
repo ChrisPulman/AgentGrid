@@ -14,6 +14,9 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="restart">Starts this program again.</param>
 internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? local, ProgramRestart restart) : ViewModel
 {
+    /// <summary>The button that starts the program again.</summary>
+    private const string RestartAction = "Restart now";
+
     /// <summary>Gets a value indicating whether there is something to say.</summary>
     public bool IsShown { get; private set => Set(ref field, value); }
 
@@ -38,10 +41,11 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
         var version = ProgramVersion.Shorten(status.Version);
         (Text, Action) = status.State switch
         {
-            _ when restart.IsReplaced => ("Another version of AgentGrid is installed. It starts when you have not used this window for a while.", "Restart now"),
+            _ when restart.Requested.IsCompleted => ("AgentGrid starts again as soon as the node of this computer is ready.", RestartAction),
+            _ when restart.IsReplaced => ("Another version of AgentGrid is installed. It starts when you have not used this window for a while.", RestartAction),
             UpdateState.Asking => ($"AgentGrid {version} is ready to be installed.", "Install"),
             UpdateState.Waiting when local is { IsEmbedded: true } && status.Problem.Length == 0 =>
-                ($"AgentGrid {version} is ready. It starts when no agent works here and you have not used this window for a while.", "Restart now"),
+                ($"AgentGrid {version} is ready. It starts when no agent works here and you have not used this window for a while.", RestartAction),
             _ => (string.Empty, string.Empty),
         };
         IsShown = Text.Length > 0;
@@ -54,6 +58,8 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
         if (restart.IsReplaced || host is null || local is null)
         {
             restart.Request();
+            IsReady = false;
+            Refresh();
             return;
         }
 
