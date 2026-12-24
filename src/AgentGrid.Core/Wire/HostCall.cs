@@ -1,0 +1,33 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+namespace AgentGrid.Core.Wire;
+
+/// <summary>Names a request that a host answers.</summary>
+internal enum HostCall
+{
+    /// <summary>Not a request.</summary>
+    None = 0,
+
+    /// <summary>Works with a project folder.</summary>
+    Project = 1,
+
+    /// <summary>Asks whether the host has a file.</summary>
+    FindFile = 2,
+
+    /// <summary>Sends a part of a file.</summary>
+    PutFile = 3,
+
+    /// <summary>Fetches a part of a file.</summary>
+    GetFile = 4,
+
+    /// <summary>Asks which states of a project the host has.</summary>
+    ListCommits = 5,
+
+    /// <summary>Gives the host a state of a project.</summary>
+    ImportCommit = 6,
+
+    /// <summary>Asks for what a run changed in its copy of the project.</summary>
+    ExportRun = 7,
+}

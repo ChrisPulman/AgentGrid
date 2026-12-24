@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.Runs;
 using AgentGrid.Engine.Settings;
 
@@ -13,6 +14,7 @@ namespace AgentGrid.Engine.Orchestration;
 /// <param name="log">The task's log.</param>
 /// <param name="hosts">The hosts.</param>
 /// <param name="options">How patient to be.</param>
+/// <param name="files">The files that belong to prompts.</param>
 /// <param name="timeProvider">The clock.</param>
 /// <param name="save">Saves the task after each change.</param>
 internal sealed class SubTaskBoard(
@@ -20,6 +22,7 @@ internal sealed class SubTaskBoard(
     RunLog log,
     PeerHosts hosts,
     OrchestratorOptions options,
+    FileStore files,
     TimeProvider timeProvider,
     Action save) : IDisposable
 {
@@ -36,7 +39,7 @@ internal sealed class SubTaskBoard(
     private static readonly TimeSpan StatusDelay = TimeSpan.FromMilliseconds(1500);
 
     /// <summary>The sub-tasks nodes work on.</summary>
-    private readonly Dictionary<SubTaskState, RemoteRun> _active = [];
+    private readonly Dictionary<SubTaskState, SubTaskJob> _active = [];
 
     /// <summary>Writes the instructions.</summary>
     private readonly PromptWriter _writer = new(state, hosts);
@@ -44,13 +47,23 @@ internal sealed class SubTaskBoard(
     /// <summary>The number of the last lane.</summary>
     private int _lastLane;
 
+    /// <summary>Gets the project, or <see langword="null"/> when the nodes share folders.</summary>
+    public ProjectExchange? Project
+    {
+        get;
+        init
+        {
+            field = value;
+            _writer.HasCopies = value is not null;
+        }
+    }
+
     /// <inheritdoc/>
     public void Dispose()
     {
-        foreach (var (task, run) in _active)
+        foreach (var job in _active.Values)
         {
-            hosts.Find(task.Worker!.HostId)?.Release(run.Request.RunId);
-            run.Dispose();
+            job.Dispose();
         }
 
         _active.Clear();
@@ -108,10 +121,10 @@ internal sealed class SubTaskBoard(
     /// <summary>Stops every node that works for this task.</summary>
     internal void StopAll()
     {
-        foreach (var (task, run) in _active)
+        foreach (var job in _active.Values)
         {
-            hosts.Find(task.Worker!.HostId)?.Abandon(run.Request.RunId);
-            log.SetPhase(run.Lane, new(RunPhase.Cancelled));
+            job.Stop();
+            log.SetPhase(job.Lane, new(RunPhase.Cancelled));
         }
     }
 
@@ -175,44 +188,42 @@ internal sealed class SubTaskBoard(
             return;
         }
 
-        var run = new RemoteRun(CreateRequest(task, worker, task.RunId), log, lane, timeProvider) { IsAdopted = true };
-        _active.Add(task, run);
-        host.Follow(run);
+        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider);
+        _active.Add(task, job);
+        job.Follow(CreateRequest(task, worker));
     }
 
     /// <summary>Creates the run of a sub-task.</summary>
     /// <param name="task">The sub-task.</param>
     /// <param name="worker">The node.</param>
-    /// <param name="runId">The identifier of the run.</param>
     /// <returns>The request for the host.</returns>
-    private RunRequest CreateRequest(SubTaskState task, NodeProfile worker, Guid runId) => new(
-        runId,
+    private RunRequest CreateRequest(SubTaskState task, NodeProfile worker) => new(
+        task.RunId,
         worker.InstallationId,
         worker.Name,
         worker.Model,
         worker.Effort,
         worker.Permission,
-        worker.WorkingDirectory,
+        state.FindFolder(worker),
         worker.Instructions,
-        _writer.WriteSubTask(task),
+        _writer.WriteSubTask(task, worker),
         string.Empty,
         state.Request.TaskId,
-        state.Epoch);
+        state.Epoch) { Attachments = state.Request.Attachments };
 
     /// <summary>Looks at every node that works.</summary>
     private void Check()
     {
-        foreach (var (task, run) in _active)
+        foreach (var (task, job) in _active)
         {
-            if (run.Completion.IsCompletedSuccessfully)
+            if (job.Completion.IsCompletedSuccessfully)
             {
-                hosts.Find(task.Worker!.HostId)?.Forget(run.Request.RunId);
-                Close(task, run, run.Completion.Result);
+                Close(task, job, job.Completion.Result);
             }
-            else if (FindDelay(run) is { } delay)
+            else if (job.Run is { Phase.IsFinished: false } run && FindDelay(run) is { } delay)
             {
-                hosts.Find(task.Worker!.HostId)?.Abandon(run.Request.RunId);
-                Close(task, run, delay);
+                job.Stop();
+                Close(task, job, delay);
             }
         }
     }
@@ -239,24 +250,24 @@ internal sealed class SubTaskBoard(
 
     /// <summary>Records how a node ended its work and decides what happens to the sub-task.</summary>
     /// <param name="task">The sub-task.</param>
-    /// <param name="run">The run.</param>
+    /// <param name="job">The work on it.</param>
     /// <param name="end">How it ended.</param>
-    private void Close(SubTaskState task, RemoteRun run, PhaseChange end)
+    private void Close(SubTaskState task, SubTaskJob job, PhaseChange end)
     {
         _ = _active.Remove(task);
         if (end.Phase == RunPhase.Completed)
         {
             task.Phase = SubTaskPhase.Done;
-            task.Result = run.GetAnswer();
+            task.Result = job.GetResult();
         }
         else
         {
             Retry(task, end);
             var next = task.Phase == SubTaskPhase.Pending ? " Another node takes over." : string.Empty;
-            log.SetPhase(run.Lane, new(RunPhase.Failed, end.Failure, end.Message + next));
+            log.SetPhase(job.Lane, new(RunPhase.Failed, end.Failure, end.Message + next));
         }
 
-        run.Dispose();
+        job.Dispose();
         save();
     }
 
@@ -348,7 +359,7 @@ internal sealed class SubTaskBoard(
                 return IsFree(worker, host) ? worker : null;
             }
 
-            var score = IsFree(worker, host) ? Score(worker, host) : double.MaxValue;
+            var score = IsFree(worker, host) ? Score(task, worker, host) : double.MaxValue;
             if (score >= lowest)
             {
                 continue;
@@ -386,30 +397,37 @@ internal sealed class SubTaskBoard(
         var status = host.View.Status;
         var free = status.Capacity - status.Running - status.Queued;
         var own = 0;
-        foreach (var (task, run) in _active)
+        foreach (var (task, job) in _active)
         {
-            free -= task.Worker!.HostId == worker.HostId && run.Age < StatusDelay ? 1 : 0;
+            free -= task.Worker!.HostId == worker.HostId && (job.Run is not { } run || run.Age < StatusDelay) ? 1 : 0;
             own += task.Worker.IsSameNode(state.Leader) ? 1 : 0;
         }
 
         return free > 0 && (own < MaxOwn || !worker.IsSameNode(state.Leader));
     }
 
-    /// <summary>Rates a node. Lower is better.</summary>
+    /// <summary>Rates a node for a sub-task. Lower is better.</summary>
+    /// <param name="task">The sub-task.</param>
     /// <param name="worker">The node.</param>
     /// <param name="host">Its host.</param>
     /// <returns>The rating.</returns>
-    private double Score(NodeProfile worker, PeerHost host)
+    private double Score(SubTaskState task, NodeProfile worker, PeerHost host)
     {
+        const double MissingTool = 2000;
         const double OwnNode = 1000;
         const double FullLoad = 100;
         var status = host.View.Status;
         var score = (status.CpuPercent / FullLoad) + ((double)status.Running / Math.Max(1, status.Capacity));
         score += worker.IsSameNode(state.Leader) ? OwnNode : 0;
-        foreach (var task in _active.Keys)
+        foreach (var tool in task.Tools)
+        {
+            score += host.FindAgent(worker.InstallationId)?.Has(tool) == true ? 0 : MissingTool;
+        }
+
+        foreach (var other in _active.Keys)
         {
             // Spreading work over accounts matters more than the load of a host.
-            score += task.Worker!.IsSameNode(worker) ? FullLoad : 0;
+            score += other.Worker!.IsSameNode(worker) ? FullLoad : 0;
         }
 
         return score;
@@ -423,16 +441,20 @@ internal sealed class SubTaskBoard(
         var host = hosts.Find(worker.HostId)!;
         task.RunId = Guid.NewGuid();
         task.Worker = worker;
-        var run = new RemoteRun(CreateRequest(task, worker, task.RunId), log, OpenLane(task, worker), timeProvider);
-        if (!host.Start(run))
+        task.Phase = SubTaskPhase.Running;
+        task.Commit = string.Empty;
+        var lane = OpenLane(task, worker);
+        foreach (var tool in task.Tools)
         {
-            log.SetPhase(run.Lane, new(RunPhase.Failed, RunFailure.Unreachable, "The host was lost. Another node takes over."));
-            run.Dispose();
-            return;
+            if (host.FindAgent(worker.InstallationId)?.Has(tool) != true)
+            {
+                log.Activity(lane, new("Skipped", $"{worker.Name} does not have {tool}."));
+            }
         }
 
-        task.Phase = SubTaskPhase.Running;
-        _active.Add(task, run);
+        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider);
+        _active.Add(task, job);
         save();
+        job.Start(CreateRequest(task, worker), files);
     }
 }

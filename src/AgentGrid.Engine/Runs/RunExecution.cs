@@ -37,6 +37,9 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     /// <summary>Gets how long the agent has worked.</summary>
     public TimeSpan Elapsed => timeProvider.GetElapsedTime(_startedAt);
 
+    /// <summary>Gets which MCP servers work.</summary>
+    public Dictionary<string, bool> Servers { get; } = [];
+
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Started() => Log.SetPhase(0, new(RunPhase.Running));
@@ -62,6 +65,10 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Usage(RunUsage usage) => Log.Usage(0, usage);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Server(string name, bool isAvailable) => Servers[name] = isAvailable;
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

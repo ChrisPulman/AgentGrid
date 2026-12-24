@@ -34,6 +34,9 @@ internal enum MessageKind
     /// <summary>Node to master: the runs the node remembers.</summary>
     Runs = 13,
 
+    /// <summary>Node to peer: answers a call.</summary>
+    Reply = 14,
+
     /// <summary>Master to node: start a run.</summary>
     StartRun = 20,
 
@@ -63,6 +66,9 @@ internal enum MessageKind
 
     /// <summary>Host to host: the state of a task, so that another orchestrator can take over.</summary>
     Checkpoint = 29,
+
+    /// <summary>Peer to node: asks for something and expects one reply.</summary>
+    Call = 30,
 
     /// <summary>Node to master: a run moved to another phase.</summary>
     RunPhase = 40,

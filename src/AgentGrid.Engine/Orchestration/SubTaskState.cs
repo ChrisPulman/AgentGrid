@@ -25,6 +25,12 @@ internal sealed class SubTaskState
     /// <summary>Gets the sub-tasks that must finish first.</summary>
     public string[] After { get; init; } = [];
 
+    /// <summary>Gets the skills and MCP servers the node should use where it has them.</summary>
+    public string[] Tools { get; init; } = [];
+
+    /// <summary>Gets or sets the state of the project the node started from.</summary>
+    public string Commit { get; set; } = string.Empty;
+
     /// <summary>Gets or sets how far the sub-task is.</summary>
     public SubTaskPhase Phase { get; set; }
 

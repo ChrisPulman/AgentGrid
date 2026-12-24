@@ -10,9 +10,11 @@ namespace AgentGrid.Engine.Orchestration;
 /// <param name="Prompt">The full instructions.</param>
 /// <param name="Node">The label of a node, or nothing for any.</param>
 /// <param name="After">The sub-tasks that must finish first.</param>
+/// <param name="Tools">The skills and MCP servers it should use.</param>
 internal sealed record PlannedTask(
     string? Id,
     string? Title,
     string? Prompt,
     string? Node,
-    string[]? After);
+    string[]? After,
+    string[]? Tools);

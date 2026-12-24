@@ -67,6 +67,27 @@ internal ref struct JsonCursor
         return true;
     }
 
+    /// <summary>Moves to the first or next property when the cursor is on an object or one of its properties.</summary>
+    /// <param name="name">The name of the property.</param>
+    /// <param name="value">A cursor on its value.</param>
+    /// <returns><see langword="false"/> after the last property.</returns>
+    internal bool MoveNext(out string name, out JsonCursor value)
+    {
+        name = string.Empty;
+        value = default;
+        if (!Exists || !_reader.Read() || _reader.TokenType != JsonTokenType.PropertyName)
+        {
+            Exists = false;
+            return false;
+        }
+
+        name = _reader.GetString()!;
+        _ = _reader.Read();
+        value = this;
+        _reader.Skip();
+        return true;
+    }
+
     /// <summary>Compares the current text.</summary>
     /// <param name="text">The text to compare with.</param>
     /// <returns>Whether they are equal.</returns>

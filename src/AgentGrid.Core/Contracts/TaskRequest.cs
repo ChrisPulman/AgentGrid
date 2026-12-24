@@ -17,4 +17,14 @@ internal sealed record TaskRequest(
     NodeProfile[] Orchestrators,
     NodeProfile[] Workers,
     string SessionId,
-    string History);
+    string History)
+{
+    /// <summary>Gets the project, or <see langword="null"/> when the task is not about one.</summary>
+    public ProjectInfo? Project { get; init; }
+
+    /// <summary>Gets the files that belong to the prompt.</summary>
+    public Attachment[] Attachments { get; init; } = [];
+
+    /// <summary>Gets the skills and MCP servers the user wants to be used where they exist.</summary>
+    public string[] Tools { get; init; } = [];
+}

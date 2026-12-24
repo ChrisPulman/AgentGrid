@@ -10,6 +10,7 @@ using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
 using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Orchestration;
+using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.Resources;
 using AgentGrid.Engine.Runs;
 using AgentGrid.Engine.Settings;
@@ -41,6 +42,15 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <summary>Accepts masters.</summary>
     private readonly NodeServer _server;
 
+    /// <summary>The files that travel between hosts.</summary>
+    private readonly FileStore _files;
+
+    /// <summary>The files of prompts under their own names.</summary>
+    private readonly PromptFiles _promptFiles;
+
+    /// <summary>The copies of projects.</summary>
+    private readonly Workspaces _workspaces;
+
     /// <summary>Reads the host's load.</summary>
     private readonly IHostSampler _sampler = HostSampler.Create();
 
@@ -67,12 +77,16 @@ internal sealed class NodeHost : IAsyncDisposable
         var identity = new NodeIdentity(settings.Id, settings.Name, RuntimeInformation.RuntimeIdentifier, version, HostAddresses.Find(settings.Address));
         var limits = new NodeLimitsPolicy(store, settings.Limits);
         var catalog = new AgentCatalog(owner, drivers, TimeProvider.System);
-        var launcher = new RunLauncher(catalog);
-        var scheduler = new RunScheduler(launcher.LaunchAsync, limits.Current.Value, TimeProvider.System, Environment.ProcessorCount);
+        _files = new(store.FilesPath, TimeProvider.System);
+        _promptFiles = new(store.AttachedPath, _files, TimeProvider.System);
+        _workspaces = new(store.ProjectsPath, store.WorkPath, _files);
+        var launcher = new RunLauncher(catalog, _workspaces, _promptFiles);
+        var scheduler = new RunScheduler(launcher.LaunchAsync, launcher.Release, limits.Current.Value, TimeProvider.System, Environment.ProcessorCount);
         Endpoint = new([HostAddresses.FindOwn(settings.Address)], settings.Port, CertificatePin.GetFingerprint(_certificate), store.LoadLocalToken());
         var grid = new GridDirectory(store);
-        var orchestrator = new OrchestratorService(identity, () => Endpoint, owner, store, grid, TimeProvider.System);
-        _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator);
+        var orchestrator = new OrchestratorService(identity, () => Endpoint, owner, store, grid, _files, TimeProvider.System);
+        var calls = new CallService(limits, _files, _workspaces, new(() => owner.Current.DefaultFolder));
+        _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator, calls);
         _limitChanges = limits.Current.Subscribe(scheduler.SetLimits);
         _server = new(_services, new(store, grid, TimeProvider.System), _certificate);
     }
@@ -97,7 +111,9 @@ internal sealed class NodeHost : IAsyncDisposable
         await _services.Orchestrator.DisposeAsync().ConfigureAwait(false);
         _limitChanges.Dispose();
         _server.Dispose();
+        _services.Calls.Dispose();
         _services.Scheduler.Dispose();
+        _workspaces.Dispose();
         _services.Catalog.Dispose();
         _services.Limits.Dispose();
         (_sampler as IDisposable)?.Dispose();
@@ -171,8 +187,23 @@ internal sealed class NodeHost : IAsyncDisposable
         _work = Task.WhenAll(
             Task.Run(() => _server.RunAsync(_stop.Token)),
             Task.Run(MeasureAsync),
+            Task.Run(CleanUpAsync),
             Task.Run(() => _services.Catalog.RefreshAsync(_stop.Token)),
             Task.Run(() => _services.Orchestrator.RunAsync(_stop.Token)));
+    }
+
+    /// <summary>Deletes what is no longer needed, now and then once a day.</summary>
+    /// <returns>A task that ends with the node.</returns>
+    private async Task CleanUpAsync()
+    {
+        await _workspaces.CleanUpAsync(TimeProvider.System.GetUtcNow().UtcDateTime, _stop.Token).ConfigureAwait(false);
+        using var timer = new PeriodicTimer(TimeSpan.FromDays(1));
+        do
+        {
+            _files.CleanUp();
+            _promptFiles.CleanUp();
+        }
+        while (await timer.WaitForNextTickAsync(_stop.Token).ConfigureAwait(false));
     }
 
     /// <summary>Reads the host's load once a second.</summary>

@@ -24,6 +24,12 @@ internal sealed record AgentInstallation(
     /// <summary>The problem of an agent that has not answered yet.</summary>
     public const string Checking = "AgentGrid is asking the agent for its models";
 
+    /// <summary>Gets the skills that are installed for the agent.</summary>
+    public SkillInfo[] Skills { get; init; } = [];
+
+    /// <summary>Gets the names of the MCP servers the agent can use.</summary>
+    public string[] Servers { get; init; } = [];
+
     /// <summary>Gets a value indicating whether the agent can take work.</summary>
     public bool IsUsable => Problem.Length == 0;
 
@@ -31,4 +37,10 @@ internal sealed record AgentInstallation(
     /// <param name="now">The current time.</param>
     /// <returns>Whether it can.</returns>
     internal bool IsAvailable(DateTimeOffset now) => IsUsable && LimitedUntil <= now;
+
+    /// <summary>Checks whether the agent has a skill or an MCP server.</summary>
+    /// <param name="tool">The name of the skill or server.</param>
+    /// <returns>Whether it has one.</returns>
+    internal bool Has(string tool) =>
+        Array.Exists(Skills, skill => string.Equals(skill.Name, tool, StringComparison.OrdinalIgnoreCase)) || Servers.Contains(tool, StringComparer.OrdinalIgnoreCase);
 }

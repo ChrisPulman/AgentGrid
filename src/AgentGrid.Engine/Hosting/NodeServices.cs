@@ -18,6 +18,7 @@ namespace AgentGrid.Engine.Hosting;
 /// <param name="Scheduler">The runs.</param>
 /// <param name="Grid">The other hosts.</param>
 /// <param name="Orchestrator">The tasks.</param>
+/// <param name="Calls">The calls that have one answer.</param>
 internal sealed record NodeServices(
     OwnerSettings Settings,
     NodeIdentity Identity,
@@ -25,13 +26,14 @@ internal sealed record NodeServices(
     AgentCatalog Catalog,
     RunScheduler Scheduler,
     GridDirectory Grid,
-    OrchestratorService Orchestrator)
+    OrchestratorService Orchestrator,
+    CallService Calls)
 {
     /// <summary>Fills in the values a request leaves to the host.</summary>
     /// <param name="request">The request.</param>
     /// <returns>The complete request.</returns>
     internal RunRequest Complete(RunRequest request) =>
-        request.WorkingDirectory.Length > 0 ? request : request with { WorkingDirectory = Settings.Current.DefaultFolder };
+        request.WorkingDirectory.Length > 0 || request.ProjectId != Guid.Empty ? request : request with { WorkingDirectory = Settings.Current.DefaultFolder };
 
     /// <summary>Lists the runs and tasks this host remembers.</summary>
     /// <returns>The runs and tasks.</returns>

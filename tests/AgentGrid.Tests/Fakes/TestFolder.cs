@@ -4,6 +4,8 @@
 
 using System.Runtime.CompilerServices;
 
+using AgentGrid.Engine.Projects;
+
 namespace AgentGrid.Tests.Fakes;
 
 /// <summary>Owns an empty folder that is deleted after the test.</summary>
@@ -14,5 +16,5 @@ internal sealed class TestFolder : IDisposable
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Dispose() => Directory.Delete(Path, recursive: true);
+    public void Dispose() => Workspaces.DeleteFolder(new(Path));
 }

@@ -35,7 +35,7 @@ internal sealed class SchedulerTests
     internal async Task NewestRunStopsWhenMemoryRunsOut()
     {
         var time = new ManualTime();
-        using var scheduler = new RunScheduler(HoldAsync, _limits, time, Processors);
+        using var scheduler = new RunScheduler(HoldAsync, static _ => { }, _limits, time, Processors);
         using var follower = new FrameSender(Stream.Null);
         var first = Submit(scheduler, follower, Guid.Empty, 0);
         var second = Submit(scheduler, follower, Guid.Empty, 0);
@@ -57,7 +57,7 @@ internal sealed class SchedulerTests
     [Test]
     internal async Task ReplacedOrchestratorIsRefused()
     {
-        using var scheduler = new RunScheduler(HoldAsync, _limits, TimeProvider.System, Processors);
+        using var scheduler = new RunScheduler(HoldAsync, static _ => { }, _limits, TimeProvider.System, Processors);
         using var follower = new FrameSender(Stream.Null);
         var task = Guid.NewGuid();
 

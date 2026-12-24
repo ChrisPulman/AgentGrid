@@ -37,6 +37,9 @@ internal sealed class NodeLink(
     /// <summary>Stops the link.</summary>
     private readonly CancellationTokenSource _stop = new();
 
+    /// <summary>The calls that wait for a reply.</summary>
+    private readonly CallTable _calls = new();
+
     /// <summary>The state of the link.</summary>
     private readonly StateSignal<LinkStatus> _link = new(default);
 
@@ -171,6 +174,39 @@ internal sealed class NodeLink(
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool RefreshCatalog() => TrySend(MessageKind.RefreshCatalog, 0, static (_, _) => { });
 
+    /// <summary>Asks the host for something.</summary>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <param name="call">What to ask for.</param>
+    /// <param name="state">The state for the writer.</param>
+    /// <param name="write">Writes the question.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    /// <returns>The reply.</returns>
+    /// <exception cref="IOException">The host is not connected, was lost or reported a problem.</exception>
+    internal async Task<byte[]> CallAsync<TState>(HostCall call, TState state, Action<FrameBuffer, TState> write, CancellationToken cancellationToken)
+    {
+        var reply = _calls.Add(out var id);
+        var isSent = TrySend(MessageKind.Call, (id, call, state, write), static (buffer, question) =>
+        {
+            buffer.WriteVarint(question.id);
+            buffer.WriteCount((int)question.call);
+            question.write(buffer, question.state);
+        });
+        if (!isSent)
+        {
+            _calls.Remove(id);
+            throw new IOException("The host is not connected.");
+        }
+
+        try
+        {
+            return await reply.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _calls.Remove(id);
+        }
+    }
+
     /// <summary>Sends a message as JSON.</summary>
     /// <typeparam name="T">The kind of content.</typeparam>
     /// <param name="kind">The kind of message.</param>
@@ -272,6 +308,7 @@ internal sealed class NodeLink(
         finally
         {
             _sender = null;
+            _calls.Abandon();
             await ending.CancelAsync().ConfigureAwait(false);
             await sending.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
@@ -299,6 +336,12 @@ internal sealed class NodeLink(
             case MessageKind.Limits:
                 {
                     _limits.Value = WireCodec.ReadLimits(payload);
+                    break;
+                }
+
+            case MessageKind.Reply:
+                {
+                    _calls.Complete(payload);
                     break;
                 }
 

@@ -4,6 +4,7 @@
 
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Drivers;
+using AgentGrid.Engine.Projects;
 
 namespace AgentGrid.Engine.Runs;
 
@@ -29,6 +30,11 @@ internal static class RunValidator
         if (string.IsNullOrWhiteSpace(request.Prompt))
         {
             return "The task is empty.";
+        }
+
+        if (request.ProjectId != Guid.Empty)
+        {
+            return Repository.IsCommit(request.Commit) ? string.Empty : "The state of the project is missing.";
         }
 
         return Directory.Exists(request.WorkingDirectory) ? string.Empty : $"The folder {request.WorkingDirectory} does not exist on this node.";

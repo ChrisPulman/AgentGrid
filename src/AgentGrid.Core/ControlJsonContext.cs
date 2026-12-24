@@ -11,4 +11,7 @@ namespace AgentGrid.Core;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(TaskRequest))]
 [JsonSerializable(typeof(GridMember[]))]
+[JsonSerializable(typeof(ProjectCommand))]
+[JsonSerializable(typeof(ProjectAnswer))]
+[JsonSerializable(typeof(WorkspaceMessage))]
 internal sealed partial class ControlJsonContext : JsonSerializerContext;

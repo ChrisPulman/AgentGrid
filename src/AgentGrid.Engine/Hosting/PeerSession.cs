@@ -85,6 +85,12 @@ internal sealed class PeerSession(
                     break;
                 }
 
+            case MessageKind.Call:
+                {
+                    node.Calls.Handle(access.Role, new(reader.Payload), sender);
+                    break;
+                }
+
             case MessageKind.Checkpoint when access.Role == PeerRole.Host:
                 {
                     node.Orchestrator.Receive(ReadJson(reader.Payload, EngineJsonContext.Default.TaskState));

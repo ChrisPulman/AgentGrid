@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.Runs;
 using AgentGrid.Engine.Settings;
 
@@ -13,6 +14,7 @@ namespace AgentGrid.Engine.Orchestration;
 /// <param name="log">The task's log.</param>
 /// <param name="hosts">The hosts.</param>
 /// <param name="options">How patient to be.</param>
+/// <param name="files">The files that belong to prompts.</param>
 /// <param name="timeProvider">The clock.</param>
 /// <param name="save">Saves the task and sends it to the other orchestrators.</param>
 internal sealed class TaskRunner(
@@ -20,6 +22,7 @@ internal sealed class TaskRunner(
     RunLog log,
     PeerHosts hosts,
     OrchestratorOptions options,
+    FileStore files,
     TimeProvider timeProvider,
     Action save)
 {
@@ -44,7 +47,9 @@ internal sealed class TaskRunner(
     /// <returns>A task that ends with the work.</returns>
     internal async Task RunAsync(Func<TaskEnd> reason, CancellationToken cancellationToken)
     {
-        using var board = new SubTaskBoard(state, log, hosts, options, timeProvider, save);
+        using var project = await ProjectExchange.OpenAsync(state, files, cancellationToken).ConfigureAwait(false);
+        _writer.HasCopies = project is not null;
+        using var board = new SubTaskBoard(state, log, hosts, options, files, timeProvider, save) { Project = project };
         try
         {
             log.SetPhase(0, new(RunPhase.Starting, RunFailure.None, "Looking for nodes."));
@@ -127,6 +132,11 @@ internal sealed class TaskRunner(
     {
         var leader = state.Leader;
         var host = hosts.Find(leader.HostId)!;
+        if (!state.CanLead(leader))
+        {
+            return (new(RunPhase.Failed, RunFailure.Refused, $"The project {state.Request.Project?.Name} is not on {host.Member.Name}."), string.Empty);
+        }
+
         var problem = host.DescribeProblem(leader.InstallationId);
         if (problem.Length > 0)
         {
@@ -140,12 +150,12 @@ internal sealed class TaskRunner(
             leader.Model,
             leader.Effort,
             leader.Permission,
-            leader.WorkingDirectory,
+            state.FindFolder(leader),
             _writer.WriteInstructions(),
             _writer.WriteTurn(),
             state.Session,
             state.Request.TaskId,
-            state.Epoch);
+            state.Epoch) { Attachments = state.IsBriefed ? [] : state.Request.Attachments };
         using var run = new RemoteRun(request, log, 0, timeProvider);
         if (!host.Start(run))
         {
@@ -202,7 +212,7 @@ internal sealed class TaskRunner(
     /// <returns>How the task ends when no orchestrator is left, or <see langword="null"/> to go on.</returns>
     private async Task<PhaseChange?> RecoverAsync(PhaseChange end, CancellationToken cancellationToken)
     {
-        if (end.Failure == RunFailure.HostCapacity || (end.Failure != RunFailure.UsageLimit && !_isRetry))
+        if (end.Failure == RunFailure.HostCapacity || (end.Failure is not (RunFailure.UsageLimit or RunFailure.Refused) && !_isRetry))
         {
             // A busy host gets better, and an agent that crashed gets one more chance.
             _isRetry = end.Failure != RunFailure.HostCapacity;
@@ -244,7 +254,7 @@ internal sealed class TaskRunner(
         {
             var index = (state.Active + step) % orchestrators.Length;
             var candidate = orchestrators[index];
-            if (!_failed.Contains(index) && hosts.Find(candidate.HostId)?.DescribeProblem(candidate.InstallationId).Length == 0)
+            if (!_failed.Contains(index) && state.CanLead(candidate) && hosts.Find(candidate.HostId)?.DescribeProblem(candidate.InstallationId).Length == 0)
             {
                 return index;
             }

@@ -29,6 +29,11 @@ internal interface IRunSink
     /// <param name="usage">The usage so far.</param>
     void Usage(RunUsage usage);
 
+    /// <summary>Reports whether an MCP server of the agent works.</summary>
+    /// <param name="name">The name of the server.</param>
+    /// <param name="isAvailable">Whether the agent can use it.</param>
+    void Server(string name, bool isAvailable);
+
     /// <summary>Asks a person whether the agent may do something.</summary>
     /// <param name="activity">What the agent wants to do.</param>
     /// <param name="cancellationToken">Withdraws the question.</param>

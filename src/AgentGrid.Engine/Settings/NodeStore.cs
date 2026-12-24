@@ -24,6 +24,18 @@ internal sealed class NodeStore(string folder)
     /// <summary>Gets the file that a running node keeps locked.</summary>
     public string LockPath { get; } = Path.Combine(folder, "node.lock");
 
+    /// <summary>Gets the folder for files that belong to prompts.</summary>
+    public string FilesPath { get; } = Path.Combine(folder, "files");
+
+    /// <summary>Gets the folder where agents read the files of prompts.</summary>
+    public string AttachedPath { get; } = Path.Combine(folder, "attached");
+
+    /// <summary>Gets the folder for the states of projects that other hosts sent.</summary>
+    public string ProjectsPath { get; } = Path.Combine(folder, "projects");
+
+    /// <summary>Gets the folder where sub-tasks get their own copy of a project.</summary>
+    public string WorkPath { get; } = Path.Combine(folder, "work");
+
     /// <summary>Gets the file with the token for programs of the same user on this machine.</summary>
     private string LocalTokenPath { get; } = Path.Combine(folder, "local.token");
 

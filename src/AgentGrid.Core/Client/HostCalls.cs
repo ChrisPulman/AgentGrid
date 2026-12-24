@@ -1,0 +1,121 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Buffers;
+using System.Text.Json;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Wire;
+
+namespace AgentGrid.Core.Client;
+
+/// <summary>Asks a host for things that have one answer.</summary>
+internal static class HostCalls
+{
+    /// <summary>The largest part of a file that travels at once.</summary>
+    internal const int PartSize = 1024 * 1024;
+
+    /// <summary>Works with a project folder.</summary>
+    /// <param name="link">The host.</param>
+    /// <param name="command">What to do.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    /// <returns>The answer.</returns>
+    internal static async Task<ProjectAnswer> RunProjectAsync(NodeLink link, ProjectCommand command, CancellationToken cancellationToken)
+    {
+        var body = JsonSerializer.SerializeToUtf8Bytes(command, ControlJsonContext.Default.ProjectCommand);
+        var reply = await link.CallAsync(HostCall.Project, body, static (buffer, bytes) => buffer.WriteRaw(bytes), cancellationToken).ConfigureAwait(false);
+        return JsonSerializer.Deserialize(reply, ControlJsonContext.Default.ProjectAnswer) ?? new();
+    }
+
+    /// <summary>Moves a state of a project.</summary>
+    /// <param name="link">The host.</param>
+    /// <param name="call">What to do.</param>
+    /// <param name="message">The state.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    /// <returns>The answer.</returns>
+    internal static async Task<WorkspaceMessage> MoveAsync(NodeLink link, HostCall call, WorkspaceMessage message, CancellationToken cancellationToken)
+    {
+        var body = JsonSerializer.SerializeToUtf8Bytes(message, ControlJsonContext.Default.WorkspaceMessage);
+        var reply = await link.CallAsync(call, body, static (buffer, bytes) => buffer.WriteRaw(bytes), cancellationToken).ConfigureAwait(false);
+        return JsonSerializer.Deserialize(reply, ControlJsonContext.Default.WorkspaceMessage) ?? message;
+    }
+
+    /// <summary>Sends a file unless the host has it already.</summary>
+    /// <param name="link">The host.</param>
+    /// <param name="hash">The hash of the content.</param>
+    /// <param name="content">The content.</param>
+    /// <param name="cancellationToken">Stops the transfer.</param>
+    /// <returns>A task that ends when the host has the file.</returns>
+    internal static async Task UploadAsync(NodeLink link, string hash, Stream content, CancellationToken cancellationToken)
+    {
+        var found = await link.CallAsync(HostCall.FindFile, hash, static (buffer, value) => buffer.WriteString(value), cancellationToken).ConfigureAwait(false);
+        if (found.Length > 0)
+        {
+            return;
+        }
+
+        var part = ArrayPool<byte>.Shared.Rent(PartSize);
+        try
+        {
+            var transfer = Guid.NewGuid();
+            var offset = 0L;
+            do
+            {
+                var size = await content.ReadAtLeastAsync(part.AsMemory(0, PartSize), PartSize, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
+                _ = await link.CallAsync(HostCall.PutFile, (transfer, hash, offset, content.Length, part.AsMemory(0, size)), WritePart, cancellationToken).ConfigureAwait(false);
+                offset += size;
+                if (size == 0)
+                {
+                    return;
+                }
+            }
+            while (offset < content.Length);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(part);
+        }
+    }
+
+    /// <summary>Fetches a file.</summary>
+    /// <param name="link">The host.</param>
+    /// <param name="hash">The hash of the content.</param>
+    /// <param name="target">Receives the content.</param>
+    /// <param name="cancellationToken">Stops the transfer.</param>
+    /// <returns>A task that ends when the file is complete.</returns>
+    internal static async Task DownloadAsync(NodeLink link, string hash, Stream target, CancellationToken cancellationToken)
+    {
+        var offset = 0L;
+        while (true)
+        {
+            var part = await link.CallAsync(HostCall.GetFile, (hash, offset), WriteRange, cancellationToken).ConfigureAwait(false);
+            await target.WriteAsync(part, cancellationToken).ConfigureAwait(false);
+            offset += part.Length;
+            if (part.Length < PartSize)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>Writes a part of a file.</summary>
+    /// <param name="buffer">The buffer.</param>
+    /// <param name="part">The transfer, the file, the position, the full size and the content.</param>
+    private static void WritePart(FrameBuffer buffer, (Guid Transfer, string Hash, long Offset, long Total, Memory<byte> Content) part)
+    {
+        buffer.WriteGuid(part.Transfer);
+        buffer.WriteString(part.Hash);
+        buffer.WriteInt64(part.Offset);
+        buffer.WriteInt64(part.Total);
+        buffer.WriteRaw(part.Content.Span);
+    }
+
+    /// <summary>Writes a position in a file.</summary>
+    /// <param name="buffer">The buffer.</param>
+    /// <param name="range">The file and the position.</param>
+    private static void WriteRange(FrameBuffer buffer, (string Hash, long Offset) range)
+    {
+        buffer.WriteString(range.Hash);
+        buffer.WriteInt64(range.Offset);
+    }
+}

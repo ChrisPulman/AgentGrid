@@ -42,6 +42,20 @@ internal sealed class TaskState
     [JsonIgnore]
     public NodeProfile Leader => Request.Orchestrators[Active];
 
+    /// <summary>Gets the folder of the project on the orchestrator's host, or an empty string.</summary>
+    [JsonIgnore]
+    public string ProjectFolder => Request.Project?.FindFolder(Leader.HostId) ?? string.Empty;
+
+    /// <summary>Finds the folder a node works in: the project if its host has it, or the node's own folder.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The folder.</returns>
+    internal string FindFolder(NodeProfile node) => Request.Project?.FindFolder(node.HostId) is { Length: > 0 } folder ? folder : node.WorkingDirectory;
+
+    /// <summary>Checks whether a node can be the orchestrator. It needs the project on its host.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>Whether it can.</returns>
+    internal bool CanLead(NodeProfile node) => Request.Project is not { } project || project.FindFolder(node.HostId).Length > 0;
+
     /// <summary>Gives the task to another orchestrator.</summary>
     /// <param name="orchestrator">Which orchestrator.</param>
     internal void SwitchTo(int orchestrator)

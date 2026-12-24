@@ -20,12 +20,6 @@ internal sealed class CodexDriver : IAgentDriver
     /// <summary>The identifier of the request that starts the turn.</summary>
     private const int TurnId = 3;
 
-    /// <summary>The identifier of the request for the account.</summary>
-    private const int AccountId = 4;
-
-    /// <summary>The identifier of the request for usage limits.</summary>
-    private const int LimitsId = 5;
-
     /// <summary>The JSON-RPC code for a method that is not supported.</summary>
     private const int MethodNotFound = -32_601;
 
@@ -44,43 +38,17 @@ internal sealed class CodexDriver : IAgentDriver
         var version = await AgentVersion.ReadAsync(agent, cancellationToken).ConfigureAwait(false);
         await using var process = AgentProcess.Start(agent, Path.GetTempPath(), _arguments);
         await InitializeAsync(process, cancellationToken).ConfigureAwait(false);
-        await RequestAsync(process, AccountId, "account/read", cancellationToken).ConfigureAwait(false);
-        await RequestAsync(process, LimitsId, "account/rateLimits/read", cancellationToken).ConfigureAwait(false);
-        await RequestAsync(process, ThreadId, "model/list", cancellationToken).ConfigureAwait(false);
-        var problem = string.Empty;
-        var limit = new LimitWatch();
-        ModelInfo[]? models = null;
-        var hasLimits = false;
+        foreach (var (id, method) in CodexProbe.Questions)
+        {
+            await RequestAsync(process, id, method, cancellationToken).ConfigureAwait(false);
+        }
+
+        var probe = new CodexProbe();
         while (await process.ReadLineAsync(cancellationToken).ConfigureAwait(false))
         {
-            var root = new JsonCursor(process.Line.Span);
-            var result = root[JsonNames.Result];
-            switch (root[JsonNames.Id].GetInt64())
+            if (probe.Add(new(process.Line.Span)))
             {
-                case AccountId when result["requiresOpenaiAuth"u8].Token == JsonTokenType.True && !result["account"u8].Exists:
-                {
-                    problem = "Sign in to Codex on this node first.";
-                    break;
-                }
-
-                case ThreadId:
-                {
-                    models = ReadModels(result["data"u8]);
-                    break;
-                }
-
-                case LimitsId:
-                {
-                    // An account that is not a subscription has no limits to read. That is fine.
-                    limit.ReadCodex(result["rateLimits"u8]);
-                    hasLimits = true;
-                    break;
-                }
-            }
-
-            if (hasLimits && models is not null)
-            {
-                return new(agent.Id, Kind, agent.Name, version, problem, models, limit.LimitedUntil);
+                return probe.Describe(agent, version);
             }
         }
 
@@ -204,6 +172,19 @@ internal sealed class CodexDriver : IAgentDriver
         writer.WriteString("type", "text");
         writer.WriteString("text", state.Request.Prompt);
         writer.WriteEndObject();
+        for (var index = 0; index < state.Request.Files.Length; index++)
+        {
+            if (!state.Request.Attachments[index].IsImage)
+            {
+                continue;
+            }
+
+            writer.WriteStartObject();
+            writer.WriteString("type", "localImage");
+            writer.WriteString("path", state.Request.Files[index]);
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndArray();
         writer.WriteEndObject();
     }
@@ -253,7 +234,26 @@ internal sealed class CodexDriver : IAgentDriver
         {
             ReportItem(parameters["item"u8], sink);
         }
-        else if (method.Is("thread/tokenUsage/updated"u8))
+        else if (method.Is("turn/completed"u8))
+        {
+            return (string.Empty, Finish(parameters["turn"u8], limit));
+        }
+        else
+        {
+            HandleState(method, parameters, sink, limit);
+        }
+
+        return (string.Empty, null);
+    }
+
+    /// <summary>Handles news about the account and the tools.</summary>
+    /// <param name="method">The kind of news.</param>
+    /// <param name="parameters">The news.</param>
+    /// <param name="sink">Receives the news.</param>
+    /// <param name="limit">Remembers the usage limit.</param>
+    private static void HandleState(JsonCursor method, JsonCursor parameters, IRunSink sink, LimitWatch limit)
+    {
+        if (method.Is("thread/tokenUsage/updated"u8))
         {
             var total = parameters["tokenUsage"u8]["total"u8];
             sink.Usage(new(total["inputTokens"u8].GetInt64(), total["outputTokens"u8].GetInt64()));
@@ -262,12 +262,11 @@ internal sealed class CodexDriver : IAgentDriver
         {
             limit.ReadCodex(parameters["rateLimits"u8]);
         }
-        else if (method.Is("turn/completed"u8))
+        else if (method.Is("mcpServer/startupStatus/updated"u8))
         {
-            return (string.Empty, Finish(parameters["turn"u8], limit));
+            var status = parameters[JsonNames.Status];
+            sink.Server(parameters["name"u8].GetString(), !status.Is("failed"u8) && !status.Is("cancelled"u8));
         }
-
-        return (string.Empty, null);
     }
 
     /// <summary>Handles the answer to one of our requests.</summary>
@@ -292,14 +291,14 @@ internal sealed class CodexDriver : IAgentDriver
     /// <returns>The outcome.</returns>
     private static RunOutcome Finish(JsonCursor turn, LimitWatch limit)
     {
-        if (turn["status"u8].Is("completed"u8))
+        if (turn[JsonNames.Status].Is("completed"u8))
         {
             return RunOutcome.Success;
         }
 
         var message = turn[JsonNames.Error][JsonNames.Message].GetString();
         var isLimit = turn[JsonNames.Error]["codexErrorInfo"u8].Is("usageLimitExceeded"u8);
-        return limit.Fail(message.Length > 0 ? message : $"The turn was {turn["status"u8].GetString()}.", isLimit);
+        return limit.Fail(message.Length > 0 ? message : $"The turn was {turn[JsonNames.Status].GetString()}.", isLimit);
     }
 
     /// <summary>Reports a tool.</summary>
@@ -389,29 +388,5 @@ internal sealed class CodexDriver : IAgentDriver
         }
 
         writer.WriteEndObject();
-    }
-
-    /// <summary>Reads the models the agent offers.</summary>
-    /// <param name="list">The models.</param>
-    /// <returns>The models that are not hidden.</returns>
-    private static ModelInfo[] ReadModels(JsonCursor list)
-    {
-        var models = new List<ModelInfo>();
-        while (list.MoveNext(out var model))
-        {
-            if (model["hidden"u8].Token == JsonTokenType.True)
-            {
-                continue;
-            }
-
-            models.Add(new(
-                model[JsonNames.Id].GetString(),
-                model["displayName"u8].GetString(),
-                model["description"u8].GetString(),
-                model["isDefault"u8].Token == JsonTokenType.True,
-                JsonLists.ReadStrings(model["supportedReasoningEfforts"u8], "reasoningEffort"u8)));
-        }
-
-        return [.. models];
     }
 }

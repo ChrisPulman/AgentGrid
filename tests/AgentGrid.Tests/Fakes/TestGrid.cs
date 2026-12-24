@@ -70,14 +70,21 @@ internal sealed class TestGrid : IAsyncDisposable
     /// <returns>The task.</returns>
     internal Guid Start(string prompt, int[] orchestrators, int[] workers)
     {
-        var request = new TaskRequest(
-            Guid.NewGuid(),
-            prompt,
-            Array.ConvertAll(orchestrators, Profile),
-            Array.ConvertAll(workers, Profile),
-            string.Empty,
-            string.Empty);
+        var request = Create(prompt, orchestrators, workers);
         _ = Masters[orchestrators[0]].Link.StartTask(request);
         return request.TaskId;
     }
+
+    /// <summary>Creates a task.</summary>
+    /// <param name="prompt">What the user asks for.</param>
+    /// <param name="orchestrators">The hosts that may lead.</param>
+    /// <param name="workers">The hosts that may help.</param>
+    /// <returns>The task.</returns>
+    internal TaskRequest Create(string prompt, int[] orchestrators, int[] workers) => new(
+        Guid.NewGuid(),
+        prompt,
+        Array.ConvertAll(orchestrators, Profile),
+        Array.ConvertAll(workers, Profile),
+        string.Empty,
+        string.Empty);
 }

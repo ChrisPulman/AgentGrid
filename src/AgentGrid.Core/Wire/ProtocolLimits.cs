@@ -8,7 +8,7 @@ namespace AgentGrid.Core.Wire;
 internal static class ProtocolLimits
 {
     /// <summary>The protocol version.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>The port a node listens on unless told otherwise.</summary>
     public const int DefaultPort = 47_821;

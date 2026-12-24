@@ -7,6 +7,7 @@ using System.Text.Json;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
+using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.Settings;
 using ReactiveUI.Primitives.Signals;
 
@@ -42,6 +43,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <summary>The node's folder.</summary>
     private readonly NodeStore _store;
 
+    /// <summary>The files that belong to prompts.</summary>
+    private readonly FileStore _files;
+
     /// <summary>The clock.</summary>
     private readonly TimeProvider _timeProvider;
 
@@ -54,6 +58,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="settings">The owner's settings.</param>
     /// <param name="store">The node's folder.</param>
     /// <param name="grid">The other hosts.</param>
+    /// <param name="files">The files that belong to prompts.</param>
     /// <param name="timeProvider">The clock.</param>
     public OrchestratorService(
         NodeIdentity self,
@@ -61,8 +66,10 @@ internal sealed class OrchestratorService : IAsyncDisposable
         OwnerSettings settings,
         NodeStore store,
         GridDirectory grid,
+        FileStore files,
         TimeProvider timeProvider)
     {
+        _files = files;
         _selfId = self.Id;
         _settings = settings;
         _store = store;
@@ -317,7 +324,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="task">The task.</param>
     private void Launch(ActiveTask task)
     {
-        var runner = new TaskRunner(task.State, task.Log, _hosts, _settings.Current.Orchestrator, _timeProvider, () => Save(task));
+        var runner = new TaskRunner(task.State, task.Log, _hosts, _settings.Current.Orchestrator, _files, _timeProvider, () => Save(task));
         task.Work = Task.Run(async () =>
         {
             try
@@ -469,7 +476,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
         {
             var index = (state.Active + step) % orchestrators.Length;
             var hostId = orchestrators[index].HostId;
-            if (hostId == state.Leader.HostId)
+            if (hostId == state.Leader.HostId || !state.CanLead(orchestrators[index]))
             {
                 continue;
             }

@@ -25,6 +25,12 @@ internal sealed class FakeDriver : IAgentDriver
     /// <summary>Starts the plan in a task.</summary>
     public const string PlanMark = "PLAN ";
 
+    /// <summary>The start of a prompt that makes the agent write a file: the name follows, then the content.</summary>
+    public const string WriteMark = "WRITE ";
+
+    /// <summary>The start of a prompt that makes the agent answer with a file.</summary>
+    public const string ReadMark = "READ ";
+
     /// <inheritdoc/>
     public AgentKind Kind => AgentKind.Claude;
 
@@ -37,13 +43,16 @@ internal sealed class FakeDriver : IAgentDriver
     /// <summary>Gets or sets a value indicating whether every turn hangs until it is stopped.</summary>
     public bool IsStuck { get; set; }
 
+    /// <summary>Gets the skills to publish.</summary>
+    public List<SkillInfo> Skills { get; } = [];
+
     /// <summary>Gets or sets how every turn fails.</summary>
     public RunFailure Failure { get; set; }
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Task<AgentInstallation> ProbeAsync(AgentSpec agent, CancellationToken cancellationToken) =>
-        Task.FromResult(new AgentInstallation(agent.Id, agent.Kind, agent.Name, "1.0", string.Empty, [new(Model, Model, string.Empty, IsDefault: true, ["low"])], default));
+        Task.FromResult(new AgentInstallation(agent.Id, agent.Kind, agent.Name, "1.0", string.Empty, [new(Model, Model, string.Empty, IsDefault: true, ["low"])], default) { Skills = [.. Skills] });
 
     /// <inheritdoc/>
     public async Task<RunOutcome> RunAsync(AgentSpec agent, RunRequest request, IRunSink sink, CancellationToken cancellationToken)
@@ -68,15 +77,30 @@ internal sealed class FakeDriver : IAgentDriver
             return RunOutcome.Success;
         }
 
-        sink.Text(OutputChannel.Answer, Encoding.UTF8.GetBytes(Answer(request.Prompt)));
+        sink.Text(OutputChannel.Answer, Encoding.UTF8.GetBytes(Answer(request)));
         return RunOutcome.Success;
     }
 
     /// <summary>Creates the answer to a prompt.</summary>
-    /// <param name="prompt">The prompt.</param>
+    /// <param name="request">The request.</param>
     /// <returns>The answer.</returns>
-    private static string Answer(string prompt)
+    private static string Answer(RunRequest request)
     {
+        var prompt = request.Prompt;
+        var line = prompt.AsSpan(0, prompt.AsSpan().IndexOfAny('\r', '\n') is > 0 and var end ? end : prompt.Length);
+        if (line.StartsWith(WriteMark))
+        {
+            var command = line[WriteMark.Length..];
+            var space = command.IndexOf(' ');
+            File.WriteAllText(Path.Combine(request.WorkingDirectory, command[..space].ToString()), $"{command[(space + 1)..]}\n");
+            return "written";
+        }
+
+        if (line.StartsWith(ReadMark))
+        {
+            return File.ReadAllText(Path.Combine(request.WorkingDirectory, line[ReadMark.Length..].ToString()));
+        }
+
         if (prompt.Contains("# Result of", StringComparison.Ordinal) || prompt.Contains("# FAILED of", StringComparison.Ordinal))
         {
             return $"FINAL {prompt}";

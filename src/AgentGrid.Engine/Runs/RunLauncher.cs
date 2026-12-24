@@ -4,12 +4,15 @@
 
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Drivers;
+using AgentGrid.Engine.Projects;
 
 namespace AgentGrid.Engine.Runs;
 
 /// <summary>Hands a run to the driver of its agent.</summary>
 /// <param name="catalog">The installed agents.</param>
-internal sealed class RunLauncher(AgentCatalog catalog)
+/// <param name="workspaces">The copies of projects.</param>
+/// <param name="files">The files of prompts.</param>
+internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, PromptFiles files)
 {
     /// <summary>Runs an agent to the end of its turn and records how it ended.</summary>
     /// <param name="run">The run.</param>
@@ -25,9 +28,11 @@ internal sealed class RunLauncher(AgentCatalog catalog)
 
         try
         {
-            var outcome = await driver.RunAsync(agent, run.Request, run, run.Stopping).ConfigureAwait(false);
+            var request = await PrepareAsync(run).ConfigureAwait(false);
+            var outcome = await driver.RunAsync(agent, request, run, run.Stopping).ConfigureAwait(false);
 
             // The limit is published before the run ends, so an orchestrator never picks the same node again by mistake.
+            catalog.SetServers(id, run.Servers);
             if (outcome.Reason == RunFailure.UsageLimit)
             {
                 catalog.SetLimited(id, outcome.ResetsAt);
@@ -40,9 +45,31 @@ internal sealed class RunLauncher(AgentCatalog catalog)
         {
             run.Log.SetPhase(0, run.StopReason);
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException)
         {
             run.Log.SetPhase(0, new(RunPhase.Failed, RunFailure.Agent, exception.Message));
         }
+
+        if (run.Log.Phase != RunPhase.Completed)
+        {
+            // Nobody asks for the changes of a run that did not finish.
+            Release(run.Request);
+        }
+    }
+
+    /// <summary>Deletes the copy of the project a run worked on.</summary>
+    /// <param name="request">The run.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal void Release(RunRequest request) => _ = Task.Run(() => workspaces.RemoveAsync(request));
+
+    /// <summary>Gives a run its files and its own copy of the project.</summary>
+    /// <param name="run">The run.</param>
+    /// <returns>The request with the places on this host.</returns>
+    private async Task<RunRequest> PrepareAsync(RunExecution run)
+    {
+        var request = files.Place(run.Request);
+        return request.ProjectId == Guid.Empty
+            ? request
+            : request with { WorkingDirectory = await workspaces.CheckOutAsync(request, run.Stopping).ConfigureAwait(false) };
     }
 }

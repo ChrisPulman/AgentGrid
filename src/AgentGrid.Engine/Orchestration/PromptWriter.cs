@@ -23,24 +23,50 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
 
         To give work to nodes, end your answer with exactly one block like this and then stop:
         ```agentgrid
-        {"tasks":[{"id":"api","title":"Short title","node":"n1","after":[],"prompt":"Complete instructions"}]}
+        {"tasks":[{"id":"api","title":"Short title","node":"n1","after":[],"tools":[],"prompt":"Complete instructions"}]}
         ```
         AgentGrid runs these sub-tasks and sends you their results as the next message. You can then hand out more work.
 
         - Leave "node" out to let AgentGrid choose a node. Use "me" for work that needs your own files.
         - List ids in "after" when a sub-task needs the results of others. AgentGrid adds those results to its prompt.
         - A node knows nothing about this conversation. Its prompt must contain everything it needs, including what to answer.
-        - A node on another computer cannot see your files. Put what it needs in the prompt and ask for the full result, such as a patch.
-        - Nodes on the same computer share its files. Never let two of them change the same files at the same time.
+        - Nodes differ in their skills and MCP servers. Name the ones a sub-task needs in "tools" and AgentGrid prefers a node that has them.
         - Do small tasks yourself, and do everything yourself when no node is ready.
         - If a node is lost or runs out of usage, AgentGrid gives its work to another node or to you.
         - Check the results. When the whole task is complete, answer the user without such a block.
         """;
 
+    /// <summary>The instructions for work in a project.</summary>
+    private const string ProjectRules = """
+        - Every sub-task gets its own copy of the project as it is in your folder at that moment, on any computer. When it completes, AgentGrid merges
+          its changes into your folder and tells you which files changed. Never ask for a patch or for the content of changed files.
+        - Several nodes can change the project at the same time. Give each its own part, because changes to the same lines end as conflicts.
+        - When AgentGrid reports conflicts, solve them in your folder before you go on. The usual markers show them.
+        - Do not commit, push or switch branches unless the user asks for it. The user reviews the changes first.
+        """;
+
+    /// <summary>The instructions for work without a project.</summary>
+    private const string FolderRules = """
+        - A node on another computer cannot see your files. Put what it needs in the prompt and ask for the full result, such as a patch.
+        - Nodes on the same computer share its files. Never let two of them change the same files at the same time.
+        """;
+
+    /// <summary>The note for a node that works on a copy of a project.</summary>
+    private const string CopyNote = """
+        You work on your own copy of the project in the current folder. AgentGrid collects the files you change when you are done.
+        Do not commit, push or switch branches, and do not change files outside this folder.
+        """;
+
+    /// <summary>Gets or sets a value indicating whether each sub-task gets its own copy of the project.</summary>
+    public bool HasCopies { get; set; }
+
     /// <summary>Writes the standing instructions of the leader.</summary>
     /// <returns>The instructions.</returns>
-    internal string WriteInstructions() =>
-        state.Leader.Instructions.Length > 0 ? $"{Rules}{Environment.NewLine}{Environment.NewLine}{state.Leader.Instructions}" : Rules;
+    internal string WriteInstructions()
+    {
+        var text = new StringBuilder(Rules).AppendLine().AppendLine(HasCopies ? ProjectRules : FolderRules);
+        return state.Leader.Instructions.Length > 0 ? text.AppendLine().Append(state.Leader.Instructions).ToString() : text.ToString();
+    }
 
     /// <summary>Writes the leader's next message.</summary>
     /// <returns>The message.</returns>
@@ -69,24 +95,24 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
 
     /// <summary>Writes the instructions of a sub-task, with the results it builds on.</summary>
     /// <param name="task">The sub-task.</param>
+    /// <param name="worker">The node.</param>
     /// <returns>The instructions.</returns>
-    internal string WriteSubTask(SubTaskState task)
+    internal string WriteSubTask(SubTaskState task, NodeProfile worker)
     {
-        if (task.After.Length == 0)
-        {
-            return task.Prompt;
-        }
-
-        var text = new StringBuilder(task.Prompt).AppendLine().AppendLine();
+        var text = new StringBuilder(task.Prompt);
+        var length = text.Length;
+        _ = text.AppendLine().AppendLine();
+        ToolPicker.Request(text, FindAgent(worker), task.Tools);
+        _ = text.Append(HasCopies ? CopyNote : string.Empty);
         foreach (var id in task.After)
         {
             if (state.Find(id) is { } source)
             {
-                WriteResult(text, source);
+                WriteResult(text.AppendLine().AppendLine(), source);
             }
         }
 
-        return text.ToString();
+        return text.ToString().AsSpan().Trim().Length == length ? task.Prompt : text.ToString();
     }
 
     /// <summary>Writes one result.</summary>
@@ -115,9 +141,35 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
         }
 
         _ = text.AppendLine("# Task").AppendLine(state.Request.Prompt).AppendLine();
+        WriteTools(text);
         if (state.SubTasks.Count > 0)
         {
             _ = text.AppendLine("Another orchestrator started this task and was lost. Build on the results below, and check files before you change them.").AppendLine();
+        }
+    }
+
+    /// <summary>Writes which nodes have the skills and MCP servers the user picked. Those that no node has are skipped.</summary>
+    /// <param name="text">The target.</param>
+    private void WriteTools(StringBuilder text)
+    {
+        var start = text.Length;
+        foreach (var tool in state.Request.Tools)
+        {
+            var owners = new List<string>();
+            foreach (var (label, node) in ListNodes())
+            {
+                if (FindAgent(node)?.Has(tool) == true)
+                {
+                    owners.Add(label);
+                }
+            }
+
+            _ = owners.Count > 0 ? text.Append("- ").Append(tool).Append(": ").AppendJoin(", ", owners).AppendLine() : text;
+        }
+
+        if (text.Length > start)
+        {
+            _ = text.Insert(start, $"The user wants these skills or MCP servers to be used. Only the listed nodes have them:{Environment.NewLine}").AppendLine();
         }
     }
 
@@ -140,17 +192,29 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
     private void WriteNodes(StringBuilder text)
     {
         _ = text.AppendLine("# Nodes");
+        foreach (var (label, node) in ListNodes())
+        {
+            WriteNode(text, label, node);
+        }
+    }
+
+    /// <summary>Lists the nodes with the labels the plan uses.</summary>
+    /// <returns>The nodes. The leader comes last.</returns>
+    private List<(string Label, NodeProfile Node)> ListNodes()
+    {
+        var nodes = new List<(string Label, NodeProfile Node)>(state.Request.Workers.Length + 1);
         var number = 0;
         foreach (var worker in state.Request.Workers)
         {
             number++;
             if (!worker.IsSameNode(state.Leader))
             {
-                WriteNode(text, $"n{number}", worker);
+                nodes.Add(($"n{number}", worker));
             }
         }
 
-        WriteNode(text, PlanParser.SelfLabel, state.Leader);
+        nodes.Add((PlanParser.SelfLabel, state.Leader));
+        return nodes;
     }
 
     /// <summary>Writes one node.</summary>
@@ -168,11 +232,29 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
             _ = text.Append(CultureInfo.InvariantCulture, $", model {node.Model}");
         }
 
-        if (node.WorkingDirectory.Length > 0)
+        if (!HasCopies && state.FindFolder(node) is { Length: > 0 } folder)
         {
-            _ = text.Append(CultureInfo.InvariantCulture, $", folder {node.WorkingDirectory}");
+            _ = text.Append(CultureInfo.InvariantCulture, $", folder {folder}");
         }
 
         _ = text.AppendLine(problem.Length == 0 ? ". Ready." : $". Not ready: {problem}.");
+        WriteNodeTools(text, node);
     }
+
+    /// <summary>Writes the skills and servers of a node. The leader needs to read them only once.</summary>
+    /// <param name="text">The target.</param>
+    /// <param name="node">The node.</param>
+    private void WriteNodeTools(StringBuilder text, NodeProfile node)
+    {
+        if (!state.IsBriefed && FindAgent(node) is { } agent)
+        {
+            ToolPicker.Describe(text, agent, state.Request.Prompt);
+        }
+    }
+
+    /// <summary>Finds what the host of a node publishes about it.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The agent, or <see langword="null"/> when the host has not published it.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private AgentInstallation? FindAgent(NodeProfile node) => hosts.Find(node.HostId)?.FindAgent(node.InstallationId);
 }

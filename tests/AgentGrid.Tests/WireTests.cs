@@ -31,16 +31,29 @@ internal sealed class WireTests
     [Test]
     internal async Task MessagesRoundTrip()
     {
-        var request = new RunRequest(Guid.NewGuid(), "a", "Ünï", "m", "high", PermissionLevel.Full, "C:/x", "be brief", new('x', LongPrompt), "s", Guid.NewGuid(), 1);
-        var agent = new AgentInstallation("i", AgentKind.Codex, "Codex", "1", string.Empty, [new("m", "M", "d", IsDefault: true, ["low", "high"])], DateTimeOffset.UnixEpoch.AddDays(1));
+        var request = new RunRequest(Guid.NewGuid(), "a", "Ünï", "m", "high", PermissionLevel.Full, "C:/x", "be brief", new('x', LongPrompt), "s", Guid.NewGuid(), 1)
+        {
+            ProjectId = Guid.NewGuid(),
+            Commit = "abc",
+            Attachments = [new("hash", "a.png", "image/png", LongPrompt)],
+        };
+        var agent = new AgentInstallation("i", AgentKind.Codex, "Codex", "1", string.Empty, [new("m", "M", "d", IsDefault: true, ["low", "high"])], DateTimeOffset.UnixEpoch.AddDays(1))
+        {
+            Skills = [new("paint", "Paints")],
+            Servers = ["files"],
+        };
 
-        await Assert.That(WireCodec.ReadRequest(Encode(request, WireCodec.WriteRequest))).IsEqualTo(request);
+        var received = WireCodec.ReadRequest(Encode(request, WireCodec.WriteRequest));
+        await Assert.That(received).IsEqualTo(request with { Attachments = received.Attachments, Files = received.Files });
+        await Assert.That(received.Attachments).IsEquivalentTo(request.Attachments);
         await Assert.That(WireCodec.ReadStatus(Encode(_status, static (buffer, value) => WireCodec.WriteStatus(buffer, value)))).IsEqualTo(_status);
         await Assert.That(WireCodec.ReadLimits(Encode(_limits, WireCodec.WriteLimits))).IsEqualTo(_limits);
         var run = new RunSummary(request.RunId, IsTask: true, 1, RunPhase.Running, "go");
         await Assert.That(WireCodec.ReadRuns(Encode(new[] { run }, WireCodec.WriteRuns))[0]).IsEqualTo(run);
         var copy = WireCodec.ReadCatalog(Encode(new[] { agent }, WireCodec.WriteCatalog))[0];
-        await Assert.That(copy).IsEqualTo(agent with { Models = copy.Models });
+        await Assert.That(copy).IsEqualTo(agent with { Models = copy.Models, Skills = copy.Skills, Servers = copy.Servers });
+        await Assert.That(copy.Skills).IsEquivalentTo(agent.Skills);
+        await Assert.That(copy.Servers).IsEquivalentTo(agent.Servers);
         await Assert.That(copy.Models[0].Efforts).IsEquivalentTo(agent.Models[0].Efforts);
     }
 

@@ -1,0 +1,75 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+namespace AgentGrid.Core.Contracts;
+
+/// <summary>Names what a master can do with a project folder on a host.</summary>
+internal enum ProjectAction
+{
+    /// <summary>Reads the branch, the changes and the conflicts.</summary>
+    Read = 0,
+
+    /// <summary>Lists the folders inside a folder, so that the user can pick one.</summary>
+    Browse = 1,
+
+    /// <summary>Clones a repository into a folder.</summary>
+    Clone = 2,
+
+    /// <summary>Makes a folder a repository.</summary>
+    Create = 3,
+
+    /// <summary>Shows the changes of one file.</summary>
+    ShowChanges = 4,
+
+    /// <summary>Commits the chosen files.</summary>
+    Commit = 5,
+
+    /// <summary>Gets news from the remote without changing files.</summary>
+    Fetch = 6,
+
+    /// <summary>Brings the current branch up to date.</summary>
+    Pull = 7,
+
+    /// <summary>Sends the current branch to the remote.</summary>
+    Push = 8,
+
+    /// <summary>Switches to a branch.</summary>
+    Switch = 9,
+
+    /// <summary>Creates a branch and switches to it.</summary>
+    CreateBranch = 10,
+
+    /// <summary>Merges a branch into the current one.</summary>
+    Merge = 11,
+
+    /// <summary>Completes a merge after its conflicts are solved.</summary>
+    FinishMerge = 12,
+
+    /// <summary>Goes back to the state before a merge.</summary>
+    AbortMerge = 13,
+
+    /// <summary>Solves a conflict with the version of the current branch.</summary>
+    TakeOurs = 14,
+
+    /// <summary>Solves a conflict with the version of the other branch.</summary>
+    TakeTheirs = 15,
+
+    /// <summary>Marks conflicts as solved with the files as they are now.</summary>
+    MarkSolved = 16,
+
+    /// <summary>Undoes the changes of the chosen files. A copy is kept in the repository.</summary>
+    Discard = 17,
+
+    /// <summary>Lists the open pull requests.</summary>
+    ListPullRequests = 18,
+
+    /// <summary>Opens a pull request for the current branch.</summary>
+    CreatePullRequest = 19,
+
+    /// <summary>Switches to the branch of a pull request.</summary>
+    CheckOutPullRequest = 20,
+
+    /// <summary>Merges a pull request.</summary>
+    MergePullRequest = 21,
+}

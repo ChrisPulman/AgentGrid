@@ -29,4 +29,17 @@ internal sealed record RunRequest(
     string Prompt,
     string SessionId,
     Guid TaskId,
-    int Epoch);
+    int Epoch)
+{
+    /// <summary>Gets the project, or an empty identifier when the agent works in <see cref="WorkingDirectory"/> itself.</summary>
+    public Guid ProjectId { get; init; }
+
+    /// <summary>Gets the state of the project that the agent gets a copy of.</summary>
+    public string Commit { get; init; } = string.Empty;
+
+    /// <summary>Gets the files that belong to the prompt.</summary>
+    public Attachment[] Attachments { get; init; } = [];
+
+    /// <summary>Gets where the attached files are on this host. The host sets it when the run starts.</summary>
+    public string[] Files { get; init; } = [];
+}

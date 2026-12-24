@@ -14,6 +14,9 @@ internal sealed class ClaudeDriver : IAgentDriver
     /// <summary>The identifier of the first control request.</summary>
     private const string InitializeId = "agentgrid-init";
 
+    /// <summary>The largest image Claude accepts. Larger ones are only mentioned with their path.</summary>
+    private const int MaxImage = 3_500_000;
+
     /// <summary>The arguments every start needs.</summary>
     private static readonly string[] _streaming =
     [
@@ -47,12 +50,13 @@ internal sealed class ClaudeDriver : IAgentDriver
         var version = await AgentVersion.ReadAsync(agent, cancellationToken).ConfigureAwait(false);
         await using var process = AgentProcess.Start(agent, Path.GetTempPath(), _probing);
         await InitializeAsync(process, string.Empty, cancellationToken).ConfigureAwait(false);
+        var servers = await ToolLists.ReadClaudeServersAsync(agent, cancellationToken).ConfigureAwait(false);
         while (await process.ReadLineAsync(cancellationToken).ConfigureAwait(false))
         {
             var root = new JsonCursor(process.Line.Span);
             if (root[JsonNames.Type].Is(JsonNames.ControlResponse))
             {
-                return Describe(agent, version, root[JsonNames.Response][JsonNames.Response]);
+                return Describe(agent, version, root[JsonNames.Response][JsonNames.Response]) with { Servers = servers };
             }
         }
 
@@ -65,7 +69,8 @@ internal sealed class ClaudeDriver : IAgentDriver
     {
         await using var process = AgentProcess.Start(agent, request.WorkingDirectory, CreateArguments(request));
         await InitializeAsync(process, request.Instructions, cancellationToken).ConfigureAwait(false);
-        await process.WriteAsync(request.Prompt, WritePrompt, cancellationToken).ConfigureAwait(false);
+        var images = await ReadImagesAsync(request, cancellationToken).ConfigureAwait(false);
+        await process.WriteAsync((request.Prompt, images), WritePrompt, cancellationToken).ConfigureAwait(false);
         var limit = new LimitWatch();
         while (await process.ReadLineAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -95,6 +100,11 @@ internal sealed class ClaudeDriver : IAgentDriver
         Add(arguments, "--model", request.Model);
         Add(arguments, "--effort", request.Effort);
         Add(arguments, "--resume", request.SessionId);
+        if (request.Files.Length > 0)
+        {
+            Add(arguments, "--add-dir", Path.GetDirectoryName(request.Files[0])!);
+        }
+
         return arguments;
     }
 
@@ -136,15 +146,51 @@ internal sealed class ClaudeDriver : IAgentDriver
         },
         cancellationToken);
 
+    /// <summary>Reads the attached images that are small enough to send along.</summary>
+    /// <param name="request">The run.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns>The media type and content of each image.</returns>
+    private static async Task<List<(string MediaType, byte[] Content)>> ReadImagesAsync(RunRequest request, CancellationToken cancellationToken)
+    {
+        var images = new List<(string MediaType, byte[] Content)>();
+        for (var index = 0; index < request.Files.Length; index++)
+        {
+            var attachment = request.Attachments[index];
+            if (attachment.IsImage && attachment.Size <= MaxImage)
+            {
+                images.Add((attachment.MediaType, await File.ReadAllBytesAsync(request.Files[index], cancellationToken).ConfigureAwait(false)));
+            }
+        }
+
+        return images;
+    }
+
     /// <summary>Writes the task.</summary>
     /// <param name="writer">The writer.</param>
-    /// <param name="prompt">The task.</param>
-    private static void WritePrompt(Utf8JsonWriter writer, string prompt)
+    /// <param name="task">The task and its images.</param>
+    private static void WritePrompt(Utf8JsonWriter writer, (string Prompt, List<(string MediaType, byte[] Content)> Images) task)
     {
         writer.WriteString(JsonNames.Type, "user");
         writer.WriteStartObject(JsonNames.Message);
         writer.WriteString("role", "user");
-        writer.WriteString(JsonNames.Content, prompt);
+        writer.WriteStartArray(JsonNames.Content);
+        foreach (var (mediaType, content) in task.Images)
+        {
+            writer.WriteStartObject();
+            writer.WriteString(JsonNames.Type, "image");
+            writer.WriteStartObject("source");
+            writer.WriteString(JsonNames.Type, "base64");
+            writer.WriteString("media_type", mediaType);
+            writer.WriteBase64String("data", content);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        writer.WriteStartObject();
+        writer.WriteString(JsonNames.Type, "text");
+        writer.WriteString("text", task.Prompt);
+        writer.WriteEndObject();
+        writer.WriteEndArray();
         writer.WriteEndObject();
     }
 
@@ -170,6 +216,7 @@ internal sealed class ClaudeDriver : IAgentDriver
         else if (type.Is("system"u8) && root[JsonNames.Subtype].Is("init"u8))
         {
             sink.Session(root["session_id"u8].GetString());
+            ReportServers(root["mcp_servers"u8], sink);
             sink.Started();
         }
         else if (type.Is("rate_limit_event"u8))
@@ -190,6 +237,18 @@ internal sealed class ClaudeDriver : IAgentDriver
         }
 
         return null;
+    }
+
+    /// <summary>Reports which MCP servers work.</summary>
+    /// <param name="servers">The servers.</param>
+    /// <param name="sink">Receives the servers.</param>
+    private static void ReportServers(JsonCursor servers, IRunSink sink)
+    {
+        while (servers.MoveNext(out var server))
+        {
+            var status = server[JsonNames.Status];
+            sink.Server(server["name"u8].GetString(), status.Is("connected"u8) || status.Is("pending"u8));
+        }
     }
 
     /// <summary>Forwards streamed text.</summary>
@@ -335,6 +394,9 @@ internal sealed class ClaudeDriver : IAgentDriver
         }
 
         var isSignedOut = answer["account"u8]["tokenSource"u8].Is("none"u8);
-        return new(agent.Id, agent.Kind, agent.Name, version, isSignedOut ? "Sign in to Claude on this node first." : string.Empty, [.. models], default);
+        return new(agent.Id, agent.Kind, agent.Name, version, isSignedOut ? "Sign in to Claude on this node first." : string.Empty, [.. models], default)
+        {
+            Skills = ToolLists.ReadSkills(answer["commands"u8]),
+        };
     }
 }

@@ -31,6 +31,9 @@ internal sealed class TextCounter : IRunSink, IRunObserver
     public void Usage(RunUsage usage) => Bytes++;
 
     /// <inheritdoc/>
+    public void Server(string name, bool isAvailable) => Bytes++;
+
+    /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Task<bool> ApproveAsync(RunActivity activity, CancellationToken cancellationToken) => Task.FromResult(false);
 

@@ -77,6 +77,15 @@ internal static class WireCodec
             {
                 WriteModel(buffer, model);
             }
+
+            buffer.WriteCount(item.Skills.Length);
+            foreach (var skill in item.Skills)
+            {
+                buffer.WriteString(skill.Name);
+                buffer.WriteString(skill.Description);
+            }
+
+            WriteStrings(buffer, item.Servers);
         }
     }
 
@@ -101,7 +110,7 @@ internal static class WireCodec
                 models[model] = ReadModel(ref reader);
             }
 
-            items[index] = new(id, kind, name, version, problem, models, limitedUntil);
+            items[index] = new(id, kind, name, version, problem, models, limitedUntil) { Skills = ReadSkills(ref reader), Servers = ReadStrings(ref reader) };
         }
 
         return items;
@@ -175,6 +184,16 @@ internal static class WireCodec
         buffer.WriteString(value.SessionId);
         buffer.WriteGuid(value.TaskId);
         buffer.WriteCount(value.Epoch);
+        buffer.WriteGuid(value.ProjectId);
+        buffer.WriteString(value.Commit);
+        buffer.WriteCount(value.Attachments.Length);
+        foreach (var attachment in value.Attachments)
+        {
+            buffer.WriteString(attachment.Hash);
+            buffer.WriteString(attachment.Name);
+            buffer.WriteString(attachment.MediaType);
+            buffer.WriteInt64(attachment.Size);
+        }
     }
 
     /// <summary>Reads a run request.</summary>
@@ -195,7 +214,8 @@ internal static class WireCodec
             reader.ReadString(),
             reader.ReadString(),
             reader.ReadGuid(),
-            reader.ReadNumber());
+            reader.ReadNumber())
+        { ProjectId = reader.ReadGuid(), Commit = reader.ReadString(), Attachments = ReadAttachments(ref reader) };
     }
 
     /// <summary>Writes remembered runs.</summary>
@@ -239,6 +259,34 @@ internal static class WireCodec
         return value is >= PermissionLevel.ReadOnly and <= PermissionLevel.Full
             ? value
             : throw new InvalidDataException("The message asks for an unknown permission.");
+    }
+
+    /// <summary>Reads skills.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <returns>The skills.</returns>
+    private static SkillInfo[] ReadSkills(ref WireReader reader)
+    {
+        var skills = new SkillInfo[reader.ReadCount()];
+        for (var index = 0; index < skills.Length; index++)
+        {
+            skills[index] = new(reader.ReadString(), reader.ReadString());
+        }
+
+        return skills;
+    }
+
+    /// <summary>Reads attached files.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <returns>The files.</returns>
+    private static Attachment[] ReadAttachments(ref WireReader reader)
+    {
+        var attachments = new Attachment[reader.ReadCount()];
+        for (var index = 0; index < attachments.Length; index++)
+        {
+            attachments[index] = new(reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadInt64());
+        }
+
+        return attachments;
     }
 
     /// <summary>Writes a model.</summary>

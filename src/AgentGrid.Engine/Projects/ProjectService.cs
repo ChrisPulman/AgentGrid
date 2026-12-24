@@ -1,0 +1,410 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using AgentGrid.Core.Contracts;
+
+namespace AgentGrid.Engine.Projects;
+
+/// <summary>Does what a master asks for with the project folders of this host.</summary>
+/// <param name="defaultFolder">Gets the folder to start in.</param>
+internal sealed class ProjectService(Func<string> defaultFolder)
+{
+    /// <summary>The longest text of changes to send.</summary>
+    private const int MaxText = 400_000;
+
+    /// <summary>The state of a repository without any commit.</summary>
+    private const string EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+    /// <summary>The command that changes the branch.</summary>
+    private const string SwitchCommand = "switch";
+
+    /// <summary>The option that keeps a command silent.</summary>
+    private const string Quiet = "--quiet";
+
+    /// <summary>The start of the line that opens a conflict.</summary>
+    private const string ConflictMark = "<<<<<<< ";
+
+    /// <summary>Carries out a command.</summary>
+    /// <param name="command">The command.</param>
+    /// <param name="permission">The most the owner of this host allows.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The answer, which also says what went wrong.</returns>
+    internal async Task<ProjectAnswer> RunAsync(ProjectCommand command, PermissionLevel permission, CancellationToken cancellationToken)
+    {
+        if (permission == PermissionLevel.ReadOnly && !IsReading(command.Action))
+        {
+            return new() { Problem = "The owner of this host allows masters to read only." };
+        }
+
+        var folder = Path.GetFullPath(command.Folder.Length > 0 ? command.Folder : defaultFolder());
+        try
+        {
+            return await RunAsync(folder, command, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException
+            or System.Text.Json.JsonException)
+        {
+            return await DescribeProblemAsync(folder, exception.Message, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Checks whether an action leaves everything as it is.</summary>
+    /// <param name="action">The action.</param>
+    /// <returns>Whether it does.</returns>
+    private static bool IsReading(ProjectAction action) =>
+        action is ProjectAction.Read or ProjectAction.Browse or ProjectAction.ShowChanges or ProjectAction.ListPullRequests;
+
+    /// <summary>Carries out a command that is allowed.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <param name="command">The command.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The answer.</returns>
+    private static async Task<ProjectAnswer> RunAsync(string folder, ProjectCommand command, CancellationToken cancellationToken) => command.Action switch
+    {
+        ProjectAction.Browse => Browse(folder),
+        ProjectAction.Clone => await CloneAsync(folder, command, cancellationToken).ConfigureAwait(false),
+        ProjectAction.Create => await CreateAsync(folder, cancellationToken).ConfigureAwait(false),
+        _ => await RunInRepositoryAsync(folder, command, cancellationToken).ConfigureAwait(false),
+    };
+
+    /// <summary>Describes a failure together with the state it left behind.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <param name="problem">What went wrong.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The answer.</returns>
+    private static async Task<ProjectAnswer> DescribeProblemAsync(string folder, string problem, CancellationToken cancellationToken)
+    {
+        var root = Directory.Exists(folder) ? await Repository.FindRootAsync(folder, cancellationToken).ConfigureAwait(false) : string.Empty;
+        var state = root.Length > 0 ? await Repository.ReadAsync(root, cancellationToken).ConfigureAwait(false) : null;
+        return new() { Folder = folder, State = state, Problem = problem };
+    }
+
+    /// <summary>Lists the folders inside a folder.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <returns>The folders. Hidden ones are left out.</returns>
+    private static ProjectAnswer Browse(string folder)
+    {
+        var entries = new List<FolderEntry>();
+        if (Path.GetDirectoryName(folder) is { } parent)
+        {
+            entries.Add(new("..", parent, IsRepository: false));
+        }
+        else
+        {
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                entries.Add(new(drive.Name, drive.Name, IsRepository: false));
+            }
+        }
+
+        var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
+        foreach (var child in new DirectoryInfo(folder).EnumerateDirectories("*", options))
+        {
+            if (!child.Name.StartsWith('.'))
+            {
+                entries.Add(new(child.Name, child.FullName, Path.Exists(Path.Combine(child.FullName, ".git"))));
+            }
+        }
+
+        return new() { Folder = folder, Entries = [.. entries] };
+    }
+
+    /// <summary>Clones a repository.</summary>
+    /// <param name="parent">The folder to create the clone in.</param>
+    /// <param name="command">The address and the name of the new folder.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The state of the clone.</returns>
+    private static async Task<ProjectAnswer> CloneAsync(string parent, ProjectCommand command, CancellationToken cancellationToken)
+    {
+        _ = Directory.CreateDirectory(parent);
+        var name = Path.GetFileName(command.Target.Length > 0 ? command.Target : Path.GetFileNameWithoutExtension(command.Name.TrimEnd('/')));
+        var folder = Path.Combine(parent, name);
+        _ = await Git.ReadAsync(parent, ["clone", "--", command.Name, folder], cancellationToken).ConfigureAwait(false);
+        return await ReadAsync(folder, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Makes a folder a repository.</summary>
+    /// <param name="folder">The folder, which is created when it does not exist.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The state of the repository.</returns>
+    private static async Task<ProjectAnswer> CreateAsync(string folder, CancellationToken cancellationToken)
+    {
+        _ = Directory.CreateDirectory(folder);
+        _ = await Git.ReadAsync(folder, ["init", "--initial-branch=main"], cancellationToken).ConfigureAwait(false);
+        return await ReadAsync(folder, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Reads the state of a repository.</summary>
+    /// <param name="root">The top folder.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The answer.</returns>
+    private static async Task<ProjectAnswer> ReadAsync(string root, CancellationToken cancellationToken) =>
+        new() { Folder = root, State = await Repository.ReadAsync(root, cancellationToken).ConfigureAwait(false) };
+
+    /// <summary>Carries out a command in a repository.</summary>
+    /// <param name="folder">A folder in the repository.</param>
+    /// <param name="command">The command.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The state afterwards.</returns>
+    private static async Task<ProjectAnswer> RunInRepositoryAsync(string folder, ProjectCommand command, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(folder))
+        {
+            return new() { Folder = folder, Problem = $"The folder {folder} does not exist on this host." };
+        }
+
+        var root = await Repository.FindRootAsync(folder, cancellationToken).ConfigureAwait(false);
+        if (root.Length == 0)
+        {
+            return new() { Folder = folder, Problem = command.Action == ProjectAction.Read ? string.Empty : "This folder is not a Git repository." };
+        }
+
+        var text = await ChangeAsync(root, command, cancellationToken).ConfigureAwait(false);
+        var requests = command.Action is ProjectAction.ListPullRequests or ProjectAction.CreatePullRequest or ProjectAction.MergePullRequest
+            ? await PullRequests.ListAsync(root, cancellationToken).ConfigureAwait(false)
+            : [];
+        return new() { Folder = folder, State = await Repository.ReadAsync(root, cancellationToken).ConfigureAwait(false), Text = text, PullRequests = requests };
+    }
+
+    /// <summary>Carries out the part of a command that changes something.</summary>
+    /// <param name="root">The top folder.</param>
+    /// <param name="command">The command.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>Text for the user.</returns>
+    private static async Task<string> ChangeAsync(string root, ProjectCommand command, CancellationToken cancellationToken)
+    {
+        switch (command.Action)
+        {
+            case ProjectAction.ShowChanges:
+                {
+                    return await ShowChangesAsync(root, command.Paths, cancellationToken).ConfigureAwait(false);
+                }
+
+            case ProjectAction.Commit:
+                {
+                    return await CommitAsync(root, command, cancellationToken).ConfigureAwait(false);
+                }
+
+            case ProjectAction.Pull:
+                {
+                    _ = await Git.ReadAsync(root, ["fetch", "--prune"], cancellationToken).ConfigureAwait(false);
+                    return await MergeAsync(root, "@{upstream}", cancellationToken).ConfigureAwait(false);
+                }
+
+            case ProjectAction.Switch:
+                {
+                    return await SwitchAsync(root, command.Name, cancellationToken).ConfigureAwait(false);
+                }
+
+            case ProjectAction.Merge:
+                {
+                    return await MergeAsync(root, command.Name, cancellationToken).ConfigureAwait(false);
+                }
+
+            case ProjectAction.TakeOurs or ProjectAction.TakeTheirs or ProjectAction.MarkSolved:
+                {
+                    return await SolveAsync(root, command, cancellationToken).ConfigureAwait(false);
+                }
+
+            case ProjectAction.Discard:
+                {
+                    return await DiscardAsync(root, command.Paths, cancellationToken).ConfigureAwait(false);
+                }
+
+            case ProjectAction.CreatePullRequest:
+                {
+                    return await PullRequests.CreateAsync(root, command, cancellationToken).ConfigureAwait(false);
+                }
+
+            case ProjectAction.CheckOutPullRequest:
+                {
+                    return await PullRequests.CheckOutAsync(root, command.Number, cancellationToken).ConfigureAwait(false);
+                }
+
+            case ProjectAction.MergePullRequest:
+                {
+                    return await PullRequests.MergeAsync(root, command.Number, command.Target, cancellationToken).ConfigureAwait(false);
+                }
+
+            default:
+                {
+                    return CreateArguments(command) is { Length: > 0 } arguments
+                        ? await Git.ReadAsync(root, arguments, cancellationToken).ConfigureAwait(false)
+                        : string.Empty;
+                }
+        }
+    }
+
+    /// <summary>Chooses the arguments for an action that is a single Git command.</summary>
+    /// <param name="command">The command.</param>
+    /// <returns>The arguments, which are empty when there is nothing to run.</returns>
+    private static string[] CreateArguments(ProjectCommand command) => command.Action switch
+    {
+        ProjectAction.Fetch => ["fetch", "--prune"],
+        ProjectAction.Push => ["push", "--set-upstream", "origin", "HEAD"],
+        ProjectAction.CreateBranch => [SwitchCommand, "--create", command.Name, "--"],
+        ProjectAction.FinishMerge => ["commit", "--no-edit"],
+        ProjectAction.AbortMerge => ["merge", "--abort"],
+        _ => [],
+    };
+
+    /// <summary>Shows how files differ from the last commit.</summary>
+    /// <param name="root">The top folder.</param>
+    /// <param name="paths">The files.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The differences.</returns>
+    private static async Task<string> ShowChangesAsync(string root, string[] paths, CancellationToken cancellationToken)
+    {
+        // A snapshot also contains new files, which a plain comparison leaves out.
+        const string Name = "view";
+        var now = await Snapshot.TakeAsync(root, Name, string.Empty, cancellationToken).ConfigureAwait(false);
+        await Snapshot.ForgetAsync(root, Name, cancellationToken).ConfigureAwait(false);
+        var head = await Snapshot.FindHeadAsync(root, cancellationToken).ConfigureAwait(false);
+        string[] files = [.. Array.ConvertAll(paths, static path => $":(literal){path}")];
+        var text = await Git.ReadAsync(root, ["diff", "--no-color", "--no-ext-diff", head.Length > 0 ? head : EmptyTree, now, "--", .. files], cancellationToken).ConfigureAwait(false);
+        return text.Length > MaxText ? $"{text.AsSpan(0, MaxText)}\n(The rest is too long to show.)" : text;
+    }
+
+    /// <summary>Commits files.</summary>
+    /// <param name="root">The top folder.</param>
+    /// <param name="command">The files and the message.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>What the command wrote.</returns>
+    /// <exception cref="InvalidOperationException">There is nothing to commit or no message.</exception>
+    private static async Task<string> CommitAsync(string root, ProjectCommand command, CancellationToken cancellationToken)
+    {
+        if (command.Paths.Length == 0 || string.IsNullOrWhiteSpace(command.Text))
+        {
+            throw new InvalidOperationException("Choose files and write a message first.");
+        }
+
+        using var paths = new PathList(command.Paths);
+        _ = await Git.ReadAsync(root, ["add", "--all", .. paths.Arguments], cancellationToken).ConfigureAwait(false);
+        return await Git.ReadAsync(root, ["commit", "--only", "-m", command.Text, .. paths.Arguments], cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Switches to a branch. A remote branch gets a local one that follows it.</summary>
+    /// <param name="root">The top folder.</param>
+    /// <param name="branch">The branch.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>What the command wrote.</returns>
+    private static async Task<string> SwitchAsync(string root, string branch, CancellationToken cancellationToken)
+    {
+        var isLocal = (await Git.RunAsync(root, ["show-ref", "--verify", Quiet, $"refs/heads/{branch}"], cancellationToken).ConfigureAwait(false)).IsSuccess;
+        string[] arguments = isLocal ? [SwitchCommand, branch, "--"] : [SwitchCommand, "--track", branch, "--"];
+        return branch.StartsWith('-') ? string.Empty : await Git.ReadAsync(root, arguments, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Merges a branch. Conflicts are no failure, because the state shows them.</summary>
+    /// <param name="root">The top folder.</param>
+    /// <param name="branch">The branch.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>What the command wrote.</returns>
+    private static async Task<string> MergeAsync(string root, string branch, CancellationToken cancellationToken)
+    {
+        var result = await Git.RunAsync(root, ["merge", "--no-edit", "--end-of-options", branch], cancellationToken).ConfigureAwait(false);
+        var isOpen = (await Git.RunAsync(root, ["rev-parse", "--verify", Quiet, "MERGE_HEAD"], cancellationToken).ConfigureAwait(false)).IsSuccess;
+        return isOpen ? result.Output : result.Require();
+    }
+
+    /// <summary>Solves conflicts.</summary>
+    /// <param name="root">The top folder.</param>
+    /// <param name="command">The files and how to solve them.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>An empty string.</returns>
+    private static async Task<string> SolveAsync(string root, ProjectCommand command, CancellationToken cancellationToken)
+    {
+        foreach (var path in command.Paths)
+        {
+            if (command.Action == ProjectAction.MarkSolved)
+            {
+                await RequireSolvedAsync(root, path, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await TakeSideAsync(root, path, command.Action == ProjectAction.TakeOurs ? "--ours" : "--theirs", cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        using var paths = new PathList(command.Paths);
+        return await Git.ReadAsync(root, ["add", "--all", .. paths.Arguments], cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Takes one version of a file with a conflict.</summary>
+    /// <param name="root">The top folder.</param>
+    /// <param name="path">The file.</param>
+    /// <param name="side">The option for the version.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>A task that ends when the file has the version.</returns>
+    private static async Task TakeSideAsync(string root, string path, string side, CancellationToken cancellationToken)
+    {
+        var result = await Git.RunAsync(root, ["checkout", side, "--", $":(literal){path}"], cancellationToken).ConfigureAwait(false);
+        if (!result.IsSuccess)
+        {
+            // That side deleted the file.
+            File.Delete(Path.Combine(root, path));
+        }
+    }
+
+    /// <summary>Requires that a file contains no conflict any more.</summary>
+    /// <param name="root">The top folder.</param>
+    /// <param name="path">The file.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>A task that ends when the file is checked.</returns>
+    /// <exception cref="InvalidOperationException">There is a conflict in the file.</exception>
+    private static async Task RequireSolvedAsync(string root, string path, CancellationToken cancellationToken)
+    {
+        var file = Path.Combine(root, path);
+        if (!File.Exists(file))
+        {
+            return;
+        }
+
+        await foreach (var line in File.ReadLinesAsync(file, cancellationToken).ConfigureAwait(false))
+        {
+            if (line.StartsWith(ConflictMark, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"{path} still contains a conflict.");
+            }
+        }
+    }
+
+    /// <summary>Undoes changes. The changes are kept in the repository under a name with the time.</summary>
+    /// <param name="root">The top folder.</param>
+    /// <param name="paths">The files.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>Where the changes are kept.</returns>
+    private static async Task<string> DiscardAsync(string root, string[] paths, CancellationToken cancellationToken)
+    {
+        var name = $"discarded/{TimeProvider.System.GetUtcNow():yyyyMMdd-HHmmss}";
+        var now = await Snapshot.TakeAsync(root, name, string.Empty, cancellationToken).ConfigureAwait(false);
+        var head = await Snapshot.FindHeadAsync(root, cancellationToken).ConfigureAwait(false);
+        var restored = new List<string>();
+        foreach (var file in await Snapshot.CompareAsync(root, head.Length > 0 ? head : EmptyTree, now, cancellationToken).ConfigureAwait(false))
+        {
+            if (!paths.Contains(file.Path))
+            {
+                continue;
+            }
+
+            if (file.Kind == ChangeKind.Added)
+            {
+                _ = await Git.RunAsync(root, ["rm", "--cached", "--force", Quiet, "--ignore-unmatch", "--", $":(literal){file.Path}"], cancellationToken).ConfigureAwait(false);
+                File.Delete(Path.Combine(root, file.Path));
+            }
+            else
+            {
+                restored.Add(file.Path);
+            }
+        }
+
+        if (restored.Count > 0)
+        {
+            using var list = new PathList(restored);
+            _ = await Git.ReadAsync(root, ["restore", "--source=HEAD", "--staged", "--worktree", .. list.Arguments], cancellationToken).ConfigureAwait(false);
+        }
+
+        return $"The changes are kept in {Snapshot.Prefix}{name}.";
+    }
+}

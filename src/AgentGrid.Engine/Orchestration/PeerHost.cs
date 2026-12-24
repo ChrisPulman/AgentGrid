@@ -75,6 +75,9 @@ internal sealed class PeerHost : IAsyncDisposable
     /// <summary>Gets a value indicating whether the first attempt to reach the host is over.</summary>
     public bool HasSettled { get; private set; }
 
+    /// <summary>Gets the link for calls that have one answer.</summary>
+    public NodeLink Calls => _link;
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {

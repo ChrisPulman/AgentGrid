@@ -32,6 +32,9 @@ internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] driver
     /// <summary>The accounts that are used up, and until when.</summary>
     private readonly ConcurrentDictionary<string, DateTimeOffset> _limited = [];
 
+    /// <summary>Which MCP servers worked in the last run of each agent.</summary>
+    private readonly ConcurrentDictionary<string, Dictionary<string, bool>> _servers = [];
+
     /// <summary>What the agents offer.</summary>
     private readonly StateSignal<AgentInstallation[]> _installations = new([]);
 
@@ -75,6 +78,20 @@ internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] driver
         {
             _ = _refreshing.Release();
         }
+    }
+
+    /// <summary>Notes which MCP servers worked in a run.</summary>
+    /// <param name="id">The agent.</param>
+    /// <param name="servers">The servers.</param>
+    internal void SetServers(string id, Dictionary<string, bool> servers)
+    {
+        if (servers.Count == 0)
+        {
+            return;
+        }
+
+        _servers[id] = servers;
+        Publish(null);
     }
 
     /// <summary>Notes that an agent's account has no usage left.</summary>
@@ -134,6 +151,36 @@ internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] driver
     /// <returns>The description.</returns>
     private static AgentInstallation Describe(AgentSpec agent, string problem) => new(agent.Id, agent.Kind, agent.Name, string.Empty, problem, [], default);
 
+    /// <summary>Combines the servers in the agent's settings with what its last run showed.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The servers that should work.</returns>
+    private string[] MergeServers(AgentInstallation agent)
+    {
+        if (!_servers.TryGetValue(agent.Id, out var known))
+        {
+            return agent.Servers;
+        }
+
+        var names = new List<string>();
+        foreach (var name in agent.Servers)
+        {
+            if (known.GetValueOrDefault(name, true))
+            {
+                names.Add(name);
+            }
+        }
+
+        foreach (var (name, isAvailable) in known)
+        {
+            if (isAvailable && !names.Contains(name))
+            {
+                names.Add(name);
+            }
+        }
+
+        return [.. names];
+    }
+
     /// <summary>Publishes the agents with the state of their accounts.</summary>
     /// <param name="found">The agents of a new search, or <see langword="null"/> to keep the last ones.</param>
     private void Publish(AgentInstallation[]? found)
@@ -152,7 +199,8 @@ internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] driver
             var current = new AgentInstallation[agents.Length];
             for (var index = 0; index < current.Length; index++)
             {
-                current[index] = agents[index] with { LimitedUntil = _limited.GetValueOrDefault(agents[index].Id) };
+                var agent = agents[index];
+                current[index] = agent with { LimitedUntil = _limited.GetValueOrDefault(agent.Id), Servers = MergeServers(agent) };
             }
 
             _installations.Value = current;

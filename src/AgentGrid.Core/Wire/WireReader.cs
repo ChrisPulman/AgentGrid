@@ -74,6 +74,11 @@ internal ref struct WireReader(ReadOnlySpan<byte> payload)
     /// <returns>The identifier.</returns>
     internal Guid ReadGuid() => new(Take(GuidSize));
 
+    /// <summary>Reads everything that is left.</summary>
+    /// <returns>The bytes.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal ReadOnlySpan<byte> ReadRest() => Take(_rest.Length);
+
     /// <summary>Reads text without decoding it.</summary>
     /// <returns>The UTF-8 text.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

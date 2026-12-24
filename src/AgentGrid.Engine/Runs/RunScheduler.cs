@@ -11,11 +11,13 @@ namespace AgentGrid.Engine.Runs;
 
 /// <summary>Starts runs only while the host has room and keeps the rest in order.</summary>
 /// <param name="launch">Runs an agent to the end of its turn.</param>
+/// <param name="release">Deletes what a run left behind when it is forgotten.</param>
 /// <param name="limits">The limits in force.</param>
 /// <param name="timeProvider">The clock.</param>
 /// <param name="processors">The number of processors.</param>
 internal sealed class RunScheduler(
     Func<RunExecution, Task> launch,
+    Action<RunRequest> release,
     NodeLimits limits,
     TimeProvider timeProvider,
     int processors) : IDisposable
@@ -172,6 +174,7 @@ internal sealed class RunScheduler(
             {
                 _ = _runs.Remove(runId);
                 run.Dispose();
+                release(run.Request);
             }
         }
     }
@@ -381,6 +384,7 @@ internal sealed class RunScheduler(
 
             _runs.RemoveAt(index);
             run.Dispose();
+            release(run.Request);
             finished--;
             index--;
         }
