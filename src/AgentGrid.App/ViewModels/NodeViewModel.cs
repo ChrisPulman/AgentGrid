@@ -51,6 +51,20 @@ internal sealed class NodeViewModel : ViewModel
     /// <summary>Gets the host.</summary>
     public Guid HostId { get; }
 
+    /// <summary>Gets what the host publishes about the agent.</summary>
+    public AgentInstallation Agent => _agent;
+
+    /// <summary>Gets the skills and MCP servers in words.</summary>
+    public string Tools
+    {
+        get
+        {
+            var servers = _agent.Servers.Length == 0 ? "None" : string.Join(", ", _agent.Servers);
+            var skills = _agent.Skills.Length == 0 ? "None" : string.Join(", ", Array.ConvertAll(_agent.Skills, static skill => skill.Name));
+            return $"MCP servers: {servers}\nSkills: {skills}";
+        }
+    }
+
     /// <summary>Gets the agent's identifier on the host.</summary>
     public string InstallationId => _agent.Id;
 
@@ -127,6 +141,7 @@ internal sealed class NodeViewModel : ViewModel
         UpdateEfforts(effort);
         _isLoading = false;
         Raise(nameof(Heading));
+        Raise(nameof(Tools));
         ShowState(isOnline: true);
     }
 

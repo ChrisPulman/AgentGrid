@@ -11,6 +11,7 @@ using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using ReactiveUI.Primitives;
@@ -65,8 +66,8 @@ internal sealed class UiTests
 
         main.ToggleOrchestrator(main.Hosts[1].Nodes[0]);
         await Assert.That(main.Hosts[1].Nodes[0].Rank).IsEqualTo(main.Orchestrators.Count);
-        main.Prompt = Task;
-        main.Send();
+        main.Composer.Prompt = Task;
+        await main.SendAsync();
         var thread = main.Threads[0];
         await Wait.UntilAsync(() => !thread.IsActive);
 
@@ -103,8 +104,8 @@ internal sealed class UiTests
         window.Show();
         await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
 
-        main.Prompt = $"{FakeDriver.PlanMark}{{\"tasks\":[{{\"id\":\"a\",\"title\":\"Write a file\",\"prompt\":\"{FakeDriver.AskPrompt}\"}}]}}\n";
-        main.Send();
+        main.Composer.Prompt = $"{FakeDriver.PlanMark}{{\"tasks\":[{{\"id\":\"a\",\"title\":\"Write a file\",\"prompt\":\"{FakeDriver.AskPrompt}\"}}]}}\n";
+        await main.SendAsync();
         var thread = main.Threads[0];
         await Wait.UntilAsync(() => thread.Approvals.Count == 1);
         await SaveAsync(window, "approval-dark");
@@ -115,6 +116,127 @@ internal sealed class UiTests
         await Assert.That(thread.Approvals).IsEmpty();
         window.Close();
     });
+
+    /// <summary>A project is opened, compared, committed and merged, and the grid gets its conflicts.</summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ProjectIsManaged() => HeadlessApp.RunAsync(async () =>
+    {
+        using var repository = await TestRepository.CreateAsync();
+        await using var node = new TestNode(Studio);
+        node.Driver.Skills.Add(new("painting", "Paints a picture"));
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        var store = new MasterStore(folder.Path);
+        var local = new LocalNode(null, node.Settings.Id, Studio, node.Endpoint);
+        await using var main = new MainViewModel(store, new(), themes, local, AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+
+        await OpenAsync(main, repository);
+        var project = main.Projects.Selected;
+        await Assert.That(project.Branch).IsEqualTo("main");
+        await Assert.That(store.Load().Projects).HasSingleItem();
+
+        // Compare and commit.
+        repository.Write(TestRepository.FileName, "one\n2\nthree\n");
+        repository.Write("notes.md", "# Notes\n");
+        await project.RefreshAsync();
+        project.Change = project.Changes[0];
+        await Wait.UntilAsync(() => project.Comparison.Length > 0);
+        await Assert.That(project.Comparison).Contains(static line => line.IsAdded && line.Text == "+2");
+        window.FindControl<TabControl>("Tabs")!.SelectedIndex = 1;
+        project.Message = "Use digits";
+        await SaveAsync(window, "project-light");
+        project.Changes[^1].IsChosen = false;
+        await project.CommitAsync();
+        await Assert.That(project.Problem).IsEmpty();
+        await Assert.That(project.Changes).HasSingleItem();
+        await Assert.That(project.PushText).IsEqualTo("Push 1");
+
+        // Merge with a conflict and give it to the grid.
+        _ = await repository.CreateConflictAsync();
+        await project.RefreshAsync();
+        await Assert.That(project.IsMerging && project.HasConflicts).IsTrue();
+        foreach (var change in project.Changes)
+        {
+            project.Change = change.HasConflict ? change : project.Change;
+        }
+
+        await Wait.UntilAsync(() => project.Comparison.Length > 0);
+        main.Theme = ThemeChoice.Dark;
+        await SaveAsync(window, "conflict-dark");
+        project.SolveWithGrid();
+        await Wait.UntilAsync(() => main.Threads is [{ IsActive: false }]);
+        await Assert.That(node.Driver.Requests.ToArray()[0].WorkingDirectory).IsEqualTo(repository.Root);
+        await Assert.That(node.Driver.Requests.ToArray()[0].Prompt).Contains(TestRepository.FileName);
+        await project.TakeTheirsAsync(project.Changes[0]);
+        await project.FinishMergeAsync();
+        await Assert.That(project.Problem).IsEmpty();
+        await Assert.That(project.IsMerging).IsFalse();
+        window.Close();
+    });
+
+    /// <summary>Text, images and files from the clipboard become part of the prompt and reach the agent.</summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ClipboardIsPasted() => HeadlessApp.RunAsync(async () =>
+    {
+        const string Words = "look at this";
+        const int LongLength = 9000;
+        await using var node = new TestNode(Studio);
+        node.Driver.Skills.Add(new("painting", "Paints a picture"));
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var local = new LocalNode(null, node.Settings.Id, Studio, node.Endpoint);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, local, AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        var composer = window.FindControl<ComposerView>("Composer")!;
+        using var picture = window.CaptureRenderedFrame();
+        var clipboard = window.Clipboard!;
+        await clipboard.SetTextAsync(Words);
+        await composer.PasteAsync();
+        await Assert.That(main.Composer.Prompt).IsEqualTo(Words);
+        await clipboard.SetTextAsync(new('x', LongLength));
+        await composer.PasteAsync();
+        await Assert.That(main.Composer.Prompt).IsEqualTo(Words);
+        await clipboard.SetBitmapAsync(picture!);
+        await composer.PasteAsync();
+        await Assert.That(Array.ConvertAll([.. main.Composer.Attachments], static file => file.MediaType)).IsEquivalentTo(["application/octet-stream", "image/png"]);
+        main.ShowTools();
+        main.Composer.Tools[0].IsPicked = true;
+        await SaveAsync(window, "prompt-dark");
+        await main.SendAsync();
+        await Wait.UntilAsync(() => main.Threads is [{ IsActive: false }]);
+        var request = node.Driver.Requests.ToArray()[0];
+        await Assert.That(request.Files.Length).IsEqualTo(request.Attachments.Length);
+        await Assert.That(request.Prompt).Contains(Words).And.Contains("- painting: me");
+        await Assert.That(main.Composer.HasAttachments).IsFalse();
+        await Assert.That(Directory.GetFiles(Path.Combine(folder.Path, "pasted"))).IsEmpty();
+        window.Close();
+    });
+
+    /// <summary>Finds the folder of a project and opens it.</summary>
+    /// <param name="main">The master.</param>
+    /// <param name="repository">The project.</param>
+    /// <returns>A task that ends when it is open.</returns>
+    private static async Task OpenAsync(MainViewModel main, TestRepository repository)
+    {
+        var finder = main.Projects.Finder;
+        finder.Open();
+        await Wait.UntilAsync(() => finder.Entries.Length > 0);
+        finder.Folder = Path.GetDirectoryName(repository.Root)!;
+        await finder.GoAsync();
+        await Assert.That(finder.Entries).Contains(static entry => entry.IsRepository);
+        finder.Folder = repository.Root;
+        await finder.UseFolderAsync();
+        await Wait.UntilAsync(() => main.Projects.Selected.IsRepository);
+    }
 
     /// <summary>Saves a picture of the window when a folder for pictures is set.</summary>
     /// <param name="window">The window.</param>

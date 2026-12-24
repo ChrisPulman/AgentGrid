@@ -1,0 +1,159 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using AgentGrid.App.ViewModels;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+
+namespace AgentGrid.App.Views;
+
+/// <summary>Shows the prompt and takes text, images and files from the clipboard, from other windows and from disk.</summary>
+internal sealed partial class ComposerView : UserControl
+{
+    /// <summary>Initializes a new instance of the <see cref="ComposerView"/> class.</summary>
+    public ComposerView()
+    {
+        InitializeComponent();
+        PromptBox.AddHandler(KeyDownEvent, OnPromptKeyDown, RoutingStrategies.Tunnel);
+        PromptBox.PastingFromClipboard += OnPasting;
+        AttachButton.Click += OnAttachClick;
+        DragDrop.SetAllowDrop(Box, value: true);
+        DragDrop.AddDragOverHandler(Box, OnDragOver);
+        DragDrop.AddDropHandler(Box, OnDrop);
+    }
+
+    /// <summary>Gets what the user is about to send.</summary>
+    private ComposerViewModel? Composer => (DataContext as MainViewModel)?.Composer;
+
+    /// <summary>Takes what is on the clipboard.</summary>
+    /// <returns>A task that ends when it is in the prompt.</returns>
+    internal async Task PasteAsync()
+    {
+        if (Composer is not { } composer || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        if (await clipboard.TryGetFilesAsync() is { Length: > 0 } files)
+        {
+            AddFiles(composer, files);
+            return;
+        }
+
+        // Office programs offer text also as a picture, so the text comes first.
+        if (await clipboard.TryGetTextAsync() is { Length: > 0 } text)
+        {
+            PromptBox.SelectedText = composer.TryAddText(text) ? string.Empty : text;
+            return;
+        }
+
+        using var picture = await clipboard.TryGetBitmapAsync();
+        if (picture is not null)
+        {
+            composer.AddPicture(picture);
+        }
+    }
+
+    /// <summary>Shows that files can be dropped here.</summary>
+    /// <param name="sender">The box.</param>
+    /// <param name="args">What the user drags.</param>
+    private static void OnDragOver(object? sender, DragEventArgs args)
+    {
+        var fits = args.DataTransfer.Contains(DataFormat.File) || args.DataTransfer.Contains(DataFormat.Text) || args.DataTransfer.Contains(DataFormat.Bitmap);
+        args.DragEffects = fits ? DragDropEffects.Copy : DragDropEffects.None;
+        args.Handled = true;
+    }
+
+    /// <summary>Sends the prompt with Ctrl+Enter.</summary>
+    /// <param name="sender">The text box.</param>
+    /// <param name="args">The key.</param>
+    private void OnPromptKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        _ = (DataContext as MainViewModel)?.SendAsync();
+    }
+
+    /// <summary>Replaces the text box's own paste, which knows only text.</summary>
+    /// <param name="sender">The text box.</param>
+    /// <param name="args">The event.</param>
+    private void OnPasting(object? sender, RoutedEventArgs args)
+    {
+        args.Handled = true;
+        _ = PasteAsync();
+    }
+
+    /// <summary>Takes what the user drops.</summary>
+    /// <param name="sender">The box.</param>
+    /// <param name="args">What was dropped.</param>
+    private void OnDrop(object? sender, DragEventArgs args)
+    {
+        if (Composer is not { } composer)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        if (args.DataTransfer.TryGetFiles() is { Length: > 0 } files)
+        {
+            AddFiles(composer, files);
+        }
+        else if (args.DataTransfer.TryGetText() is { Length: > 0 } text)
+        {
+            PromptBox.SelectedText = composer.TryAddText(text) ? string.Empty : text;
+        }
+        else if (args.DataTransfer.TryGetBitmap() is { } picture)
+        {
+            using (picture)
+            {
+                composer.AddPicture(picture);
+            }
+        }
+    }
+
+    /// <summary>Lets the user choose files.</summary>
+    /// <param name="sender">The button.</param>
+    /// <param name="args">The event.</param>
+    private void OnAttachClick(object? sender, RoutedEventArgs args) => _ = ChooseAsync();
+
+    /// <summary>Lets the user choose files.</summary>
+    /// <returns>A task that ends when they are in the prompt.</returns>
+    private async Task ChooseAsync()
+    {
+        if (Composer is { } composer && TopLevel.GetTopLevel(this)?.StorageProvider is { } storage)
+        {
+            AddFiles(composer, await storage.OpenFilePickerAsync(new() { Title = "Attach files", AllowMultiple = true }));
+        }
+    }
+
+    /// <summary>Adds files. A folder is only named, because agents can look into it themselves.</summary>
+    /// <param name="composer">The prompt.</param>
+    /// <param name="items">The files and folders.</param>
+    private void AddFiles(ComposerViewModel composer, IReadOnlyList<IStorageItem> items)
+    {
+        foreach (var item in items)
+        {
+            if (item.TryGetLocalPath() is not { } path)
+            {
+                continue;
+            }
+
+            if (File.Exists(path))
+            {
+                composer.AddFile(path);
+            }
+            else
+            {
+                PromptBox.SelectedText = path;
+            }
+        }
+    }
+}

@@ -111,7 +111,7 @@ internal sealed class NodeHost : IAsyncDisposable
         await _services.Orchestrator.DisposeAsync().ConfigureAwait(false);
         _limitChanges.Dispose();
         _server.Dispose();
-        _services.Calls.Dispose();
+        await _services.Calls.DisposeAsync().ConfigureAwait(false);
         _services.Scheduler.Dispose();
         _workspaces.Dispose();
         _services.Catalog.Dispose();

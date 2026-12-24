@@ -76,6 +76,9 @@ internal sealed class ThreadViewModel : ViewModel
     /// <summary>Gets the current request.</summary>
     public string Prompt { get; private set; } = string.Empty;
 
+    /// <summary>Gets or sets the project of the task.</summary>
+    public Guid ProjectId { get; set; }
+
     /// <summary>Gets or sets the node that was asked to lead.</summary>
     public NodeProfile? Leader { get; set; }
 

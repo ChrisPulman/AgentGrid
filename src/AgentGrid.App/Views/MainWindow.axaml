@@ -6,9 +6,9 @@
         x:ClassModifier="internal"
         x:DataType="vm:MainViewModel"
         Title="AgentGrid"
-        Width="1280" Height="820" MinWidth="860" MinHeight="520"
+        Width="1340" Height="860" MinWidth="900" MinHeight="520"
         WindowStartupLocation="CenterScreen">
-  <Grid ColumnDefinitions="250,*,320">
+  <Grid ColumnDefinitions="260,*,350">
 
     <!-- Tasks -->
     <Border Classes="panel" BorderThickness="0,0,1,0">
@@ -20,6 +20,24 @@
           <ComboBox ItemsSource="{x:Static vm:MainViewModel.Themes}" SelectedItem="{Binding Theme}" HorizontalAlignment="Stretch"
                     AutomationProperties.Name="Theme" />
         </DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="4,16,0,6">
+          <Button DockPanel.Dock="Right" Classes="plain" Content="Open" Command="{Binding Projects.Finder.Open}" ToolTip.Tip="Open a folder or clone a repository">
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <v:ProjectFinderView DataContext="{Binding Projects.Finder}" />
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <TextBlock Classes="section" Text="Project" VerticalAlignment="Center" />
+        </DockPanel>
+        <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Projects.Items}" SelectedItem="{Binding Projects.Selected}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Project">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ProjectViewModel">
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
         <TextBlock DockPanel.Dock="Top" Classes="section" Text="Tasks" Margin="4,16,0,6" />
         <ListBox ItemsSource="{Binding Threads}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Tasks">
           <ListBox.ItemTemplate>
@@ -44,55 +62,59 @@
       </StackPanel>
       <v:ThreadView DataContext="{Binding Selected}" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsStart}" />
 
-      <StackPanel Grid.Row="1" Margin="20,8,20,16" Spacing="6">
-        <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        <Border Classes="box" Padding="6">
-          <DockPanel>
-            <DockPanel DockPanel.Dock="Bottom" Margin="8,2,2,2">
-              <Panel DockPanel.Dock="Right">
-                <Button Classes="primary" Content="Stop" Command="{Binding Stop}" IsVisible="{Binding Selected.IsActive, FallbackValue=False}" />
-                <Button Classes="primary" Content="Send" Command="{Binding Send}" IsVisible="{Binding !Selected.IsActive, FallbackValue=True}"
-                        ToolTip.Tip="Ctrl+Enter" />
-              </Panel>
-              <TextBlock Classes="quiet" Text="{Binding Team}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
-            </DockPanel>
-            <TextBox Name="PromptBox" Classes="bare" Text="{Binding Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="220"
-                     PlaceholderText="Describe the task" AutomationProperties.Name="Task" />
-          </DockPanel>
-        </Border>
-      </StackPanel>
+      <Border Background="{DynamicResource WindowBrush}" IsVisible="{Binding Projects.Selected.IsComparing}">
+        <v:DiffView DataContext="{Binding Projects.Selected}" />
+      </Border>
+
+      <v:ComposerView Name="Composer" Grid.Row="1" Margin="20,8,20,16" />
     </Grid>
 
-    <!-- Hosts and nodes -->
     <Border Grid.Column="2" Classes="panel" BorderThickness="1,0,0,0">
-      <DockPanel Margin="14,12">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-          <Button DockPanel.Dock="Right" Content="Add host">
-            <Button.Flyout>
-              <Flyout Placement="BottomEdgeAlignedRight">
-                <StackPanel Width="340" Spacing="8">
-                  <TextBlock Classes="title" Text="Add a host" />
-                  <TextBlock Classes="quiet" TextWrapping="Wrap"
-                             Text="On the other computer, run agentgrid-node setup and then agentgrid-node pair. Paste the line it shows." />
-                  <TextBox Text="{Binding Ticket}" PlaceholderText="agentgrid://…" AutomationProperties.Name="Pairing code" />
-                  <Button Classes="primary" Content="Pair" Command="{Binding PairAsync}" />
-                  <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" />
-                </StackPanel>
-              </Flyout>
-            </Button.Flyout>
-          </Button>
-          <TextBlock Classes="title" Text="Grid" VerticalAlignment="Center" />
-        </DockPanel>
-        <ScrollViewer>
-          <ItemsControl ItemsSource="{Binding Hosts}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:HostViewModel">
-                <v:HostView />
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </ScrollViewer>
-      </DockPanel>
+      <TabControl Name="Tabs" Margin="14,8,14,0" Padding="0,10,0,0">
+
+        <!-- Hosts and nodes -->
+        <TabItem Header="Grid">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+              <Button DockPanel.Dock="Right" Content="Add host">
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedRight">
+                    <StackPanel Width="340" Spacing="8">
+                      <TextBlock Classes="title" Text="Add a host" />
+                      <TextBlock Classes="quiet" TextWrapping="Wrap"
+                                 Text="On the other computer, run agentgrid-node setup and then agentgrid-node pair. Paste the line it shows." />
+                      <TextBox Text="{Binding Ticket}" PlaceholderText="agentgrid://…" AutomationProperties.Name="Pairing code" />
+                      <Button Classes="primary" Content="Pair" Command="{Binding PairAsync}" />
+                      <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <TextBlock Classes="quiet" Text="Computers and their agents" VerticalAlignment="Center" />
+            </DockPanel>
+            <ScrollViewer>
+              <ItemsControl ItemsSource="{Binding Hosts}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:HostViewModel">
+                    <v:HostView />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </DockPanel>
+        </TabItem>
+
+        <!-- Files, branches and pull requests -->
+        <TabItem Header="Project">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding !Projects.Selected.IsNone}">
+              <Button DockPanel.Dock="Right" Classes="plain" Content="Close" Command="{Binding Projects.Remove}" ToolTip.Tip="Take the project off the list. Its files stay." />
+              <TextBlock Classes="title" Text="{Binding Projects.Selected.Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <v:ProjectView DataContext="{Binding Projects.Selected}" />
+          </DockPanel>
+        </TabItem>
+      </TabControl>
     </Border>
   </Grid>
 </Window>

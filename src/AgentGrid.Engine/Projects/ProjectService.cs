@@ -22,6 +22,9 @@ internal sealed class ProjectService(Func<string> defaultFolder)
     /// <summary>The option that keeps a command silent.</summary>
     private const string Quiet = "--quiet";
 
+    /// <summary>The option for the version of the current branch.</summary>
+    private const string OurSide = "--ours";
+
     /// <summary>The start of the line that opens a conflict.</summary>
     private const string ConflictMark = "<<<<<<< ";
 
@@ -323,7 +326,7 @@ internal sealed class ProjectService(Func<string> defaultFolder)
             }
             else
             {
-                await TakeSideAsync(root, path, command.Action == ProjectAction.TakeOurs ? "--ours" : "--theirs", cancellationToken).ConfigureAwait(false);
+                await TakeSideAsync(root, path, command.Action == ProjectAction.TakeOurs ? OurSide : "--theirs", cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -337,10 +340,22 @@ internal sealed class ProjectService(Func<string> defaultFolder)
     /// <param name="side">The option for the version.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>A task that ends when the file has the version.</returns>
+    /// <exception cref="InvalidOperationException">The file has no conflict.</exception>
     private static async Task TakeSideAsync(string root, string path, string side, CancellationToken cancellationToken)
     {
-        var result = await Git.RunAsync(root, ["checkout", side, "--", $":(literal){path}"], cancellationToken).ConfigureAwait(false);
-        if (!result.IsSuccess)
+        // Each line describes one version: mode, content and number, then a tab and the path.
+        var file = $":(literal){path}";
+        var versions = await Git.ReadAsync(root, ["ls-files", "--unmerged", "-z", "--", file], cancellationToken).ConfigureAwait(false);
+        if (versions.Length == 0)
+        {
+            throw new InvalidOperationException($"{path} has no conflict.");
+        }
+
+        if (versions.Contains(side == OurSide ? " 2\t" : " 3\t", StringComparison.Ordinal))
+        {
+            _ = await Git.ReadAsync(root, ["checkout", side, "--", file], cancellationToken).ConfigureAwait(false);
+        }
+        else
         {
             // That side deleted the file.
             File.Delete(Path.Combine(root, path));

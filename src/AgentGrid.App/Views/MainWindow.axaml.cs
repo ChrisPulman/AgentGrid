@@ -4,32 +4,23 @@
 
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
 
 namespace AgentGrid.App.Views;
 
-/// <summary>Is the main window.</summary>
+/// <summary>Shows projects and tasks on the left, the selected task in the middle, and the grid or the project on the right.</summary>
 internal sealed partial class MainWindow : Window
 {
     /// <summary>Initializes a new instance of the <see cref="MainWindow"/> class.</summary>
     public MainWindow()
     {
         InitializeComponent();
-        PromptBox.AddHandler(KeyDownEvent, OnPromptKeyDown, RoutingStrategies.Tunnel);
+
+        // The user may have changed files in another program.
+        Activated += OnActivated;
     }
 
-    /// <summary>Sends the task with Ctrl+Enter, or Cmd+Enter on macOS.</summary>
-    /// <param name="sender">The text box.</param>
-    /// <param name="args">The key.</param>
-    private void OnPromptKeyDown(object? sender, KeyEventArgs args)
-    {
-        if (args.Key != Key.Enter || (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
-        {
-            return;
-        }
-
-        args.Handled = true;
-        (DataContext as MainViewModel)?.Send();
-    }
+    /// <summary>Reads the project again.</summary>
+    /// <param name="sender">The window.</param>
+    /// <param name="args">The event.</param>
+    private void OnActivated(object? sender, EventArgs args) => _ = (DataContext as MainViewModel)?.Projects.Selected.RefreshAsync();
 }

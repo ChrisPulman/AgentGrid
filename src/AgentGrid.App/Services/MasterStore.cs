@@ -20,7 +20,11 @@ internal sealed class MasterStore
     {
         PrivateFile.CreateFolder(folder);
         _path = Path.Combine(folder, "master.json");
+        PastedPath = Path.Combine(folder, "pasted");
     }
+
+    /// <summary>Gets the folder for what the user pastes into a prompt.</summary>
+    public string PastedPath { get; }
 
     /// <summary>Loads the settings.</summary>
     /// <returns>The settings, or new ones on the first start.</returns>

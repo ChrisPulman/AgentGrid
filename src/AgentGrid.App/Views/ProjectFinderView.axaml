@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:AgentGrid.Core.Contracts"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.ProjectFinderView"
+             x:ClassModifier="internal"
+             x:DataType="vm:ProjectFinderViewModel">
+  <StackPanel Width="420" Spacing="8">
+    <TextBlock Classes="title" Text="Open a project" />
+    <ComboBox ItemsSource="{Binding Owner.Hosts}" SelectedItem="{Binding Host}" HorizontalAlignment="Stretch" AutomationProperties.Name="Host">
+      <ComboBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:HostViewModel">
+          <TextBlock Text="{Binding Name}" />
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Go" Command="{Binding GoAsync}" Margin="6,0,0,0" />
+      <TextBox Text="{Binding Folder}" PlaceholderText="Folder on the host" AutomationProperties.Name="Folder on the host" />
+    </DockPanel>
+    <Border Classes="box" Padding="4">
+      <ListBox ItemsSource="{Binding Entries}" SelectedItem="{Binding Entry}" Height="210" AutomationProperties.Name="Folders">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="core:FolderEntry">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="Git" IsVisible="{Binding IsRepository}" />
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+    <Button Classes="primary" Content="Open this folder" Command="{Binding UseFolderAsync}" IsEnabled="{Binding !IsBusy}" />
+    <TextBlock Classes="section" Text="Or clone a repository into this folder" Margin="0,6,0,0" />
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Clone" Command="{Binding CloneAsync}" IsEnabled="{Binding !IsBusy}" Margin="6,0,0,0" />
+      <TextBox Text="{Binding Address}" PlaceholderText="https://github.com/owner/name" AutomationProperties.Name="Address of the repository" />
+    </DockPanel>
+    <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+  </StackPanel>
+</UserControl>

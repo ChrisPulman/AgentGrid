@@ -11,6 +11,8 @@
       <SolidColorBrush x:Key="AccentBrush" Color="#1F6F5C" />
       <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="CodeBrush" Color="#F0F2F5" />
+      <SolidColorBrush x:Key="AddedBrush" Color="#D9F2E3" />
+      <SolidColorBrush x:Key="RemovedBrush" Color="#FBE1E3" />
       <SolidColorBrush x:Key="IdleBrush" Color="#A3ABB8" />
       <SolidColorBrush x:Key="BusyBrush" Color="#2B6CD4" />
       <SolidColorBrush x:Key="GoodBrush" Color="#2C8A5B" />
@@ -27,6 +29,8 @@
       <SolidColorBrush x:Key="AccentBrush" Color="#4FB79A" />
       <SolidColorBrush x:Key="OnAccentBrush" Color="#0B1512" />
       <SolidColorBrush x:Key="CodeBrush" Color="#0C1013" />
+      <SolidColorBrush x:Key="AddedBrush" Color="#143326" />
+      <SolidColorBrush x:Key="RemovedBrush" Color="#3D1C21" />
       <SolidColorBrush x:Key="IdleBrush" Color="#5E6977" />
       <SolidColorBrush x:Key="BusyBrush" Color="#6AA5F8" />
       <SolidColorBrush x:Key="GoodBrush" Color="#55BE88" />

@@ -20,7 +20,7 @@ internal sealed class CallService(
     NodeLimitsPolicy limits,
     FileStore files,
     Workspaces workspaces,
-    ProjectService projects) : IDisposable
+    ProjectService projects) : IAsyncDisposable
 {
     /// <summary>The most calls to answer at the same time.</summary>
     private const int MaxOpen = 8;
@@ -32,9 +32,15 @@ internal sealed class CallService(
     private readonly CancellationTokenSource _stop = new();
 
     /// <inheritdoc/>
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _stop.Cancel();
+        await _stop.CancelAsync().ConfigureAwait(false);
+        for (var index = 0; index < MaxOpen; index++)
+        {
+            // Every call gives its place back when it ends.
+            await _room.WaitAsync().ConfigureAwait(false);
+        }
+
         _stop.Dispose();
         _room.Dispose();
     }

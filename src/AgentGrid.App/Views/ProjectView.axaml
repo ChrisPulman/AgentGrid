@@ -1,0 +1,171 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.ProjectView"
+             x:ClassModifier="internal"
+             x:DataType="vm:ProjectViewModel">
+  <Panel>
+    <TextBlock Classes="quiet" IsVisible="{Binding IsNone}" TextWrapping="Wrap" Margin="0,10,0,0"
+               Text="Open a project on the left to work with its files, branches and pull requests. Tasks then run in that project, and every node gets its own copy." />
+    <ScrollViewer IsVisible="{Binding !IsNone}">
+      <StackPanel Spacing="10" Margin="0,0,0,12" IsEnabled="{Binding !IsBusy}">
+
+        <ComboBox ItemsSource="{Binding Places}" SelectedItem="{Binding Place}" HorizontalAlignment="Stretch" AutomationProperties.Name="Folder of the project">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PlaceViewModel">
+              <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBlock Classes="error" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+        <StackPanel IsVisible="{Binding IsPlainFolder}" Spacing="8">
+          <TextBlock Classes="quiet" TextWrapping="Wrap"
+                     Text="This folder is not a Git repository. Nodes on this computer share its files, and nodes on other computers cannot see them." />
+          <Button Content="Create a repository" Command="{Binding CreateRepositoryAsync}" />
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding IsRepository}" Spacing="10">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="New" Margin="6,0,0,0" ToolTip.Tip="New branch or merge">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                  <StackPanel Width="300" Spacing="8">
+                    <TextBlock Classes="section" Text="New branch" />
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Content="Create" Command="{Binding CreateBranchAsync}" Margin="6,0,0,0" />
+                      <TextBox Text="{Binding NewBranch}" PlaceholderText="Name" AutomationProperties.Name="Name of the new branch" />
+                    </DockPanel>
+                    <TextBlock Classes="section" Text="Merge into the current branch" Margin="0,6,0,0" />
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Content="Merge" Command="{Binding MergeAsync}" Margin="6,0,0,0" />
+                      <ComboBox ItemsSource="{Binding Branches}" SelectedItem="{Binding MergeSource}" HorizontalAlignment="Stretch"
+                                PlaceholderText="Branch" AutomationProperties.Name="Branch to merge" />
+                    </DockPanel>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <ComboBox ItemsSource="{Binding Branches}" SelectedItem="{Binding Branch}" HorizontalAlignment="Stretch" AutomationProperties.Name="Current branch" />
+          </DockPanel>
+
+          <UniformGrid Columns="3" IsVisible="{Binding HasRemote}" ColumnSpacing="6">
+            <Button Content="Fetch" Command="{Binding FetchAsync}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            <Button Content="{Binding PullText}" Command="{Binding PullAsync}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            <Button Content="{Binding PushText}" Command="{Binding PushAsync}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+          </UniformGrid>
+
+          <Border Classes="box" BorderBrush="{DynamicResource WarningBrush}" Padding="10" IsVisible="{Binding IsMerging}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="{Binding MergeText}" TextWrapping="Wrap" />
+              <Button Classes="primary" Content="Let the grid solve it" Command="{Binding SolveWithGrid}" IsVisible="{Binding HasConflicts}" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Classes="primary" Content="Finish merge" Command="{Binding FinishMergeAsync}" IsVisible="{Binding !HasConflicts}" />
+                <Button Content="Abort merge" Command="{Binding AbortMergeAsync}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="plain" Content="Refresh" Command="{Binding RefreshAsync}" />
+            <TextBlock Classes="section" Text="{Binding ChangesTitle}" VerticalAlignment="Center" />
+          </DockPanel>
+          <ListBox Classes="files" ItemsSource="{Binding Changes}" SelectedItem="{Binding Change}" MaxHeight="280" IsVisible="{Binding HasChanges}" AutomationProperties.Name="Changed files">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ChangeViewModel">
+                <DockPanel ToolTip.Tip="{Binding Path}">
+                  <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsChosen}" MinHeight="0" MinWidth="0" Margin="0,0,6,0" IsVisible="{Binding $parent[v:ProjectView].((vm:ProjectViewModel)DataContext).CanCommit}"
+                            AutomationProperties.Name="Commit this file" />
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                    <TextBlock Classes="quiet" Text="{Binding KindText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <v:StatusDot Tone="{Binding Tone}" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel IsVisible="{Binding CanCommit}" Spacing="8">
+            <TextBox Text="{Binding Message}" PlaceholderText="What changed?" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="140"
+                     AutomationProperties.Name="Commit message" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Classes="primary" Content="Commit" Command="{Binding CommitAsync}" />
+              <Button Content="Commit and push" Command="{Binding CommitAndPushAsync}" IsVisible="{Binding HasRemote}" />
+              <Button Content="Discard">
+                <Button.Flyout>
+                  <Flyout>
+                    <StackPanel Width="260" Spacing="8">
+                      <TextBlock TextWrapping="Wrap" Text="Undo the changes of the ticked files? A copy stays in the repository." />
+                      <Button Content="Discard changes" Command="{Binding DiscardAsync}" />
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+            </StackPanel>
+          </StackPanel>
+
+          <DockPanel IsVisible="{Binding HasRemote}">
+            <Button DockPanel.Dock="Right" Classes="plain" Content="New">
+              <Button.Flyout>
+                <Flyout Placement="LeftEdgeAlignedTop">
+                  <StackPanel Width="340" Spacing="8">
+                    <TextBlock Classes="title" Text="New pull request" />
+                    <TextBlock Classes="quiet" Text="Pushes the current branch and asks to merge it." TextWrapping="Wrap" />
+                    <TextBox Text="{Binding RequestTitle}" PlaceholderText="Title" AutomationProperties.Name="Title" />
+                    <TextBox Text="{Binding RequestText}" PlaceholderText="Description" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" MaxHeight="220" AutomationProperties.Name="Description" />
+                    <Button Classes="primary" Content="Open pull request" Command="{Binding CreatePullRequestAsync}" />
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Button DockPanel.Dock="Right" Classes="plain" Content="List" Command="{Binding ListPullRequestsAsync}" />
+            <TextBlock Classes="section" Text="Pull requests" VerticalAlignment="Center" />
+          </DockPanel>
+          <ItemsControl ItemsSource="{Binding PullRequests}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PullRequestViewModel">
+                <Border Classes="box" Padding="8" Margin="0,0,0,6">
+                  <StackPanel Spacing="6">
+                    <DockPanel>
+                      <v:StatusDot Tone="{Binding Tone}" Margin="0,0,8,0" />
+                      <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Request.Url}" />
+                    </DockPanel>
+                    <TextBlock Classes="quiet" Text="{Binding Detail}" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Button Content="Check out" Command="{Binding CheckOutAsync}" />
+                      <Button Content="Merge">
+                        <Button.Flyout>
+                          <Flyout>
+                            <StackPanel Width="240" Spacing="8">
+                              <ComboBox ItemsSource="{x:Static vm:ProjectViewModel.MergeMethods}" SelectedItem="{Binding Project.MergeMethod}"
+                                        HorizontalAlignment="Stretch" AutomationProperties.Name="How to merge" />
+                              <Button Classes="primary" Content="Merge on GitHub" Command="{Binding MergeAsync}" />
+                            </StackPanel>
+                          </Flyout>
+                        </Button.Flyout>
+                      </Button>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="quiet" Text="{Binding Note}" TextWrapping="Wrap" MaxLines="6" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding HasOthers}" Spacing="6">
+          <TextBlock Classes="section" Text="Orchestrators on other computers need the project too" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{Binding Others}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:HostViewModel">
+                <Button Content="{Binding Name, StringFormat='Clone to {0}'}" Margin="0,0,0,6"
+                        Command="{Binding $parent[v:ProjectView].((vm:ProjectViewModel)DataContext).CloneToAsync}" CommandParameter="{Binding}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Panel>
+</UserControl>

@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
 
 namespace AgentGrid.App.Services;
@@ -20,4 +21,10 @@ internal sealed record MasterSettings
 
     /// <summary>Gets how the grid uses each node.</summary>
     public NodeSetup[] Nodes { get; init; } = [];
+
+    /// <summary>Gets the projects.</summary>
+    public ProjectInfo[] Projects { get; init; } = [];
+
+    /// <summary>Gets the project that is open.</summary>
+    public Guid ProjectId { get; init; }
 }

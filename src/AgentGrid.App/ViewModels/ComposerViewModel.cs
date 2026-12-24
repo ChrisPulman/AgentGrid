@@ -1,0 +1,243 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
+using AgentGrid.Core.Client;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Security;
+using Avalonia.Media.Imaging;
+
+namespace AgentGrid.App.ViewModels;
+
+/// <summary>Collects what the user sends: the text, files, and the skills and MCP servers to use.</summary>
+/// <param name="folder">Where to keep what the user pastes.</param>
+internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
+{
+    /// <summary>The length from which pasted text becomes a file, so that the prompt stays readable.</summary>
+    private const int LongText = 8000;
+
+    /// <summary>Every skill and server of the grid.</summary>
+    private readonly SortedDictionary<string, ToolViewModel> _tools = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets or sets the text of the task.</summary>
+    public string Prompt
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        set => Set(ref field, value ?? string.Empty);
+    } = string.Empty;
+
+    /// <summary>Gets the files of the task.</summary>
+    public ObservableCollection<AttachmentViewModel> Attachments { get; } = [];
+
+    /// <summary>Gets a value indicating whether there are files.</summary>
+    public bool HasAttachments => Attachments.Count > 0;
+
+    /// <summary>Gets the skills and servers that match the search.</summary>
+    public ToolViewModel[] Tools
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    } = [];
+
+    /// <summary>Gets the skills and servers the user asks for.</summary>
+    public ObservableCollection<ToolViewModel> PickedTools { get; } = [];
+
+    /// <summary>Gets a value indicating whether the user asks for a skill or server.</summary>
+    public bool HasTools => PickedTools.Count > 0;
+
+    /// <summary>Gets or sets the search for skills and servers.</summary>
+    public string Search
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value ?? string.Empty))
+            {
+                Filter();
+            }
+        }
+    } = string.Empty;
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Dispose() => Clear();
+
+    /// <summary>Adds a file.</summary>
+    /// <param name="path">The file.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void AddFile(string path) => Add(path, isTemporary: false);
+
+    /// <summary>Adds a picture from the clipboard.</summary>
+    /// <param name="picture">The picture.</param>
+    internal void AddPicture(Bitmap picture)
+    {
+        var path = CreatePath(nameof(picture), ".png");
+        picture.Save(path, PngBitmapEncoderOptions.Default);
+        Add(path, isTemporary: true);
+    }
+
+    /// <summary>Takes text from the clipboard. Long text becomes a file.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>Whether it became a file.</returns>
+    internal bool TryAddText(string text)
+    {
+        if (text.Length < LongText)
+        {
+            return false;
+        }
+
+        var path = CreatePath(nameof(text), ".txt");
+        File.WriteAllText(path, text);
+        Add(path, isTemporary: true);
+        return true;
+    }
+
+    /// <summary>Lists the skills and servers of nodes. What the user picked stays picked while a node has it.</summary>
+    /// <param name="nodes">The nodes.</param>
+    internal void ShowTools(List<NodeViewModel> nodes)
+    {
+        var picked = ListPicked();
+        _tools.Clear();
+        foreach (var node in nodes)
+        {
+            foreach (var server in node.Agent.Servers)
+            {
+                AddTool(server, isServer: true, node.Name);
+            }
+
+            foreach (var skill in node.Agent.Skills)
+            {
+                AddTool(skill.Name, isServer: false, node.Name);
+            }
+        }
+
+        PickedTools.Clear();
+        foreach (var name in picked)
+        {
+            if (_tools.TryGetValue(name, out var tool))
+            {
+                tool.IsPicked = true;
+            }
+        }
+
+        Filter();
+        OnPicked();
+    }
+
+    /// <summary>Lists the names of the skills and servers the user asks for.</summary>
+    /// <returns>The names.</returns>
+    internal string[] ListPicked()
+    {
+        var names = new string[PickedTools.Count];
+        for (var index = 0; index < names.Length; index++)
+        {
+            names[index] = PickedTools[index].Name;
+        }
+
+        return names;
+    }
+
+    /// <summary>Sends the files to hosts.</summary>
+    /// <param name="links">The hosts.</param>
+    /// <returns>What the prompt says about the files.</returns>
+    internal async Task<Attachment[]> SendFilesAsync(List<NodeLink> links)
+    {
+        var sent = new Attachment[Attachments.Count];
+        for (var index = 0; index < sent.Length; index++)
+        {
+            sent[index] = await Attachments[index].SendAsync(links, CancellationToken.None);
+        }
+
+        return sent;
+    }
+
+    /// <summary>Starts an empty prompt.</summary>
+    internal void Clear()
+    {
+        Prompt = string.Empty;
+        foreach (var attachment in Attachments)
+        {
+            attachment.Dispose();
+        }
+
+        Attachments.Clear();
+        Raise(nameof(HasAttachments));
+    }
+
+    /// <summary>Adds a file.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="isTemporary">Whether to delete it afterwards.</param>
+    private void Add(string path, bool isTemporary)
+    {
+        Attachments.Add(new(path, isTemporary, Remove));
+        Raise(nameof(HasAttachments));
+    }
+
+    /// <summary>Removes a file.</summary>
+    /// <param name="attachment">The file.</param>
+    private void Remove(AttachmentViewModel attachment)
+    {
+        _ = Attachments.Remove(attachment);
+        attachment.Dispose();
+        Raise(nameof(HasAttachments));
+    }
+
+    /// <summary>Creates the path for something from the clipboard.</summary>
+    /// <param name="name">What it is.</param>
+    /// <param name="extension">The end of the name.</param>
+    /// <returns>The path.</returns>
+    private string CreatePath(string name, string extension)
+    {
+        PrivateFile.CreateFolder(folder);
+        return Path.Combine(folder, $"{name}-{TimeProvider.System.GetLocalNow():HHmmss-fff}{extension}");
+    }
+
+    /// <summary>Notes that a node has a skill or server.</summary>
+    /// <param name="name">The name.</param>
+    /// <param name="isServer">Whether it is a server.</param>
+    /// <param name="node">The node.</param>
+    private void AddTool(string name, bool isServer, string node)
+    {
+        if (!_tools.TryGetValue(name, out var tool))
+        {
+            tool = new(name, isServer, OnPicked);
+            _tools.Add(name, tool);
+        }
+
+        tool.Nodes.Add(node);
+    }
+
+    /// <summary>Applies the search.</summary>
+    private void Filter()
+    {
+        var found = new List<ToolViewModel>();
+        foreach (var tool in _tools.Values)
+        {
+            if (tool.Name.Contains(Search, StringComparison.OrdinalIgnoreCase))
+            {
+                found.Add(tool);
+            }
+        }
+
+        Tools = [.. found];
+    }
+
+    /// <summary>Lists what the user picked.</summary>
+    private void OnPicked()
+    {
+        PickedTools.Clear();
+        foreach (var tool in _tools.Values)
+        {
+            if (tool.IsPicked)
+            {
+                PickedTools.Add(tool);
+            }
+        }
+
+        Raise(nameof(HasTools));
+    }
+}

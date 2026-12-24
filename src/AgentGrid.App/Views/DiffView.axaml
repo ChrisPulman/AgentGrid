@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.DiffView"
+             x:ClassModifier="internal"
+             x:DataType="vm:ProjectViewModel">
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="20,14,20,10">
+      <Button DockPanel.Dock="Right" Content="Close" Command="{Binding CloseComparison}" />
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="0,0,6,0" IsVisible="{Binding Change.HasConflict, FallbackValue=False}">
+        <Button Content="Use ours" Command="{Binding TakeOursAsync}" CommandParameter="{Binding Change}" ToolTip.Tip="Keep the version of the current branch" />
+        <Button Content="Use theirs" Command="{Binding TakeTheirsAsync}" CommandParameter="{Binding Change}" ToolTip.Tip="Keep the version of the other branch" />
+        <Button Content="Mark solved" Command="{Binding MarkSolvedAsync}" CommandParameter="{Binding Change}" ToolTip.Tip="You edited the file and it has no conflict markers left" />
+      </StackPanel>
+      <StackPanel Spacing="2">
+        <DockPanel>
+          <v:StatusDot Tone="{Binding Change.Tone, FallbackValue=Idle}" Margin="0,0,8,0" />
+          <TextBlock Classes="title" Text="{Binding Change.Name}" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <TextBlock Classes="quiet" Text="{Binding Change.Folder}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </DockPanel>
+    <Border Classes="code" Margin="20,0,20,8">
+      <ListBox Classes="diff" ItemsSource="{Binding Comparison}" ScrollViewer.HorizontalScrollBarVisibility="Auto" SelectionMode="Multiple"
+               AutomationProperties.Name="Changes of the file">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:DiffLine">
+            <Border Classes="line" Classes.added="{Binding IsAdded}" Classes.removed="{Binding IsRemoved}" Classes.header="{Binding IsHeader}">
+              <TextBlock Text="{Binding Text}" />
+            </Border>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+  </DockPanel>
+</UserControl>

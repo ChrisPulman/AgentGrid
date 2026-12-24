@@ -27,8 +27,12 @@
               <TextBlock Classes="section" Text="Folder on the host" />
               <TextBox Text="{Binding WorkingDirectory, UpdateSourceTrigger=LostFocus}" PlaceholderText="The host's default folder" AutomationProperties.Name="Folder" />
               <TextBlock Classes="section" Text="Instructions" />
-              <TextBox Text="{Binding Instructions, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxHeight="180"
+              <TextBox Text="{Binding Instructions, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="140"
                        PlaceholderText="Added to every task" AutomationProperties.Name="Instructions" />
+              <TextBlock Classes="section" Text="Skills and MCP servers" />
+              <ScrollViewer MaxHeight="110">
+                <SelectableTextBlock Text="{Binding Tools}" TextWrapping="Wrap" FontSize="12" />
+              </ScrollViewer>
               <Button Content="Make first orchestrator" Margin="0,6,0,0" Command="{Binding MakeFirst}" />
             </StackPanel>
           </Flyout>

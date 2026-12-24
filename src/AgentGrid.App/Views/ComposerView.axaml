@@ -1,0 +1,92 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.ComposerView"
+             x:ClassModifier="internal"
+             x:DataType="vm:MainViewModel">
+  <StackPanel Spacing="6">
+    <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <Border Name="Box" Classes="box" Padding="6">
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="2,2,2,2">
+          <Panel DockPanel.Dock="Right">
+            <Button Classes="primary" Content="Stop" Command="{Binding Stop}" IsVisible="{Binding Selected.IsActive, FallbackValue=False}" />
+            <Button Classes="primary" Content="Send" Command="{Binding SendAsync}" IsVisible="{Binding !Selected.IsActive, FallbackValue=True}"
+                    IsEnabled="{Binding !IsSending}" ToolTip.Tip="Ctrl+Enter" />
+          </Panel>
+          <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="2" Margin="0,0,10,0">
+            <Button Classes="plain" Content="Attach" Name="AttachButton" ToolTip.Tip="You can also paste or drop files and images" />
+            <Button Classes="plain" Content="Skills and MCP" Command="{Binding ShowTools}">
+              <Button.Flyout>
+                <Flyout Placement="TopEdgeAlignedLeft">
+                  <DockPanel Width="400" Height="380">
+                    <TextBlock DockPanel.Dock="Top" Classes="title" Text="Skills and MCP servers" />
+                    <TextBlock DockPanel.Dock="Top" Classes="quiet" TextWrapping="Wrap" Margin="0,4,0,8"
+                               Text="Pick what the grid should use. Work goes to a node that has it, and nodes without it skip it." />
+                    <TextBox DockPanel.Dock="Top" Text="{Binding Composer.Search}" PlaceholderText="Search" Margin="0,0,0,8" AutomationProperties.Name="Search skills and MCP servers" />
+                    <ListBox ItemsSource="{Binding Composer.Tools}" AutomationProperties.Name="Skills and MCP servers">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ToolViewModel">
+                          <CheckBox IsChecked="{Binding IsPicked}" MinHeight="0" Padding="8,0,0,0">
+                            <StackPanel>
+                              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="quiet" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                          </CheckBox>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </DockPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
+          <TextBlock Classes="quiet" Text="{Binding Team}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" ToolTip.Tip="{Binding Team}" />
+        </DockPanel>
+
+        <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Composer.PickedTools}" IsVisible="{Binding Composer.HasTools}" Margin="4,0">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ToolViewModel">
+              <Border Classes="chip" ToolTip.Tip="{Binding Detail}">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                  <Button Classes="close" Content="✕" Command="{Binding Drop}" AutomationProperties.Name="Do not use it" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Composer.Attachments}" IsVisible="{Binding Composer.HasAttachments}" Margin="4,0">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:AttachmentViewModel">
+              <Border Classes="chip" ToolTip.Tip="{Binding FilePath}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Image Source="{Binding Preview}" IsVisible="{Binding HasPreview}" Height="36" MaxWidth="72" />
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="quiet" Text="{Binding SizeText}" />
+                  </StackPanel>
+                  <Button Classes="close" Content="✕" Command="{Binding Remove}" AutomationProperties.Name="Remove file" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBox Name="PromptBox" Classes="bare" Text="{Binding Composer.Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="220"
+                 PlaceholderText="Describe the task. Paste or drop images and files here." AutomationProperties.Name="Task" />
+      </DockPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

@@ -98,6 +98,10 @@ internal sealed class ProjectTests
         await Assert.That(merge.State!.Merging).IsEqualTo("other");
         await Assert.That(merge.State.Files[0].Kind).IsEqualTo(ChangeKind.Conflict);
         await Assert.That((await repository.RunAsync(ProjectAction.MarkSolved, string.Empty, TestRepository.FileName)).Problem).Contains("still contains a conflict");
+        repository.Write(OtherFile, Changed);
+        await Assert.That((await repository.RunAsync(action, string.Empty, OtherFile)).Problem).Contains("has no conflict");
+        await Assert.That(repository.Read(OtherFile)).IsEqualTo(Changed);
+        File.Delete(Path.Combine(repository.Root, OtherFile));
         var solved = await repository.RunAsync(action, string.Empty, TestRepository.FileName);
         await Assert.That(solved.Problem).IsEmpty();
         await Assert.That(repository.Read(TestRepository.FileName)).IsEqualTo($"one\n{expected}\nthree\n");

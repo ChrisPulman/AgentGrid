@@ -1,0 +1,603 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
+using AgentGrid.Core.Client;
+using AgentGrid.Core.Contracts;
+
+namespace AgentGrid.App.ViewModels;
+
+/// <summary>Shows a project folder on a host and works with its repository.</summary>
+/// <param name="info">The project.</param>
+/// <param name="owner">Gives access to the hosts.</param>
+/// <param name="save">Keeps changes to the project.</param>
+internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Action save) : ViewModel
+{
+    /// <summary>The state of the repository.</summary>
+    private RepositoryState? _state;
+
+    /// <summary>Whether values come from the host and not from the user.</summary>
+    private bool _isShowing;
+
+    /// <summary>Gets the ways to merge a pull request.</summary>
+    public static string[] MergeMethods { get; } = ["merge", "squash", "rebase"];
+
+    /// <summary>Gets what is known about the project.</summary>
+    public ProjectInfo Info { get; private set; } = info;
+
+    /// <summary>Gets a value indicating whether this stands for work without a project.</summary>
+    public bool IsNone => Info.Id == Guid.Empty;
+
+    /// <summary>Gets the name.</summary>
+    public string Name => IsNone ? "No project" : Info.Name;
+
+    /// <summary>Gets the folders of the project on hosts that are known.</summary>
+    public ObservableCollection<PlaceViewModel> Places { get; } = [];
+
+    /// <summary>Gets or sets the folder that is shown.</summary>
+    public PlaceViewModel? Place
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value) && value is not null && !_isShowing)
+            {
+                _ = RefreshAsync();
+            }
+        }
+    }
+
+    /// <summary>Gets the hosts that could get the project too.</summary>
+    public ObservableCollection<HostViewModel> Others { get; } = [];
+
+    /// <summary>Gets a value indicating whether another host could get the project.</summary>
+    public bool HasOthers => Others.Count > 0 && Info.Remote.Length > 0;
+
+    /// <summary>Gets a value indicating whether the folder is a repository.</summary>
+    public bool IsRepository => _state is not null;
+
+    /// <summary>Gets a value indicating whether the folder is known not to be a repository.</summary>
+    public bool IsPlainFolder
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    }
+
+    /// <summary>Gets the branches.</summary>
+    public string[] Branches => _state?.Branches ?? [];
+
+    /// <summary>Gets or sets the current branch. Setting it switches the folder to another one.</summary>
+    public string? Branch
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value) && value is not null && !_isShowing)
+            {
+                _ = RunAsync(new(ProjectAction.Switch, string.Empty) { Name = value });
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the name for a new branch.</summary>
+    public string NewBranch
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        set => Set(ref field, value ?? string.Empty);
+    } = string.Empty;
+
+    /// <summary>Gets or sets the branch to merge into the current one.</summary>
+    public string? MergeSource
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        set => Set(ref field, value);
+    }
+
+    /// <summary>Gets the text of the button that gets commits.</summary>
+    public string PullText => _state is { Behind: > 0 } state ? $"Pull {state.Behind}" : "Pull";
+
+    /// <summary>Gets the text of the button that sends commits.</summary>
+    public string PushText => _state is { Ahead: > 0 } state ? $"Push {state.Ahead}" : "Push";
+
+    /// <summary>Gets a value indicating whether there is a remote.</summary>
+    public bool HasRemote => _state?.Remote.Length > 0;
+
+    /// <summary>Gets a value indicating whether a merge is not finished.</summary>
+    public bool IsMerging => _state?.Merging.Length > 0;
+
+    /// <summary>Gets what an unfinished merge waits for.</summary>
+    public string MergeText
+    {
+        get
+        {
+            var conflicts = ListConflicts().Count;
+            return conflicts == 0
+                ? $"Every conflict with {_state?.Merging} is solved. Finish the merge to commit it."
+                : $"{conflicts} file{(conflicts == 1 ? " conflicts" : "s conflict")} with {_state?.Merging}.";
+        }
+    }
+
+    /// <summary>Gets a value indicating whether files still have conflicts.</summary>
+    public bool HasConflicts => ListConflicts().Count > 0;
+
+    /// <summary>Gets the changed files.</summary>
+    public ObservableCollection<ChangeViewModel> Changes { get; } = [];
+
+    /// <summary>Gets the title of the list of changed files.</summary>
+    public string ChangesTitle => Changes.Count == 0 ? "No changes" : $"{Changes.Count} changed file{(Changes.Count == 1 ? string.Empty : "s")}";
+
+    /// <summary>Gets a value indicating whether there are changed files.</summary>
+    public bool HasChanges => Changes.Count > 0;
+
+    /// <summary>Gets a value indicating whether there is something to commit. An unfinished merge has its own button for that.</summary>
+    public bool CanCommit => HasChanges && !IsMerging;
+
+    /// <summary>Gets or sets the file whose changes are shown.</summary>
+    public ChangeViewModel? Change
+    {
+        get;
+        set
+        {
+            if (!Set(ref field, value) || _isShowing)
+            {
+                return;
+            }
+
+            Raise(nameof(IsComparing));
+            Comparison = [];
+            _ = value is null ? Task.CompletedTask : CompareAsync(value);
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the changes of a file are shown.</summary>
+    public bool IsComparing => Change is not null;
+
+    /// <summary>Gets the changes of the file.</summary>
+    public DiffLine[] Comparison
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    } = [];
+
+    /// <summary>Gets or sets the message for the next commit.</summary>
+    public string Message
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        set => Set(ref field, value ?? string.Empty);
+    } = string.Empty;
+
+    /// <summary>Gets the open pull requests.</summary>
+    public PullRequestViewModel[] PullRequests
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    } = [];
+
+    /// <summary>Gets or sets the title of a new pull request.</summary>
+    public string RequestTitle
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        set => Set(ref field, value ?? string.Empty);
+    } = string.Empty;
+
+    /// <summary>Gets or sets the description of a new pull request.</summary>
+    public string RequestText
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        set => Set(ref field, value ?? string.Empty);
+    } = string.Empty;
+
+    /// <summary>Gets or sets how to merge pull requests.</summary>
+    public string MergeMethod
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        set => Set(ref field, value ?? MergeMethods[0]);
+    } = MergeMethods[0];
+
+    /// <summary>Gets a value indicating whether the host is at work.</summary>
+    public bool IsBusy
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    }
+
+    /// <summary>Gets what went wrong.</summary>
+    public string Problem
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    } = string.Empty;
+
+    /// <summary>Gets the result of the last command.</summary>
+    public string Note
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    } = string.Empty;
+
+    /// <summary>Shows the project with its hosts.</summary>
+    /// <returns>A task that ends when the state is shown.</returns>
+    internal Task OpenAsync()
+    {
+        _isShowing = true;
+        var hostId = Place?.HostId;
+        Places.Clear();
+        Others.Clear();
+        foreach (var host in owner.Hosts)
+        {
+            var folder = Info.FindFolder(host.Saved.Id);
+            if (folder.Length > 0)
+            {
+                Places.Add(new(host.Saved.Id, host.Name, folder));
+            }
+            else if (host.IsOnline)
+            {
+                Others.Add(host);
+            }
+        }
+
+        Place = Find(hostId);
+        Raise(nameof(HasOthers));
+        _isShowing = false;
+        return Place is null ? Task.CompletedTask : RefreshAsync();
+    }
+
+    /// <summary>Notes that a further host has the project.</summary>
+    /// <param name="folder">The host and the folder.</param>
+    internal void AddFolder(ProjectFolder folder)
+    {
+        Info = Info.WithFolder(folder.HostId, folder.Path);
+        save();
+    }
+
+    /// <summary>Reads the state.</summary>
+    /// <returns>A task that ends when it is shown.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task RefreshAsync() => IsNone || IsBusy ? Task.CompletedTask : RunAsync(new(ProjectAction.Read, string.Empty));
+
+    /// <summary>Makes the folder a repository.</summary>
+    /// <returns>A task that ends when it is one.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CreateRepositoryAsync() => RunAsync(new(ProjectAction.Create, string.Empty));
+
+    /// <summary>Asks the remote for new commits.</summary>
+    /// <returns>A task that ends when they are here.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task FetchAsync() => RunAsync(new(ProjectAction.Fetch, string.Empty));
+
+    /// <summary>Merges new commits of the remote.</summary>
+    /// <returns>A task that ends when they are merged.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task PullAsync() => RunAsync(new(ProjectAction.Pull, string.Empty));
+
+    /// <summary>Sends commits to the remote.</summary>
+    /// <returns>A task that ends when they are there.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task PushAsync() => RunAsync(new(ProjectAction.Push, string.Empty));
+
+    /// <summary>Creates a branch and switches to it.</summary>
+    /// <returns>A task that ends when it is the current one.</returns>
+    internal async Task CreateBranchAsync()
+    {
+        if (await RunAsync(new(ProjectAction.CreateBranch, string.Empty) { Name = NewBranch.Trim() }))
+        {
+            NewBranch = string.Empty;
+        }
+    }
+
+    /// <summary>Merges a branch into the current one.</summary>
+    /// <returns>A task that ends when it is merged or has conflicts.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task MergeAsync() => MergeSource is null ? Task.CompletedTask : RunAsync(new(ProjectAction.Merge, string.Empty) { Name = MergeSource });
+
+    /// <summary>Commits an unfinished merge.</summary>
+    /// <returns>A task that ends when it is committed.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task FinishMergeAsync() => RunAsync(new(ProjectAction.FinishMerge, string.Empty));
+
+    /// <summary>Gives an unfinished merge up.</summary>
+    /// <returns>A task that ends when the folder is as before.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task AbortMergeAsync() => RunAsync(new(ProjectAction.AbortMerge, string.Empty));
+
+    /// <summary>Solves a conflict with the version of the current branch.</summary>
+    /// <param name="change">The file.</param>
+    /// <returns>A task that ends when it is solved.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task TakeOursAsync(ChangeViewModel change) => RunAsync(new(ProjectAction.TakeOurs, string.Empty) { Paths = [change.Path] });
+
+    /// <summary>Solves a conflict with the version of the other branch.</summary>
+    /// <param name="change">The file.</param>
+    /// <returns>A task that ends when it is solved.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task TakeTheirsAsync(ChangeViewModel change) => RunAsync(new(ProjectAction.TakeTheirs, string.Empty) { Paths = [change.Path] });
+
+    /// <summary>Notes that someone solved a conflict in the file.</summary>
+    /// <param name="change">The file.</param>
+    /// <returns>A task that ends when it is noted.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task MarkSolvedAsync(ChangeViewModel change) => RunAsync(new(ProjectAction.MarkSolved, string.Empty) { Paths = [change.Path] });
+
+    /// <summary>Gives the conflicts to the grid.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SolveWithGrid() => owner.Ask(
+        $"""
+        A merge of {_state?.Merging} into {_state?.Branch} has conflicts in these files:
+        {string.Join('\n', ListConflicts())}
+
+        Solve every conflict so that the intent of both sides is kept, and remove the conflict markers.
+        Build and test the project if it has a build. Do not commit. Tell me what you decided for each file.
+        """);
+
+    /// <summary>Commits the chosen files.</summary>
+    /// <returns>Whether it worked.</returns>
+    internal async Task<bool> CommitAsync()
+    {
+        if (!await RunAsync(new(ProjectAction.Commit, string.Empty) { Text = Message.Trim(), Paths = ListChosen() }))
+        {
+            return false;
+        }
+
+        Message = string.Empty;
+        return true;
+    }
+
+    /// <summary>Commits the chosen files and sends the commit to the remote.</summary>
+    /// <returns>A task that ends when it is there.</returns>
+    internal async Task CommitAndPushAsync()
+    {
+        if (await CommitAsync())
+        {
+            await PushAsync();
+        }
+    }
+
+    /// <summary>Undoes the changes of the chosen files. The host keeps a copy.</summary>
+    /// <returns>A task that ends when they are undone.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task DiscardAsync() => RunAsync(new(ProjectAction.Discard, string.Empty) { Paths = ListChosen() });
+
+    /// <summary>Closes the comparison.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void CloseComparison() => Change = null;
+
+    /// <summary>Lists the pull requests.</summary>
+    /// <returns>A task that ends when they are shown.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ListPullRequestsAsync() => RunAsync(new(ProjectAction.ListPullRequests, string.Empty));
+
+    /// <summary>Opens a pull request for the current branch.</summary>
+    /// <returns>A task that ends when it is open.</returns>
+    internal async Task CreatePullRequestAsync()
+    {
+        if (await RunAsync(new(ProjectAction.CreatePullRequest, string.Empty) { Name = RequestTitle.Trim(), Text = RequestText }))
+        {
+            (RequestTitle, RequestText) = (string.Empty, string.Empty);
+        }
+    }
+
+    /// <summary>Switches to the branch of a pull request.</summary>
+    /// <param name="request">The pull request.</param>
+    /// <returns>A task that ends when it is the current one.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CheckOutAsync(PullRequest request) => RunAsync(new(ProjectAction.CheckOutPullRequest, string.Empty) { Number = request.Number });
+
+    /// <summary>Merges a pull request.</summary>
+    /// <param name="request">The pull request.</param>
+    /// <returns>A task that ends when it is merged.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task MergeRequestAsync(PullRequest request) =>
+        RunAsync(new(ProjectAction.MergePullRequest, string.Empty) { Number = request.Number, Target = MergeMethod });
+
+    /// <summary>Clones the project on another host, so that it can lead there too.</summary>
+    /// <param name="host">The host.</param>
+    /// <returns>A task that ends when the project is there.</returns>
+    internal async Task CloneToAsync(HostViewModel host)
+    {
+        var command = new ProjectCommand(ProjectAction.Clone, string.Empty) { Name = Info.Remote, Target = Info.Name };
+        if (await AskAsync(host, command) is not { Problem.Length: 0 } answer)
+        {
+            return;
+        }
+
+        AddFolder(new(host.Saved.Id, answer.Folder));
+        await OpenAsync();
+    }
+
+    /// <summary>Finds the folder on a host, or the first one.</summary>
+    /// <param name="hostId">The host.</param>
+    /// <returns>The folder, or <see langword="null"/> when no known host has the project.</returns>
+    private PlaceViewModel? Find(Guid? hostId)
+    {
+        foreach (var place in Places)
+        {
+            if (place.HostId == hostId)
+            {
+                return place;
+            }
+        }
+
+        return Places.Count > 0 ? Places[0] : null;
+    }
+
+    /// <summary>Lists the files for the next commit.</summary>
+    /// <returns>The paths.</returns>
+    private string[] ListChosen()
+    {
+        var paths = new List<string>(Changes.Count);
+        foreach (var change in Changes)
+        {
+            if (change.IsChosen)
+            {
+                paths.Add(change.Path);
+            }
+        }
+
+        return [.. paths];
+    }
+
+    /// <summary>Lists the files with conflicts.</summary>
+    /// <returns>The paths.</returns>
+    private List<string> ListConflicts()
+    {
+        var paths = new List<string>();
+        foreach (var change in Changes)
+        {
+            if (change.HasConflict)
+            {
+                paths.Add(change.Path);
+            }
+        }
+
+        return paths;
+    }
+
+    /// <summary>Shows how a file changed.</summary>
+    /// <param name="change">The file.</param>
+    /// <returns>A task that ends when it is shown.</returns>
+    private async Task CompareAsync(ChangeViewModel change)
+    {
+        if (Place is not { } place || owner.FindHost(place.HostId) is not { } host)
+        {
+            return;
+        }
+
+        var answer = await AskAsync(host, new(ProjectAction.ShowChanges, place.Path) { Paths = [change.Path] });
+        if (answer is not null && Change == change)
+        {
+            Comparison = DiffLine.Split(answer.Text);
+        }
+    }
+
+    /// <summary>Runs a command in the folder and shows the state afterwards.</summary>
+    /// <param name="command">The command without the folder.</param>
+    /// <returns>Whether it worked.</returns>
+    private async Task<bool> RunAsync(ProjectCommand command)
+    {
+        if (Place is not { } place || owner.FindHost(place.HostId) is not { } host)
+        {
+            Problem = "No host that has this project is known.";
+            return false;
+        }
+
+        if (await AskAsync(host, command with { Folder = place.Path }) is not { } answer)
+        {
+            return false;
+        }
+
+        if (command.Action != ProjectAction.Read)
+        {
+            Note = answer.Problem.Length == 0 ? answer.Text : string.Empty;
+        }
+
+        if (command.Action is ProjectAction.ListPullRequests or ProjectAction.CreatePullRequest or ProjectAction.MergePullRequest)
+        {
+            PullRequests = Array.ConvertAll(answer.PullRequests, request => new PullRequestViewModel(request, this));
+        }
+
+        Show(answer);
+        return answer.Problem.Length == 0;
+    }
+
+    /// <summary>Asks a host.</summary>
+    /// <param name="host">The host.</param>
+    /// <param name="command">The command.</param>
+    /// <returns>The answer, or <see langword="null"/> when there is none.</returns>
+    private async Task<ProjectAnswer?> AskAsync(HostViewModel host, ProjectCommand command)
+    {
+        IsBusy = command.Action is not (ProjectAction.Read or ProjectAction.ShowChanges);
+        try
+        {
+            var answer = await HostCalls.RunProjectAsync(host.Link, command, CancellationToken.None);
+            Problem = answer.Problem;
+            return answer;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            Problem = $"{host.Name}: {exception.Message}";
+            return null;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Shows a state.</summary>
+    /// <param name="answer">What the host says.</param>
+    private void Show(ProjectAnswer answer)
+    {
+        _isShowing = true;
+        _state = answer.State;
+        IsPlainFolder = _state is null && answer.Problem.Length == 0;
+        ShowChanges(_state?.Files ?? []);
+        foreach (var name in (ReadOnlySpan<string>)
+            [
+                nameof(IsRepository), nameof(Branches), nameof(PullText), nameof(PushText), nameof(HasRemote), nameof(IsMerging), nameof(MergeText),
+                nameof(HasConflicts), nameof(ChangesTitle), nameof(HasChanges), nameof(CanCommit), nameof(IsComparing),
+            ])
+        {
+            Raise(name);
+        }
+
+        // The list of branches must be there before one of them can be selected.
+        Branch = _state?.Branch;
+        Raise(nameof(Branch));
+        _isShowing = false;
+        if (_state is null || _state.Remote == Info.Remote)
+        {
+            return;
+        }
+
+        Info = Info with { Remote = _state.Remote };
+        Raise(nameof(HasOthers));
+        save();
+    }
+
+    /// <summary>Shows the changed files. Files the user left out stay left out.</summary>
+    /// <param name="files">The files.</param>
+    private void ShowChanges(ChangedFile[] files)
+    {
+        var skipped = new HashSet<string>();
+        foreach (var change in Changes)
+        {
+            _ = change.IsChosen || skipped.Add(change.Path);
+        }
+
+        var shown = Change?.Path;
+        Changes.Clear();
+        foreach (var file in files)
+        {
+            Changes.Add(new(file, !skipped.Contains(file.Path)));
+        }
+
+        Change = null;
+        foreach (var change in Changes)
+        {
+            Change = change.Path == shown ? change : Change;
+        }
+
+        if (Change is { } current)
+        {
+            _ = CompareAsync(current);
+        }
+        else
+        {
+            Comparison = [];
+        }
+    }
+}

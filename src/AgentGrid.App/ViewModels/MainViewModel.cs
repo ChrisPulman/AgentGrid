@@ -13,7 +13,7 @@ using ReactiveUI.Primitives.Concurrency;
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Is the master: it knows the hosts, starts tasks and follows them.</summary>
-internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
+internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsyncDisposable
 {
     /// <summary>The most characters of an earlier conversation to send to a new leader.</summary>
     private const int MaxHistory = 40_000;
@@ -55,6 +55,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
         _themes = themes;
         _sequencer = sequencer;
         _inbox = new(sequencer, OnEvent);
+        Composer = new(store.PastedPath);
         if (local is not null)
         {
             var endpoint = local.Endpoint;
@@ -65,6 +66,8 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
         {
             Hosts.Add(CreateHost(host, isLocal: false));
         }
+
+        Projects = CreateProjects();
     }
 
     /// <summary>Gets the themes to choose from.</summary>
@@ -92,14 +95,29 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
 
             Raise(nameof(IsStart));
             Error = string.Empty;
+            if (value is { ProjectId: var project } && project != Guid.Empty)
+            {
+                Projects.Selected = Projects.Find(project);
+            }
         }
     }
 
     /// <summary>Gets a value indicating whether no conversation is shown.</summary>
     public bool IsStart => Selected is null;
 
-    /// <summary>Gets or sets what the user is writing.</summary>
-    public string Prompt { get; set => Set(ref field, value ?? string.Empty); } = string.Empty;
+    /// <summary>Gets what the user is about to send.</summary>
+    public ComposerViewModel Composer { get; }
+
+    /// <summary>Gets the projects.</summary>
+    public ProjectListViewModel Projects { get; }
+
+    /// <summary>Gets a value indicating whether files are on their way to the hosts.</summary>
+    public bool IsSending
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    }
 
     /// <summary>Gets what keeps a task from starting.</summary>
     public string Error { get; private set => Set(ref field, value); } = string.Empty;
@@ -129,6 +147,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        Composer.Dispose();
         foreach (var host in Hosts)
         {
             await host.DisposeAsync().ConfigureAwait(false);
@@ -158,6 +177,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
     {
         ShareGrid();
         ShowTeam();
+        _ = Projects.Selected.OpenAsync();
     }
 
     /// <inheritdoc/>
@@ -172,6 +192,38 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
         OnNodesChanged();
         ShareGrid();
         _ = host.DisposeAsync().AsTask();
+    }
+
+    /// <summary>Finds a host.</summary>
+    /// <param name="hostId">The host.</param>
+    /// <returns>The host, or <see langword="null"/>.</returns>
+    public HostViewModel? FindHost(Guid hostId)
+    {
+        foreach (var host in Hosts)
+        {
+            if (host.Saved.Id == hostId)
+            {
+                return host;
+            }
+        }
+
+        return null;
+    }
+
+    /// <inheritdoc/>
+    public void SaveProjects(ProjectInfo[] projects, Guid selected)
+    {
+        _settings = _settings with { Projects = projects, ProjectId = selected };
+        _store.Save(_settings);
+        ShowTeam();
+    }
+
+    /// <inheritdoc/>
+    public void Ask(string prompt)
+    {
+        StartNew();
+        Composer.Prompt = prompt;
+        _ = SendAsync();
     }
 
     /// <summary>Shows the start page.</summary>
@@ -190,11 +242,12 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
         }
     }
 
-    /// <summary>Gives the task to the first orchestrator that is ready.</summary>
-    internal void Send()
+    /// <summary>Gives the text of the prompt to the grid.</summary>
+    /// <returns>A task that ends when the grid has it.</returns>
+    internal async Task SendAsync()
     {
-        var prompt = Prompt.Trim();
-        if (prompt.Length == 0 || Selected?.IsActive == true)
+        var prompt = Composer.Prompt.Trim();
+        if (prompt.Length == 0 || IsSending || Selected?.IsActive == true)
         {
             return;
         }
@@ -202,24 +255,31 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
         var line = ListOrchestrators();
         if (line.Length == 0)
         {
-            Error = "No orchestrator is ready. Choose one with the number button next to a node.";
+            Error = Projects.Selected.IsNone
+                ? "No orchestrator is ready. Choose one with the number button next to a node."
+                : $"No orchestrator that has {Projects.Selected.Name} is ready. Clone the project to its computer in the Project tab.";
             return;
         }
 
-        var host = FindHost(line[0].HostId)!;
-        if (!host.Link.StartTask(CreateRequest(prompt, line, Selected, out var summary)))
+        IsSending = true;
+        try
         {
-            Error = $"{host.Name} was disconnected.";
-            return;
+            var files = await Composer.SendFilesAsync(FindLinks(line));
+            Start(prompt, line, files);
         }
-
-        var thread = Follow(summary, host.Saved.Id, Selected);
-        thread.Leader = line[0];
-        thread.Main.SetNode($"{line[0].Name} on {host.Name}");
-        Selected = thread;
-        Error = string.Empty;
-        Prompt = string.Empty;
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            Error = $"The files could not be sent: {exception.Message}";
+        }
+        finally
+        {
+            IsSending = false;
+        }
     }
+
+    /// <summary>Lists the skills and MCP servers of the grid.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void ShowTools() => Composer.ShowTools(ListNodes());
 
     /// <summary>Pairs the host whose code was entered.</summary>
     /// <returns>A task that ends when the host is paired or has refused.</returns>
@@ -259,6 +319,46 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
         return text.Length > MaxHistory ? text[^MaxHistory..] : text;
     }
 
+    /// <summary>Starts a task.</summary>
+    /// <param name="prompt">What to do.</param>
+    /// <param name="line">The orchestrators.</param>
+    /// <param name="files">The files.</param>
+    private void Start(string prompt, NodeProfile[] line, Attachment[] files)
+    {
+        var host = FindHost(line[0].HostId)!;
+        var request = CreateRequest(prompt, line, Selected, out var summary) with { Attachments = files };
+        if (!host.Link.StartTask(request))
+        {
+            Error = $"{host.Name} was disconnected.";
+            return;
+        }
+
+        var thread = Follow(summary, host.Saved.Id, Selected);
+        thread.Leader = line[0];
+        thread.ProjectId = Projects.Selected.Info.Id;
+        thread.Main.SetNode($"{line[0].Name} on {host.Name}");
+        Selected = thread;
+        Error = string.Empty;
+        Composer.Clear();
+    }
+
+    /// <summary>Finds the connections to the hosts of orchestrators that are online, so that each can take over with the files.</summary>
+    /// <param name="line">The orchestrators.</param>
+    /// <returns>The connections.</returns>
+    private List<NodeLink> FindLinks(NodeProfile[] line)
+    {
+        var links = new List<NodeLink>();
+        foreach (var node in line)
+        {
+            if (FindHost(node.HostId) is { IsOnline: true } host && !links.Contains(host.Link))
+            {
+                links.Add(host.Link);
+            }
+        }
+
+        return links;
+    }
+
     /// <summary>Creates the request for a task.</summary>
     /// <param name="prompt">What the user asks for.</param>
     /// <param name="line">The orchestrators.</param>
@@ -272,8 +372,14 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
         var session = isSameLeader ? thread!.Session : string.Empty;
         var history = thread is null || isSameLeader ? string.Empty : CreateHistory(thread);
         summary = new(Guid.NewGuid(), IsTask: true, 0, RunPhase.Queued, prompt);
-        return new(summary.RunId, prompt, line, ListWorkers(), session, history);
+        var project = Projects.Selected.IsNone ? null : Projects.Selected.Info;
+        return new(summary.RunId, prompt, line, ListWorkers(), session, history) { Project = project, Tools = Composer.ListPicked() };
     }
+
+    /// <summary>Creates the list of projects.</summary>
+    /// <returns>The list.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ProjectListViewModel CreateProjects() => new(this, _settings.Projects, _settings.ProjectId);
 
     /// <summary>Creates a host.</summary>
     /// <param name="saved">What the master remembers of it.</param>
@@ -294,22 +400,6 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
         _settings = _settings with { Hosts = [.. Array.FindAll(_settings.Hosts, host => host.Id != saved.Id), saved] };
         _store.Save(_settings);
         Hosts.Add(CreateHost(saved, isLocal: false));
-    }
-
-    /// <summary>Finds a host.</summary>
-    /// <param name="hostId">The host.</param>
-    /// <returns>The host, or <see langword="null"/>.</returns>
-    private HostViewModel? FindHost(Guid hostId)
-    {
-        foreach (var host in Hosts)
-        {
-            if (host.Saved.Id == hostId)
-            {
-                return host;
-            }
-        }
-
-        return null;
     }
 
     /// <summary>Lists all nodes.</summary>
@@ -333,7 +423,11 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
         var others = new List<NodeProfile>();
         foreach (var node in Orchestrators)
         {
-            (node.IsReady ? ready : others).Add(node.ToProfile());
+            // An orchestrator works in the project folder of its own host.
+            if (Projects.Selected.IsNone || Projects.Selected.Info.FindFolder(node.HostId).Length > 0)
+            {
+                (node.IsReady ? ready : others).Add(node.ToProfile());
+            }
         }
 
         return ready.Count == 0 ? [] : [.. ready, .. others];
@@ -405,7 +499,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
         var workers = ListWorkers().Length;
         Team = leaders.Count == 0
             ? "No orchestrator yet"
-            : $"Led by {string.Join(", then ", leaders)}. {workers} node{(workers == 1 ? string.Empty : "s")} can help.";
+            : $"{(Projects.Selected.IsNone ? string.Empty : $"In {Projects.Selected.Name}. ")}Led by {string.Join(", then ", leaders)}. {workers} node{(workers == 1 ? string.Empty : "s")} can help.";
     }
 
     /// <summary>Introduces the hosts to each other.</summary>
@@ -434,6 +528,10 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
         else if (_threads.TryGetValue(item.Lane.RunId, out var thread) && thread.HostId == item.HostId)
         {
             thread.Apply(item);
+            if (item.Kind == FeedKind.Phase && !thread.IsActive && item.Lane.Lane == 0)
+            {
+                _ = Projects.Selected.RefreshAsync();
+            }
         }
     }
 
