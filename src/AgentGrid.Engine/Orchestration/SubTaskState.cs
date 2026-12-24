@@ -52,6 +52,10 @@ internal sealed class SubTaskState
     /// <summary>Gets or sets a value indicating whether the orchestrator has seen the result.</summary>
     public bool IsReported { get; set; }
 
+    /// <summary>Gets or sets when it could first start, or <see langword="null"/> while it cannot.</summary>
+    [JsonIgnore]
+    public long? OpenSince { get; set; }
+
     /// <summary>Gets a value indicating whether nothing more will happen to it.</summary>
     [JsonIgnore]
     public bool IsClosed => Phase is SubTaskPhase.Done or SubTaskPhase.Failed;

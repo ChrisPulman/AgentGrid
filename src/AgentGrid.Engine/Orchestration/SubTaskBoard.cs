@@ -140,6 +140,7 @@ internal sealed class SubTaskBoard(
             return;
         }
 
+        task.OpenSince = null;
         task.Failures++;
         task.Excluded.Add(task.Worker!);
         if (task.Failures < MaxFailures)
@@ -149,6 +150,23 @@ internal sealed class SubTaskBoard(
 
         task.Phase = SubTaskPhase.Failed;
         task.Result = end.Message;
+    }
+
+    /// <summary>Counts the skills and MCP servers of a sub-task that a node does not have.</summary>
+    /// <param name="task">The sub-task.</param>
+    /// <param name="worker">The node.</param>
+    /// <param name="host">Its host.</param>
+    /// <returns>The number.</returns>
+    private static int CountMissing(SubTaskState task, NodeProfile worker, PeerHost host)
+    {
+        var agent = host.FindAgent(worker.InstallationId);
+        var count = 0;
+        foreach (var tool in task.Tools)
+        {
+            count += agent?.Has(tool) == true ? 0 : 1;
+        }
+
+        return count;
     }
 
     /// <summary>Counts the sub-tasks that are not finished.</summary>
@@ -283,6 +301,7 @@ internal sealed class SubTaskBoard(
             }
 
             hasOpening = true;
+            task.OpenSince ??= timeProvider.GetTimestamp();
             if (Pick(task) is { } worker)
             {
                 Start(task, worker);
@@ -375,8 +394,40 @@ internal sealed class SubTaskBoard(
             task.Excluded.Clear();
         }
 
-        return best;
+        return IsWorthWaiting(task, best) ? null : best;
     }
+
+    /// <summary>Checks whether a busy node has more of the skills and MCP servers, so that it is worth a wait, but not forever.</summary>
+    /// <param name="task">The sub-task.</param>
+    /// <param name="free">The best node that is free, if any.</param>
+    /// <returns>Whether the sub-task waits.</returns>
+    private bool IsWorthWaiting(SubTaskState task, NodeProfile? free)
+    {
+        var missing = free is null ? 0 : CountMissing(task, free, hosts.Find(free.HostId)!);
+        if (missing == 0 || timeProvider.GetElapsedTime(task.OpenSince!.Value) >= TimeSpan.FromSeconds(options.QueuedSeconds))
+        {
+            return false;
+        }
+
+        foreach (var other in state.ListWorkers())
+        {
+            if (MayHaveMore(task, other, missing))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Checks whether a node lacks fewer skills and MCP servers. One that is still being checked may turn out to have all.</summary>
+    /// <param name="task">The sub-task.</param>
+    /// <param name="worker">The node.</param>
+    /// <param name="missing">How many the best free node lacks.</param>
+    /// <returns>Whether it lacks fewer.</returns>
+    private bool MayHaveMore(SubTaskState task, NodeProfile worker, int missing) => FindReady(task, worker) is { } host
+        ? CountMissing(task, worker, host) < missing
+        : hosts.Find(worker.HostId)?.IsChecking(worker.InstallationId) == true;
 
     /// <summary>Finds the host of a node that may work on a sub-task.</summary>
     /// <param name="task">The sub-task.</param>
@@ -419,11 +470,7 @@ internal sealed class SubTaskBoard(
         var status = host.View.Status;
         var score = (status.CpuPercent / FullLoad) + ((double)status.Running / Math.Max(1, status.Capacity));
         score += worker.IsSameNode(state.Leader) ? OwnNode : 0;
-        foreach (var tool in task.Tools)
-        {
-            score += host.FindAgent(worker.InstallationId)?.Has(tool) == true ? 0 : MissingTool;
-        }
-
+        score += CountMissing(task, worker, host) * MissingTool;
         foreach (var other in _active.Keys)
         {
             // Spreading work over accounts matters more than the load of a host.

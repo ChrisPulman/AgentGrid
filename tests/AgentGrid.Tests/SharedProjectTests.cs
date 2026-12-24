@@ -36,6 +36,15 @@ internal sealed class SharedProjectTests
     /// <summary>The lane of the third sub-task.</summary>
     private const int ThirdLane = 3;
 
+    /// <summary>The seconds an orchestrator waits for a busy node.</summary>
+    private const int Patience = 2;
+
+    /// <summary>What the first sub-task says.</summary>
+    private const string FirstWord = "alpha";
+
+    /// <summary>Allows one agent.</summary>
+    private static readonly NodeLimits _oneAgent = new(1, 100, 0, 1, PermissionLevel.AutoEdit);
+
     /// <summary>The host that leads.</summary>
     private static readonly int[] _first = [0];
 
@@ -58,7 +67,7 @@ internal sealed class SharedProjectTests
         await Assert.That(repository.Read("a.txt")).IsEqualTo("alpha\n");
         await Assert.That(repository.Read("b.txt")).IsEqualTo("beta\n");
         await Assert.That(observer.GetText(task)).Contains("Merged into the project: b.txt.").And.Contains("No files of the project changed.");
-        await Assert.That(observer.GetText(task, ThirdLane)).StartsWith("alpha");
+        await Assert.That(observer.GetText(task, ThirdLane)).StartsWith(FirstWord);
         await Assert.That(await repository.GitAsync("rev-parse", "HEAD")).IsEqualTo(head);
         await Assert.That(await repository.GitAsync("diff", "--cached", "--name-only")).IsEqualTo(StagedFile);
         await Assert.That(await repository.GitAsync("for-each-ref", "refs/agentgrid")).IsEmpty();
@@ -75,7 +84,7 @@ internal sealed class SharedProjectTests
         await using var grid = await TestGrid.StartAsync(North, South);
         var task = Start(grid, repository, Plan);
         await grid.Masters[0].ReachAsync(task, RunPhase.Completed);
-        await Assert.That(repository.Read("same.txt")).Contains("<<<<<<<").And.Contains("alpha").And.Contains("beta");
+        await Assert.That(repository.Read("same.txt")).Contains("<<<<<<<").And.Contains(FirstWord).And.Contains("beta");
         await Assert.That(grid.Masters[0].Observer.GetText(task)).Contains("CONFLICTS, marked in the files: same.txt.");
     }
 
@@ -100,6 +109,8 @@ internal sealed class SharedProjectTests
     {
         const string Plan = FakeDriver.PlanMark + """{"tasks":[{"id":"a","tools":["painting","juggling"],"prompt":"alpha"},{"id":"b","tools":["Painting"],"prompt":"beta"}]}""";
         await using var grid = await TestGrid.StartAsync([new(Skill, "Paints a picture")], North, "West", South);
+        _ = grid.Masters[^1].Link.SetLimits(_oneAgent);
+        await Wait.UntilAsync(() => grid.Masters[^1].Limits == _oneAgent);
         var request = grid.Create(Plan, _first, [1, SecondLane]) with { Tools = [Skill, "juggling"] };
         _ = grid.Masters[0].Link.StartTask(request);
         await grid.Masters[0].ReachAsync(request.TaskId, RunPhase.Completed);
@@ -109,6 +120,25 @@ internal sealed class SharedProjectTests
         await Assert.That(observer.GetText(request.TaskId, 1)).Contains("[Skipped]").And.Contains("Use painting (a skill)").And.DoesNotContain("Use juggling");
         var brief = grid.Nodes[0].Driver.Requests.ToArray()[0].Prompt;
         await Assert.That(brief).Contains("- painting: n2").And.Contains("Skills: painting").And.DoesNotContain("- juggling");
+    }
+
+    /// <summary>Work does not wait forever for the only node that has the skill.</summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    internal async Task BusySkillIsSkippedInTheEnd()
+    {
+        const string Plan = FakeDriver.PlanMark + """{"tasks":[{"id":"a","tools":["painting"],"prompt":"alpha"}]}""";
+        await using var grid = await TestGrid.StartAsync([new(Skill, "Paints a picture")], North, "West", South);
+        var painter = grid.Masters[^1];
+        grid.Nodes[0].Store.SaveSettings(grid.Nodes[0].Settings with { Limits = _oneAgent, Orchestrator = new() { QueuedSeconds = Patience } });
+        _ = painter.Link.SetLimits(_oneAgent);
+        await Wait.UntilAsync(() => grid.Masters[0].Limits == _oneAgent && painter.Limits == _oneAgent);
+        await painter.ReachAsync(painter.Start(FakeDriver.WaitPrompt), RunPhase.Running);
+        var task = grid.Start(Plan, _first, [1, SecondLane]);
+        await grid.Masters[0].ReachAsync(task, RunPhase.Completed);
+        var observer = grid.Masters[0].Observer;
+        await Assert.That(observer.GetText(task, 1)).Contains("[Skipped]").And.Contains(FirstWord);
+        await Assert.That(observer.GetLane(task, 1)!.Host).IsNotEqualTo(South);
     }
 
     /// <summary>Files of the prompt reach the orchestrator and the nodes on other hosts under their own names.</summary>

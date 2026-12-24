@@ -142,7 +142,7 @@ For a plain folder without Git, agents on that computer share the folder directl
 
 Use **Attach**, paste or drag files and images into the prompt. Pasted text of 8,000 characters or more becomes a text attachment. Remove an attachment with its **×** button before sending. AgentGrid sends attachments to participating hosts and makes local paths available to their agents. Supported image handling depends on the agent; other files are supplied by path.
 
-**Skills and MCP** lists what the agents of the grid have. Work that needs a skill goes to a node that has it. A node without it skips the skill and says so.
+**Skills and MCP** lists what the agents of the grid have. Work that needs a skill goes to a node that has it. If that node is busy, the work waits for it as long as a sub-task may wait on a node (60 seconds unless you change it). After that another node takes the work, skips the skill and says so.
 
 Open **Skills and MCP**, search and tick the capabilities you want the task to use. Install and configure skills or servers in the agent's own environment, then refresh discovery with **Look for agents**; this picker does not install them.
 
