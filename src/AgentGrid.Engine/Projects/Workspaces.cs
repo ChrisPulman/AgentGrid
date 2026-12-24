@@ -15,7 +15,7 @@ namespace AgentGrid.Engine.Projects;
 /// <param name="projectsFolder">The folder for the repositories.</param>
 /// <param name="workFolder">The folder for the copies.</param>
 /// <param name="files">The files that travel between hosts.</param>
-internal sealed class Workspaces(string projectsFolder, string workFolder, FileStore files) : IDisposable
+internal sealed class Workspaces(string projectsFolder, string workFolder, FileStore files) : IAsyncDisposable
 {
     /// <summary>The names under which the start of each run is kept.</summary>
     private const string StartPrefix = "refs/agentgrid-start/";
@@ -35,12 +35,30 @@ internal sealed class Workspaces(string projectsFolder, string workFolder, FileS
     /// <summary>The option that keeps a command silent.</summary>
     private const string Quiet = "--quiet";
 
+    /// <summary>The settings of a new repository. A program that watches a copy would keep it from being deleted.</summary>
+    private const string Settings = "[core]\n\tlongpaths = true\n\tfsmonitor = false\n";
+
     /// <summary>Lets one command change the repositories at a time.</summary>
     private readonly SemaphoreSlim _changing = new(1, 1);
 
+    /// <summary>Protects the removals.</summary>
+    private readonly Lock _gate = new();
+
+    /// <summary>Ends when all copies that are no longer needed are gone.</summary>
+    private Task _removals = Task.CompletedTask;
+
     /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Dispose() => _changing.Dispose();
+    public async ValueTask DisposeAsync()
+    {
+        Task removals;
+        lock (_gate)
+        {
+            removals = _removals;
+        }
+
+        await removals.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        _changing.Dispose();
+    }
 
     /// <summary>Packs a snapshot into a file.</summary>
     /// <param name="repository">The repository.</param>
@@ -101,14 +119,20 @@ internal sealed class Workspaces(string projectsFolder, string workFolder, FileS
             {
                 PrivateFile.CreateFolder(projectsFolder);
                 _ = await Git.ReadAsync(projectsFolder, ["init", "--bare", Quiet, repository], cancellationToken).ConfigureAwait(false);
-                _ = await Git.ReadAsync(repository, ["config", "core.longpaths", "true"], cancellationToken).ConfigureAwait(false);
+                await File.AppendAllTextAsync(Path.Combine(repository, "config"), Settings, cancellationToken).ConfigureAwait(false);
             }
 
-            string[] arguments = message.File.Length + message.Folder.Length > 0
-                ? ["fetch", Quiet, "--no-tags", "--no-write-fetch-head", source, $"+{name}:{name}"]
-                : [UpdateCommand, name, message.Commit];
-            _ = await Git.ReadAsync(repository, arguments, cancellationToken).ConfigureAwait(false);
-            _ = await Git.ReadAsync(repository, [UpdateCommand, LastState, name], cancellationToken).ConfigureAwait(false);
+            if (message.File.Length + message.Folder.Length > 0)
+            {
+                string[] arguments = ["fetch", Quiet, "--no-tags", "--no-write-fetch-head", source, $"+{name}:{name}", $"+{name}:{LastState}"];
+                _ = await Git.ReadAsync(repository, arguments, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                _ = await Git.ReadAsync(repository, [UpdateCommand, name, message.Commit], cancellationToken).ConfigureAwait(false);
+                _ = await Git.ReadAsync(repository, [UpdateCommand, LastState, name], cancellationToken).ConfigureAwait(false);
+            }
+
             _ = await Git.RunAsync(repository, [UpdateCommand, LastBase, $"{name}^"], cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -176,28 +200,13 @@ internal sealed class Workspaces(string projectsFolder, string workFolder, FileS
         return message with { Commit = commit, File = file };
     }
 
-    /// <summary>Deletes the copy of a run.</summary>
+    /// <summary>Deletes the copy of a run in the background.</summary>
     /// <param name="request">The run.</param>
-    /// <returns>A task that ends when it is gone.</returns>
-    internal async Task RemoveAsync(RunRequest request)
+    internal void Release(RunRequest request)
     {
-        var repository = GetRepository(request.ProjectId);
-        if (request.ProjectId == Guid.Empty || !Directory.Exists(repository))
+        lock (_gate)
         {
-            return;
-        }
-
-        await _changing.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            var name = request.RunId.ToString("N");
-            _ = await Git.RunAsync(repository, [WorktreeCommand, "remove", "--force", GetFolder(request.RunId)], CancellationToken.None).ConfigureAwait(false);
-            await Snapshot.ForgetAsync(repository, name, CancellationToken.None).ConfigureAwait(false);
-            _ = await Git.RunAsync(repository, [UpdateCommand, "-d", StartPrefix + name], CancellationToken.None).ConfigureAwait(false);
-        }
-        finally
-        {
-            _ = _changing.Release();
+            _removals = RemoveAsync(_removals, request);
         }
     }
 
@@ -237,4 +246,31 @@ internal sealed class Workspaces(string projectsFolder, string workFolder, FileS
     /// <returns>The path.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private string GetFolder(Guid runId) => Path.Combine(Path.GetFullPath(workFolder), runId.ToString("N"));
+
+    /// <summary>Deletes the copy of a run.</summary>
+    /// <param name="before">The removals that go first.</param>
+    /// <param name="request">The run.</param>
+    /// <returns>A task that ends when it is gone.</returns>
+    private async Task RemoveAsync(Task before, RunRequest request)
+    {
+        await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ForceYielding);
+        var repository = GetRepository(request.ProjectId);
+        if (request.ProjectId == Guid.Empty || !Directory.Exists(repository))
+        {
+            return;
+        }
+
+        await _changing.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var name = request.RunId.ToString("N");
+            _ = await Git.RunAsync(repository, [WorktreeCommand, "remove", "--force", GetFolder(request.RunId)], CancellationToken.None).ConfigureAwait(false);
+            await Snapshot.ForgetAsync(repository, name, CancellationToken.None).ConfigureAwait(false);
+            _ = await Git.RunAsync(repository, [UpdateCommand, "-d", StartPrefix + name], CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = _changing.Release();
+        }
+    }
 }

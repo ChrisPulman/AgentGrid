@@ -139,7 +139,7 @@ internal sealed class SharedProjectTests
             await Assert.That(Path.GetFileName(run.Files[0])).IsEqualTo("picture.png");
             await Assert.That(Path.GetFileName(run.Files[^1])).IsEqualTo("2-picture.png");
             await Assert.That(run.Files[0]).StartsWith(node.Folder);
-            await Assert.That(await File.ReadAllBytesAsync(run.Files[0])).IsEquivalentTo(content);
+            await Assert.That((await File.ReadAllBytesAsync(run.Files[0])).AsSpan().SequenceEqual(content)).IsTrue();
             await Assert.That(run.Prompt).Contains(run.Files[0]);
         }
     }

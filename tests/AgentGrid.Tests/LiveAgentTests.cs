@@ -2,10 +2,13 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Security.Cryptography;
+using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Hosting;
 using AgentGrid.Engine.Settings;
 using AgentGrid.Tests.Fakes;
+using SkiaSharp;
 
 namespace AgentGrid.Tests;
 
@@ -13,7 +16,7 @@ namespace AgentGrid.Tests;
 internal sealed class LiveAgentTests
 {
     /// <summary>How long an agent may take.</summary>
-    private static readonly TimeSpan _patience = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan _patience = TimeSpan.FromMinutes(4);
 
     /// <summary>How often to look for an approval.</summary>
     private static readonly TimeSpan _interval = TimeSpan.FromMilliseconds(100);
@@ -71,8 +74,8 @@ internal sealed class LiveAgentTests
     internal async Task InstalledAgentsShareATask()
     {
         using var folder = new TestFolder();
-        using var workspace = new TestFolder();
-        var settings = new NodeSettings { Port = 0, DefaultFolder = workspace.Path };
+        using var repository = await TestRepository.CreateAsync();
+        var settings = new NodeSettings { Port = 0 };
         new NodeStore(folder.Path).SaveSettings(settings);
         await using var host = NodeHost.TryStart(folder.Path)!;
         await using var master = new TestMaster(host.Endpoint);
@@ -84,14 +87,58 @@ internal sealed class LiveAgentTests
             [CreateProfile(master, settings.Id, AgentKind.Claude, "haiku")],
             [CreateProfile(master, settings.Id, AgentKind.Codex, string.Empty)],
             string.Empty,
-            string.Empty);
+            string.Empty) { Project = new(Guid.NewGuid(), "Words", string.Empty, [new(settings.Id, repository.Root)]) };
         _ = master.Link.StartTask(request);
         await Wait.UntilAsync(() => master.Observer.GetPhase(request.TaskId) is { IsFinished: true }, _patience);
 
         await Assert.That(master.Observer.GetMessage(request.TaskId)).IsEmpty();
         await Assert.That(master.Observer.GetLane(request.TaskId, 1)).IsNotNull();
-        var word = await File.ReadAllTextAsync(Path.Combine(workspace.Path, "word.txt"));
+        var word = repository.Read("word.txt");
         await Assert.That(master.Observer.GetText(request.TaskId)).Contains(word.Trim());
+    }
+
+    /// <summary>An installed agent sees a picture and publishes its skills and MCP servers.</summary>
+    /// <param name="kind">The agent.</param>
+    /// <param name="model">The model.</param>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    [Explicit]
+    [Arguments(AgentKind.Claude, "haiku")]
+    [Arguments(AgentKind.Codex, "")]
+    internal async Task InstalledAgentSeesAPicture(AgentKind kind, string model)
+    {
+        const int Side = 64;
+        using var folder = new TestFolder();
+        using var workspace = new TestFolder();
+        var settings = new NodeSettings { Port = 0, DefaultFolder = workspace.Path };
+        new NodeStore(folder.Path).SaveSettings(settings);
+        await using var host = NodeHost.TryStart(folder.Path)!;
+        await using var master = new TestMaster(host.Endpoint);
+        await master.ReadyAsync(kind, _patience);
+        using var bitmap = new SKBitmap(Side, Side);
+        bitmap.Erase(SKColors.Red);
+        using var picture = bitmap.Encode(SKEncodedImageFormat.Png, Side);
+        var content = picture.ToArray();
+        var hash = Convert.ToHexStringLower(SHA256.HashData(content));
+        await using (var stream = new MemoryStream(content))
+        {
+            await HostCalls.UploadAsync(master.Link, hash, stream, CancellationToken.None);
+        }
+
+        var agent = Array.Find(master.Catalog, agent => agent.Kind == kind && agent.IsUsable)!;
+        await TestContext.Current!.OutputWriter.WriteLineAsync($"{agent.Skills.Length} skills, MCP servers: {string.Join(", ", agent.Servers)}");
+        await Assert.That(agent.Skills.Length + agent.Servers.Length).IsGreaterThan(0);
+        var request = new TaskRequest(
+            Guid.NewGuid(),
+            "Which color fills the attached picture? Answer with one English word.",
+            [CreateProfile(master, settings.Id, kind, model)],
+            [],
+            string.Empty,
+            string.Empty) { Attachments = [new(hash, "square.png", "image/png", content.Length)] };
+        _ = master.Link.StartTask(request);
+        await Wait.UntilAsync(() => master.Observer.GetPhase(request.TaskId) is { IsFinished: true }, _patience);
+        await Assert.That(master.Observer.GetMessage(request.TaskId)).IsEmpty();
+        await Assert.That(master.Observer.GetText(request.TaskId)).Contains("red", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Creates the profile of an installed agent that may edit files without asking.</summary>

@@ -21,6 +21,10 @@ internal static class Git
     /// <summary>The problem of a host without the GitHub command line.</summary>
     private const string GitHubMissing = "Pull requests need the GitHub command line on this host. Install it from https://cli.github.com and run: gh auth login";
 
+    /// <summary>The options of every command. Git tidies up before it ends, because nobody waits for a program it leaves behind.</summary>
+    private static readonly string[] _options =
+        ["-c", "core.quotepath=false", "-c", "protocol.ext.allow=never", "-c", "gc.autoDetach=false", "-c", "maintenance.autoDetach=false"];
+
     /// <summary>The variables that keep the programs from waiting for a person, and the language of their messages.</summary>
     private static readonly (string Name, string Value)[] _settings =
     [
@@ -52,7 +56,7 @@ internal static class Git
     /// <returns>How it ended.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static Task<GitResult> RunAsync(string folder, string[] arguments, CancellationToken cancellationToken) =>
-        StartAsync("git", ["-c", "core.quotepath=false", "-c", "protocol.ext.allow=never", .. arguments], folder, string.Empty, cancellationToken);
+        StartAsync("git", [.. _options, .. arguments], folder, string.Empty, cancellationToken);
 
     /// <summary>Runs a Git command that must succeed.</summary>
     /// <param name="folder">Where to run it.</param>

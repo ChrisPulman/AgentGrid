@@ -10,7 +10,7 @@ namespace AgentGrid.Tests.Fakes;
 internal static class Wait
 {
     /// <summary>How long to wait before a test fails.</summary>
-    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+    internal static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
 
     /// <summary>How often to look.</summary>
     private static readonly TimeSpan _interval = TimeSpan.FromMilliseconds(10);

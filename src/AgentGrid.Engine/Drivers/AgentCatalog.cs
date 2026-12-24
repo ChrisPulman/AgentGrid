@@ -17,6 +17,12 @@ namespace AgentGrid.Engine.Drivers;
 /// <param name="timeProvider">The clock.</param>
 internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] drivers, TimeProvider timeProvider) : IDisposable
 {
+    /// <summary>How often a slow agent is asked. Its first start after a restart of the host can take long.</summary>
+    private const int MaxProbes = 3;
+
+    /// <summary>The problem of an agent that is too slow.</summary>
+    private const string NoAnswer = "The agent did not answer in time.";
+
     /// <summary>How long an agent may take to answer. The first start after an update can be slow.</summary>
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(45);
 
@@ -224,6 +230,11 @@ internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] driver
         // The other agents must be listed before the first answer is published.
         await Task.Yield();
         var result = await ProbeAsync(agent, cancellationToken).ConfigureAwait(false);
+        for (var count = 1; result.Problem == NoAnswer && count < MaxProbes; count++)
+        {
+            result = await ProbeAsync(agent, cancellationToken).ConfigureAwait(false);
+        }
+
         lock (_publishing)
         {
             results[index] = result;
@@ -250,7 +261,7 @@ internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] driver
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Describe(agent, "The agent did not answer in time.");
+            return Describe(agent, NoAnswer);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
         {

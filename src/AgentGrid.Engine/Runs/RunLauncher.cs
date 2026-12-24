@@ -60,7 +60,7 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
     /// <summary>Deletes the copy of the project a run worked on.</summary>
     /// <param name="request">The run.</param>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    internal void Release(RunRequest request) => _ = Task.Run(() => workspaces.RemoveAsync(request));
+    internal void Release(RunRequest request) => workspaces.Release(request);
 
     /// <summary>Gives a run its files and its own copy of the project.</summary>
     /// <param name="run">The run.</param>
