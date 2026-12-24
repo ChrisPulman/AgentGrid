@@ -1,0 +1,216 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using System.Text;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Wire;
+using AgentGrid.Engine.Runs;
+
+namespace AgentGrid.Engine.Orchestration;
+
+/// <summary>Follows a run on any host, mirrors it into the task's log and keeps its answer.</summary>
+/// <param name="request">The run.</param>
+/// <param name="log">The task's log.</param>
+/// <param name="lane">The lane in that log.</param>
+/// <param name="timeProvider">The clock.</param>
+internal sealed class RemoteRun(
+    RunRequest request,
+    RunLog log,
+    int lane,
+    TimeProvider timeProvider) : IDisposable
+{
+    /// <summary>The most text to keep.</summary>
+    private const int MaxText = 1024 * 1024;
+
+    /// <summary>The text to keep once the limit is passed.</summary>
+    private const int TrimmedText = MaxText / 2;
+
+    /// <summary>Completes when the run ends.</summary>
+    private readonly TaskCompletionSource<PhaseChange> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Links the host's questions to the task's questions.</summary>
+    private readonly ConcurrentDictionary<int, int> _questions = [];
+
+    /// <summary>Guards the text.</summary>
+    private readonly Lock _gate = new();
+
+    /// <summary>The agent's text.</summary>
+    private readonly FrameBuffer _text = new();
+
+    /// <summary>When the run was started or adopted.</summary>
+    private readonly long _startedAt = timeProvider.GetTimestamp();
+
+    /// <summary>When the host last reported about the run.</summary>
+    private long _contactAt = timeProvider.GetTimestamp();
+
+    /// <summary>Where the text after the last tool use starts.</summary>
+    private int _segment;
+
+    /// <summary>Gets the run.</summary>
+    public RunRequest Request => request;
+
+    /// <summary>Gets the lane in the task's log.</summary>
+    public int Lane => lane;
+
+    /// <summary>Gets a value indicating whether another orchestrator started the run.</summary>
+    public bool IsAdopted { get; init; }
+
+    /// <summary>Gets the number of the last event.</summary>
+    public uint Sequence { get; private set; }
+
+    /// <summary>Gets the phase.</summary>
+    public RunPhase Phase { get; private set; }
+
+    /// <summary>Gets how long the agent has been silent.</summary>
+    public TimeSpan Silence { get; private set; }
+
+    /// <summary>Gets the conversation, or an empty string.</summary>
+    public string Session { get; private set; } = string.Empty;
+
+    /// <summary>Gets a task that ends with the run.</summary>
+    public Task<PhaseChange> Completion => _completion.Task;
+
+    /// <summary>Gets how long the run has existed.</summary>
+    public TimeSpan Age => timeProvider.GetElapsedTime(_startedAt);
+
+    /// <summary>Gets how long ago the host last reported about the run.</summary>
+    public TimeSpan SinceContact => timeProvider.GetElapsedTime(Volatile.Read(ref _contactAt));
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _text.Dispose();
+        }
+    }
+
+    /// <summary>Decides whether an event is new.</summary>
+    /// <param name="sequence">The event's number.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool Accept(uint sequence)
+    {
+        if (sequence <= Sequence)
+        {
+            return false;
+        }
+
+        Sequence = sequence;
+        Volatile.Write(ref _contactAt, timeProvider.GetTimestamp());
+        return true;
+    }
+
+    /// <summary>Handles a new phase.</summary>
+    /// <param name="change">The phase.</param>
+    internal void OnPhase(PhaseChange change)
+    {
+        Phase = change.Phase;
+        if (!change.Phase.IsFinished)
+        {
+            log.SetPhase(lane, change);
+            return;
+        }
+
+        // Lane zero belongs to the task, which goes on after a turn of its orchestrator.
+        if (lane != 0 && change.Phase != RunPhase.Failed)
+        {
+            log.SetPhase(lane, change);
+        }
+
+        _ = _completion.TrySetResult(change);
+    }
+
+    /// <summary>Handles text.</summary>
+    /// <param name="channel">The kind of text.</param>
+    /// <param name="utf8">The text.</param>
+    internal void OnText(OutputChannel channel, ReadOnlySpan<byte> utf8)
+    {
+        log.Text(lane, channel, utf8);
+        if (channel != OutputChannel.Answer)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _text.WriteRaw(utf8);
+            if (_text.Length <= MaxText)
+            {
+                return;
+            }
+
+            var cut = _text.Length - TrimmedText;
+            _text.DropFront(cut);
+            _segment = Math.Max(0, _segment - cut);
+        }
+    }
+
+    /// <summary>Handles a tool being used.</summary>
+    /// <param name="activity">The activity.</param>
+    internal void OnActivity(RunActivity activity)
+    {
+        log.Activity(lane, activity);
+        lock (_gate)
+        {
+            _segment = _text.Length;
+        }
+    }
+
+    /// <summary>Passes a question to the user.</summary>
+    /// <param name="approvalId">The host's number of the question.</param>
+    /// <param name="activity">What the agent wants to do.</param>
+    /// <returns>The answer.</returns>
+    internal Task<bool> AskAsync(int approvalId, RunActivity activity)
+    {
+        var answer = log.AskAsync(lane, activity, out var question);
+        _questions[approvalId] = question;
+        return answer;
+    }
+
+    /// <summary>Handles an answered question.</summary>
+    /// <param name="approvalId">The host's number of the question.</param>
+    /// <param name="allowed">The answer.</param>
+    internal void OnApprovalResolved(int approvalId, bool allowed)
+    {
+        if (_questions.TryRemove(approvalId, out var question))
+        {
+            log.Resolve(question, allowed);
+        }
+    }
+
+    /// <summary>Handles the conversation identifier.</summary>
+    /// <param name="sessionId">The identifier.</param>
+    internal void OnSession(string sessionId)
+    {
+        Session = sessionId;
+        log.Session(lane, sessionId);
+    }
+
+    /// <summary>Handles token usage.</summary>
+    /// <param name="usage">The usage.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void OnUsage(RunUsage usage) => log.Usage(lane, usage);
+
+    /// <summary>Handles a sign of life.</summary>
+    /// <param name="progress">The progress.</param>
+    internal void OnProgress(RunProgress progress)
+    {
+        Volatile.Write(ref _contactAt, timeProvider.GetTimestamp());
+        Silence = TimeSpan.FromSeconds(progress.SilentSeconds);
+        log.Report(lane, progress);
+    }
+
+    /// <summary>Gets the agent's final answer: the text after its last tool use, or all text when there is none.</summary>
+    /// <returns>The answer.</returns>
+    internal string GetAnswer()
+    {
+        lock (_gate)
+        {
+            var last = Encoding.UTF8.GetString(_text.WrittenSpan[_segment..]).Trim();
+            return last.Length > 0 ? last : Encoding.UTF8.GetString(_text.WrittenSpan).Trim();
+        }
+    }
+}

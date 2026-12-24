@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.ThreadView"
+             x:ClassModifier="internal"
+             x:DataType="vm:ThreadViewModel">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Margin="20,14,20,8" Spacing="2">
+      <TextBlock Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+      <TextBlock Classes="quiet" Text="{Binding Main.Node, StringFormat='Led by {0}'}" />
+    </StackPanel>
+
+    <ListBox DockPanel.Dock="Top" Classes="lanes" Margin="20,0,20,8" ItemsSource="{Binding Lanes}" SelectedItem="{Binding SelectedLane}"
+             IsVisible="{Binding HasSubTasks}" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+             AutomationProperties.Name="Orchestrator and sub-tasks">
+      <ListBox.ItemsPanel>
+        <ItemsPanelTemplate>
+          <StackPanel Orientation="Horizontal" />
+        </ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:LaneViewModel">
+          <StackPanel Width="190" Spacing="2">
+            <DockPanel>
+              <v:StatusDot Tone="{Binding Tone}" Margin="0,0,8,0" />
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <TextBlock Classes="quiet" Text="{Binding Place}" TextTrimming="CharacterEllipsis" />
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="{Binding Footer}" Margin="8,0,0,0" />
+              <TextBlock Classes="quiet" Text="{Binding PhaseText}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Approvals}" Margin="20,0">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:ApprovalViewModel">
+          <Border Classes="box" BorderBrush="{DynamicResource WarningBrush}" Padding="12,10" Margin="0,4">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
+                <Button Content="Deny" Command="{Binding Deny}" />
+                <Button Classes="primary" Content="Allow" Command="{Binding Allow}" />
+              </StackPanel>
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <ScrollViewer MaxHeight="110">
+                  <SelectableTextBlock Text="{Binding Detail}" TextWrapping="Wrap" FontSize="12"
+                                       FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" />
+                </ScrollViewer>
+              </StackPanel>
+            </DockPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <ScrollViewer Name="Scroller" Padding="20,0,20,8">
+      <ItemsControl ItemsSource="{Binding SelectedLane.Items}" MaxWidth="860" HorizontalAlignment="Stretch">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:TranscriptItem">
+            <Border Classes="item" Classes.prompt="{Binding IsPrompt}" Classes.code="{Binding IsCode}" Classes.quiet="{Binding IsQuiet}"
+                    Classes.heading="{Binding IsHeading}">
+              <SelectableTextBlock Text="{Binding Text}" />
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

@@ -1,0 +1,98 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:AgentGrid.App.Views"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        x:Class="AgentGrid.App.Views.MainWindow"
+        x:ClassModifier="internal"
+        x:DataType="vm:MainViewModel"
+        Title="AgentGrid"
+        Width="1280" Height="820" MinWidth="860" MinHeight="520"
+        WindowStartupLocation="CenterScreen">
+  <Grid ColumnDefinitions="250,*,320">
+
+    <!-- Tasks -->
+    <Border Classes="panel" BorderThickness="0,0,1,0">
+      <DockPanel Margin="12">
+        <Button DockPanel.Dock="Top" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                Content="New task" Command="{Binding StartNew}" />
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+          <TextBlock Classes="quiet" Text="Theme" VerticalAlignment="Center" Margin="4,0,10,0" />
+          <ComboBox ItemsSource="{x:Static vm:MainViewModel.Themes}" SelectedItem="{Binding Theme}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Theme" />
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="section" Text="Tasks" Margin="4,16,0,6" />
+        <ListBox ItemsSource="{Binding Threads}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Tasks">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ThreadViewModel">
+              <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+                <v:StatusDot Tone="{Binding Main.Tone}" Margin="0,0,9,0" />
+                <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Classes="quiet" Text="{Binding Main.PhaseText}" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <!-- The task that is shown -->
+    <Grid Grid.Column="1" RowDefinitions="*,Auto">
+      <StackPanel IsVisible="{Binding IsStart}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520" Spacing="10" Margin="24">
+        <TextBlock Text="What should the grid do?" FontSize="24" FontWeight="SemiBold" TextAlignment="Center" />
+        <TextBlock Classes="quiet" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
+                   Text="The first orchestrator plans the task, hands parts of it to the other nodes and gives you the result. If it is lost or out of usage, the next one takes over." />
+      </StackPanel>
+      <v:ThreadView DataContext="{Binding Selected}" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsStart}" />
+
+      <StackPanel Grid.Row="1" Margin="20,8,20,16" Spacing="6">
+        <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <Border Classes="box" Padding="6">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="8,2,2,2">
+              <Panel DockPanel.Dock="Right">
+                <Button Classes="primary" Content="Stop" Command="{Binding Stop}" IsVisible="{Binding Selected.IsActive, FallbackValue=False}" />
+                <Button Classes="primary" Content="Send" Command="{Binding Send}" IsVisible="{Binding !Selected.IsActive, FallbackValue=True}"
+                        ToolTip.Tip="Ctrl+Enter" />
+              </Panel>
+              <TextBlock Classes="quiet" Text="{Binding Team}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+            </DockPanel>
+            <TextBox Name="PromptBox" Classes="bare" Text="{Binding Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="220"
+                     PlaceholderText="Describe the task" AutomationProperties.Name="Task" />
+          </DockPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+
+    <!-- Hosts and nodes -->
+    <Border Grid.Column="2" Classes="panel" BorderThickness="1,0,0,0">
+      <DockPanel Margin="14,12">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+          <Button DockPanel.Dock="Right" Content="Add host">
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel Width="340" Spacing="8">
+                  <TextBlock Classes="title" Text="Add a host" />
+                  <TextBlock Classes="quiet" TextWrapping="Wrap"
+                             Text="On the other computer, run agentgrid-node setup and then agentgrid-node pair. Paste the line it shows." />
+                  <TextBox Text="{Binding Ticket}" PlaceholderText="agentgrid://…" AutomationProperties.Name="Pairing code" />
+                  <Button Classes="primary" Content="Pair" Command="{Binding PairAsync}" />
+                  <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <TextBlock Classes="title" Text="Grid" VerticalAlignment="Center" />
+        </DockPanel>
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Hosts}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:HostViewModel">
+                <v:HostView />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>

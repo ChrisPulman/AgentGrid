@@ -1,0 +1,486 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using AgentGrid.Core.Client;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Wire;
+using AgentGrid.Engine.Settings;
+using ReactiveUI.Primitives.Signals;
+
+namespace AgentGrid.Engine.Orchestration;
+
+/// <summary>Leads the tasks of this host and stands by for the tasks of others.</summary>
+internal sealed class OrchestratorService : IAsyncDisposable
+{
+    /// <summary>The most finished tasks to remember.</summary>
+    private const int MaxFinished = 40;
+
+    /// <summary>How often to look after the tasks.</summary>
+    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
+
+    /// <summary>Guards the tasks.</summary>
+    private readonly Lock _gate = new();
+
+    /// <summary>The tasks this host leads or has led.</summary>
+    private readonly OrderedDictionary<Guid, ActiveTask> _tasks = [];
+
+    /// <summary>The tasks this host may take over.</summary>
+    private readonly Dictionary<Guid, StandbyTask> _standbys = [];
+
+    /// <summary>Counts changes of the list of tasks.</summary>
+    private readonly StateSignal<int> _changes = new(0);
+
+    /// <summary>This host.</summary>
+    private readonly Guid _selfId;
+
+    /// <summary>The owner's settings.</summary>
+    private readonly OwnerSettings _settings;
+
+    /// <summary>The node's folder.</summary>
+    private readonly NodeStore _store;
+
+    /// <summary>The clock.</summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>The links to the hosts.</summary>
+    private readonly PeerHosts _hosts;
+
+    /// <summary>Initializes a new instance of the <see cref="OrchestratorService"/> class.</summary>
+    /// <param name="self">This host.</param>
+    /// <param name="selfEndpoint">Gets how to reach this host's own server.</param>
+    /// <param name="settings">The owner's settings.</param>
+    /// <param name="store">The node's folder.</param>
+    /// <param name="grid">The other hosts.</param>
+    /// <param name="timeProvider">The clock.</param>
+    public OrchestratorService(
+        NodeIdentity self,
+        Func<NodeEndpoint> selfEndpoint,
+        OwnerSettings settings,
+        NodeStore store,
+        GridDirectory grid,
+        TimeProvider timeProvider)
+    {
+        _selfId = self.Id;
+        _settings = settings;
+        _store = store;
+        _timeProvider = timeProvider;
+        _hosts = new(self, selfEndpoint, grid, OnPeerRuns, timeProvider);
+    }
+
+    /// <summary>Gets a signal that changes with the list of tasks.</summary>
+    public IObservable<int> Changes => _changes;
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        await SuspendAsync().ConfigureAwait(false);
+        await _hosts.DisposeAsync().ConfigureAwait(false);
+        lock (_gate)
+        {
+            foreach (var task in _tasks.Values)
+            {
+                task.Dispose();
+            }
+
+            _tasks.Clear();
+        }
+
+        _changes.Dispose();
+    }
+
+    /// <summary>Starts a task for a master. A repeated request only attaches the master.</summary>
+    /// <param name="request">The task.</param>
+    /// <param name="follower">The master.</param>
+    internal void Start(TaskRequest request, FrameSender follower)
+    {
+        var state = new TaskState { Request = request, Active = FindOwn(request), Session = request.SessionId };
+        ActiveTask task;
+        lock (_gate)
+        {
+            if (_tasks.TryGetValue(request.TaskId, out var existing))
+            {
+                existing.Log.Attach(follower, 0);
+                return;
+            }
+
+            task = Add(state);
+            task.Log.Attach(follower, 0);
+        }
+
+        if (state.Active < 0)
+        {
+            state.IsFinished = true;
+            task.Work = Task.CompletedTask;
+            task.Log.SetPhase(0, new(RunPhase.Failed, RunFailure.Refused, "None of the orchestrators is on this host."));
+        }
+        else
+        {
+            Launch(task);
+        }
+
+        Announce();
+    }
+
+    /// <summary>Accepts the state of a task from its leader. This host starts when the state names it as the new leader.</summary>
+    /// <param name="state">The state.</param>
+    internal void Receive(TaskState state)
+    {
+        var id = state.Request.TaskId;
+        ActiveTask? started = null;
+        lock (_gate)
+        {
+            _ = _standbys.Remove(id);
+            var current = _tasks.GetValueOrDefault(id);
+            if (state.IsFinished || (current is { State: { } known } && known.Epoch >= state.Epoch))
+            {
+                return;
+            }
+
+            current?.Stop(TaskEnd.TakenOver);
+            if (state.Leader.HostId == _selfId)
+            {
+                started = Replace(state);
+            }
+            else
+            {
+                _standbys[id] = new(state, _timeProvider.GetTimestamp());
+            }
+        }
+
+        if (started is null)
+        {
+            return;
+        }
+
+        Launch(started);
+        Announce();
+    }
+
+    /// <summary>Finds a task.</summary>
+    /// <param name="taskId">The task.</param>
+    /// <returns>The task, or <see langword="null"/> when this host does not lead it.</returns>
+    internal ActiveTask? Find(Guid taskId)
+    {
+        lock (_gate)
+        {
+            return _tasks.GetValueOrDefault(taskId);
+        }
+    }
+
+    /// <summary>Forgets a finished task.</summary>
+    /// <param name="taskId">The task.</param>
+    internal void Forget(Guid taskId)
+    {
+        lock (_gate)
+        {
+            if (_tasks.TryGetValue(taskId, out var task) && task.IsDone)
+            {
+                _ = _tasks.Remove(taskId);
+                task.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Removes a peer from every task.</summary>
+    /// <param name="follower">The peer.</param>
+    internal void Detach(FrameSender follower)
+    {
+        lock (_gate)
+        {
+            foreach (var task in _tasks.Values)
+            {
+                task.Log.Detach(follower);
+            }
+        }
+    }
+
+    /// <summary>Lists the tasks this host leads or has led.</summary>
+    /// <returns>The tasks.</returns>
+    internal RunSummary[] Snapshot()
+    {
+        lock (_gate)
+        {
+            var items = new List<RunSummary>(_tasks.Count);
+            foreach (var task in _tasks.Values)
+            {
+                if (task.End != TaskEnd.TakenOver)
+                {
+                    items.Add(new(task.State.Request.TaskId, IsTask: true, task.State.Epoch, task.Log.Phase, task.State.Request.Prompt));
+                }
+            }
+
+            return [.. items];
+        }
+    }
+
+    /// <summary>Continues saved tasks and looks after the tasks of other hosts.</summary>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>A task that ends with the host.</returns>
+    internal async Task RunAsync(CancellationToken cancellationToken)
+    {
+        Resume();
+        using var timer = new PeriodicTimer(Interval);
+        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (await _hosts.CloseAsync(IsIdle).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            await _hosts.OpenAsync().ConfigureAwait(false);
+            TakeOverLostTasks();
+        }
+    }
+
+    /// <summary>Stops the work without ending the tasks, so that they continue when the host starts again.</summary>
+    /// <returns>A task that ends when the work has stopped.</returns>
+    internal async Task SuspendAsync()
+    {
+        List<Task> work = [];
+        lock (_gate)
+        {
+            foreach (var task in _tasks.Values)
+            {
+                task.Stop(TaskEnd.Suspended);
+                work.Add(task.Work ?? Task.CompletedTask);
+            }
+        }
+
+        await Task.WhenAll(work).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    /// <summary>Continues the tasks this host was leading when it stopped.</summary>
+    private void Resume()
+    {
+        foreach (var state in _store.LoadTasks())
+        {
+            if (state.Leader.HostId != _selfId)
+            {
+                _store.DeleteTask(state.Request.TaskId);
+                continue;
+            }
+
+            ActiveTask task;
+            lock (_gate)
+            {
+                task = Add(state);
+            }
+
+            Launch(task);
+        }
+
+        Announce();
+    }
+
+    /// <summary>Finds the first orchestrator on this host.</summary>
+    /// <param name="request">The task.</param>
+    /// <returns>Its place, or a negative number.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int FindOwn(TaskRequest request) => Array.FindIndex(request.Orchestrators, item => item.HostId == _selfId);
+
+    /// <summary>Remembers a task and forgets the oldest finished one when there are too many.</summary>
+    /// <param name="state">The state to start from.</param>
+    /// <returns>The task.</returns>
+    private ActiveTask Add(TaskState state)
+    {
+        for (var index = 0; _tasks.Count > MaxFinished && index < _tasks.Count; index++)
+        {
+            var oldest = _tasks.GetAt(index).Value;
+            if (!oldest.IsDone)
+            {
+                continue;
+            }
+
+            _tasks.RemoveAt(index);
+            oldest.Dispose();
+            break;
+        }
+
+        var task = new ActiveTask(state);
+        _tasks.Add(state.Request.TaskId, task);
+        return task;
+    }
+
+    /// <summary>Remembers a task that comes back to this host.</summary>
+    /// <param name="state">The state to start from.</param>
+    /// <returns>The task.</returns>
+    private ActiveTask Replace(TaskState state)
+    {
+        _ = _tasks.Remove(state.Request.TaskId);
+        return Add(state);
+    }
+
+    /// <summary>Starts the work on a task.</summary>
+    /// <param name="task">The task.</param>
+    private void Launch(ActiveTask task)
+    {
+        var runner = new TaskRunner(task.State, task.Log, _hosts, _settings.Current.Orchestrator, _timeProvider, () => Save(task));
+        task.Work = Task.Run(async () =>
+        {
+            try
+            {
+                await runner.RunAsync(() => task.End, task.Stopping).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                task.Log.SetPhase(0, new(RunPhase.Failed, RunFailure.Agent, exception.Message));
+            }
+
+            Announce();
+        });
+    }
+
+    /// <summary>Tells the peers that the list of tasks changed.</summary>
+    private void Announce()
+    {
+        lock (_gate)
+        {
+            _changes.Value++;
+        }
+    }
+
+    /// <summary>Saves a task here and on the hosts of the other orchestrators.</summary>
+    /// <param name="task">The task.</param>
+    private void Save(ActiveTask task)
+    {
+        var state = task.State;
+        var content = JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState);
+        task.Checkpoint = content;
+        if (state.IsFinished)
+        {
+            _store.DeleteTask(state.Request.TaskId);
+        }
+        else
+        {
+            _store.SaveTask(state.Request.TaskId, content);
+        }
+
+        foreach (var orchestrator in state.Request.Orchestrators)
+        {
+            Send(task, _hosts.Find(orchestrator.HostId));
+        }
+    }
+
+    /// <summary>Sends the state of a task to another host.</summary>
+    /// <param name="task">The task.</param>
+    /// <param name="host">The host.</param>
+    private void Send(ActiveTask task, PeerHost? host)
+    {
+        if (host is not null && host.Member.HostId != _selfId && task.Checkpoint.Length is > 0 and < ProtocolLimits.MaxPayload)
+        {
+            _ = host.SendCheckpoint(task.Checkpoint);
+        }
+    }
+
+    /// <summary>Checks whether there is nothing to do.</summary>
+    /// <returns>Whether no task needs the other hosts.</returns>
+    private bool IsIdle()
+    {
+        lock (_gate)
+        {
+            foreach (var task in _tasks.Values)
+            {
+                if (!task.IsDone)
+                {
+                    return false;
+                }
+            }
+
+            return _standbys.Count == 0;
+        }
+    }
+
+    /// <summary>Compares the tasks of another host with the ones here.</summary>
+    /// <param name="host">The other host.</param>
+    /// <param name="runs">Its runs and tasks.</param>
+    /// <param name="isFirst">Whether the host was just connected.</param>
+    private void OnPeerRuns(PeerHost host, RunSummary[] runs, bool isFirst)
+    {
+        if (host.Member.HostId == _selfId)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            foreach (var task in _tasks.Values)
+            {
+                var other = Array.Find(runs, run => run.IsTask && run.RunId == task.State.Request.TaskId);
+                if (other is not null && (other.Epoch > task.State.Epoch || (other.Epoch == task.State.Epoch && task.State.Leader.HostId != _selfId)))
+                {
+                    task.Stop(TaskEnd.TakenOver);
+                    _store.DeleteTask(task.State.Request.TaskId);
+                }
+                else if (isFirst && !task.IsDone && Array.Exists(task.State.Request.Orchestrators, item => item.HostId == host.Member.HostId))
+                {
+                    Send(task, host);
+                }
+            }
+        }
+    }
+
+    /// <summary>Takes over the tasks whose leader has been unreachable for too long.</summary>
+    private void TakeOverLostTasks()
+    {
+        List<ActiveTask> lost = [];
+        lock (_gate)
+        {
+            foreach (var (id, standby) in _standbys)
+            {
+                if (_hosts.Find(standby.State.Leader.HostId) is { IsOnline: true })
+                {
+                    standby.ContactAt = _timeProvider.GetTimestamp();
+                    continue;
+                }
+
+                var (next, rank) = FindSuccessor(standby.State);
+                var patience = TimeSpan.FromSeconds((double)_settings.Current.Orchestrator.TakeoverSeconds * rank);
+                if (next < 0 || _timeProvider.GetElapsedTime(standby.ContactAt) < patience)
+                {
+                    continue;
+                }
+
+                standby.State.SwitchTo(next);
+                standby.State.Epoch++;
+                _ = _standbys.Remove(id);
+                lost.Add(Replace(standby.State));
+            }
+        }
+
+        foreach (var task in lost)
+        {
+            task.Log.Activity(0, new("New orchestrator", $"The last orchestrator was lost. {task.State.Leader.Name} takes over."));
+            Launch(task);
+            Announce();
+        }
+    }
+
+    /// <summary>Finds the orchestrator on this host that continues a task.</summary>
+    /// <param name="state">The task.</param>
+    /// <returns>Its place, or a negative number, and how many hosts in line are asked no later than this one.</returns>
+    private (int Next, int Rank) FindSuccessor(TaskState state)
+    {
+        var orchestrators = state.Request.Orchestrators;
+        var before = new HashSet<Guid>();
+        for (var step = 1; step < orchestrators.Length; step++)
+        {
+            var index = (state.Active + step) % orchestrators.Length;
+            var hostId = orchestrators[index].HostId;
+            if (hostId == state.Leader.HostId)
+            {
+                continue;
+            }
+
+            _ = before.Add(hostId);
+            if (hostId == _selfId)
+            {
+                return (index, before.Count);
+            }
+        }
+
+        return (-1, 0);
+    }
+}

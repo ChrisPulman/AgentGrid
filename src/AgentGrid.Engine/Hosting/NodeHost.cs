@@ -1,0 +1,218 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
+using AgentGrid.Core.Client;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Security;
+using AgentGrid.Engine.Drivers;
+using AgentGrid.Engine.Orchestration;
+using AgentGrid.Engine.Resources;
+using AgentGrid.Engine.Runs;
+using AgentGrid.Engine.Settings;
+using ReactiveUI.Primitives;
+
+namespace AgentGrid.Engine.Hosting;
+
+/// <summary>Runs a node, either inside the service or inside the master application.</summary>
+internal sealed class NodeHost : IAsyncDisposable
+{
+    /// <summary>The seconds between two reports about each run.</summary>
+    private const int ReportInterval = 5;
+
+    /// <summary>How long agents may take to stop.</summary>
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>How often to check whether agents have stopped.</summary>
+    private static readonly TimeSpan StopInterval = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>Shows other processes that this node is running.</summary>
+    private readonly FileStream _lock;
+
+    /// <summary>Identifies the node.</summary>
+    private readonly X509Certificate2 _certificate;
+
+    /// <summary>The parts sessions share.</summary>
+    private readonly NodeServices _services;
+
+    /// <summary>Accepts masters.</summary>
+    private readonly NodeServer _server;
+
+    /// <summary>Reads the host's load.</summary>
+    private readonly IHostSampler _sampler = HostSampler.Create();
+
+    /// <summary>Stops the node.</summary>
+    private readonly CancellationTokenSource _stop = new();
+
+    /// <summary>Passes changed limits to the scheduler.</summary>
+    private readonly IDisposable _limitChanges;
+
+    /// <summary>The node's background work.</summary>
+    private Task _work = Task.CompletedTask;
+
+    /// <summary>Initializes a new instance of the <see cref="NodeHost"/> class.</summary>
+    /// <param name="store">The node's folder.</param>
+    /// <param name="drivers">The supported agents.</param>
+    /// <param name="processLock">The file that shows the node is running.</param>
+    private NodeHost(NodeStore store, IAgentDriver[] drivers, FileStream processLock)
+    {
+        _lock = processLock;
+        var owner = new OwnerSettings(store);
+        var settings = owner.Current;
+        _certificate = NodeCertificate.Load(store);
+        var version = typeof(NodeHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;
+        var identity = new NodeIdentity(settings.Id, settings.Name, RuntimeInformation.RuntimeIdentifier, version, HostAddresses.Find(settings.Address));
+        var limits = new NodeLimitsPolicy(store, settings.Limits);
+        var catalog = new AgentCatalog(owner, drivers, TimeProvider.System);
+        var launcher = new RunLauncher(catalog);
+        var scheduler = new RunScheduler(launcher.LaunchAsync, limits.Current.Value, TimeProvider.System, Environment.ProcessorCount);
+        Endpoint = new([HostAddresses.FindOwn(settings.Address)], settings.Port, CertificatePin.GetFingerprint(_certificate), store.LoadLocalToken());
+        var grid = new GridDirectory(store);
+        var orchestrator = new OrchestratorService(identity, () => Endpoint, owner, store, grid, TimeProvider.System);
+        _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator);
+        _limitChanges = limits.Current.Subscribe(scheduler.SetLimits);
+        _server = new(_services, new(store, grid, TimeProvider.System), _certificate);
+    }
+
+    /// <summary>Gets the address and token for programs of the same user on this machine.</summary>
+    public NodeEndpoint Endpoint { get; private set; }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        if (_stop.IsCancellationRequested)
+        {
+            return;
+        }
+
+        // Tasks are only suspended, so that they continue when the host starts again.
+        await _services.Orchestrator.SuspendAsync().ConfigureAwait(false);
+        _services.Scheduler.CancelAll();
+        await WaitForAgentsAsync().ConfigureAwait(false);
+        await _stop.CancelAsync().ConfigureAwait(false);
+        await _work.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await _services.Orchestrator.DisposeAsync().ConfigureAwait(false);
+        _limitChanges.Dispose();
+        _server.Dispose();
+        _services.Scheduler.Dispose();
+        _services.Catalog.Dispose();
+        _services.Limits.Dispose();
+        (_sampler as IDisposable)?.Dispose();
+        _certificate.Dispose();
+        _stop.Dispose();
+        await _lock.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Starts a node unless one already uses the folder.</summary>
+    /// <param name="folder">The node's folder.</param>
+    /// <param name="drivers">The supported agents, or <see langword="null"/> for all of them.</param>
+    /// <returns>The node, or <see langword="null"/> when another process runs it.</returns>
+    internal static NodeHost? TryStart(string folder, IAgentDriver[]? drivers = null)
+    {
+        PrivateFile.CreateFolder(folder);
+        var store = new NodeStore(folder);
+        FileStream processLock;
+        try
+        {
+            processLock = new(store.LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+
+        try
+        {
+            var host = new NodeHost(store, drivers ?? [new ClaudeDriver(), new CodexDriver()], processLock);
+            host.Start();
+            return host;
+        }
+        catch
+        {
+            processLock.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Reads how to reach the node on this machine, whether or not it is running.</summary>
+    /// <param name="folder">The node's folder.</param>
+    /// <returns>The address and token.</returns>
+    internal static NodeEndpoint ReadEndpoint(string folder)
+    {
+        var store = new NodeStore(folder);
+        var settings = store.LoadSettings();
+        using var certificate = NodeCertificate.Load(store);
+        return new([HostAddresses.FindOwn(settings.Address)], settings.Port, CertificatePin.GetFingerprint(certificate), store.LoadLocalToken());
+    }
+
+    /// <summary>Waits until the node is told to stop.</summary>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    /// <returns>A task that fails when the node can no longer serve.</returns>
+    internal async Task RunUntilAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _work.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            System.Diagnostics.Debug.WriteLine("The node is stopping.");
+        }
+    }
+
+    /// <summary>Opens the port and starts the background work.</summary>
+    private void Start()
+    {
+        _server.Start();
+        Endpoint = Endpoint with { Port = _server.Port };
+        _work = Task.WhenAll(
+            Task.Run(() => _server.RunAsync(_stop.Token)),
+            Task.Run(MeasureAsync),
+            Task.Run(() => _services.Catalog.RefreshAsync(_stop.Token)),
+            Task.Run(() => _services.Orchestrator.RunAsync(_stop.Token)));
+    }
+
+    /// <summary>Reads the host's load once a second.</summary>
+    /// <returns>A task that ends with the node.</returns>
+    private async Task MeasureAsync()
+    {
+        var meter = new LoadMeter();
+        _ = meter.Add(_sampler.Read());
+        var seconds = 0;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        while (await timer.WaitForNextTickAsync(_stop.Token).ConfigureAwait(false))
+        {
+            _services.Scheduler.SetLoad(meter.Add(_sampler.Read()));
+            _services.Catalog.ReleaseLimits();
+            if (_services.Settings.Reload())
+            {
+                _services.Limits.SetOwner(_services.Settings.Current.Limits);
+                _ = _services.Catalog.RefreshAsync(_stop.Token);
+            }
+
+            seconds++;
+            if (seconds % ReportInterval != 0)
+            {
+                continue;
+            }
+
+            _services.Scheduler.ReportProgress();
+            _server.DropRevoked();
+        }
+    }
+
+    /// <summary>Waits until the agents have stopped.</summary>
+    /// <returns>A task that ends when no agent runs or time is up.</returns>
+    private async Task WaitForAgentsAsync()
+    {
+        using var deadline = new CancellationTokenSource(StopTimeout);
+        using var timer = new PeriodicTimer(StopInterval);
+        while (!_services.Scheduler.IsIdle && !deadline.IsCancellationRequested)
+        {
+            _ = await timer.WaitForNextTickAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+}

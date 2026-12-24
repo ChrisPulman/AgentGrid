@@ -1,0 +1,99 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Wire;
+
+namespace AgentGrid.Core.Client;
+
+/// <summary>Decodes the events of runs.</summary>
+internal static class RunEventReader
+{
+    /// <summary>Decodes an event and passes it on. Unknown events are ignored.</summary>
+    /// <param name="kind">The kind of event.</param>
+    /// <param name="payload">The encoded event.</param>
+    /// <param name="observer">Receives the event.</param>
+    internal static void Dispatch(MessageKind kind, ReadOnlySpan<byte> payload, IRunObserver observer)
+    {
+        if (kind is < MessageKind.RunPhase or > MessageKind.RunProgress)
+        {
+            return;
+        }
+
+        var reader = new WireReader(payload);
+        var runId = reader.ReadGuid();
+        var sequence = reader.ReadVarint();
+        var lane = new LaneKey(runId, reader.ReadNumber());
+        if (kind == MessageKind.RunProgress)
+        {
+            observer.OnProgress(lane, new(reader.ReadNumber(), reader.ReadNumber()));
+        }
+        else if (observer.Accept(runId, sequence))
+        {
+            DispatchNumbered(kind, lane, ref reader, observer);
+        }
+    }
+
+    /// <summary>Decodes the rest of a numbered event.</summary>
+    /// <param name="kind">The kind of event.</param>
+    /// <param name="lane">The lane.</param>
+    /// <param name="reader">The reader.</param>
+    /// <param name="observer">Receives the event.</param>
+    private static void DispatchNumbered(MessageKind kind, LaneKey lane, ref WireReader reader, IRunObserver observer)
+    {
+        switch (kind)
+        {
+            case MessageKind.RunPhase:
+                {
+                    observer.OnPhase(lane, new((RunPhase)reader.ReadNumber(), (RunFailure)reader.ReadNumber(), reader.ReadString()));
+                    break;
+                }
+
+            case MessageKind.RunText:
+                {
+                    observer.OnText(lane, (OutputChannel)reader.ReadNumber(), reader.ReadUtf8());
+                    break;
+                }
+
+            case MessageKind.RunActivity:
+                {
+                    observer.OnActivity(lane, new(reader.ReadString(), reader.ReadString()));
+                    break;
+                }
+
+            case MessageKind.RunApproval:
+                {
+                    observer.OnApproval(lane, reader.ReadNumber(), new(reader.ReadString(), reader.ReadString()));
+                    break;
+                }
+
+            case MessageKind.RunApprovalResolved:
+                {
+                    observer.OnApprovalResolved(lane, reader.ReadNumber(), reader.ReadBoolean());
+                    break;
+                }
+
+            case MessageKind.RunSession:
+                {
+                    observer.OnSession(lane, reader.ReadString());
+                    break;
+                }
+
+            case MessageKind.RunUsage:
+                {
+                    observer.OnUsage(lane, new(reader.ReadInt64(), reader.ReadInt64()));
+                    break;
+                }
+
+            case MessageKind.RunLane:
+                {
+                    observer.OnLane(lane, new(reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadString()));
+                    break;
+                }
+
+            default:
+                break;
+        }
+    }
+}

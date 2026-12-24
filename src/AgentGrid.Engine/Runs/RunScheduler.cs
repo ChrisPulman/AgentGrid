@@ -1,0 +1,388 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Wire;
+using AgentGrid.Engine.Resources;
+using ReactiveUI.Primitives.Signals;
+
+namespace AgentGrid.Engine.Runs;
+
+/// <summary>Starts runs only while the host has room and keeps the rest in order.</summary>
+/// <param name="launch">Runs an agent to the end of its turn.</param>
+/// <param name="limits">The limits in force.</param>
+/// <param name="timeProvider">The clock.</param>
+/// <param name="processors">The number of processors.</param>
+internal sealed class RunScheduler(
+    Func<RunExecution, Task> launch,
+    NodeLimits limits,
+    TimeProvider timeProvider,
+    int processors) : IDisposable
+{
+    /// <summary>The most runs that may wait.</summary>
+    private const int MaxWaiting = 1000;
+
+    /// <summary>The most finished runs to remember.</summary>
+    private const int MaxFinished = 40;
+
+    /// <summary>How long it takes until an agent's use shows in the host's load.</summary>
+    private static readonly TimeSpan WarmUp = TimeSpan.FromSeconds(20);
+
+    /// <summary>How long memory must stay short before a run is stopped, and then before the next one is.</summary>
+    private static readonly TimeSpan CriticalPatience = TimeSpan.FromSeconds(10);
+
+    /// <summary>Guards everything below.</summary>
+    private readonly Lock _gate = new();
+
+    /// <summary>All runs in the order they arrived.</summary>
+    private readonly OrderedDictionary<Guid, RunExecution> _runs = [];
+
+    /// <summary>The runs that wait for room.</summary>
+    private readonly LinkedList<RunExecution> _waiting = [];
+
+    /// <summary>The runs whose agents are at work.</summary>
+    private readonly List<RunExecution> _running = [];
+
+    /// <summary>The node's load.</summary>
+    private readonly StateSignal<NodeStatus> _status = new(default);
+
+    /// <summary>The host's load, or <see langword="null"/> before the first reading.</summary>
+    private HostLoad? _load;
+
+    /// <summary>Since when memory has been critically short, as a timestamp, or zero.</summary>
+    private long _criticalSince;
+
+    /// <summary>The limits in force.</summary>
+    private NodeLimits _limits = limits;
+
+    /// <summary>Gets the node's load.</summary>
+    public IObservable<NodeStatus> Status => _status;
+
+    /// <summary>Gets a value indicating whether no agent is at work.</summary>
+    public bool IsIdle
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _running.Count == 0;
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            foreach (var run in _runs.Values)
+            {
+                run.Dispose();
+            }
+
+            _runs.Clear();
+        }
+
+        _status.Dispose();
+    }
+
+    /// <summary>Accepts a run. A repeated request changes nothing.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="follower">The master to keep up to date.</param>
+    internal void Submit(RunRequest request, FrameSender follower)
+    {
+        lock (_gate)
+        {
+            if (_runs.TryGetValue(request.RunId, out var existing))
+            {
+                existing.Log.Attach(follower, 0);
+                return;
+            }
+
+            var run = new RunExecution(request, timeProvider);
+            run.Log.Attach(follower, 0);
+            _runs.Add(request.RunId, run);
+            var problem = FindProblem(request);
+            if (problem.Length > 0)
+            {
+                run.Log.SetPhase(0, new(RunPhase.Failed, RunFailure.Refused, problem));
+                ForgetOldest();
+                return;
+            }
+
+            run.Log.SetPhase(0, new(RunPhase.Queued));
+            _ = _waiting.AddLast(run);
+        }
+
+        Pump();
+    }
+
+    /// <summary>Finds a run.</summary>
+    /// <param name="runId">The run.</param>
+    /// <returns>The run, or <see langword="null"/> when the node does not remember it.</returns>
+    internal RunExecution? Find(Guid runId)
+    {
+        lock (_gate)
+        {
+            return _runs.GetValueOrDefault(runId);
+        }
+    }
+
+    /// <summary>Stops a run, whether it waits or works.</summary>
+    /// <param name="runId">The run.</param>
+    internal void Cancel(Guid runId)
+    {
+        lock (_gate)
+        {
+            if (!_runs.TryGetValue(runId, out var run))
+            {
+                return;
+            }
+
+            if (_waiting.Remove(run))
+            {
+                run.Log.SetPhase(0, new(RunPhase.Cancelled));
+            }
+            else if (!run.Log.Phase.IsFinished)
+            {
+                run.Stop(new(RunPhase.Cancelled));
+            }
+        }
+
+        Pump();
+    }
+
+    /// <summary>Stops every run.</summary>
+    internal void CancelAll()
+    {
+        foreach (var run in Snapshot())
+        {
+            Cancel(run.RunId);
+        }
+    }
+
+    /// <summary>Forgets a finished run.</summary>
+    /// <param name="runId">The run.</param>
+    internal void Forget(Guid runId)
+    {
+        lock (_gate)
+        {
+            if (_runs.TryGetValue(runId, out var run) && run.Log.Phase.IsFinished && !_running.Contains(run))
+            {
+                _ = _runs.Remove(runId);
+                run.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Removes a master from every run.</summary>
+    /// <param name="follower">The master.</param>
+    internal void Detach(FrameSender follower)
+    {
+        lock (_gate)
+        {
+            foreach (var run in _runs.Values)
+            {
+                run.Log.Detach(follower);
+            }
+        }
+    }
+
+    /// <summary>Lists the runs the node remembers.</summary>
+    /// <returns>The runs.</returns>
+    internal RunSummary[] Snapshot()
+    {
+        lock (_gate)
+        {
+            var items = new RunSummary[_runs.Count];
+            for (var index = 0; index < items.Length; index++)
+            {
+                var run = _runs.GetAt(index).Value;
+                items[index] = new(run.Request.RunId, IsTask: false, run.Request.Epoch, run.Log.Phase, run.Request.Prompt);
+            }
+
+            return items;
+        }
+    }
+
+    /// <summary>Applies new limits.</summary>
+    /// <param name="value">The limits.</param>
+    internal void SetLimits(NodeLimits value)
+    {
+        lock (_gate)
+        {
+            _limits = value;
+        }
+
+        Pump();
+    }
+
+    /// <summary>Applies a new reading of the host's load.</summary>
+    /// <param name="load">The load.</param>
+    internal void SetLoad(in HostLoad load)
+    {
+        lock (_gate)
+        {
+            _load = load;
+        }
+
+        Pump();
+    }
+
+    /// <summary>Tells the followers of each running agent that it is still at work.</summary>
+    internal void ReportProgress()
+    {
+        lock (_gate)
+        {
+            foreach (var run in _running)
+            {
+                run.ReportProgress();
+            }
+        }
+    }
+
+    /// <summary>Finds a reason not to accept a run.</summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The reason, or an empty string.</returns>
+    private string FindProblem(RunRequest request)
+    {
+        if (_waiting.Count >= MaxWaiting)
+        {
+            return "Too many runs are waiting on this host.";
+        }
+
+        foreach (var run in _runs.Values)
+        {
+            if (run.Request.TaskId == request.TaskId && run.Request.Epoch > request.Epoch)
+            {
+                return "Another orchestrator has taken over this task.";
+            }
+        }
+
+        return RunValidator.FindProblem(request, _limits);
+    }
+
+    /// <summary>Stops the newest agent when memory stays critically short.</summary>
+    /// <param name="pressure">The pressure on the host.</param>
+    private void Relieve(HostPressure pressure)
+    {
+        if (pressure != HostPressure.Critical || _running.Count == 0)
+        {
+            _criticalSince = 0;
+            return;
+        }
+
+        if (_criticalSince == 0)
+        {
+            _criticalSince = timeProvider.GetTimestamp();
+        }
+
+        if (timeProvider.GetElapsedTime(_criticalSince) < CriticalPatience)
+        {
+            return;
+        }
+
+        _criticalSince = 0;
+        _running[^1].Stop(new(RunPhase.Failed, RunFailure.HostCapacity, "The host ran short of memory, so it stopped this agent."));
+    }
+
+    /// <summary>Starts as many waiting runs as fit and publishes the result.</summary>
+    private void Pump()
+    {
+        NodeStatus status;
+        lock (_gate)
+        {
+            if (_load is not { } load)
+            {
+                return;
+            }
+
+            var plan = Plan(load);
+            while (_waiting.First is { } next && _running.Count < plan.Capacity)
+            {
+                _waiting.RemoveFirst();
+                Start(next.Value);
+                plan = Plan(load);
+            }
+
+            Relieve(plan.Pressure);
+            status = new(
+                load.CpuPercent,
+                load.TotalMemory,
+                load.AvailableMemory,
+                _running.Count,
+                _waiting.Count,
+                plan.Capacity,
+                plan.Pressure);
+        }
+
+        _status.Value = status;
+    }
+
+    /// <summary>Works out the capacity.</summary>
+    /// <param name="load">The host's load.</param>
+    /// <returns>The plan.</returns>
+    private CapacityPlan Plan(in HostLoad load)
+    {
+        var warming = 0;
+        foreach (var run in _running)
+        {
+            warming += run.Elapsed < WarmUp ? 1 : 0;
+        }
+
+        return CapacityPlanner.Plan(load, _limits, _running.Count, warming, processors);
+    }
+
+    /// <summary>Starts a run.</summary>
+    /// <param name="run">The run.</param>
+    private void Start(RunExecution run)
+    {
+        run.Begin();
+        _running.Add(run);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await launch(run).ConfigureAwait(false);
+            }
+            finally
+            {
+                run.Log.SetPhase(0, new(RunPhase.Failed, RunFailure.Agent, "The agent stopped unexpectedly."));
+                Finish(run);
+            }
+        });
+    }
+
+    /// <summary>Makes room after a run.</summary>
+    /// <param name="run">The run.</param>
+    private void Finish(RunExecution run)
+    {
+        lock (_gate)
+        {
+            _ = _running.Remove(run);
+            ForgetOldest();
+        }
+
+        Pump();
+    }
+
+    /// <summary>Forgets the oldest finished runs when there are too many.</summary>
+    private void ForgetOldest()
+    {
+        var finished = _runs.Count - _waiting.Count - _running.Count;
+        for (var index = 0; finished > MaxFinished && index < _runs.Count; index++)
+        {
+            var run = _runs.GetAt(index).Value;
+            if (!run.Log.Phase.IsFinished || _running.Contains(run))
+            {
+                continue;
+            }
+
+            _runs.RemoveAt(index);
+            run.Dispose();
+            finished--;
+            index--;
+        }
+    }
+}

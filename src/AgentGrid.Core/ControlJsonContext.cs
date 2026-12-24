@@ -1,0 +1,14 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Text.Json.Serialization;
+using AgentGrid.Core.Contracts;
+
+namespace AgentGrid.Core;
+
+/// <summary>Serializes the rare messages that configure hosts and tasks.</summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(TaskRequest))]
+[JsonSerializable(typeof(GridMember[]))]
+internal sealed partial class ControlJsonContext : JsonSerializerContext;

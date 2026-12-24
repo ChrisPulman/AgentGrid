@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.NodeView"
+             x:ClassModifier="internal"
+             x:DataType="vm:NodeViewModel">
+  <Border Classes="box" Padding="8,6" Margin="0,4,0,0">
+    <DockPanel>
+      <Button DockPanel.Dock="Left" Classes="rank" Classes.on="{Binding IsOrchestrator}" Content="{Binding RankText}" Margin="0,0,10,0"
+              Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ToggleOrchestrator}" CommandParameter="{Binding}"
+              ToolTip.Tip="Orchestrator order. Number 1 leads, the next ones take over when it is lost." AutomationProperties.Name="Orchestrator order" />
+      <ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding IsWorker}" OnContent="" OffContent="" MinWidth="0" Margin="6,0,0,0"
+                    ToolTip.Tip="Let orchestrators give work to this node" AutomationProperties.Name="Accepts work" />
+      <Button Classes="plain" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4,2">
+        <Button.Flyout>
+          <Flyout Placement="LeftEdgeAlignedTop">
+            <StackPanel Width="340" Spacing="6">
+              <TextBlock Classes="title" Text="{Binding Heading}" />
+              <TextBlock Classes="quiet" Text="These settings apply to work from this grid only. The agent's own setup stays as it is." TextWrapping="Wrap" />
+              <TextBlock Classes="section" Text="Model" Margin="0,6,0,0" />
+              <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" HorizontalAlignment="Stretch" AutomationProperties.Name="Model" />
+              <TextBlock Classes="section" Text="Effort" />
+              <ComboBox ItemsSource="{Binding Efforts}" SelectedItem="{Binding Effort}" HorizontalAlignment="Stretch" AutomationProperties.Name="Effort" />
+              <TextBlock Classes="section" Text="Access" />
+              <ComboBox ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding Permission}" HorizontalAlignment="Stretch" AutomationProperties.Name="Access" />
+              <TextBlock Classes="section" Text="Folder on the host" />
+              <TextBox Text="{Binding WorkingDirectory, UpdateSourceTrigger=LostFocus}" PlaceholderText="The host's default folder" AutomationProperties.Name="Folder" />
+              <TextBlock Classes="section" Text="Instructions" />
+              <TextBox Text="{Binding Instructions, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxHeight="180"
+                       PlaceholderText="Added to every task" AutomationProperties.Name="Instructions" />
+              <Button Content="Make first orchestrator" Margin="0,6,0,0" Command="{Binding MakeFirst}" />
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+        <StackPanel>
+          <DockPanel>
+            <v:StatusDot Tone="{Binding Tone}" Margin="0,0,7,0" />
+            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+          <TextBlock Classes="quiet" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Summary}" />
+        </StackPanel>
+      </Button>
+    </DockPanel>
+  </Border>
+</UserControl>

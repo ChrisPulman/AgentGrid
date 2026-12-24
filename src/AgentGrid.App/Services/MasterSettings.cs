@@ -1,0 +1,23 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using AgentGrid.Core.Security;
+
+namespace AgentGrid.App.Services;
+
+/// <summary>Holds everything the master remembers.</summary>
+internal sealed record MasterSettings
+{
+    /// <summary>Gets the secret from which hosts get their secrets for each other.</summary>
+    public string Seed { get; init; } = Secrets.CreateToken();
+
+    /// <summary>Gets the theme.</summary>
+    public ThemeChoice Theme { get; init; }
+
+    /// <summary>Gets the paired hosts.</summary>
+    public SavedHost[] Hosts { get; init; } = [];
+
+    /// <summary>Gets how the grid uses each node.</summary>
+    public NodeSetup[] Nodes { get; init; } = [];
+}

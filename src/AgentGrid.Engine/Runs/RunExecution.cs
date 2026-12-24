@@ -1,0 +1,102 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Drivers;
+
+namespace AgentGrid.Engine.Runs;
+
+/// <summary>Tracks one agent turn on this host.</summary>
+/// <param name="request">The request that started the run.</param>
+/// <param name="timeProvider">The clock.</param>
+internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider) : IRunSink, IDisposable
+{
+    /// <summary>Stops the agent.</summary>
+    private readonly CancellationTokenSource _stop = new();
+
+    /// <summary>When the agent started, as a timestamp.</summary>
+    private long _startedAt;
+
+    /// <summary>When the agent last reported something, as a timestamp.</summary>
+    private long _heardAt;
+
+    /// <summary>Gets the request that started the run.</summary>
+    public RunRequest Request => request;
+
+    /// <summary>Gets the recorded events.</summary>
+    public RunLog Log { get; } = new(request.RunId);
+
+    /// <summary>Gets the token that stops the agent.</summary>
+    public CancellationToken Stopping => _stop.Token;
+
+    /// <summary>Gets how the run ends when it is stopped.</summary>
+    public PhaseChange StopReason { get; private set; } = new(RunPhase.Cancelled);
+
+    /// <summary>Gets how long the agent has worked.</summary>
+    public TimeSpan Elapsed => timeProvider.GetElapsedTime(_startedAt);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Started() => Log.SetPhase(0, new(RunPhase.Running));
+
+    /// <inheritdoc/>
+    public void Text(OutputChannel channel, ReadOnlySpan<byte> utf8)
+    {
+        _heardAt = timeProvider.GetTimestamp();
+        Log.Text(0, channel, utf8);
+    }
+
+    /// <inheritdoc/>
+    public void Activity(RunActivity activity)
+    {
+        _heardAt = timeProvider.GetTimestamp();
+        Log.Activity(0, activity);
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Session(string sessionId) => Log.Session(0, sessionId);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Usage(RunUsage usage) => Log.Usage(0, usage);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Task<bool> ApproveAsync(RunActivity activity, CancellationToken cancellationToken) =>
+        Log.AskAsync(0, activity, out _).WaitAsync(cancellationToken);
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        Log.Dispose();
+        _stop.Dispose();
+    }
+
+    /// <summary>Notes that the agent starts now.</summary>
+    internal void Begin()
+    {
+        _startedAt = timeProvider.GetTimestamp();
+        _heardAt = _startedAt;
+        Log.SetPhase(0, new(RunPhase.Starting));
+    }
+
+    /// <summary>Stops the agent.</summary>
+    /// <param name="reason">How the run ends.</param>
+    internal void Stop(PhaseChange reason)
+    {
+        if (_stop.IsCancellationRequested)
+        {
+            return;
+        }
+
+        StopReason = reason;
+        _ = _stop.CancelAsync();
+    }
+
+    /// <summary>Tells the followers that the agent is still at work.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void ReportProgress() => Log.Report(0, new((int)Elapsed.TotalSeconds, (int)timeProvider.GetElapsedTime(_heardAt).TotalSeconds));
+}

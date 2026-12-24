@@ -1,0 +1,67 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using AgentGrid.Engine.Settings;
+
+namespace AgentGrid.Engine.Hosting;
+
+/// <summary>Finds the addresses other machines can use to reach this one.</summary>
+internal static class HostAddresses
+{
+    /// <summary>Lists the addresses.</summary>
+    /// <param name="listening">The address the host listens on.</param>
+    /// <returns>The addresses. Empty when the host only accepts its own machine.</returns>
+    internal static string[] Find(string listening)
+    {
+        var address = IPAddress.Parse(listening);
+        if (IPAddress.IsLoopback(address))
+        {
+            return [];
+        }
+
+        if (!address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any))
+        {
+            return [listening];
+        }
+
+        List<string> found = [];
+        foreach (var network in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (network.OperationalStatus == OperationalStatus.Up && network.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            {
+                AddAddresses(found, network);
+            }
+        }
+
+        return [.. found];
+    }
+
+    /// <summary>Finds the address programs on this machine use.</summary>
+    /// <param name="listening">The address the host listens on.</param>
+    /// <returns>The address.</returns>
+    internal static string FindOwn(string listening)
+    {
+        var address = IPAddress.Parse(listening);
+        return address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) ? NodeSettings.LoopbackAddress : listening;
+    }
+
+    /// <summary>Adds the addresses of a network. Networks with a gateway come first, because virtual ones rarely have one.</summary>
+    /// <param name="found">The addresses.</param>
+    /// <param name="network">The network.</param>
+    private static void AddAddresses(List<string> found, NetworkInterface network)
+    {
+        var properties = network.GetIPProperties();
+        var hasGateway = properties.GatewayAddresses.Count > 0;
+        foreach (var item in properties.UnicastAddresses)
+        {
+            if (item.Address.AddressFamily == AddressFamily.InterNetwork)
+            {
+                found.Insert(hasGateway ? 0 : found.Count, item.Address.ToString());
+            }
+        }
+    }
+}

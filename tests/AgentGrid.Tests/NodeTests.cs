@@ -1,0 +1,178 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using AgentGrid.Core.Client;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Security;
+using AgentGrid.Engine.Hosting;
+using AgentGrid.Tests.Fakes;
+
+namespace AgentGrid.Tests;
+
+/// <summary>Tests a master and a node over a real encrypted connection.</summary>
+internal sealed class NodeTests
+{
+    /// <summary>The agents the test node allows.</summary>
+    private const int AllowedAgents = 2;
+
+    /// <summary>Limits that are looser than the node's, except for the CPU.</summary>
+    private static readonly NodeLimits _requested = new(50, 60, 0, 1, PermissionLevel.Full);
+
+    /// <summary>A node publishes its agents and models, and a run streams back.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task RunStreamsBackToTheMaster()
+    {
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await master.ReadyAsync();
+        await Assert.That(master.Catalog[0].Models[0].Id).IsEqualTo(FakeDriver.Model);
+
+        var run = master.Start("héllo");
+        await master.ReachAsync(run, RunPhase.Completed);
+
+        await Assert.That(master.Observer.GetText(run)).IsEqualTo("héllo");
+        await Assert.That(master.Observer.Session).IsEqualTo("session-1");
+        await Assert.That(node.Driver.Requests.ToArray()[0].WorkingDirectory).IsEqualTo(node.Folder);
+    }
+
+    /// <summary>An approval waits for the master's answer.</summary>
+    /// <param name="allow">The answer.</param>
+    /// <param name="expected">What the agent then says.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(true, "allowed")]
+    [Arguments(false, "denied")]
+    internal async Task ApprovalIsAnsweredByTheMaster(bool allow, string expected)
+    {
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await master.ReadyAsync();
+
+        var run = master.Start(FakeDriver.AskPrompt);
+        await master.ReachAsync(run, RunPhase.AwaitingApproval);
+        await Assert.That(master.Link.ResolveApproval(run, master.Observer.Approval, allow)).IsTrue();
+        await master.ReachAsync(run, RunPhase.Completed);
+
+        await Assert.That(master.Observer.GetText(run)).IsEqualTo(expected);
+    }
+
+    /// <summary>The node refuses more access than its owner allows.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task NodeRefusesMoreAccessThanItsOwnerAllows()
+    {
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await master.ReadyAsync();
+
+        var run = master.Start("hello", PermissionLevel.Full);
+        await master.ReachAsync(run, RunPhase.Failed);
+
+        await Assert.That(master.Observer.GetMessage(run)).Contains("at most AutoEdit");
+        await Assert.That(node.Driver.Requests).IsEmpty();
+    }
+
+    /// <summary>A master can tighten limits but not loosen them, and never changes the node's own settings.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task MasterOnlyTightensLimits()
+    {
+        await using var node = new TestNode();
+        var before = await File.ReadAllTextAsync(node.Store.SettingsPath);
+        await using var master = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => master.Limits is not null);
+
+        _ = master.Link.SetLimits(_requested);
+        await Wait.UntilAsync(() => master.Limits?.MaxCpuPercent == _requested.MaxCpuPercent);
+
+        await Assert.That(master.Limits!.MaxAgents).IsEqualTo(AllowedAgents);
+        await Assert.That(master.Limits!.MaxPermission).IsEqualTo(PermissionLevel.AutoEdit);
+        await Assert.That(await File.ReadAllTextAsync(node.Store.SettingsPath)).IsEqualTo(before);
+    }
+
+    /// <summary>Extra runs wait, cancelled runs stop, and room is reused.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task ExtraRunsWaitForRoom()
+    {
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await master.ReadyAsync();
+        await Wait.UntilAsync(() => master.Status.Capacity > 0);
+
+        var first = master.Start(FakeDriver.WaitPrompt);
+        var second = master.Start(FakeDriver.WaitPrompt);
+        var third = master.Start("done");
+        await Wait.UntilAsync(() => master.Status is { Running: AllowedAgents, Queued: 1 });
+        await Assert.That(master.Observer.GetPhase(third)).IsEqualTo(RunPhase.Queued);
+
+        _ = master.Link.CancelRun(first);
+        await master.ReachAsync(first, RunPhase.Cancelled);
+        await master.ReachAsync(third, RunPhase.Completed);
+        await Assert.That(master.Observer.GetPhase(second)).IsEqualTo(RunPhase.Running);
+    }
+
+    /// <summary>A master that reconnects gets the events it missed.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task ReconnectingMasterReplaysRuns()
+    {
+        await using var node = new TestNode();
+        Guid run;
+        await using (var first = new TestMaster(node.Endpoint))
+        {
+            await first.ReadyAsync();
+            run = first.Start("remember me");
+            await first.ReachAsync(run, RunPhase.Completed);
+        }
+
+        await using var second = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => second.Observer.Listed.Length == 1);
+        await Assert.That(second.Link.AttachRun(run, 0)).IsTrue();
+        await second.ReachAsync(run, RunPhase.Completed);
+
+        await Assert.That(second.Observer.GetText(run)).IsEqualTo("remember me");
+    }
+
+    /// <summary>A pairing code works once.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task PairingCodeWorksOnce()
+    {
+        await using var node = new TestNode();
+        var code = NodeAuthority.CreateOffer(node.Store, TimeProvider.System);
+        var ticket = new PairingTicket(node.Endpoint.Hosts[0], node.Endpoint.Port, code, node.Endpoint.Fingerprint);
+
+        var acceptance = await NodeConnector.PairAsync(ticket, CancellationToken.None);
+        await using var master = new TestMaster(node.Endpoint with { Token = acceptance.Token });
+        await master.ReadyAsync();
+
+        await Assert.That(async () => await NodeConnector.PairAsync(ticket, CancellationToken.None))
+            .Throws<System.Security.Authentication.AuthenticationException>();
+    }
+
+    /// <summary>A master refuses a node with another certificate, and a node refuses an unknown master.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task StrangersAreRefused()
+    {
+        await using var node = new TestNode();
+        await using var wrongPin = new TestMaster(node.Endpoint with { Fingerprint = new('0', node.Endpoint.Fingerprint.Length) });
+        await using var wrongToken = new TestMaster(node.Endpoint with { Token = "guess" });
+
+        await Wait.UntilAsync(() => wrongPin.State.State == LinkState.Refused && wrongToken.State.State == LinkState.Refused);
+
+        await Assert.That(wrongToken.State.Reason).Contains("not paired");
+    }
+
+    /// <summary>Only one process can run a node.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task SecondNodeDoesNotStart()
+    {
+        await using var node = new TestNode();
+        await Assert.That(NodeHost.TryStart(node.Folder, [node.Driver])).IsNull();
+    }
+}

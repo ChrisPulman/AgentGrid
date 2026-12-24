@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../AgentGrid.Core/AgentGrid.Core.csproj" />
+  </ItemGroup>
+</Project>

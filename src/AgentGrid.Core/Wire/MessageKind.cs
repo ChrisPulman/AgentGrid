@@ -1,0 +1,93 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+namespace AgentGrid.Core.Wire;
+
+/// <summary>Identifies the payload of a frame.</summary>
+internal enum MessageKind
+{
+    /// <summary>Not a message.</summary>
+    None = 0,
+
+    /// <summary>Master to node: credentials.</summary>
+    Hello = 1,
+
+    /// <summary>Node to master: the credentials were accepted.</summary>
+    Welcome = 2,
+
+    /// <summary>Node to master: the credentials were refused.</summary>
+    Refused = 3,
+
+    /// <summary>Either way: keeps an idle link open.</summary>
+    Ping = 4,
+
+    /// <summary>Node to master: the installed agents and their models.</summary>
+    Catalog = 10,
+
+    /// <summary>Node to master: the current load.</summary>
+    Status = 11,
+
+    /// <summary>Node to master: the limits in force.</summary>
+    Limits = 12,
+
+    /// <summary>Node to master: the runs the node remembers.</summary>
+    Runs = 13,
+
+    /// <summary>Master to node: start a run.</summary>
+    StartRun = 20,
+
+    /// <summary>Master to node: stop a run.</summary>
+    CancelRun = 21,
+
+    /// <summary>Master to node: replay a run and follow it.</summary>
+    AttachRun = 22,
+
+    /// <summary>Master to node: answer an approval.</summary>
+    ResolveApproval = 23,
+
+    /// <summary>Master to node: change the limits.</summary>
+    SetLimits = 24,
+
+    /// <summary>Master to node: look for agents again.</summary>
+    RefreshCatalog = 25,
+
+    /// <summary>Master to node: forget a finished run.</summary>
+    ForgetRun = 26,
+
+    /// <summary>Master to host: lead a task.</summary>
+    StartTask = 27,
+
+    /// <summary>Master to host: the other hosts of the grid.</summary>
+    SetGrid = 28,
+
+    /// <summary>Host to host: the state of a task, so that another orchestrator can take over.</summary>
+    Checkpoint = 29,
+
+    /// <summary>Node to master: a run moved to another phase.</summary>
+    RunPhase = 40,
+
+    /// <summary>Node to master: streamed text.</summary>
+    RunText = 41,
+
+    /// <summary>Node to master: the agent used a tool.</summary>
+    RunActivity = 42,
+
+    /// <summary>Node to master: the agent asks for approval.</summary>
+    RunApproval = 43,
+
+    /// <summary>Node to master: an approval was answered.</summary>
+    RunApprovalResolved = 44,
+
+    /// <summary>Node to master: the conversation identifier.</summary>
+    RunSession = 45,
+
+    /// <summary>Node to master: token usage.</summary>
+    RunUsage = 46,
+
+    /// <summary>Host to master: an orchestrator gave a sub-task to a node.</summary>
+    RunLane = 47,
+
+    /// <summary>Host to follower: a run is still alive. It is not numbered and not replayed.</summary>
+    RunProgress = 48,
+}

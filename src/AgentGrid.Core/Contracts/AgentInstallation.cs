@@ -1,0 +1,34 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+namespace AgentGrid.Core.Contracts;
+
+/// <summary>Describes an agent installed on a node.</summary>
+/// <param name="Id">The identifier that stays the same across node restarts.</param>
+/// <param name="Kind">The agent product.</param>
+/// <param name="Name">The display name.</param>
+/// <param name="Version">The installed version.</param>
+/// <param name="Problem">Why the agent cannot be used, or an empty string.</param>
+/// <param name="Models">The models the agent offers.</param>
+/// <param name="LimitedUntil">When the account has usage left again, or the default value when it is not used up.</param>
+internal sealed record AgentInstallation(
+    string Id,
+    AgentKind Kind,
+    string Name,
+    string Version,
+    string Problem,
+    ModelInfo[] Models,
+    DateTimeOffset LimitedUntil)
+{
+    /// <summary>The problem of an agent that has not answered yet.</summary>
+    public const string Checking = "AgentGrid is asking the agent for its models";
+
+    /// <summary>Gets a value indicating whether the agent can take work.</summary>
+    public bool IsUsable => Problem.Length == 0;
+
+    /// <summary>Checks whether the agent can take work now.</summary>
+    /// <param name="now">The current time.</param>
+    /// <returns>Whether it can.</returns>
+    internal bool IsAvailable(DateTimeOffset now) => IsUsable && LimitedUntil <= now;
+}

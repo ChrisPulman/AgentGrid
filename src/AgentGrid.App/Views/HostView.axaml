@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.HostView"
+             x:ClassModifier="internal"
+             x:DataType="vm:HostViewModel">
+  <StackPanel Margin="0,0,0,18" Spacing="6">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Classes="plain" Content="Limits" IsEnabled="{Binding IsOnline}">
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedRight">
+            <StackPanel Width="300" Spacing="8">
+              <TextBlock Classes="title" Text="{Binding Name}" />
+              <TextBlock Classes="quiet" Text="{Binding Platform}" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="*,130" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                <TextBlock Text="Agents at a time" VerticalAlignment="Center" />
+                <NumericUpDown Grid.Column="1" Value="{Binding MaxAgents}" Minimum="1" Maximum="256" FormatString="0" AutomationProperties.Name="Agents at a time" />
+                <TextBlock Grid.Row="1" Text="Highest CPU load, %" VerticalAlignment="Center" />
+                <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding MaxProcessor}" Minimum="1" Maximum="100" FormatString="0" AutomationProperties.Name="Highest CPU load" />
+                <TextBlock Grid.Row="2" Text="Memory to keep free, MB" VerticalAlignment="Center" />
+                <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding ReserveMemory}" Minimum="0" Maximum="10000000" Increment="256" FormatString="0" AutomationProperties.Name="Memory to keep free" />
+                <TextBlock Grid.Row="3" Text="Most access" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding MaxPermission}" HorizontalAlignment="Stretch" AutomationProperties.Name="Most access" />
+              </Grid>
+              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="The host keeps the stricter of these and the limits its owner set." />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="primary" Content="Apply" Command="{Binding ApplyLimits}" />
+                <Button Content="Find agents" Command="{Binding Refresh}" />
+                <Button Content="Remove" Command="{Binding Remove}" IsVisible="{Binding CanRemove}" />
+              </StackPanel>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+      <v:StatusDot Tone="{Binding Tone}" Margin="0,0,9,0" />
+      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <TextBlock Classes="quiet" Text="{Binding Summary}" TextWrapping="Wrap" />
+    <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8" IsVisible="{Binding IsOnline}">
+      <TextBlock Classes="quiet" Text="CPU" />
+      <ProgressBar Grid.Column="1" Classes="load" Value="{Binding Processor}" Maximum="100" AutomationProperties.Name="Processor load" />
+      <TextBlock Grid.Column="2" Classes="quiet" Text="Memory" />
+      <ProgressBar Grid.Column="3" Classes="load" Value="{Binding Memory}" Maximum="100" AutomationProperties.Name="Used memory" />
+    </Grid>
+    <ItemsControl ItemsSource="{Binding Nodes}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:NodeViewModel">
+          <v:NodeView />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

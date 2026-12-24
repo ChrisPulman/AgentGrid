@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Tests run on the normal runtime. The programs they test are the ones published ahead of time. -->
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="TUnit" />
+    <ProjectReference Include="../../src/AgentGrid.App/AgentGrid.App.csproj" />
+    <ProjectReference Include="../../src/AgentGrid.Node/AgentGrid.Node.csproj" />
+  </ItemGroup>
+</Project>

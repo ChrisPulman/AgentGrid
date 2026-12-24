@@ -1,0 +1,138 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Settings;
+
+namespace AgentGrid.Engine.Drivers;
+
+/// <summary>Finds the agents installed on this machine.</summary>
+internal static class AgentLocator
+{
+    /// <summary>The characters of the identifier to keep.</summary>
+    private const int IdLength = 12;
+
+    /// <summary>The endings an executable can have on Windows, in the order they are preferred.</summary>
+    private static readonly string[] _windowsEndings = [".exe", ".cmd"];
+
+    /// <summary>The only ending on other systems.</summary>
+    private static readonly string[] _unixEndings = [string.Empty];
+
+    /// <summary>Finds the agents the owner lets this host use.</summary>
+    /// <param name="settings">The owner's settings.</param>
+    /// <param name="drivers">The supported products.</param>
+    /// <returns>The agents.</returns>
+    internal static List<AgentSpec> Find(NodeSettings settings, IAgentDriver[] drivers)
+    {
+        var found = FindAll(settings, drivers);
+        _ = found.RemoveAll(agent => settings.DisabledAgents.Contains(agent.Id));
+        return found;
+    }
+
+    /// <summary>Finds every agent on the search path and those the owner added, including the ones that are turned off.</summary>
+    /// <param name="settings">The owner's settings.</param>
+    /// <param name="drivers">The supported products.</param>
+    /// <returns>The agents.</returns>
+    internal static List<AgentSpec> FindAll(NodeSettings settings, IAgentDriver[] drivers)
+    {
+        var found = new List<AgentSpec>();
+        var folders = GetFolders();
+        foreach (var driver in drivers)
+        {
+            AddInstalled(found, driver, folders);
+        }
+
+        foreach (var agent in settings.Agents)
+        {
+            var name = agent.Name.Length > 0 ? agent.Name : agent.Kind.ToString();
+            found.Add(new(CreateId(agent.Kind, agent.Path, name), agent.Kind, name, agent.Path, agent.Environment));
+        }
+
+        return found;
+    }
+
+    /// <summary>Lists the folders to search. Services often get a short search path, so usual install folders are added.</summary>
+    /// <returns>The folders.</returns>
+    private static List<string> GetFolders()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        List<string> folders = [.. path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+        folders.Add(Path.Combine(home, ".local", "bin"));
+        folders.Add(Path.Combine(home, ".claude", "local"));
+        if (!OperatingSystem.IsWindows())
+        {
+            folders.Add("/usr/local/bin");
+            folders.Add("/opt/homebrew/bin");
+            folders.Add(Path.Combine(home, ".npm-global", "bin"));
+        }
+
+        return folders;
+    }
+
+    /// <summary>Adds each distinct installation of a product.</summary>
+    /// <param name="found">The agents found so far.</param>
+    /// <param name="driver">The product.</param>
+    /// <param name="folders">The folders to search.</param>
+    private static void AddInstalled(List<AgentSpec> found, IAgentDriver driver, List<string> folders)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var targets = new HashSet<string>(comparer);
+        foreach (var folder in folders)
+        {
+            if (FindIn(folder, driver.CommandName) is not { } path || !targets.Add(Resolve(path)))
+            {
+                continue;
+            }
+
+            var name = targets.Count == 1 ? driver.Kind.ToString() : $"{driver.Kind} ({folder})";
+            found.Add(new(CreateId(driver.Kind, path, string.Empty), driver.Kind, name, path, new Dictionary<string, string>()));
+        }
+    }
+
+    /// <summary>Finds a command in a folder.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <param name="command">The command.</param>
+    /// <returns>The file, or <see langword="null"/> when it is not there.</returns>
+    private static string? FindIn(string folder, string command)
+    {
+        foreach (var ending in OperatingSystem.IsWindows() ? _windowsEndings : _unixEndings)
+        {
+            var path = Path.Combine(folder, command + ending);
+            if (File.Exists(path))
+            {
+                return path;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Follows links, so that one installation is not listed twice.</summary>
+    /// <param name="path">The file.</param>
+    /// <returns>The final file.</returns>
+    private static string Resolve(string path)
+    {
+        try
+        {
+            return File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path;
+        }
+        catch (IOException)
+        {
+            return path;
+        }
+    }
+
+    /// <summary>Creates an identifier that stays the same while the agent stays where it is.</summary>
+    /// <param name="kind">The product.</param>
+    /// <param name="path">The file.</param>
+    /// <param name="name">The owner's name for it.</param>
+    /// <returns>The identifier.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static string CreateId(AgentKind kind, string path, string name) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{kind}|{path}|{name}")))[..IdLength];
+}

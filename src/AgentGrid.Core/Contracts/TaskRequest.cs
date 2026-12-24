@@ -1,0 +1,20 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+namespace AgentGrid.Core.Contracts;
+
+/// <summary>Asks an orchestrator to complete a task.</summary>
+/// <param name="TaskId">The task.</param>
+/// <param name="Prompt">What the user wants.</param>
+/// <param name="Orchestrators">The nodes that may lead the task. The next one takes over when one is lost.</param>
+/// <param name="Workers">The nodes that may get sub-tasks.</param>
+/// <param name="SessionId">The conversation of the first orchestrator to continue, or an empty string.</param>
+/// <param name="History">What was said before, for an orchestrator that does not know the conversation.</param>
+internal sealed record TaskRequest(
+    Guid TaskId,
+    string Prompt,
+    NodeProfile[] Orchestrators,
+    NodeProfile[] Workers,
+    string SessionId,
+    string History);

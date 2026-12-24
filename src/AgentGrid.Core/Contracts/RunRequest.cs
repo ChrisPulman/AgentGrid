@@ -1,0 +1,32 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+namespace AgentGrid.Core.Contracts;
+
+/// <summary>Carries everything a node needs to run one agent turn.</summary>
+/// <param name="RunId">The run identifier, chosen by the master.</param>
+/// <param name="InstallationId">The installed agent to use.</param>
+/// <param name="AgentName">The master's name for the agent.</param>
+/// <param name="Model">The model, or an empty string for the agent's own default.</param>
+/// <param name="Effort">The reasoning effort, or an empty string for the agent's own default.</param>
+/// <param name="Permission">The access the agent is given.</param>
+/// <param name="WorkingDirectory">The folder on the node to work in, or an empty string for its default.</param>
+/// <param name="Instructions">Extra standing instructions for this run.</param>
+/// <param name="Prompt">The task.</param>
+/// <param name="SessionId">The conversation to continue, or an empty string to start one.</param>
+/// <param name="TaskId">The task this run belongs to.</param>
+/// <param name="Epoch">How often that task has changed hands.</param>
+internal sealed record RunRequest(
+    Guid RunId,
+    string InstallationId,
+    string AgentName,
+    string Model,
+    string Effort,
+    PermissionLevel Permission,
+    string WorkingDirectory,
+    string Instructions,
+    string Prompt,
+    string SessionId,
+    Guid TaskId,
+    int Epoch);

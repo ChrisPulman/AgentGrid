@@ -1,0 +1,10 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+namespace AgentGrid.Core.Contracts;
+
+/// <summary>Describes something an agent did or wants to do.</summary>
+/// <param name="Title">The tool or action.</param>
+/// <param name="Detail">The command, file or query involved.</param>
+internal readonly record struct RunActivity(string Title, string Detail);

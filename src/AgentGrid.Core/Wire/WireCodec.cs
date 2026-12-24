@@ -1,0 +1,301 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using AgentGrid.Core.Contracts;
+
+namespace AgentGrid.Core.Wire;
+
+/// <summary>Writes and reads the contracts that cross a link.</summary>
+internal static class WireCodec
+{
+    /// <summary>The scale that keeps one decimal of a percentage.</summary>
+    private const double PercentScale = 10;
+
+    /// <summary>The last second of the year 9999.</summary>
+    private const long MaxTime = 253_402_300_799;
+
+    /// <summary>Writes credentials.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The credentials.</param>
+    internal static void WriteGreeting(FrameBuffer buffer, Greeting value)
+    {
+        buffer.WriteCount(value.Version);
+        buffer.WriteBoolean(value.IsPairing);
+        buffer.WriteString(value.Credential);
+        buffer.WriteString(value.MasterName);
+    }
+
+    /// <summary>Reads credentials.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <returns>The credentials.</returns>
+    internal static Greeting ReadGreeting(ReadOnlySpan<byte> payload)
+    {
+        var reader = new WireReader(payload);
+        return new(reader.ReadNumber(), reader.ReadBoolean(), reader.ReadString(), reader.ReadString());
+    }
+
+    /// <summary>Writes the answer to accepted credentials.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The answer.</param>
+    internal static void WriteAcceptance(FrameBuffer buffer, Acceptance value)
+    {
+        buffer.WriteGuid(value.Node.Id);
+        buffer.WriteString(value.Node.Name);
+        buffer.WriteString(value.Node.Platform);
+        buffer.WriteString(value.Node.Version);
+        WriteStrings(buffer, value.Node.Addresses);
+        buffer.WriteString(value.Token);
+    }
+
+    /// <summary>Reads the answer to accepted credentials.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <returns>The answer.</returns>
+    internal static Acceptance ReadAcceptance(ReadOnlySpan<byte> payload)
+    {
+        var reader = new WireReader(payload);
+        var node = new NodeIdentity(reader.ReadGuid(), reader.ReadString(), reader.ReadString(), reader.ReadString(), ReadStrings(ref reader));
+        return new(node, reader.ReadString());
+    }
+
+    /// <summary>Writes installed agents.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The agents.</param>
+    internal static void WriteCatalog(FrameBuffer buffer, AgentInstallation[] value)
+    {
+        buffer.WriteCount(value.Length);
+        foreach (var item in value)
+        {
+            buffer.WriteString(item.Id);
+            buffer.WriteCount((int)item.Kind);
+            buffer.WriteString(item.Name);
+            buffer.WriteString(item.Version);
+            buffer.WriteString(item.Problem);
+            buffer.WriteInt64(item.LimitedUntil == default ? 0 : item.LimitedUntil.ToUnixTimeSeconds());
+            buffer.WriteCount(item.Models.Length);
+            foreach (var model in item.Models)
+            {
+                WriteModel(buffer, model);
+            }
+        }
+    }
+
+    /// <summary>Reads installed agents.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <returns>The agents.</returns>
+    internal static AgentInstallation[] ReadCatalog(ReadOnlySpan<byte> payload)
+    {
+        var reader = new WireReader(payload);
+        var items = new AgentInstallation[reader.ReadCount()];
+        for (var index = 0; index < items.Length; index++)
+        {
+            var id = reader.ReadString();
+            var kind = (AgentKind)reader.ReadNumber();
+            var name = reader.ReadString();
+            var version = reader.ReadString();
+            var problem = reader.ReadString();
+            var limitedUntil = ReadTime(ref reader);
+            var models = new ModelInfo[reader.ReadCount()];
+            for (var model = 0; model < models.Length; model++)
+            {
+                models[model] = ReadModel(ref reader);
+            }
+
+            items[index] = new(id, kind, name, version, problem, models, limitedUntil);
+        }
+
+        return items;
+    }
+
+    /// <summary>Writes a node's load.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The load.</param>
+    internal static void WriteStatus(FrameBuffer buffer, in NodeStatus value)
+    {
+        buffer.WriteCount((int)(value.CpuPercent * PercentScale));
+        buffer.WriteInt64(value.TotalMemory);
+        buffer.WriteInt64(value.AvailableMemory);
+        buffer.WriteCount(value.Running);
+        buffer.WriteCount(value.Queued);
+        buffer.WriteCount(value.Capacity);
+        buffer.WriteCount((int)value.Pressure);
+    }
+
+    /// <summary>Reads a node's load.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <returns>The load.</returns>
+    internal static NodeStatus ReadStatus(ReadOnlySpan<byte> payload)
+    {
+        var reader = new WireReader(payload);
+        return new(
+            reader.ReadNumber() / PercentScale,
+            reader.ReadInt64(),
+            reader.ReadInt64(),
+            reader.ReadNumber(),
+            reader.ReadNumber(),
+            reader.ReadNumber(),
+            (HostPressure)reader.ReadNumber());
+    }
+
+    /// <summary>Writes limits.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The limits.</param>
+    internal static void WriteLimits(FrameBuffer buffer, NodeLimits value)
+    {
+        buffer.WriteCount(value.MaxAgents);
+        buffer.WriteCount(value.MaxCpuPercent);
+        buffer.WriteCount(value.ReserveMemoryMegabytes);
+        buffer.WriteCount(value.AgentMemoryMegabytes);
+        buffer.WriteCount((int)value.MaxPermission);
+    }
+
+    /// <summary>Reads limits.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <returns>The limits.</returns>
+    internal static NodeLimits ReadLimits(ReadOnlySpan<byte> payload)
+    {
+        var reader = new WireReader(payload);
+        return new(reader.ReadNumber(), reader.ReadNumber(), reader.ReadNumber(), reader.ReadNumber(), ReadPermission(ref reader));
+    }
+
+    /// <summary>Writes a run request.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The request.</param>
+    internal static void WriteRequest(FrameBuffer buffer, RunRequest value)
+    {
+        buffer.WriteGuid(value.RunId);
+        buffer.WriteString(value.InstallationId);
+        buffer.WriteString(value.AgentName);
+        buffer.WriteString(value.Model);
+        buffer.WriteString(value.Effort);
+        buffer.WriteCount((int)value.Permission);
+        buffer.WriteString(value.WorkingDirectory);
+        buffer.WriteString(value.Instructions);
+        buffer.WriteString(value.Prompt);
+        buffer.WriteString(value.SessionId);
+        buffer.WriteGuid(value.TaskId);
+        buffer.WriteCount(value.Epoch);
+    }
+
+    /// <summary>Reads a run request.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <returns>The request.</returns>
+    internal static RunRequest ReadRequest(ReadOnlySpan<byte> payload)
+    {
+        var reader = new WireReader(payload);
+        return new(
+            reader.ReadGuid(),
+            reader.ReadString(),
+            reader.ReadString(),
+            reader.ReadString(),
+            reader.ReadString(),
+            ReadPermission(ref reader),
+            reader.ReadString(),
+            reader.ReadString(),
+            reader.ReadString(),
+            reader.ReadString(),
+            reader.ReadGuid(),
+            reader.ReadNumber());
+    }
+
+    /// <summary>Writes remembered runs.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The runs.</param>
+    internal static void WriteRuns(FrameBuffer buffer, RunSummary[] value)
+    {
+        buffer.WriteCount(value.Length);
+        foreach (var item in value)
+        {
+            buffer.WriteGuid(item.RunId);
+            buffer.WriteBoolean(item.IsTask);
+            buffer.WriteCount(item.Epoch);
+            buffer.WriteCount((int)item.Phase);
+            buffer.WriteString(item.Prompt);
+        }
+    }
+
+    /// <summary>Reads remembered runs.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <returns>The runs.</returns>
+    internal static RunSummary[] ReadRuns(ReadOnlySpan<byte> payload)
+    {
+        var reader = new WireReader(payload);
+        var items = new RunSummary[reader.ReadCount()];
+        for (var index = 0; index < items.Length; index++)
+        {
+            items[index] = new(reader.ReadGuid(), reader.ReadBoolean(), reader.ReadNumber(), (RunPhase)reader.ReadNumber(), reader.ReadString());
+        }
+
+        return items;
+    }
+
+    /// <summary>Reads a permission and rejects a value this version does not know.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <returns>The permission.</returns>
+    /// <exception cref="InvalidDataException">The permission is unknown.</exception>
+    private static PermissionLevel ReadPermission(ref WireReader reader)
+    {
+        var value = (PermissionLevel)reader.ReadNumber();
+        return value is >= PermissionLevel.ReadOnly and <= PermissionLevel.Full
+            ? value
+            : throw new InvalidDataException("The message asks for an unknown permission.");
+    }
+
+    /// <summary>Writes a model.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The model.</param>
+    private static void WriteModel(FrameBuffer buffer, ModelInfo value)
+    {
+        buffer.WriteString(value.Id);
+        buffer.WriteString(value.Name);
+        buffer.WriteString(value.Description);
+        buffer.WriteBoolean(value.IsDefault);
+        WriteStrings(buffer, value.Efforts);
+    }
+
+    /// <summary>Reads a model.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <returns>The model.</returns>
+    private static ModelInfo ReadModel(ref WireReader reader)
+    {
+        var id = reader.ReadString();
+        var name = reader.ReadString();
+        var description = reader.ReadString();
+        return new(id, name, description, reader.ReadBoolean(), ReadStrings(ref reader));
+    }
+
+    /// <summary>Writes a list of texts.</summary>
+    /// <param name="buffer">The buffer.</param>
+    /// <param name="values">The texts.</param>
+    private static void WriteStrings(FrameBuffer buffer, string[] values)
+    {
+        buffer.WriteCount(values.Length);
+        foreach (var value in values)
+        {
+            buffer.WriteString(value);
+        }
+    }
+
+    /// <summary>Reads a list of texts.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <returns>The texts.</returns>
+    private static string[] ReadStrings(ref WireReader reader)
+    {
+        var values = new string[reader.ReadCount()];
+        for (var index = 0; index < values.Length; index++)
+        {
+            values[index] = reader.ReadString();
+        }
+
+        return values;
+    }
+
+    /// <summary>Reads a time.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <returns>The time, or the default value.</returns>
+    private static DateTimeOffset ReadTime(ref WireReader reader)
+    {
+        var seconds = reader.ReadInt64();
+        return seconds is > 0 and < MaxTime ? DateTimeOffset.FromUnixTimeSeconds(seconds) : default;
+    }
+}

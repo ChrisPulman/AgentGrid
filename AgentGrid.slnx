@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AgentGrid.Core/AgentGrid.Core.csproj" />
+    <Project Path="src/AgentGrid.Engine/AgentGrid.Engine.csproj" />
+    <Project Path="src/AgentGrid.Node/AgentGrid.Node.csproj" />
+    <Project Path="src/AgentGrid.App/AgentGrid.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AgentGrid.Tests/AgentGrid.Tests.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/AgentGrid.Benchmarks/AgentGrid.Benchmarks.csproj" />
+  </Folder>
+</Solution>

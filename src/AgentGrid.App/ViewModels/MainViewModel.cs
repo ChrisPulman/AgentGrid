@@ -1,0 +1,504 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
+using AgentGrid.App.Services;
+using AgentGrid.Core.Client;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Security;
+using ReactiveUI.Primitives.Concurrency;
+
+namespace AgentGrid.App.ViewModels;
+
+/// <summary>Is the master: it knows the hosts, starts tasks and follows them.</summary>
+internal sealed class MainViewModel : ViewModel, IHostOwner, IAsyncDisposable
+{
+    /// <summary>The most characters of an earlier conversation to send to a new leader.</summary>
+    private const int MaxHistory = 40_000;
+
+    /// <summary>How long a host may take to accept a pairing code.</summary>
+    private static readonly TimeSpan PairingTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>Keeps the settings.</summary>
+    private readonly MasterStore _store;
+
+    /// <summary>Applies the theme.</summary>
+    private readonly ThemeService _themes;
+
+    /// <summary>Runs work on the user interface's thread.</summary>
+    private readonly ISequencer _sequencer;
+
+    /// <summary>Collects the events of all hosts.</summary>
+    private readonly Inbox _inbox;
+
+    /// <summary>The conversations by task.</summary>
+    private readonly Dictionary<Guid, ThreadViewModel> _threads = [];
+
+    /// <summary>The settings.</summary>
+    private MasterSettings _settings;
+
+    /// <summary>Whether ranks are being changed.</summary>
+    private bool _isRanking;
+
+    /// <summary>Initializes a new instance of the <see cref="MainViewModel"/> class.</summary>
+    /// <param name="store">Keeps the settings.</param>
+    /// <param name="settings">The settings.</param>
+    /// <param name="themes">Applies the theme.</param>
+    /// <param name="local">This machine's node, or <see langword="null"/> when it could not start.</param>
+    /// <param name="sequencer">Runs work on the user interface's thread.</param>
+    public MainViewModel(MasterStore store, MasterSettings settings, ThemeService themes, LocalNode? local, ISequencer sequencer)
+    {
+        _store = store;
+        _settings = settings;
+        _themes = themes;
+        _sequencer = sequencer;
+        _inbox = new(sequencer, OnEvent);
+        if (local is not null)
+        {
+            var endpoint = local.Endpoint;
+            Hosts.Add(CreateHost(new(local.Id, local.Name, endpoint.Hosts[0], endpoint.Port, endpoint.Fingerprint, endpoint.Token), isLocal: true));
+        }
+
+        foreach (var host in settings.Hosts)
+        {
+            Hosts.Add(CreateHost(host, isLocal: false));
+        }
+    }
+
+    /// <summary>Gets the themes to choose from.</summary>
+    public static ThemeChoice[] Themes { get; } = [ThemeChoice.System, ThemeChoice.Light, ThemeChoice.Dark];
+
+    /// <summary>Gets the hosts.</summary>
+    public ObservableCollection<HostViewModel> Hosts { get; } = [];
+
+    /// <summary>Gets the conversations, newest first.</summary>
+    public ObservableCollection<ThreadViewModel> Threads { get; } = [];
+
+    /// <summary>Gets the nodes that may lead, in order.</summary>
+    public ObservableCollection<NodeViewModel> Orchestrators { get; } = [];
+
+    /// <summary>Gets or sets the conversation that is shown.</summary>
+    public ThreadViewModel? Selected
+    {
+        get;
+        set
+        {
+            if (!Set(ref field, value))
+            {
+                return;
+            }
+
+            Raise(nameof(IsStart));
+            Error = string.Empty;
+        }
+    }
+
+    /// <summary>Gets a value indicating whether no conversation is shown.</summary>
+    public bool IsStart => Selected is null;
+
+    /// <summary>Gets or sets what the user is writing.</summary>
+    public string Prompt { get; set => Set(ref field, value ?? string.Empty); } = string.Empty;
+
+    /// <summary>Gets what keeps a task from starting.</summary>
+    public string Error { get; private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets who will work on the next task.</summary>
+    public string Team { get; private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets or sets the pairing code the user enters.</summary>
+    public string Ticket { get; set => Set(ref field, value ?? string.Empty); } = string.Empty;
+
+    /// <summary>Gets how pairing went.</summary>
+    public string PairingMessage { get; private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets or sets the theme.</summary>
+    public ThemeChoice Theme
+    {
+        get => _themes.Choice;
+        set
+        {
+            _themes.Choose(value);
+            _settings = _settings with { Theme = value };
+            _store.Save(_settings);
+            Raise(nameof(Theme));
+        }
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var host in Hosts)
+        {
+            await host.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public NodeSetup? FindSetup(Guid hostId, string installationId) =>
+        Array.Find(_settings.Nodes, node => node.HostId == hostId && node.InstallationId == installationId);
+
+    /// <inheritdoc/>
+    public void OnNodesChanged()
+    {
+        if (_isRanking)
+        {
+            return;
+        }
+
+        RankOrchestrators();
+        SaveNodes();
+        ShowTeam();
+    }
+
+    /// <inheritdoc/>
+    public void OnHostOnline()
+    {
+        ShareGrid();
+        ShowTeam();
+    }
+
+    /// <inheritdoc/>
+    public void Remove(HostViewModel host)
+    {
+        _ = Hosts.Remove(host);
+        _settings = _settings with
+        {
+            Hosts = Array.FindAll(_settings.Hosts, item => item.Id != host.Saved.Id),
+            Nodes = Array.FindAll(_settings.Nodes, item => item.HostId != host.Saved.Id),
+        };
+        OnNodesChanged();
+        ShareGrid();
+        _ = host.DisposeAsync().AsTask();
+    }
+
+    /// <summary>Shows the start page.</summary>
+    internal void StartNew() => Selected = null;
+
+    /// <summary>Lets a node lead, as the last one in line, or takes it out of the line.</summary>
+    /// <param name="node">The node.</param>
+    internal void ToggleOrchestrator(NodeViewModel node) => node.Rank = node.IsOrchestrator ? 0 : Orchestrators.Count + 1;
+
+    /// <summary>Stops the task that is shown.</summary>
+    internal void Stop()
+    {
+        if (Selected is { } thread)
+        {
+            _ = FindHost(thread.HostId)?.Link.CancelRun(thread.TaskId);
+        }
+    }
+
+    /// <summary>Gives the task to the first orchestrator that is ready.</summary>
+    internal void Send()
+    {
+        var prompt = Prompt.Trim();
+        if (prompt.Length == 0 || Selected?.IsActive == true)
+        {
+            return;
+        }
+
+        var line = ListOrchestrators();
+        if (line.Length == 0)
+        {
+            Error = "No orchestrator is ready. Choose one with the number button next to a node.";
+            return;
+        }
+
+        var host = FindHost(line[0].HostId)!;
+        if (!host.Link.StartTask(CreateRequest(prompt, line, Selected, out var summary)))
+        {
+            Error = $"{host.Name} was disconnected.";
+            return;
+        }
+
+        var thread = Follow(summary, host.Saved.Id, Selected);
+        thread.Leader = line[0];
+        thread.Main.SetNode($"{line[0].Name} on {host.Name}");
+        Selected = thread;
+        Error = string.Empty;
+        Prompt = string.Empty;
+    }
+
+    /// <summary>Pairs the host whose code was entered.</summary>
+    /// <returns>A task that ends when the host is paired or has refused.</returns>
+    internal async Task PairAsync()
+    {
+        if (!PairingTicket.TryParse(Ticket.Trim(), out var ticket))
+        {
+            PairingMessage = "This is not a pairing code. Run agentgrid-node pair on the other computer and paste the line it shows.";
+            return;
+        }
+
+        PairingMessage = "Pairing…";
+        try
+        {
+            using var deadline = new CancellationTokenSource(PairingTimeout);
+            var acceptance = await NodeConnector.PairAsync(ticket, deadline.Token);
+            Add(new(acceptance.Node.Id, acceptance.Node.Name, ticket.Host, ticket.Port, ticket.Fingerprint, acceptance.Token));
+            Ticket = string.Empty;
+            PairingMessage = $"{acceptance.Node.Name} was added.";
+        }
+        catch (OperationCanceledException)
+        {
+            PairingMessage = "The host did not answer. Check its address and firewall.";
+        }
+        catch (Exception exception) when (exception is IOException or System.Net.Sockets.SocketException or System.Security.Authentication.AuthenticationException or InvalidDataException)
+        {
+            PairingMessage = exception.Message;
+        }
+    }
+
+    /// <summary>Repeats the conversation for a leader that has not seen it.</summary>
+    /// <param name="thread">The conversation.</param>
+    /// <returns>The text.</returns>
+    private static string CreateHistory(ThreadViewModel thread)
+    {
+        var text = $"User: {thread.Prompt}\n\nAnswer: {thread.Main.GetAnswer()}";
+        return text.Length > MaxHistory ? text[^MaxHistory..] : text;
+    }
+
+    /// <summary>Creates the request for a task.</summary>
+    /// <param name="prompt">What the user asks for.</param>
+    /// <param name="line">The orchestrators.</param>
+    /// <param name="thread">The conversation it continues, or <see langword="null"/>.</param>
+    /// <param name="summary">Describes the task before its host does.</param>
+    /// <returns>The request.</returns>
+    private TaskRequest CreateRequest(string prompt, NodeProfile[] line, ThreadViewModel? thread, out RunSummary summary)
+    {
+        // Only the same agent can continue its own conversation. Another one gets the text of it.
+        var isSameLeader = thread?.Leader?.IsSameNode(line[0]) == true;
+        var session = isSameLeader ? thread!.Session : string.Empty;
+        var history = thread is null || isSameLeader ? string.Empty : CreateHistory(thread);
+        summary = new(Guid.NewGuid(), IsTask: true, 0, RunPhase.Queued, prompt);
+        return new(summary.RunId, prompt, line, ListWorkers(), session, history);
+    }
+
+    /// <summary>Creates a host.</summary>
+    /// <param name="saved">What the master remembers of it.</param>
+    /// <param name="isLocal">Whether the host is this machine.</param>
+    /// <returns>The host.</returns>
+    private HostViewModel CreateHost(SavedHost saved, bool isLocal) => new(saved, isLocal, _inbox, _sequencer, this);
+
+    /// <summary>Adds a paired host. One that is known is replaced.</summary>
+    /// <param name="saved">The host.</param>
+    private void Add(SavedHost saved)
+    {
+        if (FindHost(saved.Id) is { IsLocal: false } known)
+        {
+            _ = Hosts.Remove(known);
+            _ = known.DisposeAsync().AsTask();
+        }
+
+        _settings = _settings with { Hosts = [.. Array.FindAll(_settings.Hosts, host => host.Id != saved.Id), saved] };
+        _store.Save(_settings);
+        Hosts.Add(CreateHost(saved, isLocal: false));
+    }
+
+    /// <summary>Finds a host.</summary>
+    /// <param name="hostId">The host.</param>
+    /// <returns>The host, or <see langword="null"/>.</returns>
+    private HostViewModel? FindHost(Guid hostId)
+    {
+        foreach (var host in Hosts)
+        {
+            if (host.Saved.Id == hostId)
+            {
+                return host;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Lists all nodes.</summary>
+    /// <returns>The nodes.</returns>
+    private List<NodeViewModel> ListNodes()
+    {
+        var nodes = new List<NodeViewModel>();
+        foreach (var host in Hosts)
+        {
+            nodes.AddRange(host.Nodes);
+        }
+
+        return nodes;
+    }
+
+    /// <summary>Lists the orchestrators for a new task. The ones that are ready come first.</summary>
+    /// <returns>The orchestrators, or none when no one is ready.</returns>
+    private NodeProfile[] ListOrchestrators()
+    {
+        var ready = new List<NodeProfile>();
+        var others = new List<NodeProfile>();
+        foreach (var node in Orchestrators)
+        {
+            (node.IsReady ? ready : others).Add(node.ToProfile());
+        }
+
+        return ready.Count == 0 ? [] : [.. ready, .. others];
+    }
+
+    /// <summary>Lists the nodes orchestrators may give work to.</summary>
+    /// <returns>The nodes.</returns>
+    private NodeProfile[] ListWorkers()
+    {
+        var workers = new List<NodeProfile>();
+        foreach (var node in ListNodes())
+        {
+            if (node.IsWorker)
+            {
+                workers.Add(node.ToProfile());
+            }
+        }
+
+        return [.. workers];
+    }
+
+    /// <summary>Numbers the orchestrators from one. Without any, the first node that is ready leads.</summary>
+    private void RankOrchestrators()
+    {
+        var nodes = ListNodes();
+        var line = nodes.FindAll(static node => node.Rank != 0);
+        if (line.Count == 0 && nodes.Find(static node => node.IsReady) is { } first)
+        {
+            line.Add(first);
+        }
+
+        line.Sort(static (left, right) => left.Rank.CompareTo(right.Rank));
+        _isRanking = true;
+        Orchestrators.Clear();
+        for (var index = 0; index < line.Count; index++)
+        {
+            line[index].Rank = index + 1;
+            Orchestrators.Add(line[index]);
+        }
+
+        _isRanking = false;
+    }
+
+    /// <summary>Remembers how the grid uses the nodes. Nodes of hosts that are offline are kept.</summary>
+    private void SaveNodes()
+    {
+        var nodes = ListNodes().ConvertAll(static node => node.ToSetup());
+        foreach (var node in _settings.Nodes)
+        {
+            if (!nodes.Exists(item => item.HostId == node.HostId && item.InstallationId == node.InstallationId))
+            {
+                nodes.Add(node);
+            }
+        }
+
+        _settings = _settings with { Nodes = [.. nodes] };
+        _store.Save(_settings);
+    }
+
+    /// <summary>Shows who will work on the next task.</summary>
+    private void ShowTeam()
+    {
+        var leaders = new List<string>();
+        foreach (var node in Orchestrators)
+        {
+            leaders.Add($"{node.Name} on {FindHost(node.HostId)?.Name}");
+        }
+
+        var workers = ListWorkers().Length;
+        Team = leaders.Count == 0
+            ? "No orchestrator yet"
+            : $"Led by {string.Join(", then ", leaders)}. {workers} node{(workers == 1 ? string.Empty : "s")} can help.";
+    }
+
+    /// <summary>Introduces the hosts to each other.</summary>
+    private void ShareGrid()
+    {
+        var hosts = new List<GridHost>();
+        foreach (var host in Hosts)
+        {
+            hosts.Add(host.ToGridHost());
+        }
+
+        foreach (var host in Hosts)
+        {
+            _ = host.Link.SetGrid(GridPlanner.CreateFor(host.Saved.Id, hosts, _settings.Seed));
+        }
+    }
+
+    /// <summary>Handles an event of a host.</summary>
+    /// <param name="item">The event.</param>
+    private void OnEvent(FeedEvent item)
+    {
+        if (item.Value is RunSummary[] runs)
+        {
+            OnRuns(item.HostId, runs);
+        }
+        else if (_threads.TryGetValue(item.Lane.RunId, out var thread) && thread.HostId == item.HostId)
+        {
+            thread.Apply(item);
+        }
+    }
+
+    /// <summary>Follows the tasks of a host, also when they came from another host or an earlier start of this program.</summary>
+    /// <param name="hostId">The host.</param>
+    /// <param name="runs">Its runs and tasks.</param>
+    private void OnRuns(Guid hostId, RunSummary[] runs)
+    {
+        if (FindHost(hostId) is not { } host)
+        {
+            return;
+        }
+
+        foreach (var run in runs)
+        {
+            if (!run.IsTask)
+            {
+                continue;
+            }
+
+            if (!_threads.TryGetValue(run.RunId, out var thread))
+            {
+                _ = Follow(run, hostId, null);
+            }
+            else if (thread.HostId != hostId)
+            {
+                if (run.Epoch <= thread.Epoch || thread.TaskId != run.RunId)
+                {
+                    continue;
+                }
+
+                host.Feed.Reset(run.RunId);
+                thread.Restart(run, hostId);
+                thread.Main.SetNode(host.Name);
+            }
+
+            _ = host.Link.AttachRun(run.RunId, host.Feed.GetLast(run.RunId));
+        }
+    }
+
+    /// <summary>Shows a task.</summary>
+    /// <param name="summary">The task.</param>
+    /// <param name="hostId">The host that leads it.</param>
+    /// <param name="thread">The conversation it continues, or <see langword="null"/> for a new one.</param>
+    /// <returns>The conversation.</returns>
+    private ThreadViewModel Follow(RunSummary summary, Guid hostId, ThreadViewModel? thread)
+    {
+        if (thread is null)
+        {
+            thread = new(summary, hostId, Answer);
+            Threads.Insert(0, thread);
+        }
+        else
+        {
+            thread.Begin(summary, hostId);
+        }
+
+        _threads[summary.RunId] = thread;
+        return thread;
+    }
+
+    /// <summary>Sends the user's decision to the agent.</summary>
+    /// <param name="thread">The conversation.</param>
+    /// <param name="approval">The question.</param>
+    /// <param name="isAllowed">The decision.</param>
+    private void Answer(ThreadViewModel thread, ApprovalViewModel approval, bool isAllowed) =>
+        _ = FindHost(thread.HostId)?.Link.ResolveApproval(approval.Lane.Key.RunId, approval.Number, isAllowed);
+}

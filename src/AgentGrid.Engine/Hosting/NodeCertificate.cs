@@ -1,0 +1,41 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using AgentGrid.Core.Security;
+using AgentGrid.Engine.Settings;
+
+namespace AgentGrid.Engine.Hosting;
+
+/// <summary>Provides the certificate that identifies this node.</summary>
+internal static class NodeCertificate
+{
+    /// <summary>How long the certificate is valid. Masters pin it, so it outlives the installation.</summary>
+    private const int ValidYears = 20;
+
+    /// <summary>Loads the certificate and creates it on first use.</summary>
+    /// <param name="store">The node's folder.</param>
+    /// <returns>The certificate with its private key.</returns>
+    internal static X509Certificate2 Load(NodeStore store)
+    {
+        if (!File.Exists(store.CertificatePath))
+        {
+            PrivateFile.Write(store.CertificatePath, Create());
+        }
+
+        return X509CertificateLoader.LoadPkcs12FromFile(store.CertificatePath, null);
+    }
+
+    /// <summary>Creates a certificate.</summary>
+    /// <returns>The certificate and its private key as PKCS#12.</returns>
+    private static byte[] Create()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=AgentGrid Node", key, HashAlgorithmName.SHA256);
+        var now = TimeProvider.System.GetUtcNow();
+        using var certificate = request.CreateSelfSigned(now.AddDays(-1), now.AddYears(ValidYears));
+        return certificate.Export(X509ContentType.Pkcs12);
+    }
+}

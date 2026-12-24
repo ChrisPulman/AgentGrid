@@ -1,0 +1,192 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Globalization;
+using AgentGrid.Core;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Security;
+using AgentGrid.Engine.Hosting;
+using AgentGrid.Engine.Settings;
+using AgentGrid.Node.Service;
+
+namespace AgentGrid.Node;
+
+/// <summary>Implements the commands of the node program.</summary>
+internal static class NodeCommands
+{
+    /// <summary>The exit code of a command that is not known.</summary>
+    private const int UsageError = 2;
+
+    /// <summary>The help text.</summary>
+    private const string Help = """
+        AgentGrid node
+
+          setup                     Set the node up by answering a few questions. Run it again to change something.
+          run                       Run the node in this terminal.
+          install                   Install the node as a background service and start it.
+          uninstall                 Stop and remove the background service.
+          status                    Show the node's load and agents.
+          agent list                List the agents of this machine.
+          agent add <claude|codex> <name> [home=<folder>] [path=<file>] [NAME=value]
+                                    Add an agent, such as a second account with a settings folder of its own.
+          agent remove <name>       Remove an agent that was added.
+          agent disable <name>      Keep an agent of this machine out of the grid.
+          agent enable <name>       Use it again.
+          limit agents <number>     Set how many agents may run at the same time.
+          limit cpu <percent>       Set the processor load above which no agent starts.
+          limit memory <megabytes>  Set the memory that always stays free.
+          pair [address]            Create a one-time code that lets a master use this node.
+          masters                   List the masters that may use this node.
+          revoke <name>             Remove a master.
+          listen <address> [port]   Choose where masters can connect: 127.0.0.1 or 0.0.0.0.
+          allow <level>             Set the most access a master may ask for: ReadOnly, Supervised, AutoEdit or Full.
+
+        The node's own settings are in node.json. A master can tighten them but never loosen them.
+        """;
+
+    /// <summary>Runs a command.</summary>
+    /// <param name="args">The command and its options.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success.</returns>
+    internal static Task<int> RunAsync(string[] args, TextWriter output)
+    {
+        var command = args.Length > 0 ? args[0] : "help";
+        var value = args.Length > 1 ? args[1] : string.Empty;
+        return command switch
+        {
+            "run" => NodeRunner.RunAsync(output),
+            "service" => ServiceManager.RunServiceAsync(value),
+            "setup" => new SetupWizard(output, Console.In).RunAsync(),
+            "agent" => AgentCommand.RunAsync(value, args.AsMemory(Math.Min(args.Length, UsageError)), output),
+            "limit" => LimitAsync(value, args.Length > UsageError ? args[UsageError] : string.Empty, output),
+            "install" => ServiceManager.InstallAsync(output),
+            "uninstall" => ServiceManager.UninstallAsync(output),
+            "status" => StatusCommand.RunAsync(output),
+            "pair" => PairAsync(value, output),
+            "masters" => ListMastersAsync(output),
+            "revoke" => RevokeAsync(value, output),
+            "listen" => ListenAsync(value, args.Length > UsageError ? args[UsageError] : string.Empty, output),
+            "allow" => AllowAsync(value, output),
+            _ => ShowHelpAsync(command, output),
+        };
+    }
+
+    /// <summary>Shows the help text.</summary>
+    /// <param name="command">The command that was asked for.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero when help was asked for.</returns>
+    private static async Task<int> ShowHelpAsync(string command, TextWriter output)
+    {
+        await output.WriteLineAsync(Help).ConfigureAwait(false);
+        return command is "help" or "--help" or "-h" ? 0 : UsageError;
+    }
+
+    /// <summary>Creates a pairing code.</summary>
+    /// <param name="address">The address masters will use, or an empty string for this machine's name.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success.</returns>
+    private static async Task<int> PairAsync(string address, TextWriter output)
+    {
+        var store = new NodeStore(AgentGridPaths.Node);
+        var settings = store.LoadSettings();
+        var isLocal = settings.Address == NodeSettings.LoopbackAddress;
+        var ownAddress = isLocal ? NodeSettings.LoopbackAddress : Environment.MachineName;
+        var host = address.Length > 0 ? address : ownAddress;
+        var endpoint = NodeHost.ReadEndpoint(AgentGridPaths.Node);
+        var ticket = new PairingTicket(host, settings.Port, NodeAuthority.CreateOffer(store, TimeProvider.System), endpoint.Fingerprint);
+        await output.WriteLineAsync("Paste this line into Add host on the master. It works once, for 10 minutes:").ConfigureAwait(false);
+        await output.WriteLineAsync(ticket.ToString()).ConfigureAwait(false);
+        if (isLocal)
+        {
+            await output.WriteLineAsync("Only this machine can connect now. To allow others, run: agentgrid-node listen 0.0.0.0").ConfigureAwait(false);
+        }
+
+        return 0;
+    }
+
+    /// <summary>Lists the trusted masters.</summary>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success.</returns>
+    private static async Task<int> ListMastersAsync(TextWriter output)
+    {
+        foreach (var master in new NodeStore(AgentGridPaths.Node).LoadMasters())
+        {
+            await output.WriteLineAsync($"{master.Name}, paired {master.PairedAt.ToString("u", CultureInfo.InvariantCulture)}").ConfigureAwait(false);
+        }
+
+        return 0;
+    }
+
+    /// <summary>Removes a master.</summary>
+    /// <param name="name">The master's name.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero when a master was removed.</returns>
+    private static async Task<int> RevokeAsync(string name, TextWriter output)
+    {
+        var store = new NodeStore(AgentGridPaths.Node);
+        var masters = store.LoadMasters();
+        var kept = Array.FindAll(masters, master => !string.Equals(master.Name, name, StringComparison.OrdinalIgnoreCase));
+        store.SaveMasters(kept);
+        var removed = masters.Length - kept.Length;
+        await output.WriteLineAsync($"Removed {removed}.").ConfigureAwait(false);
+        return removed > 0 ? 0 : 1;
+    }
+
+    /// <summary>Changes where the node listens.</summary>
+    /// <param name="address">The address.</param>
+    /// <param name="port">The port, or an empty string to keep it.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success.</returns>
+    private static async Task<int> ListenAsync(string address, string port, TextWriter output)
+    {
+        var store = new NodeStore(AgentGridPaths.Node);
+        var settings = store.LoadSettings();
+        var number = settings.Port;
+        if (!System.Net.IPAddress.TryParse(address, out _) || (port.Length > 0 && !int.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out number)))
+        {
+            return await ShowHelpAsync(string.Empty, output).ConfigureAwait(false);
+        }
+
+        store.SaveSettings(settings with { Address = address, Port = number });
+        await output.WriteLineAsync($"The node will listen on {address}:{number} after it restarts.").ConfigureAwait(false);
+        return 0;
+    }
+
+    /// <summary>Changes one of the limits.</summary>
+    /// <param name="name">The limit.</param>
+    /// <param name="text">The new value.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success.</returns>
+    private static async Task<int> LimitAsync(string name, string text, TextWriter output)
+    {
+        var store = new NodeStore(AgentGridPaths.Node);
+        var settings = store.LoadSettings();
+        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) || SettingsEditor.SetLimit(settings, name, value) is not { } changed)
+        {
+            return await ShowHelpAsync(string.Empty, output).ConfigureAwait(false);
+        }
+
+        store.SaveSettings(changed);
+        await output.WriteLineAsync($"The limit for {name} is {value}.").ConfigureAwait(false);
+        return 0;
+    }
+
+    /// <summary>Changes the most access a master may ask for.</summary>
+    /// <param name="level">The level.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success.</returns>
+    private static async Task<int> AllowAsync(string level, TextWriter output)
+    {
+        if (!Enum.TryParse<PermissionLevel>(level, ignoreCase: true, out var permission) || !Enum.IsDefined(permission))
+        {
+            return await ShowHelpAsync(string.Empty, output).ConfigureAwait(false);
+        }
+
+        var store = new NodeStore(AgentGridPaths.Node);
+        var settings = store.LoadSettings();
+        store.SaveSettings(settings with { Limits = settings.Limits with { MaxPermission = permission } });
+        await output.WriteLineAsync($"Masters may ask for at most {permission} access.").ConfigureAwait(false);
+        return 0;
+    }
+}
