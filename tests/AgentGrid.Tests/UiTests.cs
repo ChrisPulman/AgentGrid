@@ -13,7 +13,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input.Platform;
-using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using ReactiveUI.Primitives;
 using ReactiveUI.Primitives.Concurrency;
@@ -24,9 +23,6 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class UiTests
 {
-    /// <summary>The variable that names a folder for pictures of the window.</summary>
-    private const string PictureVariable = "AGENTGRID_PICTURES";
-
     /// <summary>The name of the first host.</summary>
     private const string Studio = "Studio PC";
 
@@ -44,9 +40,6 @@ internal sealed class UiTests
 
     /// <summary>The task the tests use.</summary>
     private const string Task = $"Add a health check to the service\n{FakeDriver.PlanMark}{{\"tasks\":[{Api},{Docs}]}}\n";
-
-    /// <summary>How long bindings and layout may take.</summary>
-    private static readonly TimeSpan _settle = TimeSpan.FromMilliseconds(100);
 
     /// <summary>A task is planned, shared between two hosts and shown in both themes.</summary>
     /// <returns>The test.</returns>
@@ -66,7 +59,7 @@ internal sealed class UiTests
         var window = new MainWindow { DataContext = main };
         window.Show();
         await Wait.UntilAsync(() => main.Settings.Nodes.Count == main.Hosts.Count && main.Settings.Nodes[0].IsReady && main.Settings.Nodes[1].IsReady);
-        await SaveAsync(window, "start-light");
+        await Pictures.SaveAsync(window, "start-light");
 
         SetOrder(main);
         await Assert.That(main.Hosts[1].Nodes[0].Rank).IsEqualTo(main.Hosts.Count);
@@ -79,7 +72,7 @@ internal sealed class UiTests
         await Assert.That(thread.Lanes.Count).IsEqualTo(main.Hosts.Count + 1);
         await Assert.That(thread.Lanes[1].Place).Contains(Server);
         await Assert.That(thread.Lanes[1].GetAnswer()).Contains("GET /health");
-        await SaveAsync(window, "task-light");
+        await Pictures.SaveAsync(window, "task-light");
 
         var isDark = false;
         using var subscription = themes.IsDark.Subscribe(value => isDark = value);
@@ -87,7 +80,7 @@ internal sealed class UiTests
         main.Theme = ThemeChoice.Dark;
         await Assert.That(isDark).IsTrue();
         await Assert.That(window.ActualThemeVariant).IsEqualTo(ThemeVariant.Dark);
-        await SaveAsync(window, "task-dark");
+        await Pictures.SaveAsync(window, "task-dark");
         await Assert.That(store.Load().Theme).IsEqualTo(ThemeChoice.Dark);
         await Assert.That(store.Load().Nodes.Length).IsEqualTo(main.Hosts.Count);
         window.Close();
@@ -112,7 +105,7 @@ internal sealed class UiTests
         await main.SendAsync();
         var thread = main.Threads[0];
         await Wait.UntilAsync(() => thread.Approvals.Count == 1);
-        await SaveAsync(window, "approval-dark");
+        await Pictures.SaveAsync(window, "approval-dark");
         thread.Approvals[0].Allow();
         await Wait.UntilAsync(() => !thread.IsActive);
 
@@ -182,7 +175,7 @@ internal sealed class UiTests
         await Assert.That(project.Comparison).Contains(static line => line.IsAdded && line.Text == "+2");
         window.FindControl<TabControl>("Tabs")!.SelectedIndex = 1;
         project.Message = "Use digits";
-        await SaveAsync(window, "project-light");
+        await Pictures.SaveAsync(window, "project-light");
         project.Changes[^1].IsChosen = false;
         await project.CommitAsync();
         await Assert.That(project.Problem).IsEmpty();
@@ -200,7 +193,7 @@ internal sealed class UiTests
 
         await Wait.UntilAsync(() => project.Comparison.Length > 0);
         main.Theme = ThemeChoice.Dark;
-        await SaveAsync(window, "conflict-dark");
+        await Pictures.SaveAsync(window, "conflict-dark");
         project.SolveWithGrid();
         await Wait.UntilAsync(() => main.Threads is [{ IsActive: false }]);
         await Assert.That(node.Driver.Requests.ToArray()[0].WorkingDirectory).IsEqualTo(repository.Root);
@@ -243,7 +236,7 @@ internal sealed class UiTests
         await Assert.That(Array.ConvertAll([.. main.Composer.Attachments], static file => file.MediaType)).IsEquivalentTo(["application/octet-stream", "image/png"]);
         main.ShowTools();
         main.Composer.Tools[0].IsPicked = true;
-        await SaveAsync(window, "prompt-dark");
+        await Pictures.SaveAsync(window, "prompt-dark");
         await main.SendAsync();
         await Wait.UntilAsync(() => main.Threads is [{ IsActive: false }]);
         var request = node.Driver.Requests.ToArray()[0];
@@ -272,18 +265,18 @@ internal sealed class UiTests
         window.Show();
         var settings = main.Settings;
         await Wait.UntilAsync(() => settings.Nodes.Count == main.Hosts.Count && settings.Nodes[0].IsReady && settings.Nodes[1].IsReady);
-        await SaveAsync(window, "start-light");
+        await Pictures.SaveAsync(window, "start-light");
 
         // A node of the grid opens its settings.
         settings.Show(settings.Nodes[1]);
-        await SaveAsync(window, "settings-node-light");
+        await Pictures.SaveAsync(window, "settings-node-light");
         SetOrder(main);
         main.MoveUp(settings.Nodes[1]);
         await Assert.That(settings.Nodes[1].IsFirst).IsTrue();
         settings.Page = 1;
-        await SaveAsync(window, "settings-orchestrators-light");
+        await Pictures.SaveAsync(window, "settings-orchestrators-light");
         settings.ShowHosts();
-        await SaveAsync(window, "settings-computers-light");
+        await Pictures.SaveAsync(window, "settings-computers-light");
         await ConnectAsync(window, settings.Connect, north);
 
         // The owner's settings of this computer are saved in its own file, and the node uses them at once.
@@ -292,7 +285,7 @@ internal sealed class UiTests
         settings.Page++;
         settings.Page++;
         main.ThemeIndex = (int)ThemeChoice.Dark;
-        await SaveAsync(window, "settings-local-dark");
+        await Pictures.SaveAsync(window, "settings-local-dark");
         await Assert.That(window.ActualThemeVariant).IsEqualTo(ThemeVariant.Dark);
         settings.Agents!.Kind = AgentKind.Other;
         await settings.Agents.Registry.OpenAsync();
@@ -300,9 +293,9 @@ internal sealed class UiTests
         await Assert.That(settings.Agents.Registry.Items).HasSingleItem();
         settings.Agents.Registry.Search = string.Empty;
         window.Height = TallWindow;
-        await SaveAsync(window, "settings-registry-dark");
+        await Pictures.SaveAsync(window, "settings-registry-dark");
         settings.Close();
-        await SaveAsync(window, "start-dark");
+        await Pictures.SaveAsync(window, "start-dark");
         window.Close();
     });
 
@@ -314,20 +307,20 @@ internal sealed class UiTests
     private static async Task ConnectAsync(MainWindow window, ConnectViewModel steps, TestNode node)
     {
         steps.Open();
-        await SaveAsync(window, "connect-role-light");
+        await Pictures.SaveAsync(window, "connect-role-light");
         steps.IsHelper = true;
         await steps.NextAsync();
-        await SaveAsync(window, "connect-network-light");
+        await Pictures.SaveAsync(window, "connect-network-light");
         await steps.NextAsync();
         await steps.InstallAsync();
-        await SaveAsync(window, "connect-tailscale-light");
+        await Pictures.SaveAsync(window, "connect-tailscale-light");
         await steps.SignInAsync();
         await steps.NextAsync();
 
         // The test never opens a port to the network, so that the firewall has nothing to ask.
         await Assert.That(node.Store.LoadSettings().IsPrivate).IsTrue();
         node.Store.SaveSettings(node.Settings);
-        await SaveAsync(window, "connect-code-light");
+        await Pictures.SaveAsync(window, "connect-code-light");
         steps.Close();
     }
 
@@ -401,21 +394,5 @@ internal sealed class UiTests
         finder.Folder = repository.Root;
         await finder.UseFolderAsync();
         await Wait.UntilAsync(() => main.Projects.Selected.IsRepository);
-    }
-
-    /// <summary>Saves a picture of the window when a folder for pictures is set.</summary>
-    /// <param name="window">The window.</param>
-    /// <param name="name">The name of the picture.</param>
-    /// <returns>A task that ends when the picture is saved.</returns>
-    private static async Task SaveAsync(Window window, string name)
-    {
-        // Let bindings and layout finish.
-        await System.Threading.Tasks.Task.Delay(_settle);
-        using var picture = window.CaptureRenderedFrame();
-        await Assert.That(picture).IsNotNull();
-        if (Environment.GetEnvironmentVariable(PictureVariable) is { Length: > 0 } folder)
-        {
-            picture!.Save(Path.Combine(folder, $"{name}.png"), PngBitmapEncoderOptions.Default);
-        }
     }
 }

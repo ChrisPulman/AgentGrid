@@ -34,11 +34,17 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     /// <summary>Accepts connections.</summary>
     private volatile TcpListener _listener = new(IPAddress.Parse(node.Settings.Current.Address), node.Settings.Current.Port);
 
+    /// <summary>What could not be opened again, or <see langword="null"/> while the server listens.</summary>
+    private IPEndPoint? _closed;
+
     /// <summary>The number of callers that have not presented credentials.</summary>
     private int _strangers;
 
+    /// <summary>Gets a value indicating whether peers can connect.</summary>
+    public bool IsListening => _closed is null;
+
     /// <summary>Gets the port in use.</summary>
-    public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+    public int Port => (_closed ?? (IPEndPoint)_listener.LocalEndpoint).Port;
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -72,22 +78,31 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     /// <param name="address">The address.</param>
     internal void Listen(string address)
     {
-        var old = (IPEndPoint)_listener.LocalEndpoint;
-        if (!IPAddress.TryParse(address, out var wanted) || wanted.Equals(old.Address))
+        var current = _closed ?? (IPEndPoint)_listener.LocalEndpoint;
+        var next = IPAddress.TryParse(address, out var wanted) ? new IPEndPoint(wanted, current.Port) : current;
+        if (_closed is null && next.Equals(current))
         {
             return;
         }
 
-        _listener.Dispose();
-        try
+        // The old address stays open until the new one is, so that no other program can take the port in between.
+        var problem = Open(next);
+        if (_closed is null)
         {
-            _listener = Open(new(wanted, old.Port));
+            if (problem != SocketError.AddressAlreadyInUse)
+            {
+                return;
+            }
+
+            // Linux and macOS refuse "every address" while one of them is open.
+            _closed = current;
+            _listener.Dispose();
+            problem = Open(next);
         }
-        catch (SocketException exception)
+
+        if (problem != SocketError.Success)
         {
-            // This machine does not have the address, so the old one has to do.
-            System.Diagnostics.Debug.WriteLine(exception.Message);
-            _listener = Open(old);
+            _ = Open(current);
         }
     }
 
@@ -103,23 +118,27 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         }
     }
 
-    /// <summary>Opens a port.</summary>
+    /// <summary>Opens a port and closes the one before.</summary>
     /// <param name="endpoint">The address and the port.</param>
-    /// <returns>What accepts connections there.</returns>
-    /// <exception cref="SocketException">The port cannot be opened.</exception>
-    private static TcpListener Open(IPEndPoint endpoint)
+    /// <returns>Why it did not work.</returns>
+    private SocketError Open(IPEndPoint endpoint)
     {
         var listener = new TcpListener(endpoint);
         try
         {
             listener.Start();
-            return listener;
         }
-        catch
+        catch (SocketException exception)
         {
             listener.Dispose();
-            throw;
+            return exception.SocketErrorCode;
         }
+
+        var old = _listener;
+        _listener = listener;
+        _closed = null;
+        old.Dispose();
+        return SocketError.Success;
     }
 
     /// <summary>Serves one connection. A broken connection never affects the others.</summary>

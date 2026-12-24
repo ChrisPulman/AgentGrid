@@ -69,15 +69,21 @@ internal sealed class AgentCatalog(OwnerSettings settings, IAgentDriver[] driver
             _agents = agents;
             var known = _installations.Value;
             var results = new AgentInstallation[agents.Count];
-            var probes = new Task[agents.Count];
-            for (var index = 0; index < probes.Length; index++)
+            for (var index = 0; index < results.Length; index++)
             {
                 var agent = agents[index];
                 results[index] = Array.Find(known, item => item.Id == agent.Id && item.IsUsable) ?? Describe(agent, AgentInstallation.Checking);
-                probes[index] = ProbeAsync(agent, results, index, cancellationToken);
             }
 
             Publish(results);
+
+            // An agent can answer at once and publish the whole list, so the list is complete before the first question.
+            var probes = new Task[results.Length];
+            for (var index = 0; index < probes.Length; index++)
+            {
+                probes[index] = ProbeAsync(agents[index], results, index, cancellationToken);
+            }
+
             await Task.WhenAll(probes).ConfigureAwait(false);
         }
         finally

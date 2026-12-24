@@ -10,12 +10,23 @@ AgentGrid finds these agents by itself when they are installed for the user that
 | Grok Build | `grok` | `grok` | `grok login` |
 | OpenCode | `opencode` | `opencode` | `opencode auth login` |
 | Google Antigravity | `antigravity` | `agy` | `agy acp --login` |
-| Muse Code | `muse` | `muse` | `muse login` |
+| Muse Code | `muse` | `muse` | `muse`, then `/login` |
 | Pi | `pi` | `pi` | `pi auth login <provider>` |
 | fx | `fx` | `fx` (Linux and macOS only) | `fx login` |
 | Kiro | `kiro` | `kiro-cli` | `kiro-cli login` |
 
 Claude Code, Codex and Pi have a driver of their own. The others speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP).
+
+## Install an agent
+
+**Install agents…** in **Settings** lists the agents from this table that a computer does not have. On the command line:
+
+```text
+agentgrid-node agent install
+agentgrid-node agent install codex
+```
+
+AgentGrid runs the installer that the maker publishes. On Windows, Claude Code, Codex and GitHub Copilot come from WinGet, and the others from their maker's script. OpenCode, fx and Kiro have no installer for Windows. Installing means that you accept the maker's terms. AgentGrid never changes an agent that is already there, and you sign in yourself.
 
 ## Add an agent
 
@@ -62,7 +73,9 @@ An agent that changes the project without asking, although it has to ask, is sto
 
 ## Connect hosts
 
-A host that accepts other computers needs TCP port 47821 open in its firewall. On Linux with firewalld:
+[Connect another computer](../README.md#connect-another-computer) explains the steps. With Tailscale no port has to be opened.
+
+In a local network without Tailscale, a host needs TCP port 47821 open in its firewall. On Windows, `agentgrid-node install` adds the rule. On Linux with firewalld:
 
 ```text
 sudo firewall-cmd --permanent --add-port=47821/tcp

@@ -16,8 +16,10 @@ internal static class AgentGridPaths
         get
         {
             var configured = Environment.GetEnvironmentVariable(HomeVariable);
+
+            // A new Linux account lacks this folder. Without the option its path is empty, and the state would land in the current folder.
             return string.IsNullOrWhiteSpace(configured)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AgentGrid")
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "AgentGrid")
                 : Path.GetFullPath(configured);
         }
     }

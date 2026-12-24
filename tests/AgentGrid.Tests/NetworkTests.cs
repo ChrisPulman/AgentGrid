@@ -4,7 +4,6 @@
 
 using System.Net;
 using System.Net.Sockets;
-using System.Runtime.CompilerServices;
 using AgentGrid.App.ViewModels;
 using AgentGrid.Core.Security;
 using AgentGrid.Engine.Hosting;
@@ -70,15 +69,22 @@ internal sealed class NetworkTests
         await master.ReadyAsync();
         node.Store.SaveSettings(node.Settings with { Address = "203.0.113.7" });
         await Task.Delay(_settling);
-        await ConnectAsync(IPAddress.Loopback, node.Endpoint.Port);
+        await Assert.That(CanConnect(IPAddress.Loopback, node.Endpoint.Port)).IsTrue();
 
         // Only Windows and Linux have more than one address for themselves.
         if (!OperatingSystem.IsMacOS())
         {
             var second = IPAddress.Parse("127.0.0.2");
             node.Store.SaveSettings(node.Settings with { Address = second.ToString() });
-            await Task.Delay(_settling);
-            await ConnectAsync(second, node.Endpoint.Port);
+            await Wait.UntilAsync(() => CanConnect(second, node.Endpoint.Port));
+            await Assert.That(CanConnect(IPAddress.Loopback, node.Endpoint.Port)).IsFalse();
+        }
+
+        // Other systems may ask whether the test may be reached from outside.
+        if (OperatingSystem.IsLinux())
+        {
+            node.Store.SaveSettings(node.Settings with { Address = IPAddress.Any.ToString() });
+            await Wait.UntilAsync(() => CanConnect(IPAddress.Loopback, node.Endpoint.Port));
         }
 
         await Assert.That(master.State.State).IsEqualTo(AgentGrid.Core.Client.LinkState.Online);
@@ -133,15 +139,21 @@ internal sealed class NetworkTests
         await Assert.That(steps.IsOpen).IsFalse();
     }
 
-    /// <summary>Checks that something accepts connections.</summary>
+    /// <summary>Finds out whether a port is open.</summary>
     /// <param name="address">The address.</param>
-    /// <param name="port">The port.</param>
-    /// <returns>A task that fails when nothing does.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static async Task ConnectAsync(IPAddress address, int port)
+    /// <param name="port">Its port.</param>
+    /// <returns><see langword="true"/> when something listens there.</returns>
+    private static bool CanConnect(IPAddress address, int port)
     {
         using var client = new TcpClient(address.AddressFamily);
-        await client.ConnectAsync(address, port);
-        await Assert.That(client.Connected).IsTrue();
+        try
+        {
+            client.Connect(address, port);
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
     }
 }

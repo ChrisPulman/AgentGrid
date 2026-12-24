@@ -124,7 +124,7 @@ internal sealed class SystemStartup : IStartup
     /// <returns>The file.</returns>
     private static string FindEntry() => OperatingSystem.IsMacOS()
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "LaunchAgents", "com.chrispulman.agentgrid.plist")
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "autostart", "agentgrid.desktop");
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), "autostart", "agentgrid.desktop");
 
     /// <summary>Checks whether Windows opens this program.</summary>
     /// <returns>Whether it does.</returns>

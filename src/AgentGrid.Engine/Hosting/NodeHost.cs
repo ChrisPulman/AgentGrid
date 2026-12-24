@@ -254,6 +254,10 @@ internal sealed class NodeHost : IAsyncDisposable
                 _server.Listen(_services.Settings.Current.Address);
                 _ = _services.Catalog.RefreshAsync(_stop.Token);
             }
+            else if (!_server.IsListening)
+            {
+                _server.Listen(_services.Settings.Current.Address);
+            }
 
             seconds++;
             if (seconds % ReportInterval != 0)

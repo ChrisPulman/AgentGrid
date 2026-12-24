@@ -234,7 +234,8 @@ internal sealed class ConnectViewModel(ITailnet tailnet, string folder, Action o
         (IsReady, Message) = (false, message);
         try
         {
-            await work(new Progress<Uri>(link => Link = link), stop.Token);
+            // The address can arrive after the sign-in, when nobody needs it any more.
+            await work(new Progress<Uri>(link => Link = IsReady ? null : link), stop.Token);
             SetStatus(await tailnet.ReadAsync(stop.Token));
             Message = _status.Describe();
         }
