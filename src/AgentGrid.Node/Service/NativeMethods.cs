@@ -26,6 +26,9 @@ internal static partial class NativeMethods
     /// <summary>The library with profile calls.</summary>
     private const string Profiles = "userenv.dll";
 
+    /// <summary>The library that signs users in.</summary>
+    private const string Authority = "secur32.dll";
+
     /// <summary>Gets the token of the user signed in to a session.</summary>
     /// <param name="session">The session.</param>
     /// <param name="token">The token.</param>
@@ -70,6 +73,94 @@ internal static partial class NativeMethods
     [LibraryImport(Profiles, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool CreateEnvironmentBlock(out nint environment, SafeAccessTokenHandle token, [MarshalAs(UnmanagedType.Bool)] bool inherit);
+
+    /// <summary>Loads a user's profile.</summary>
+    /// <param name="token">The user's token.</param>
+    /// <param name="profile">The first field of the description of the profile.</param>
+    /// <returns>Whether the call succeeded.</returns>
+    [LibraryImport(Profiles, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool LoadUserProfileW(SafeAccessTokenHandle token, ref nint profile);
+
+    /// <summary>Lets go of a user's profile.</summary>
+    /// <param name="token">The user's token.</param>
+    /// <param name="settings">The opened settings from the description of the profile.</param>
+    /// <returns>Whether the call succeeded.</returns>
+    [LibraryImport(Profiles, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool UnloadUserProfile(SafeAccessTokenHandle token, SafeRegistryHandle settings);
+
+    /// <summary>Reads something about a token.</summary>
+    /// <param name="token">The token.</param>
+    /// <param name="kind">What to read.</param>
+    /// <param name="value">The answer.</param>
+    /// <param name="size">The size of the answer.</param>
+    /// <param name="needed">The size that is needed.</param>
+    /// <returns>Whether the call succeeded.</returns>
+    [LibraryImport(Security, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetTokenInformation(SafeAccessTokenHandle token, int kind, out nint value, int size, out int needed);
+
+    /// <summary>Connects to the part of Windows that signs users in.</summary>
+    /// <param name="name">The first field of the name of this program.</param>
+    /// <param name="authority">The connection.</param>
+    /// <param name="mode">Not used.</param>
+    /// <returns>Zero on success.</returns>
+    [LibraryImport(Authority)]
+    internal static partial int LsaRegisterLogonProcess(ref nint name, out nint authority, out uint mode);
+
+    /// <summary>Closes the connection.</summary>
+    /// <param name="authority">The connection.</param>
+    /// <returns>Zero on success.</returns>
+    [LibraryImport(Authority)]
+    internal static partial int LsaDeregisterLogonProcess(nint authority);
+
+    /// <summary>Finds the number of a way to check users.</summary>
+    /// <param name="authority">The connection.</param>
+    /// <param name="name">The first field of its name.</param>
+    /// <param name="package">Its number.</param>
+    /// <returns>Zero on success.</returns>
+    [LibraryImport(Authority)]
+    internal static partial int LsaLookupAuthenticationPackage(nint authority, ref nint name, out uint package);
+
+    /// <summary>Signs a user in.</summary>
+    /// <param name="authority">The connection.</param>
+    /// <param name="origin">The first field of the name of who asks.</param>
+    /// <param name="logonType">The kind of session.</param>
+    /// <param name="package">The number of the way to check the user.</param>
+    /// <param name="request">Names the user.</param>
+    /// <param name="length">The length of the request in bytes.</param>
+    /// <param name="groups">Zero for the user's own groups.</param>
+    /// <param name="source">The first field of the name of this program.</param>
+    /// <param name="answer">What the package says about the user.</param>
+    /// <param name="answerLength">The length of the answer.</param>
+    /// <param name="logonId">The number of the session.</param>
+    /// <param name="token">The user's token.</param>
+    /// <param name="quotas">The first field of the limits of the session.</param>
+    /// <param name="reason">Why the user is refused.</param>
+    /// <returns>Zero on success.</returns>
+    [LibraryImport(Authority)]
+    internal static partial int LsaLogonUser(
+        nint authority,
+        ref nint origin,
+        int logonType,
+        uint package,
+        nint request,
+        int length,
+        nint groups,
+        ref ulong source,
+        out nint answer,
+        out uint answerLength,
+        out long logonId,
+        out SafeAccessTokenHandle token,
+        ref ulong quotas,
+        out int reason);
+
+    /// <summary>Frees what a package says about a user.</summary>
+    /// <param name="answer">The answer.</param>
+    /// <returns>Zero on success.</returns>
+    [LibraryImport(Authority)]
+    internal static partial int LsaFreeReturnBuffer(nint answer);
 
     /// <summary>Frees environment variables.</summary>
     /// <param name="environment">The variables.</param>

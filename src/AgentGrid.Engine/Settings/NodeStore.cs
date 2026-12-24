@@ -109,7 +109,7 @@ internal sealed class NodeStore(string folder)
 
     /// <summary>Loads what each master said about the other hosts.</summary>
     /// <returns>The hosts by master.</returns>
-    internal Dictionary<string, GridMember[]> LoadGrids() => Load(GridPath, EngineJsonContext.Default.DictionaryStringGridMemberArray) ?? [];
+    internal Dictionary<string, GridMember[]> LoadGrids() => LoadOrSetAside(GridPath, EngineJsonContext.Default.DictionaryStringGridMemberArray) ?? [];
 
     /// <summary>Saves what each master said about the other hosts.</summary>
     /// <param name="grids">The hosts by master.</param>
@@ -122,9 +122,9 @@ internal sealed class NodeStore(string folder)
     {
         PrivateFile.CreateFolder(TasksPath);
         var tasks = new List<TaskState>();
-        foreach (var path in Directory.EnumerateFiles(TasksPath, "*.json"))
+        foreach (var path in Directory.GetFiles(TasksPath, "*.json"))
         {
-            if (Load(path, EngineJsonContext.Default.TaskState) is { } task)
+            if (LoadOrSetAside(path, EngineJsonContext.Default.TaskState) is { } task)
             {
                 tasks.Add(task);
             }
@@ -156,6 +156,26 @@ internal sealed class NodeStore(string folder)
         var token = Secrets.CreateToken();
         PrivateFile.Write(LocalTokenPath, System.Text.Encoding.UTF8.GetBytes(token));
         return token;
+    }
+
+    /// <summary>Reads a file the node can do without. A damaged one is set aside, so that the node starts after a power cut.</summary>
+    /// <typeparam name="T">The kind of content.</typeparam>
+    /// <param name="path">The file to read.</param>
+    /// <param name="type">Describes what it holds.</param>
+    /// <returns>The content, or <see langword="null"/> when there is none that can be read.</returns>
+    private static T? LoadOrSetAside<T>(string path, JsonTypeInfo<T> type)
+        where T : class
+    {
+        try
+        {
+            return Load(path, type);
+        }
+        catch (InvalidDataException exception)
+        {
+            System.Diagnostics.Debug.WriteLine(exception.Message);
+            File.Move(path, $"{path}.damaged", overwrite: true);
+            return null;
+        }
     }
 
     /// <summary>Reads a file.</summary>

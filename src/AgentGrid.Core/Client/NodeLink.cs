@@ -58,6 +58,9 @@ internal sealed class NodeLink(
     /// <summary>The sender of the current connection.</summary>
     private volatile FrameSender? _sender;
 
+    /// <summary>The addresses the node had last. They change when a router or a network gives it another one.</summary>
+    private string[] _addresses = [];
+
     /// <summary>The loop that keeps the link alive.</summary>
     private Task _loop = Task.CompletedTask;
 
@@ -252,7 +255,7 @@ internal sealed class NodeLink(
             try
             {
                 AnnounceAttempt();
-                await using var link = await NodeConnector.ConnectAsync(endpoint, _stop.Token).ConfigureAwait(false);
+                await using var link = await NodeConnector.ConnectAsync(endpoint.With(_addresses), _stop.Token).ConfigureAwait(false);
                 delay = 1;
                 await ServeAsync(link).ConfigureAwait(false);
             }
@@ -296,6 +299,7 @@ internal sealed class NodeLink(
         try
         {
             _sender = link.Sender;
+            _addresses = link.Acceptance.Node.Addresses;
             _identity.Value = link.Acceptance.Node;
             _link.Value = new(LinkState.Online, string.Empty);
             ending.CancelAfter(SilenceLimit);

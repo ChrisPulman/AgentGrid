@@ -57,6 +57,7 @@ jobs:
 
       - name: Install, update and remove
         if: runner.os == 'Windows'
+        shell: bash
         run: |
           dotnet run build/package.cs win-x64 0.0.1 artifacts/older
           dotnet run build/package.cs win-x64 0.0.2 artifacts/newer

@@ -13,4 +13,22 @@ internal sealed record NodeEndpoint(
     string[] Hosts,
     int Port,
     string Fingerprint,
-    string Token);
+    string Token)
+{
+    /// <summary>Adds addresses to try after the ones that are known already.</summary>
+    /// <param name="hosts">What the host says about its addresses.</param>
+    /// <returns>The endpoint with every address once.</returns>
+    internal NodeEndpoint With(string[] hosts)
+    {
+        List<string> all = [.. Hosts];
+        foreach (var host in hosts)
+        {
+            if (!all.Contains(host))
+            {
+                all.Add(host);
+            }
+        }
+
+        return this with { Hosts = [.. all] };
+    }
+}

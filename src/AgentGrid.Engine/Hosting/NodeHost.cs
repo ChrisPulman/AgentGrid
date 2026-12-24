@@ -94,6 +94,9 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <summary>Gets the address and token for programs of the same user on this machine.</summary>
     public NodeEndpoint Endpoint { get; private set; }
 
+    /// <summary>Gets a value indicating whether no agent works or waits.</summary>
+    public bool IsIdle => _services.Scheduler.IsIdle;
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {

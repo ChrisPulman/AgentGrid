@@ -198,6 +198,14 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     }
 
     /// <inheritdoc/>
+    public void Save(SavedHost saved)
+    {
+        // The host on this machine is not in the list, because it is always found.
+        _settings = _settings with { Hosts = Array.ConvertAll(_settings.Hosts, host => host.Id == saved.Id ? saved : host) };
+        _store.Save(_settings);
+    }
+
+    /// <inheritdoc/>
     public void Remove(HostViewModel host)
     {
         _ = Hosts.Remove(host);

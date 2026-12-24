@@ -96,7 +96,7 @@ internal sealed class FileStore(string folder, TimeProvider timeProvider)
             throw new InvalidDataException("The file was damaged on its way.");
         }
 
-        File.Move(part, target, overwrite: true);
+        Keep(part, target);
     }
 
     /// <summary>Reads a part of a file.</summary>
@@ -126,7 +126,7 @@ internal sealed class FileStore(string folder, TimeProvider timeProvider)
     internal async Task<string> AddAsync(string path, CancellationToken cancellationToken)
     {
         var hash = await HashAsync(path, cancellationToken).ConfigureAwait(false);
-        File.Move(path, GetPath(hash), overwrite: true);
+        Keep(path, GetPath(hash));
         return hash;
     }
 
@@ -165,6 +165,19 @@ internal sealed class FileStore(string folder, TimeProvider timeProvider)
                 file.Delete();
             }
         }
+    }
+
+    /// <summary>Gives a complete file its name. The name promises the content, so the content is on the disk first, even after a power cut.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="target">Its new place.</param>
+    private static void Keep(string path, string target)
+    {
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+        {
+            stream.Flush(flushToDisk: true);
+        }
+
+        File.Move(path, target, overwrite: true);
     }
 
     /// <summary>Computes the hash of a file.</summary>

@@ -5,5 +5,7 @@
     <DefineConstants>ProductVersion=$(ProductVersion);Programs=$(Programs)</DefineConstants>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <DebugType>none</DebugType>
+    <!-- WiX does not notice a changed version, so each version is built in a folder of its own. -->
+    <IntermediateOutputPath>obj\$(Platform)\$(ProductVersion)\</IntermediateOutputPath>
   </PropertyGroup>
 </Project>

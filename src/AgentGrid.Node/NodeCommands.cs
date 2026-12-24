@@ -58,7 +58,7 @@ internal static class NodeCommands
         var value = args.Length > 1 ? args[1] : string.Empty;
         return command switch
         {
-            "run" => NodeRunner.RunAsync(output),
+            "run" => NodeRunner.RunAsync(value == NodeRunner.Away, output),
             "service" => ServiceManager.RunServiceAsync(value),
             "setup" => new SetupWizard(output, Console.In).RunAsync(),
             "agent" => AgentCommand.RunAsync(value, args.AsMemory(Math.Min(args.Length, UsageError)), output),

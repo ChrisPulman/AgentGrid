@@ -142,7 +142,10 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
 
         ending.CancelAfter(Timeout.InfiniteTimeSpan);
         reader.MaxPayload = ProtocolLimits.MaxPayload;
-        sender.Send(MessageKind.Welcome, new Acceptance(node.Identity, token), WireCodec.WriteAcceptance);
+
+        // The addresses may have changed since the start, or the network was not there yet.
+        var identity = node.Identity with { Addresses = HostAddresses.Find(((IPEndPoint)_listener.LocalEndpoint).Address.ToString()) };
+        sender.Send(MessageKind.Welcome, new Acceptance(identity, token), WireCodec.WriteAcceptance);
         await ServePeerAsync(access, reader, sender, ending).ConfigureAwait(false);
     }
 

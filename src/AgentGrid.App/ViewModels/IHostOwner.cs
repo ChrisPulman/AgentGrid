@@ -21,6 +21,10 @@ internal interface IHostOwner
     /// <summary>Handles a host that was connected.</summary>
     void OnHostOnline();
 
+    /// <summary>Remembers where a host is now.</summary>
+    /// <param name="saved">The host.</param>
+    void Save(SavedHost saved);
+
     /// <summary>Removes a host.</summary>
     /// <param name="host">The host.</param>
     void Remove(HostViewModel host);

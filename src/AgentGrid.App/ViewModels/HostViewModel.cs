@@ -52,7 +52,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         Name = saved.Name;
         _owner = owner;
         Feed = new(saved.Id, inbox);
-        _link = new(new([saved.Address], saved.Port, saved.Fingerprint, saved.Token), Feed, TimeProvider.System);
+        _link = new(saved.ToEndpoint(), Feed, TimeProvider.System);
         _subscriptions = new(
             _link.Identity.WitnessOn(sequencer).Subscribe(OnIdentity),
             _link.Limits.WitnessOn(sequencer).Subscribe(OnLimits),
@@ -63,7 +63,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     }
 
     /// <summary>Gets what the master remembers of the host.</summary>
-    public SavedHost Saved { get; }
+    public SavedHost Saved { get; private set; }
 
     /// <summary>Gets a value indicating whether the host is this machine.</summary>
     public bool IsLocal { get; }
@@ -167,6 +167,14 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         {
             node.HostName = Name;
         }
+
+        if (Saved.Addresses.AsSpan().SequenceEqual(identity.Addresses))
+        {
+            return;
+        }
+
+        Saved = Saved with { Addresses = identity.Addresses };
+        _owner.Save(Saved);
     }
 
     /// <summary>Shows the limits in force.</summary>

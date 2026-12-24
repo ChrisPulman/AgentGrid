@@ -191,11 +191,20 @@ Use the published native node for `install`. Place it in its permanent location 
 
 | System | Installation and lifetime | Restart / inspect |
 | --- | --- | --- |
-| Windows | Run `agentgrid-node install` in an administrator terminal for the intended user. Installs **AgentGridNode**, copies the executable to `%ProgramFiles%\AgentGrid`, and runs the node in that user's session. The user must be signed in; locking the screen is fine. | Elevated PowerShell: `Restart-Service AgentGridNode`; `Get-Service AgentGridNode`. |
+| Windows | Run `agentgrid-node install` in an administrator terminal for the intended user. Installs **AgentGridNode**, copies the executable to `%ProgramFiles%\AgentGrid`, and runs the node as that user from the start of Windows, also before the user signs in. | Elevated PowerShell: `Restart-Service AgentGridNode`; `Get-Service AgentGridNode`. |
 | Linux | Run `agentgrid-node install` as the intended user. Creates `~/.config/systemd/user/agentgrid-node.service` and attempts `loginctl enable-linger` so it survives sign-out. If that fails, installation reports that sign-out will stop it. | `systemctl --user restart agentgrid-node`; `systemctl --user status agentgrid-node`; `journalctl --user -u agentgrid-node`. |
-| macOS | Run `agentgrid-node install` as the signed-in user. Creates `~/Library/LaunchAgents/com.chrispulman.agentgrid.node.plist`. Runs while that user is signed in. | `launchctl print gui/$(id -u)/com.chrispulman.agentgrid.node`; run `agentgrid-node install` again to reload it. |
+| macOS | Run `agentgrid-node install` as the signed-in user. Creates `~/Library/LaunchAgents/com.chrispulman.agentgrid.node.plist`. Runs while that user is signed in, because agents keep their sign-ins in a store that macOS opens at sign-in. | `launchctl print gui/$(id -u)/com.chrispulman.agentgrid.node`; run `agentgrid-node install` again to reload it. |
 
 To update, publish or obtain the new native programs, replace the executable in its deployment folder and run `install` again. On Windows, run the new executable elevated so it updates the protected service copy. Linux/macOS installation captures the terminal's `PATH`; reinstall after changing agent executable locations. `uninstall` keeps AgentGrid settings and account configuration.
+
+### After a lost connection, a restart or a power cut
+
+- A master and the hosts look for each other again by themselves, at least every 30 seconds. A host that got another address from the router is found by its other addresses or its name.
+- Work on a host goes on while the master is away, and the master gets what it missed. An orchestrator continues its task after a restart. A sub-task that a restarted host lost goes to a node again.
+- On Windows, some Git and agent sign-ins only open once the user has signed in. The node moves into the user's session after the sign-in, as soon as it is idle. A Microsoft Entra account has to sign in before the node starts.
+- On a Mac, turn on automatic sign-in if the node must come back without you. macOS offers that only without FileVault.
+- Let the computer start when the power returns. On a PC this is a setting of the firmware, often called *Restore on AC power loss*. On a Mac it is **Start up automatically after a power failure**.
+- A sleeping computer cannot work, so turn sleep off on hosts.
 
 ## State and configuration
 

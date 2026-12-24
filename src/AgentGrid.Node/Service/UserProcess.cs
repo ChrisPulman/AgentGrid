@@ -56,14 +56,22 @@ internal sealed class UserProcess : IDisposable
     /// <summary>The process.</summary>
     private readonly SafeProcessHandle _process;
 
+    /// <summary>The user the process runs for, when the user is not signed in.</summary>
+    private readonly UserLogon? _user;
+
     /// <summary>Initializes a new instance of the <see cref="UserProcess"/> class.</summary>
     /// <param name="job">The job.</param>
     /// <param name="process">The process.</param>
-    private UserProcess(SafeFileHandle job, SafeProcessHandle process)
+    /// <param name="user">The user to let go at the end, or <see langword="null"/>.</param>
+    private UserProcess(SafeFileHandle job, SafeProcessHandle process, UserLogon? user)
     {
         _job = job;
         _process = process;
+        _user = user;
     }
+
+    /// <summary>Gets a value indicating whether the process runs without its user.</summary>
+    public bool IsAway => _user is not null;
 
     /// <summary>Gets a value indicating whether the process has ended.</summary>
     public bool HasExited => NativeMethods.WaitForSingleObject(_process, 0) == 0;
@@ -73,6 +81,7 @@ internal sealed class UserProcess : IDisposable
     {
         _job.Dispose();
         _process.Dispose();
+        _user?.Dispose();
     }
 
     /// <summary>Starts a process in a user's session.</summary>
@@ -82,7 +91,41 @@ internal sealed class UserProcess : IDisposable
     internal static UserProcess? TryStart(string userSid, string command)
     {
         using var token = FindToken(userSid);
-        return token is null ? null : Start(token, command);
+        return token is null ? null : Start(token, command, "winsta0\\default", null);
+    }
+
+    /// <summary>Starts a process for a user who is not signed in.</summary>
+    /// <param name="userSid">The user.</param>
+    /// <param name="command">The command line.</param>
+    /// <returns>The process, or <see langword="null"/> when Windows does not allow it for this user.</returns>
+    internal static UserProcess? TryStartAway(string userSid, string command)
+    {
+        var user = UserLogon.TryCreate(userSid);
+        if (user is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            // Without a name, Windows creates a desktop nobody sees.
+            return Start(user.Token, command, string.Empty, user);
+        }
+        catch (Win32Exception exception)
+        {
+            System.Diagnostics.Debug.WriteLine(exception.Message);
+            user.Dispose();
+            return null;
+        }
+    }
+
+    /// <summary>Checks whether a user is signed in.</summary>
+    /// <param name="userSid">The user.</param>
+    /// <returns>Whether there is a session.</returns>
+    internal static bool IsSignedIn(string userSid)
+    {
+        using var token = FindToken(userSid);
+        return token is not null;
     }
 
     /// <summary>Finds the token of a signed-in user.</summary>
@@ -147,9 +190,11 @@ internal sealed class UserProcess : IDisposable
     /// <summary>Starts a process with a user's token.</summary>
     /// <param name="token">The token.</param>
     /// <param name="command">The command line.</param>
+    /// <param name="desktop">The desktop.</param>
+    /// <param name="user">The user to let go at the end, or <see langword="null"/>.</param>
     /// <returns>The process.</returns>
     /// <exception cref="Win32Exception">Windows refused.</exception>
-    private static UserProcess Start(SafeAccessTokenHandle token, string command)
+    private static UserProcess Start(SafeAccessTokenHandle token, string command, string desktop, UserLogon? user)
     {
         if (!NativeMethods.DuplicateTokenEx(token, MaximumAllowed, 0, SecurityIdentification, PrimaryToken, out var primary))
         {
@@ -166,7 +211,7 @@ internal sealed class UserProcess : IDisposable
             var job = CreateJob();
             try
             {
-                return Start(primary, command, environment, job);
+                return new(job, Start(primary, command, desktop, environment, job), user);
             }
             catch
             {
@@ -183,16 +228,17 @@ internal sealed class UserProcess : IDisposable
     /// <summary>Starts a process inside a job.</summary>
     /// <param name="token">The user's token.</param>
     /// <param name="command">The command line.</param>
+    /// <param name="desktop">The desktop.</param>
     /// <param name="environment">The user's environment.</param>
     /// <param name="job">The job.</param>
     /// <returns>The process.</returns>
     /// <exception cref="Win32Exception">Windows refused.</exception>
-    private static UserProcess Start(SafeAccessTokenHandle token, string command, nint environment, SafeFileHandle job)
+    private static SafeProcessHandle Start(SafeAccessTokenHandle token, string command, string desktop, nint environment, SafeFileHandle job)
     {
         Span<nint> startup = stackalloc nint[StartupFields];
         startup.Clear();
         startup[0] = StartupFields * nint.Size;
-        startup[DesktopField] = Marshal.StringToHGlobalUni("winsta0\\default");
+        startup[DesktopField] = Marshal.StringToHGlobalUni(desktop);
         Span<nint> information = stackalloc nint[InformationFields];
         information.Clear();
         var line = $"{command}\0".ToCharArray();
@@ -222,7 +268,7 @@ internal sealed class UserProcess : IDisposable
         // The process is suspended until it is in the job, so it can never outlive the service.
         if (NativeMethods.AssignProcessToJobObject(job, process) && NativeMethods.ResumeThread(thread) != uint.MaxValue)
         {
-            return new(job, process);
+            return process;
         }
 
         var error = new Win32Exception();

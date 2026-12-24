@@ -38,7 +38,7 @@ internal static class WindowsServiceInstaller
         await CommandLine.RunAsync(Tool, "description", ServiceName, "Runs AI agents for AgentGrid masters.").ConfigureAwait(false);
         await CommandLine.RunAsync(Tool, "failure", ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000").ConfigureAwait(false);
         await CommandLine.RunAsync(Tool, "start", ServiceName).ConfigureAwait(false);
-        await output.WriteLineAsync($"The node is installed as a Windows service for {user.Name}. It runs while that user is signed in, even when the screen is locked.").ConfigureAwait(false);
+        await output.WriteLineAsync($"The node is installed as a Windows service for {user.Name}. It starts with Windows, also before that user signs in.").ConfigureAwait(false);
         return 0;
     }
 

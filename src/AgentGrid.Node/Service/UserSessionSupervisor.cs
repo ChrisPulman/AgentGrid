@@ -11,15 +11,22 @@ namespace AgentGrid.Node.Service;
 [SupportedOSPlatform("windows")]
 internal sealed class UserSessionSupervisor(string userSid)
 {
+    /// <summary>How many looks to skip after Windows refused to act for a user who is not signed in.</summary>
+    private const int Patience = 12;
+
     /// <summary>How often to look for the user's session or a stopped node.</summary>
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
-    /// <summary>Starts the node whenever the user is signed in and it is not running.</summary>
+    /// <summary>The looks that are left to skip.</summary>
+    private int _pause;
+
+    /// <summary>Starts the node whenever it is not running, in the user's session or, before the user signs in, without one.</summary>
     /// <param name="cancellationToken">Stops the node and the supervisor.</param>
     /// <returns>A task that ends with the supervisor.</returns>
     internal async Task RunAsync(CancellationToken cancellationToken)
     {
         UserProcess? node = null;
+        using var signal = SignInSignal.Create(userSid);
         using var timer = new PeriodicTimer(Interval);
         try
         {
@@ -27,11 +34,18 @@ internal sealed class UserSessionSupervisor(string userSid)
             {
                 if (node is { HasExited: false })
                 {
+                    if (node.IsAway && UserProcess.IsSignedIn(userSid))
+                    {
+                        // Some sign-ins of agents and Git only work in the user's session, so the node moves there when it is idle.
+                        _ = signal.Set();
+                    }
+
                     continue;
                 }
 
                 node?.Dispose();
-                node = UserProcess.TryStart(userSid, $"\"{Environment.ProcessPath}\" run");
+                _ = signal.Reset();
+                node = Start();
             }
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
         }
@@ -44,5 +58,26 @@ internal sealed class UserSessionSupervisor(string userSid)
         {
             node?.Dispose();
         }
+    }
+
+    /// <summary>Starts the node.</summary>
+    /// <returns>The node, or <see langword="null"/> when it has to wait for the user.</returns>
+    private UserProcess? Start()
+    {
+        var command = $"\"{Environment.ProcessPath}\" run";
+        if (UserProcess.TryStart(userSid, command) is { } node)
+        {
+            return node;
+        }
+
+        if (_pause > 0)
+        {
+            _pause--;
+            return null;
+        }
+
+        var away = UserProcess.TryStartAway(userSid, $"{command} {NodeRunner.Away}");
+        _pause = away is null ? Patience : 0;
+        return away;
     }
 }

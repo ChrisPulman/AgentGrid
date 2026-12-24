@@ -23,9 +23,12 @@ internal static class HostAddresses
             return [];
         }
 
+        // The name still works after a router has given this machine another number.
+        var name = Dns.GetHostName();
+        string[] names = name.Contains('.') ? [name] : [name, $"{name}.local"];
         if (!address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any))
         {
-            return [listening];
+            return [listening, .. names];
         }
 
         List<string> found = [];
@@ -37,7 +40,7 @@ internal static class HostAddresses
             }
         }
 
-        return [.. found];
+        return [.. found, .. names];
     }
 
     /// <summary>Finds the address programs on this machine use.</summary>
