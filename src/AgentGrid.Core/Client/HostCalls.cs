@@ -6,6 +6,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Updates;
 using AgentGrid.Core.Wire;
 
 namespace AgentGrid.Core.Client;
@@ -15,6 +16,9 @@ internal static class HostCalls
 {
     /// <summary>The largest part of a file that travels at once.</summary>
     internal const int PartSize = 1024 * 1024;
+
+    /// <summary>What a host says to a call that its version does not have yet.</summary>
+    internal const string UnknownCall = "This host does not answer such a call.";
 
     /// <summary>Works with a project folder.</summary>
     /// <param name="link">The host.</param>
@@ -49,6 +53,14 @@ internal static class HostCalls
         return Encoding.UTF8.GetString(reply);
     }
 
+    /// <summary>Offers a version to a host.</summary>
+    /// <param name="link">The host.</param>
+    /// <param name="offer">The offer.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    /// <returns>What the host needs or does.</returns>
+    internal static async Task<UpdateStatus> OfferUpdateAsync(NodeLink link, UpdateOffer offer, CancellationToken cancellationToken) =>
+        WireCodec.ReadUpdate(await link.CallAsync(HostCall.OfferUpdate, offer, WireCodec.WriteOffer, cancellationToken).ConfigureAwait(false));
+
     /// <summary>Moves a state of a project.</summary>
     /// <param name="link">The host.</param>
     /// <param name="call">What to do.</param>
@@ -67,8 +79,9 @@ internal static class HostCalls
     /// <param name="hash">The hash of the content.</param>
     /// <param name="content">The content.</param>
     /// <param name="cancellationToken">Stops the transfer.</param>
+    /// <param name="progress">Receives how many bytes are sent.</param>
     /// <returns>A task that ends when the host has the file.</returns>
-    internal static async Task UploadAsync(NodeLink link, string hash, Stream content, CancellationToken cancellationToken)
+    internal static async Task UploadAsync(NodeLink link, string hash, Stream content, CancellationToken cancellationToken, Action<long>? progress = null)
     {
         var found = await link.CallAsync(HostCall.FindFile, hash, static (buffer, value) => buffer.WriteString(value), cancellationToken).ConfigureAwait(false);
         if (found.Length > 0)
@@ -86,6 +99,7 @@ internal static class HostCalls
                 var size = await content.ReadAtLeastAsync(part.AsMemory(0, PartSize), PartSize, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
                 _ = await link.CallAsync(HostCall.PutFile, (transfer, hash, offset, content.Length, part.AsMemory(0, size)), WritePart, cancellationToken).ConfigureAwait(false);
                 offset += size;
+                progress?.Invoke(offset);
                 if (size == 0)
                 {
                     return;

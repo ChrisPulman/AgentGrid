@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.App.Services;
+using AgentGrid.Core.Updates;
 
 namespace AgentGrid.App.ViewModels;
 
@@ -20,6 +21,16 @@ internal interface IHostOwner
 
     /// <summary>Handles a host that was connected.</summary>
     void OnHostOnline();
+
+    /// <summary>Compares the version of a host that was connected with the one of this program.</summary>
+    /// <param name="host">The host.</param>
+    /// <param name="version">Its version.</param>
+    void CheckVersion(HostViewModel host, string version);
+
+    /// <summary>Brings the version of this program to a host.</summary>
+    /// <param name="host">The host.</param>
+    /// <param name="wish">What the user wants.</param>
+    void Update(HostUpdateViewModel host, UpdateWish wish);
 
     /// <summary>Remembers where a host is now.</summary>
     /// <param name="saved">The host.</param>

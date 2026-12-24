@@ -35,6 +35,9 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
     /// <summary>Gets a value indicating whether there are files.</summary>
     public bool HasAttachments => Attachments.Count > 0;
 
+    /// <summary>Gets a value indicating whether the user has begun something that is not sent yet.</summary>
+    public bool HasDraft => Prompt.Length > 0 || HasAttachments;
+
     /// <summary>Gets the skills and servers that match the search.</summary>
     public ToolViewModel[] Tools
     {

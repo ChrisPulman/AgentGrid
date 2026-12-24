@@ -2,8 +2,11 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
+using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Platform;
 using Avalonia.Styling;
 
@@ -27,7 +30,12 @@ internal sealed partial class MainWindow : Window
 
         // The user may have changed files in another program.
         Activated += OnActivated;
+        AddHandler(PointerMovedEvent, OnUsed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(KeyDownEvent, OnUsed, RoutingStrategies.Tunnel, handledEventsToo: true);
     }
+
+    /// <summary>Gets what remembers when somebody used the window last.</summary>
+    internal Presence? Presence { get; init; }
 
     /// <summary>Loads a theme-specific icon from the application resources.</summary>
     /// <param name="theme">The icon theme.</param>
@@ -42,6 +50,12 @@ internal sealed partial class MainWindow : Window
     /// <param name="sender">The window.</param>
     /// <param name="args">The event.</param>
     private void OnActivated(object? sender, EventArgs args) => _ = (DataContext as MainViewModel)?.Projects.Selected.RefreshAsync();
+
+    /// <summary>Notes that somebody uses the window.</summary>
+    /// <param name="sender">The window.</param>
+    /// <param name="args">The event.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void OnUsed(object? sender, RoutedEventArgs args) => Presence?.Touch();
 
     /// <summary>Matches the window icon to the current theme.</summary>
     private void UpdateIcon() => Icon = ActualThemeVariant == ThemeVariant.Dark ? _darkIcon : _lightIcon;

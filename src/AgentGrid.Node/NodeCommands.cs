@@ -11,6 +11,7 @@ using AgentGrid.Core.Security;
 using AgentGrid.Engine.Hosting;
 using AgentGrid.Engine.Network;
 using AgentGrid.Engine.Settings;
+using AgentGrid.Engine.Updates;
 using AgentGrid.Node.Service;
 
 namespace AgentGrid.Node;
@@ -31,6 +32,8 @@ internal static class NodeCommands
           uninstall                 Stop the node and do not start it with this computer any more.
           startup                   Show whether the node starts with this computer.
           awake <when>              Keep this computer from sleeping: working (while agents work), always or never.
+          updates <choice>          Let masters update this node: automatic, ask (you agree each time) or never.
+          update                    Install the version that waits for you to agree.
           status                    Show the node's load and agents.
           agent list                List the agents of this machine.
           agent install [product]   Install an agent that is missing with its maker's own installer, or list the missing ones.
@@ -81,15 +84,31 @@ internal static class NodeCommands
             "firewall" => FirewallCommand.RunAsync(args.AsMemory(1), output),
             "startup" => ShowStartupAsync(output),
             "awake" => SetAwakeAsync(value, output),
+            "updates" => UpdateCommand.ChooseAsync(value, output),
+            "update" => UpdateCommand.InstallAsync(output),
             "status" => StatusCommand.RunAsync(output),
             "pair" => PairAsync(value, output),
             "masters" => ListMastersAsync(output),
             "revoke" => RevokeAsync(value, output),
             "listen" => ListenAsync(value, detail, output),
             "allow" => AllowAsync(value, output),
-            _ => ShowHelpAsync(command, output),
+            _ => RunInternalAsync(command, value, output),
         };
     }
+
+    /// <summary>Runs a command that AgentGrid itself uses, or shows the help text.</summary>
+    /// <param name="command">The command.</param>
+    /// <param name="value">Its option.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success.</returns>
+    private static Task<int> RunInternalAsync(string command, string value, TextWriter output) => command switch
+    {
+        Rehearsal.Command => Rehearsal.ServeAsync(value),
+        "verify" => UpdateCommand.VerifyAsync(value, output),
+        "switch" when OperatingSystem.IsWindows() => UpdateCommand.SwitchAsync(value, output),
+        "remove" when OperatingSystem.IsWindows() => WindowsServiceInstaller.CleanUpAsync(),
+        _ => ShowHelpAsync(command, output),
+    };
 
     /// <summary>Shows the help text.</summary>
     /// <param name="command">The command that was asked for.</param>

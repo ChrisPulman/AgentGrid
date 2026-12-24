@@ -15,4 +15,7 @@ internal enum PeerRole
 
     /// <summary>The peer is another host that a master introduced. It may only hand out work.</summary>
     Host = 2,
+
+    /// <summary>The peer is a master with a newer protocol. It may only update this host.</summary>
+    Updater = 3,
 }

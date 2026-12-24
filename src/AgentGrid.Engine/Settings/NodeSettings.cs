@@ -55,6 +55,9 @@ internal sealed record NodeSettings
     /// <summary>Gets a value indicating whether only the private network of Tailscale and this machine may connect.</summary>
     public bool IsPrivate { get; init; }
 
+    /// <summary>Gets a value indicating whether masters may bring newer versions of AgentGrid to this computer.</summary>
+    public UpdateChoice Updates { get; init; }
+
     /// <summary>Gets how patient an orchestrator on this host is.</summary>
     public OrchestratorOptions Orchestrator { get; init; } = new();
 }

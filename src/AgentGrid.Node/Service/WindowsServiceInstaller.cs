@@ -95,6 +95,20 @@ internal static class WindowsServiceInstaller
         return 0;
     }
 
+    /// <summary>Takes back what AgentGrid has added to this computer besides its files. Windows Installer calls this when it removes AgentGrid.</summary>
+    /// <returns>Zero on success.</returns>
+    internal static async Task<int> CleanUpAsync()
+    {
+        await WindowsFirewall.CloseAsync(string.Empty).ConfigureAwait(false);
+        var folder = Path.Combine(ProgramFolder, Engine.Updates.ProgramFolder.WorkName);
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        return 0;
+    }
+
     /// <summary>Checks whether the service is there.</summary>
     /// <returns>Whether it is.</returns>
     internal static async Task<bool> IsInstalledAsync() => (await CommandLine.TryRunAsync(Tool, "query", ServiceName).ConfigureAwait(false)).ExitCode == 0;
@@ -113,6 +127,9 @@ internal static class WindowsServiceInstaller
         await CommandLine.RunAsync(Tool, exitCode == 0 ? "config" : "create", ServiceName, "binPath=", command, "start=", "auto", "DisplayName=", DisplayName).ConfigureAwait(false);
         await CommandLine.RunAsync(Tool, "description", ServiceName, "Runs AI agents for AgentGrid masters.").ConfigureAwait(false);
         await CommandLine.RunAsync(Tool, "failure", ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000").ConfigureAwait(false);
+
+        // Windows starts the service again after an error that the service has reported itself as well.
+        await CommandLine.RunAsync(Tool, "failureflag", ServiceName, "1").ConfigureAwait(false);
         if (port > 0)
         {
             await OpenFirewallAsync(port, output).ConfigureAwait(false);

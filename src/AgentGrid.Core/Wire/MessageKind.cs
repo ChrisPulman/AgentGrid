@@ -43,6 +43,9 @@ internal enum MessageKind
     /// <summary>Node to master: the addresses at which the node can be reached now. Older masters skip it.</summary>
     Addresses = 16,
 
+    /// <summary>Node to master: how far its update is. Its form never changes. Older masters skip it.</summary>
+    Update = 17,
+
     /// <summary>Master to node: start a run.</summary>
     StartRun = 20,
 

@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Authentication;
 using System.Text.Json;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Updates;
 using AgentGrid.Core.Wire;
 using ReactiveUI.Primitives.Signals;
 
@@ -60,6 +61,9 @@ internal sealed class NodeLink(
     /// <summary>The node's agents.</summary>
     private readonly StateSignal<AgentInstallation[]> _catalog = new([]);
 
+    /// <summary>How far the update of the node is.</summary>
+    private readonly StateSignal<UpdateStatus> _update = new(UpdateStatus.None);
+
     /// <summary>The sender of the current connection.</summary>
     private volatile FrameSender? _sender;
 
@@ -96,6 +100,12 @@ internal sealed class NodeLink(
     /// <summary>Gets the agents the node publishes.</summary>
     public IObservable<AgentInstallation[]> Catalog => _catalog;
 
+    /// <summary>Gets the operating system and architecture of the node, or an empty string before the first connection.</summary>
+    public string Platform => _identity.Value?.Platform ?? string.Empty;
+
+    /// <summary>Gets how far the update of the node is.</summary>
+    public IObservable<UpdateStatus> Update => _update;
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
@@ -113,6 +123,7 @@ internal sealed class NodeLink(
         _status.Dispose();
         _limits.Dispose();
         _catalog.Dispose();
+        _update.Dispose();
     }
 
     /// <summary>Starts connecting.</summary>
@@ -334,18 +345,29 @@ internal sealed class NodeLink(
         var beating = BeatAsync(link.Sender, token);
         try
         {
-            _sender = link.Sender;
+            // An older node understands nothing but its update, so the commands that wait stay here.
+            var isOutdated = link.Acceptance.Protocol < ProtocolLimits.Version;
+            _sender = isOutdated ? null : link.Sender;
             Host = link.Host;
             _addresses = link.Acceptance.Node.Addresses;
             _identity.Value = link.Acceptance.Node;
-            _outbox.Open(link.Sender);
+            _update.Value = UpdateStatus.None;
+            if (!isOutdated)
+            {
+                _outbox.Open(link.Sender);
+            }
+
             _calls.Open(link.Sender);
-            _link.Value = new(LinkState.Online, string.Empty);
+            _link.Value = new(isOutdated ? LinkState.Outdated : LinkState.Online, string.Empty);
             link.Reader.Watch = link.Ending;
             link.Ending.CancelAfter(ProtocolLimits.SilenceLimit);
             while (await link.Reader.ReadAsync(token).ConfigureAwait(false))
             {
-                Dispatch(link.Reader.Kind, link.Reader.Payload);
+                // The other messages of an older node may have another form.
+                if (!isOutdated || link.Reader.Kind is MessageKind.Update or MessageKind.Reply)
+                {
+                    Dispatch(link.Reader.Kind, link.Reader.Payload);
+                }
             }
         }
         finally
@@ -389,6 +411,12 @@ internal sealed class NodeLink(
                 {
                     _addresses = WireCodec.ReadAddresses(payload);
                     _identity.Value = _identity.Value! with { Addresses = _addresses };
+                    break;
+                }
+
+            case MessageKind.Update:
+                {
+                    _update.Value = WireCodec.ReadUpdate(payload);
                     break;
                 }
 

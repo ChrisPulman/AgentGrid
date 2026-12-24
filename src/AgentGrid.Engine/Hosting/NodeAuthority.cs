@@ -42,31 +42,41 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
     {
         token = string.Empty;
         access = default;
-        if (greeting.Version != ProtocolLimits.Version)
+        if (greeting.Version < ProtocolLimits.Version)
         {
-            return greeting.Version < ProtocolLimits.Version
-                ? "AgentGrid on your computer is older than on this host. Update it on your computer."
-                : "AgentGrid on this host is older than on your computer. Update it on the host.";
+            return "AgentGrid on your computer is older than on this host. Update it on your computer.";
         }
 
         var hash = Secrets.Hash(greeting.Credential);
+        string problem;
         lock (_gate)
         {
-            if (greeting.IsPairing)
-            {
-                return Pair(hash, greeting.MasterName, out token, out access);
-            }
-
             // The files are read each time, so that revoking a master takes effect at once.
-            access = Identify(hash);
-            return access.Role == PeerRole.None ? "This master is not paired with the host." : string.Empty;
+            access = greeting.IsPairing ? default : Identify(hash);
+            problem = access.Role == PeerRole.None ? "This master is not paired with the host." : string.Empty;
+            problem = greeting.IsPairing ? Pair(hash, greeting.MasterName, out token, out access) : problem;
         }
+
+        if (problem.Length > 0 || greeting.Version == ProtocolLimits.Version)
+        {
+            return problem;
+        }
+
+        // A newer master cannot work with this host, but it can bring the version that this host lacks.
+        if (access.Role != PeerRole.Master)
+        {
+            access = default;
+            return "AgentGrid on this host is older than on yours. A master has to update it.";
+        }
+
+        access = access with { Role = PeerRole.Updater };
+        return string.Empty;
     }
 
     /// <summary>Checks whether a peer that was accepted earlier may stay.</summary>
     /// <param name="access">The peer.</param>
     /// <returns>Whether it may.</returns>
-    internal bool IsStillAllowed(PeerAccess access) => Identify(access.Hash).Role == access.Role;
+    internal bool IsStillAllowed(PeerAccess access) => Identify(access.Hash).Role == (access.Role == PeerRole.Updater ? PeerRole.Master : access.Role);
 
     /// <summary>Finds out who has a secret.</summary>
     /// <param name="hash">The hash of the secret.</param>

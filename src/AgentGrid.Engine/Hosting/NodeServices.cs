@@ -7,6 +7,7 @@ using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Orchestration;
 using AgentGrid.Engine.Runs;
 using AgentGrid.Engine.Settings;
+using AgentGrid.Engine.Updates;
 using ReactiveUI.Primitives.Signals;
 
 namespace AgentGrid.Engine.Hosting;
@@ -20,6 +21,7 @@ namespace AgentGrid.Engine.Hosting;
 /// <param name="Grid">The other hosts.</param>
 /// <param name="Orchestrator">The tasks.</param>
 /// <param name="Calls">The calls that have one answer.</param>
+/// <param name="Updates">Updates this host.</param>
 /// <param name="Addresses">The addresses at which other machines can reach the host now.</param>
 internal sealed record NodeServices(
     OwnerSettings Settings,
@@ -30,6 +32,7 @@ internal sealed record NodeServices(
     GridDirectory Grid,
     OrchestratorService Orchestrator,
     CallService Calls,
+    UpdateService Updates,
     StateSignal<string[]> Addresses)
 {
     /// <summary>Fills in the values a request leaves to the host, and drops what the peer may not claim.</summary>

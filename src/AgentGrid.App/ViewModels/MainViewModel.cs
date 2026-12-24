@@ -8,6 +8,7 @@ using AgentGrid.App.Services;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
+using AgentGrid.Core.Updates;
 using ReactiveUI.Primitives.Concurrency;
 
 namespace AgentGrid.App.ViewModels;
@@ -33,6 +34,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     /// <summary>Collects the events of all hosts.</summary>
     private readonly Inbox _inbox;
 
+    /// <summary>Brings the version of this program to the hosts.</summary>
+    private readonly UpdateQueue _updates;
+
     /// <summary>The conversations by task.</summary>
     private readonly Dictionary<Guid, ThreadViewModel> _threads = [];
 
@@ -48,7 +52,16 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     /// <param name="themes">Applies the theme.</param>
     /// <param name="local">This machine's node, or <see langword="null"/> when it could not start.</param>
     /// <param name="sequencer">Runs work on the user interface's thread.</param>
-    public MainViewModel(MasterStore store, MasterSettings settings, ThemeService themes, LocalNode? local, ISequencer sequencer)
+    /// <param name="library">Loads the files that hosts need for this program's version, or <see langword="null"/> when they get none.</param>
+    /// <param name="restart">Starts this program again, or <see langword="null"/> when it never has to.</param>
+    public MainViewModel(
+        MasterStore store,
+        MasterSettings settings,
+        ThemeService themes,
+        LocalNode? local,
+        ISequencer sequencer,
+        Task<UpdateLibrary?>? library = null,
+        ProgramRestart? restart = null)
     {
         _store = store;
         _settings = settings;
@@ -57,6 +70,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         _inbox = new(sequencer, OnEvent);
         Composer = new(store.PastedPath);
         Settings = new(local);
+        library ??= Task.FromResult<UpdateLibrary?>(null);
+        _updates = new(library, TimeProvider.System) { IsAutomatic = settings.UpdatesHosts };
+        _ = ShowLibraryAsync(library);
         if (local is not null)
         {
             var endpoint = local.Endpoint;
@@ -67,6 +83,13 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         foreach (var host in settings.Hosts)
         {
             Hosts.Add(CreateHost(host, isLocal: false));
+        }
+
+        var own = Hosts is [{ IsLocal: true } first, ..] ? first.Update : null;
+        OwnUpdate = new(own, local, restart ?? new(static () => false, static () => false));
+        if (own is not null)
+        {
+            own.PropertyChanged += (_, args) => RefreshOwnUpdate(args.PropertyName);
         }
 
         Projects = CreateProjects();
@@ -112,6 +135,30 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
 
     /// <summary>Gets the projects.</summary>
     public ProjectListViewModel Projects { get; }
+
+    /// <summary>Gets another version of this program that is ready.</summary>
+    public OwnUpdateViewModel OwnUpdate { get; }
+
+    /// <summary>Gets or sets a value indicating whether hosts with an older version get the one of this program.</summary>
+    public bool UpdatesHosts
+    {
+        get => _settings.UpdatesHosts;
+        set
+        {
+            if (value == _settings.UpdatesHosts)
+            {
+                return;
+            }
+
+            _settings = _settings with { UpdatesHosts = value };
+            _store.Save(_settings);
+            Raise(nameof(UpdatesHosts));
+            SetAutomatic(value);
+        }
+    }
+
+    /// <summary>Gets what hosts can get from this program in words.</summary>
+    public string UpdatesText { get; private set => Set(ref field, value); } = string.Empty;
 
     /// <summary>Gets a value indicating whether files are on their way to the hosts.</summary>
     public bool IsSending
@@ -182,6 +229,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     public async ValueTask DisposeAsync()
     {
         Composer.Dispose();
+        _updates.Dispose();
         foreach (var host in Hosts)
         {
             await host.DisposeAsync().ConfigureAwait(false);
@@ -214,6 +262,14 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         ShowTeam();
         _ = Projects.Selected.OpenAsync();
     }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void CheckVersion(HostViewModel host, string version) => _ = _updates.CheckAsync(host.Update, version);
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Update(HostUpdateViewModel host, UpdateWish wish) => _updates.Add(host, wish);
 
     /// <inheritdoc/>
     public void Save(SavedHost saved)
@@ -411,6 +467,37 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         thread.Main.SetNode(host.Name);
     }
 
+    /// <summary>Changes whether hosts are updated without a question.</summary>
+    /// <param name="isAutomatic">Whether they are.</param>
+    private void SetAutomatic(bool isAutomatic)
+    {
+        _updates.IsAutomatic = isAutomatic;
+        foreach (var host in Hosts)
+        {
+            if (isAutomatic && host.Update.IsOutdated)
+            {
+                Update(host.Update, UpdateWish.None);
+            }
+        }
+    }
+
+    /// <summary>Shows another version of this program when this computer reports one.</summary>
+    /// <param name="property">What has changed.</param>
+    private void RefreshOwnUpdate(string? property)
+    {
+        if (property == nameof(HostUpdateViewModel.Status))
+        {
+            OwnUpdate.Refresh();
+        }
+    }
+
+    /// <summary>Shows whether this program can update hosts.</summary>
+    /// <param name="library">Loads the files of this version.</param>
+    /// <returns>A task that ends when that is known.</returns>
+    private async Task ShowLibraryAsync(Task<UpdateLibrary?> library) => UpdatesText = await library is { } files
+        ? $"A computer with an older version gets AgentGrid {files.Version} from here. It installs it when no agent works on it, and goes back to its old version when the new one does not work."
+        : "This AgentGrid does not come from a release, so it has no signed files for other computers.";
+
     /// <summary>Starts a task.</summary>
     /// <param name="prompt">What to do.</param>
     /// <param name="line">The orchestrators.</param>
@@ -573,6 +660,11 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         {
             line[index].Rank = index + 1;
             Orchestrators.Add(line[index]);
+        }
+
+        foreach (var host in Hosts)
+        {
+            host.Update.IsLeading = line.Exists(node => node.HostId == host.Saved.Id);
         }
 
         _isRanking = false;

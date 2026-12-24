@@ -26,6 +26,12 @@
               </StackPanel>
             </Button>
           </DockPanel>
+          <Border DockPanel.Dock="Bottom" Classes="box" Padding="12,10" Margin="0,8,0,0" DataContext="{Binding OwnUpdate}" IsVisible="{Binding IsShown}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+              <Button Content="{Binding Action}" Command="{Binding ContinueAsync}" IsEnabled="{Binding IsReady}" ToolTip.Tip="Agents that work on this computer stop" />
+            </StackPanel>
+          </Border>
           <DockPanel DockPanel.Dock="Top" Margin="4,16,0,6">
             <Button DockPanel.Dock="Right" Classes="plain" Content="Open" Command="{Binding Projects.Finder.Open}" ToolTip.Tip="Open a folder or clone a repository">
               <Button.Flyout>

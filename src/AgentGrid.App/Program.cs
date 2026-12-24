@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using AgentGrid.Engine.Updates;
 using Avalonia;
 
 namespace AgentGrid.App;
@@ -14,8 +15,11 @@ internal static class Program
     /// <param name="args">The command line.</param>
     /// <returns>Zero on success.</returns>
     [STAThread]
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static int Main(string[] args) => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    internal static int Main(string[] args)
+    {
+        // A node asks this before it installs the program. It shows that the program starts here, also on a computer without a screen.
+        return args is [Rehearsal.Command] ? 0 : BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
 
     /// <summary>Configures the application.</summary>
     /// <returns>The configuration.</returns>

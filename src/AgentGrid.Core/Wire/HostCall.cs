@@ -36,4 +36,7 @@ internal enum HostCall
 
     /// <summary>Installs one of them.</summary>
     InstallAgent = 9,
+
+    /// <summary>Offers a version of AgentGrid. The form of this request and of the ones for files never changes, so that a host with an older protocol can be updated.</summary>
+    OfferUpdate = 10,
 }

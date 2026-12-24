@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Orchestration;
+using AgentGrid.Engine.Updates;
 
 namespace AgentGrid.Engine.Settings;
 
@@ -24,4 +25,6 @@ namespace AgentGrid.Engine.Settings;
 [JsonSerializable(typeof(Dictionary<string, AccountLimit>))]
 [JsonSerializable(typeof(TaskState))]
 [JsonSerializable(typeof(TaskPlan))]
+[JsonSerializable(typeof(UpdateJournal))]
+[JsonSerializable(typeof(UpdateFailure))]
 internal sealed partial class EngineJsonContext : JsonSerializerContext;

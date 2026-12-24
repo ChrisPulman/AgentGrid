@@ -34,6 +34,12 @@ internal sealed class RunScheduler(
     /// <summary>How long memory must stay short before a run is stopped, and then before the next one is.</summary>
     private static readonly TimeSpan CriticalPatience = TimeSpan.FromSeconds(10);
 
+    /// <summary>How long an orchestrator may take to collect the result of a run before the host stops for an update.</summary>
+    private static readonly TimeSpan CollectTime = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long an agent may wait for an approval before it no longer keeps the host from an update.</summary>
+    private static readonly TimeSpan AnswerTime = TimeSpan.FromMinutes(15);
+
     /// <summary>Guards everything below.</summary>
     private readonly Lock _gate = new();
 
@@ -57,6 +63,12 @@ internal sealed class RunScheduler(
 
     /// <summary>The limits in force.</summary>
     private NodeLimits _limits = limits;
+
+    /// <summary>Whether the host makes room for its update, so that only the user who sits at it starts new agents.</summary>
+    private bool _isClosing;
+
+    /// <summary>Whether no agent starts any more, because the host stops for its update.</summary>
+    private bool _isHeld;
 
     /// <summary>Gets the node's load.</summary>
     public StateSignal<NodeStatus> Status => _status;
@@ -155,12 +167,60 @@ internal sealed class RunScheduler(
         Pump();
     }
 
-    /// <summary>Stops every run.</summary>
+    /// <summary>Stops every run, because the host stops. An orchestrator elsewhere gives the work to another host then.</summary>
     internal void CancelAll()
     {
-        foreach (var run in Snapshot())
+        var end = new PhaseChange(RunPhase.Failed, RunFailure.Unreachable, "The host is stopping or starting again.");
+        lock (_gate)
         {
-            Cancel(run.RunId);
+            _isHeld = true;
+            foreach (var run in _waiting)
+            {
+                run.Log.SetPhase(0, end);
+            }
+
+            _waiting.Clear();
+            foreach (var run in _running)
+            {
+                run.Stop(end);
+            }
+        }
+    }
+
+    /// <summary>Keeps new agents of other hosts away for a while, or lets them in again.</summary>
+    /// <param name="isClosing">Whether to keep them away.</param>
+    internal void SetClosing(bool isClosing)
+    {
+        lock (_gate)
+        {
+            _isClosing = isClosing;
+        }
+    }
+
+    /// <summary>Stops starting agents when none is at work and all results were collected.</summary>
+    /// <param name="isNow">Whether to stop in any case.</param>
+    /// <returns>Whether no agent starts any more.</returns>
+    internal bool TryHold(bool isNow)
+    {
+        lock (_gate)
+        {
+            foreach (var run in _runs.Values)
+            {
+                var isBusy = run.Log.Phase switch
+                {
+                    >= RunPhase.Completed => _running.Contains(run) || run.Rest < CollectTime,
+                    RunPhase.Queued => run.IsOwn,
+                    RunPhase.AwaitingApproval => run.Rest < AnswerTime,
+                    _ => true,
+                };
+                if (isBusy && !isNow)
+                {
+                    return false;
+                }
+            }
+
+            _isHeld = true;
+            return true;
         }
     }
 
@@ -303,7 +363,7 @@ internal sealed class RunScheduler(
             }
 
             var plan = Plan(load);
-            while (FindNext(plan.Capacity) is { } next)
+            while (!_isHeld && FindNext(plan.Capacity) is { } next)
             {
                 _waiting.Remove(next);
                 Start(next.Value);
@@ -317,9 +377,9 @@ internal sealed class RunScheduler(
                 load.AvailableMemory,
                 _running.Count,
                 _waiting.Count,
-                plan.Capacity,
+                _isClosing ? _running.Count : plan.Capacity,
                 plan.Pressure,
-                _limits.MaxAgents);
+                _isClosing ? _running.Count : _limits.MaxAgents);
         }
 
         _status.Value = status;
@@ -330,7 +390,7 @@ internal sealed class RunScheduler(
     /// <returns>The run, or <see langword="null"/> when the others have to wait.</returns>
     private LinkedListNode<RunExecution>? FindNext(int capacity)
     {
-        if (_running.Count < capacity)
+        if (_running.Count < capacity && !_isClosing)
         {
             return _waiting.First;
         }
@@ -393,6 +453,7 @@ internal sealed class RunScheduler(
         lock (_gate)
         {
             _ = _running.Remove(run);
+            run.End();
             ForgetOldest();
         }
 

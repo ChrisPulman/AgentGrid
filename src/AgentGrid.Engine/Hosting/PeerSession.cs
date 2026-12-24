@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using AgentGrid.Core;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Updates;
 using AgentGrid.Core.Wire;
 using AgentGrid.Engine.Settings;
 using ReactiveUI.Primitives;
@@ -43,13 +44,7 @@ internal sealed class PeerSession(
         var sending = sender.RunAsync(ending.Token);
         var beating = BeatAsync(ending.Token);
 
-        // The list of runs comes first, so that a peer knows what it can attach to.
-        using var subscriptions = new MultipleDisposable(
-            node.Orchestrator.Changes.Subscribe(_ => sender.Send(MessageKind.Runs, node.ListRuns(), WireCodec.WriteRuns)),
-            node.Addresses.Subscribe(value => sender.Send(MessageKind.Addresses, value, WireCodec.WriteAddresses)),
-            node.Limits.Current.Subscribe(value => sender.Send(MessageKind.Limits, value, WireCodec.WriteLimits)),
-            node.Catalog.Installations.Subscribe(value => sender.Send(MessageKind.Catalog, value, WireCodec.WriteCatalog)),
-            node.Scheduler.Status.Subscribe(OnStatus));
+        using var subscriptions = Subscribe();
         try
         {
             while (await reader.ReadAsync(ending.Token).ConfigureAwait(false))
@@ -86,6 +81,34 @@ internal sealed class PeerSession(
         }
     }
 
+    /// <summary>Tells the peer what it may know, now and whenever that changes.</summary>
+    /// <returns>What ends it.</returns>
+    private MultipleDisposable Subscribe()
+    {
+        var subscriptions = new MultipleDisposable();
+        if (access.Role != PeerRole.Updater)
+        {
+            // The list of runs comes first, so that a peer knows what it can attach to.
+            subscriptions.Add(node.Orchestrator.Changes.Subscribe(_ => sender.Send(MessageKind.Runs, node.ListRuns(), WireCodec.WriteRuns)));
+            subscriptions.Add(node.Addresses.Subscribe(value => sender.Send(MessageKind.Addresses, value, WireCodec.WriteAddresses)));
+            subscriptions.Add(node.Limits.Current.Subscribe(value => sender.Send(MessageKind.Limits, value, WireCodec.WriteLimits)));
+            subscriptions.Add(node.Catalog.Installations.Subscribe(value => sender.Send(MessageKind.Catalog, value, WireCodec.WriteCatalog)));
+            subscriptions.Add(node.Scheduler.Status.Subscribe(OnStatus));
+        }
+
+        if (access.Role != PeerRole.Host)
+        {
+            subscriptions.Add(node.Updates.Status.Subscribe(SendUpdate));
+        }
+
+        return subscriptions;
+    }
+
+    /// <summary>Tells a master how far the update of this host is.</summary>
+    /// <param name="status">How far it is.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private void SendUpdate(UpdateStatus status) => sender.Send(MessageKind.Update, status, WireCodec.WriteUpdate);
+
     /// <summary>Sends the load now and then, which also shows that this side is still there.</summary>
     /// <param name="cancellationToken">Ends with the session.</param>
     /// <returns>A task that ends with the session.</returns>
@@ -94,7 +117,14 @@ internal sealed class PeerSession(
         using var timer = new PeriodicTimer(ProtocolLimits.Heartbeat);
         while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
         {
-            SendStatus(node.Scheduler.Status.Value);
+            if (access.Role == PeerRole.Updater)
+            {
+                SendUpdate(node.Updates.Status.Value);
+            }
+            else
+            {
+                SendStatus(node.Scheduler.Status.Value);
+            }
         }
     }
 
@@ -124,8 +154,12 @@ internal sealed class PeerSession(
     /// <param name="cancellationToken">Stops work that a message starts.</param>
     private void Dispatch(CancellationToken cancellationToken)
     {
+        // The other messages of a newer master may have another form.
         switch (reader.Kind)
         {
+            case not MessageKind.Call when access.Role == PeerRole.Updater:
+                break;
+
             case MessageKind.StartRun:
                 {
                     node.Scheduler.Submit(node.Complete(access, WireCodec.ReadRequest(reader.Payload)), sender);

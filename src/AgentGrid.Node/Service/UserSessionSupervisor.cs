@@ -19,14 +19,25 @@ internal sealed class UserSessionSupervisor(string userSid)
     /// <summary>How often to look for the user's session or a stopped node.</summary>
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
+    /// <summary>Installs new versions.</summary>
+    private readonly ServiceUpdate _update = new(userSid);
+
+    /// <summary>When the node was started, as a timestamp.</summary>
+    private long _startedAt;
+
     /// <summary>The looks that are left to skip.</summary>
     private int _pause;
 
     /// <summary>Starts the node whenever it is not running, in the user's session or, before the user signs in, without one.</summary>
     /// <param name="cancellationToken">Stops the node and the supervisor.</param>
-    /// <returns>A task that ends with the supervisor.</returns>
+    /// <returns>A task that ends with the supervisor, or when another version is in place.</returns>
     internal async Task RunAsync(CancellationToken cancellationToken)
     {
+        if (await _update.BeginAsync().ConfigureAwait(false))
+        {
+            return;
+        }
+
         UserProcess? node = null;
         using var signal = SignInSignal.Create(userSid);
         using var timer = new PeriodicTimer(Interval);
@@ -42,29 +53,50 @@ internal sealed class UserSessionSupervisor(string userSid)
                         _ = signal.Set();
                     }
 
+                    await _update.ConfirmAsync(TimeProvider.System.GetElapsedTime(_startedAt)).ConfigureAwait(false);
                     continue;
                 }
 
-                if (node is { ExitCode: not 0 })
+                if (await HandleEndAsync(node, cancellationToken).ConfigureAwait(false))
                 {
-                    ServiceLog.Warn($"The node ended with 0x{node.ExitCode:X8}. It is started again.");
+                    return;
                 }
 
                 node?.Dispose();
                 _ = signal.Reset();
                 node = Start();
+                _startedAt = TimeProvider.System.GetTimestamp();
             }
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException)
         {
             // The service is stopping. Disposing the node's job below ends the node and its agents.
-            System.Diagnostics.Debug.WriteLine("Stopping.");
+            await _update.ForgiveAsync().ConfigureAwait(false);
         }
         finally
         {
             node?.Dispose();
         }
+    }
+
+    /// <summary>Handles the end of the node.</summary>
+    /// <param name="node">The node, or <see langword="null"/> when none was running.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>Whether another version is in place, so that the service has to start again.</returns>
+    private async Task<bool> HandleEndAsync(UserProcess? node, CancellationToken cancellationToken)
+    {
+        if (node is null)
+        {
+            return false;
+        }
+
+        if (node.ExitCode is not (0 or Restart.ExitCode))
+        {
+            ServiceLog.Warn($"The node ended with 0x{node.ExitCode:X8}. It is started again.");
+        }
+
+        return await _update.HandleEndAsync(node, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Starts the node.</summary>

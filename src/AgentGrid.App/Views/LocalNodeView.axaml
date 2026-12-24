@@ -9,7 +9,7 @@
     <TextBlock Classes="title" Text="This computer" />
     <TextBlock Classes="quiet" TextWrapping="Wrap" Text="You own these settings. A master can tighten the limits but never loosen them, also a master on this computer." />
 
-    <Grid DataContext="{Binding Local}" ColumnDefinitions="*,Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8" Margin="0,6,0,0">
+    <Grid DataContext="{Binding Local}" ColumnDefinitions="*,Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8" Margin="0,6,0,0">
       <TextBlock Text="Name" VerticalAlignment="Center" />
       <TextBox Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Name}" AutomationProperties.Name="Name of this computer" />
       <TextBlock Grid.Row="1" Text="Folder without a project" VerticalAlignment="Center" />
@@ -31,26 +31,32 @@
         <ComboBoxItem Content="Always, so that the grid can reach it" />
         <ComboBoxItem Content="Never, use the computer's own settings" />
       </ComboBox>
+      <TextBlock Grid.Row="5" Text="Newer versions from masters" VerticalAlignment="Center" />
+      <ComboBox Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" SelectedIndex="{Binding Updates}" HorizontalAlignment="Stretch" AutomationProperties.Name="Newer versions from masters">
+        <ComboBoxItem Content="Install when no agent works" />
+        <ComboBoxItem Content="Ask me first" />
+        <ComboBoxItem Content="Never" />
+      </ComboBox>
 
-      <TextBlock Grid.Row="5" Grid.ColumnSpan="4" Classes="section" Text="Limits" Margin="0,8,0,0" />
-      <TextBlock Grid.Row="6" Text="Agents at a time" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="6" Grid.Column="1" Width="130" Value="{Binding MaxAgents}" Minimum="1" Maximum="256" FormatString="0" AutomationProperties.Name="Agents at a time" />
-      <TextBlock Grid.Row="6" Grid.Column="2" Text="Highest CPU load, %" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="6" Grid.Column="3" Width="130" Value="{Binding MaxProcessor}" Minimum="1" Maximum="100" FormatString="0" AutomationProperties.Name="Highest CPU load" />
-      <TextBlock Grid.Row="7" Text="Memory to keep free, MB" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="7" Grid.Column="1" Width="130" Value="{Binding ReserveMemory}" Minimum="0" Maximum="10000000" Increment="256" FormatString="0" AutomationProperties.Name="Memory to keep free" />
-      <TextBlock Grid.Row="7" Grid.Column="2" Text="Most access" VerticalAlignment="Center" />
-      <ComboBox Grid.Row="7" Grid.Column="3" Width="130" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding MaxPermission}" AutomationProperties.Name="Most access" />
+      <TextBlock Grid.Row="6" Grid.ColumnSpan="4" Classes="section" Text="Limits" Margin="0,8,0,0" />
+      <TextBlock Grid.Row="7" Text="Agents at a time" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="7" Grid.Column="1" Width="130" Value="{Binding MaxAgents}" Minimum="1" Maximum="256" FormatString="0" AutomationProperties.Name="Agents at a time" />
+      <TextBlock Grid.Row="7" Grid.Column="2" Text="Highest CPU load, %" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="7" Grid.Column="3" Width="130" Value="{Binding MaxProcessor}" Minimum="1" Maximum="100" FormatString="0" AutomationProperties.Name="Highest CPU load" />
+      <TextBlock Grid.Row="8" Text="Memory to keep free, MB" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="8" Grid.Column="1" Width="130" Value="{Binding ReserveMemory}" Minimum="0" Maximum="10000000" Increment="256" FormatString="0" AutomationProperties.Name="Memory to keep free" />
+      <TextBlock Grid.Row="8" Grid.Column="2" Text="Most access" VerticalAlignment="Center" />
+      <ComboBox Grid.Row="8" Grid.Column="3" Width="130" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding MaxPermission}" AutomationProperties.Name="Most access" />
 
-      <TextBlock Grid.Row="8" Grid.ColumnSpan="4" Classes="section" Text="When an orchestrator here gives work to another node, in seconds" Margin="0,8,0,0" />
-      <TextBlock Grid.Row="9" Text="After it is unreachable for" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="9" Grid.Column="1" Width="130" Value="{Binding Unreachable}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Unreachable for" />
-      <TextBlock Grid.Row="9" Grid.Column="2" Text="After it reports nothing for" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="9" Grid.Column="3" Width="130" Value="{Binding Silent}" Minimum="30" Maximum="86400" Increment="60" FormatString="0" AutomationProperties.Name="Reports nothing for" />
-      <TextBlock Grid.Row="10" Text="After it keeps work waiting for" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="10" Grid.Column="1" Width="130" Value="{Binding Queued}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Keeps work waiting for" />
-      <TextBlock Grid.Row="10" Grid.Column="2" Text="Next orchestrator takes over after" TextWrapping="Wrap" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="10" Grid.Column="3" Width="130" Value="{Binding Takeover}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Next orchestrator takes over after" />
+      <TextBlock Grid.Row="9" Grid.ColumnSpan="4" Classes="section" Text="When an orchestrator here gives work to another node, in seconds" Margin="0,8,0,0" />
+      <TextBlock Grid.Row="10" Text="After it is unreachable for" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="10" Grid.Column="1" Width="130" Value="{Binding Unreachable}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Unreachable for" />
+      <TextBlock Grid.Row="10" Grid.Column="2" Text="After it reports nothing for" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="10" Grid.Column="3" Width="130" Value="{Binding Silent}" Minimum="30" Maximum="86400" Increment="60" FormatString="0" AutomationProperties.Name="Reports nothing for" />
+      <TextBlock Grid.Row="11" Text="After it keeps work waiting for" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="11" Grid.Column="1" Width="130" Value="{Binding Queued}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Keeps work waiting for" />
+      <TextBlock Grid.Row="11" Grid.Column="2" Text="Next orchestrator takes over after" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="11" Grid.Column="3" Width="130" Value="{Binding Takeover}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Next orchestrator takes over after" />
     </Grid>
     <DockPanel DataContext="{Binding Local}">
       <Button Classes="primary" Content="Save" Command="{Binding Save}" />

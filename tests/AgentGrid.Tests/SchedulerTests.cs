@@ -93,6 +93,52 @@ internal sealed class SchedulerTests
         await Assert.That(Phase(scheduler, old)).IsEqualTo(RunPhase.Failed);
     }
 
+    /// <summary>An update waits for the agents and their results, but not for an answer that nobody gives.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task UpdateWaitsForAgents()
+    {
+        var time = new ManualTime();
+        using var scheduler = new RunScheduler(HoldAsync, static _ => { }, _limits, time, Processors);
+        using var follower = new FrameSender(Stream.Null);
+        scheduler.SetLoad(_calm);
+        var run = Submit(scheduler, follower, Guid.Empty, 0);
+        await Wait.UntilAsync(() => Phase(scheduler, run) == RunPhase.Running);
+        await Assert.That(scheduler.TryHold(isNow: false)).IsFalse();
+
+        // The one who asked for the work has some time to collect the result.
+        scheduler.Cancel(run);
+        await Wait.UntilAsync(() => Phase(scheduler, run) >= RunPhase.Completed && scheduler.IsIdle);
+        await Assert.That(scheduler.TryHold(isNow: false)).IsFalse();
+        time.Advance(TimeSpan.FromMinutes(Processors));
+        await Assert.That(scheduler.TryHold(isNow: false)).IsTrue();
+
+        // From now on nothing starts, because the program stops.
+        var late = Submit(scheduler, follower, Guid.Empty, 0);
+        scheduler.SetLoad(_calm);
+        await Assert.That(Phase(scheduler, late)).IsEqualTo(RunPhase.Queued);
+        scheduler.CancelAll();
+        await Assert.That(Phase(scheduler, late)).IsEqualTo(RunPhase.Failed);
+        await Assert.That(scheduler.Find(late)!.Log.Phase).IsEqualTo(RunPhase.Failed);
+    }
+
+    /// <summary>A busy host keeps the work of others away for a while, so that its update gets a chance.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task ClosingHostTakesNoWorkOfOthers()
+    {
+        using var scheduler = new RunScheduler(HoldAsync, static _ => { }, _limits, new ManualTime(), Processors);
+        using var follower = new FrameSender(Stream.Null);
+        scheduler.SetClosing(true);
+        scheduler.SetLoad(_calm);
+        var run = Submit(scheduler, follower, Guid.Empty, 0);
+        await Assert.That(Phase(scheduler, run)).IsEqualTo(RunPhase.Queued);
+
+        scheduler.SetClosing(false);
+        scheduler.SetLoad(_calm);
+        await Wait.UntilAsync(() => Phase(scheduler, run) == RunPhase.Running);
+    }
+
     /// <summary>Plays an agent that works until it is stopped.</summary>
     /// <param name="run">The run.</param>
     /// <returns>A task that ends with the agent.</returns>

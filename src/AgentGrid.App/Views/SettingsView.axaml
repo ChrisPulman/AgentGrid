@@ -19,6 +19,9 @@
           <StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Left">
             <TextBlock Classes="title" Text="Appearance" />
             <v:ThemePicker HorizontalAlignment="Left" />
+            <TextBlock Classes="title" Text="Updates" Margin="0,18,0,0" />
+            <CheckBox IsChecked="{Binding UpdatesHosts}" Content="Keep the other computers up to date" />
+            <TextBlock Classes="quiet" Text="{Binding UpdatesText}" TextWrapping="Wrap" />
             <TextBlock Classes="title" Text="About" Margin="0,18,0,0" />
             <TextBlock Text="{Binding Settings.Version}" />
             <SelectableTextBlock Text="{Binding Settings.Place}" TextWrapping="Wrap" Foreground="{DynamicResource QuietBrush}" FontSize="12" />

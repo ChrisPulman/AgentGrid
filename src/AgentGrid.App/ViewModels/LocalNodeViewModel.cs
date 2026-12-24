@@ -46,6 +46,9 @@ internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : View
     /// <summary>Gets or sets a value indicating whether masters may install missing agents here.</summary>
     public bool AllowsInstalls { get; set => Set(ref field, value); }
 
+    /// <summary>Gets or sets whether masters may update this computer. The number is the place of the choice in the list.</summary>
+    public int Updates { get; set => Set(ref field, value); }
+
     /// <summary>Gets or sets a value indicating whether only the private network may connect.</summary>
     public bool IsPrivate { get; set => Set(ref field, value); }
 
@@ -83,6 +86,7 @@ internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : View
         MaxPermission = settings.Limits.MaxPermission;
         Awake = (int)settings.Awake;
         AllowsInstalls = settings.AllowsInstalls;
+        Updates = (int)settings.Updates;
         IsPrivate = settings.IsPrivate;
         Unreachable = settings.Orchestrator.UnreachableSeconds;
         Silent = settings.Orchestrator.SilentSeconds;
@@ -110,6 +114,7 @@ internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : View
             IsPrivate = IsPrivate,
             Awake = (AwakeMode)Awake,
             AllowsInstalls = AllowsInstalls,
+            Updates = (UpdateChoice)Updates,
             Limits = ReadLimits(old.Limits),
             Orchestrator = ReadPatience(old.Orchestrator),
         };

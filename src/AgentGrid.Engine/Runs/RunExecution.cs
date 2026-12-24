@@ -22,6 +22,9 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     /// <summary>When the agent last reported something, as a timestamp.</summary>
     private long _heardAt;
 
+    /// <summary>When the agent asked for an approval or ended, as a timestamp.</summary>
+    private long _restedAt;
+
     /// <summary>Gets the request that started the run.</summary>
     public RunRequest Request => request;
 
@@ -39,6 +42,9 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
 
     /// <summary>Gets how long the agent has worked.</summary>
     public TimeSpan Elapsed => timeProvider.GetElapsedTime(_startedAt);
+
+    /// <summary>Gets how long the agent has been waiting for an answer, or has been done.</summary>
+    public TimeSpan Rest => timeProvider.GetElapsedTime(_restedAt);
 
     /// <summary>Gets which MCP servers work.</summary>
     public Dictionary<string, bool> Servers { get; } = [];
@@ -74,9 +80,11 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     public void Server(string name, bool isAvailable) => Servers[name] = isAvailable;
 
     /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Task<bool> ApproveAsync(RunActivity activity, CancellationToken cancellationToken) =>
-        Log.AskAsync(0, activity, out _).WaitAsync(cancellationToken);
+    public Task<bool> ApproveAsync(RunActivity activity, CancellationToken cancellationToken)
+    {
+        _restedAt = timeProvider.GetTimestamp();
+        return Log.AskAsync(0, activity, out _).WaitAsync(cancellationToken);
+    }
 
     /// <inheritdoc/>
     public void Dispose()
@@ -92,6 +100,10 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
         _heardAt = _startedAt;
         Log.SetPhase(0, new(RunPhase.Starting));
     }
+
+    /// <summary>Notes that the agent has ended.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void End() => _restedAt = timeProvider.GetTimestamp();
 
     /// <summary>Stops the agent.</summary>
     /// <param name="reason">How the run ends.</param>

@@ -1,0 +1,236 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using AgentGrid.App.Services;
+using AgentGrid.App.ViewModels;
+using AgentGrid.App.Views;
+using AgentGrid.Core.Client;
+using AgentGrid.Core.Updates;
+using AgentGrid.Core.Wire;
+using AgentGrid.Engine.Settings;
+using AgentGrid.Tests.Fakes;
+using Avalonia;
+using ReactiveUI.Primitives.Concurrency;
+
+namespace AgentGrid.Tests;
+
+/// <summary>Tests how the desktop application keeps the grid and itself up to date.</summary>
+[NotInParallel]
+internal sealed class UpdateUiTests
+{
+    /// <summary>The page with the computers.</summary>
+    private const int HostsPage = 2;
+
+    /// <summary>A height that shows a whole settings page.</summary>
+    private const int TallWindow = 1300;
+
+    /// <summary>A computer with an older version gets the one of this program by itself.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task OlderHostIsUpdated() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new UpdatableNode();
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        var store = new MasterStore(folder.Path);
+        var library = Task.FromResult<UpdateLibrary?>(await CreateLibraryAsync(node, folder));
+        await using var main = new MainViewModel(store, new() { Hosts = [Save(node.Remote, node.Settings.Id)] }, themes, null, AvaloniaScheduler.Instance, library);
+        var update = main.Hosts[0].Update;
+        await Wait.UntilAsync(() => update.Status.State == UpdateState.Installing);
+        await Assert.That(main.UpdatesText).Contains(TestPublisher.Newer);
+
+        await node.Host.RunUntilAsync(CancellationToken.None);
+        await node.StopAsync();
+        await Assert.That(node.Programs.IsNew()).IsTrue();
+    });
+
+    /// <summary>When the user wants to decide, a computer waits for a click, and says why it waits after that.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task UserDecidesWhen() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new UpdatableNode();
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        var store = new MasterStore(folder.Path);
+        var settings = new MasterSettings { Hosts = [Save(node.Remote, node.Settings.Id)], UpdatesHosts = false };
+        var library = Task.FromResult<UpdateLibrary?>(await CreateLibraryAsync(node, folder));
+        await using var main = new MainViewModel(store, settings, themes, null, AvaloniaScheduler.Instance, library);
+        var window = new MainWindow { DataContext = main, Height = TallWindow };
+        window.Show();
+        var host = main.Hosts[0];
+        await Wait.UntilAsync(() => host.Update.CanStart && host.Nodes.Count == 1 && host.Nodes[0].IsReady);
+        await Assert.That(host.Update.Text).Contains("is available");
+        await Assert.That(node.Sent).IsEmpty();
+        main.Settings.ShowHosts();
+        await Pictures.SaveAsync(window, "update-available");
+
+        node.Driver.IsStuck = true;
+        main.Composer.Prompt = "Work until you are stopped.";
+        await main.SendAsync();
+        await Wait.UntilAsync(() => !node.Driver.Requests.IsEmpty);
+        host.Update.Start();
+        await Wait.UntilAsync(() => host.Update.CanHurry);
+        await Assert.That(host.Update.CanStart).IsFalse();
+        await Assert.That(host.Update.Text).Contains("when no agent works");
+        await Assert.That(main.Settings.Page).IsEqualTo(HostsPage);
+        await Pictures.SaveAsync(window, "update-waiting");
+
+        await host.Update.HurryAsync();
+        await node.Host.RunUntilAsync(CancellationToken.None);
+        window.Close();
+    });
+
+    /// <summary>A failed update is explained and can be tried again.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task FailureIsShown() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new UpdatableNode { Problem = "A library is missing." };
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        var library = Task.FromResult<UpdateLibrary?>(await CreateLibraryAsync(node, folder));
+        await using var main = new MainViewModel(
+            new(folder.Path),
+            new() { Hosts = [Save(node.Remote, node.Settings.Id)] },
+            themes,
+            null,
+            AvaloniaScheduler.Instance,
+            library);
+        var update = main.Hosts[0].Update;
+        await Wait.UntilAsync(() => update.CanRetry);
+        await Assert.That(update.Text).Contains(node.Problem);
+
+        node.Problem = string.Empty;
+        update.Retry();
+        await node.Host.RunUntilAsync(CancellationToken.None);
+    });
+
+    /// <summary>A computer with an older protocol gets the version and nothing else.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task HostWithOlderProtocolIsUpdated() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new OlderNode();
+        using var publisher = new TestPublisher();
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        var library = new UpdateLibrary(publisher.Pack(TestPublisher.Newer, TestPrograms.Describe()), folder.Path, folder.Path, HttpFails);
+        await using var main = new MainViewModel(
+            new(folder.Path),
+            new() { Hosts = [Save(node.Endpoint, node.Id)] },
+            themes,
+            null,
+            AvaloniaScheduler.Instance,
+            Task.FromResult<UpdateLibrary?>(library));
+        var host = main.Hosts[0];
+        await Wait.UntilAsync(() => host.Update.Status.State == UpdateState.Checking);
+
+        await Assert.That(host.IsOnline).IsFalse();
+        await Assert.That(host.Tone).IsEqualTo(Tone.Warning);
+        await Assert.That(host.Summary).Contains("after its update");
+        await Assert.That(node.Offers).HasSingleItem();
+        await Assert.That(node.Received.ToArray()).DoesNotContain(static kind => kind is not (MessageKind.Call or MessageKind.Ping));
+    });
+
+    /// <summary>The user of this computer sees that another version is ready, and starts the program again with it.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task OwnUpdateIsOffered() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new UpdatableNode(UpdateChoice.Ask);
+        await using var master = new TestMaster(node.Remote);
+        await master.ReadyAsync();
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var restart = new ProgramRestart(() => node.Programs.Program.IsReplaced, static () => false);
+        var local = new LocalNode(node.Host, folder.Path, node.Settings.Id, "Studio PC", node.Host.Endpoint) { Startup = new FakeStartup(), Tailnet = new FakeTailnet(), Access = new FakeAccess() };
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, local, AvaloniaScheduler.Instance, restart: restart);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await Assert.That(main.OwnUpdate.IsShown).IsFalse();
+        _ = await node.SendAsync(master);
+        await Wait.UntilAsync(() => main.OwnUpdate.IsShown);
+        await Assert.That(main.OwnUpdate.Action).IsEqualTo("Install");
+        await Pictures.SaveAsync(window, "update-own");
+
+        var watch = restart.WatchAsync(local.Replaced, local.IsEmbedded, main.OwnUpdate.Refresh, CancellationToken.None);
+        await main.OwnUpdate.ContinueAsync();
+        await watch;
+        await node.StopAsync();
+        await Assert.That(node.Programs.IsNew()).IsTrue();
+        window.Close();
+    });
+
+    /// <summary>When somebody has installed another version, the program waits until nobody uses it.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task ReplacedProgramWaitsForItsUser()
+    {
+        var time = new ManualTime();
+        var presence = new Presence(time);
+        var restart = new ProgramRestart(static () => true, () => presence.IsAway);
+        var seen = 0;
+        var watch = restart.WatchAsync(Task.Delay(Timeout.Infinite), isEmbedded: false, () => seen++, CancellationToken.None);
+        await Wait.UntilAsync(() => seen == 1);
+        time.Advance(TimeSpan.FromMinutes(HostsPage));
+        presence.Touch();
+        time.Advance(TimeSpan.FromMinutes(HostsPage));
+        await Assert.That(presence.IsAway).IsFalse();
+        await Assert.That(watch.IsCompleted).IsFalse();
+
+        time.Advance(TimeSpan.FromHours(1));
+        presence.HasDraft = static () => true;
+        await Assert.That(presence.IsAway).IsFalse();
+        presence.HasDraft = static () => false;
+        await watch;
+        await Assert.That(seen).IsEqualTo(1);
+    }
+
+    /// <summary>Settings from before there were updates keep the grid up to date as well.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task OldSettingsAllowUpdates()
+    {
+        using var folder = new TestFolder();
+        await File.WriteAllTextAsync(Path.Combine(folder.Path, "master.json"), "{ \"Theme\": \"Dark\" }");
+        var settings = new MasterStore(folder.Path).Load();
+        await Assert.That(settings.Theme).IsEqualTo(ThemeChoice.Dark);
+        await Assert.That(settings.UpdatesHosts).IsTrue();
+    }
+
+    /// <summary>Describes a paired computer.</summary>
+    /// <param name="endpoint">How to reach it.</param>
+    /// <param name="id">Who it is.</param>
+    /// <returns>What a master remembers.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static SavedHost Save(NodeEndpoint endpoint, Guid id) => new(id, "Build server", endpoint.Hosts[0], endpoint.Port, endpoint.Fingerprint, endpoint.Token);
+
+    /// <summary>Has the files of the next version.</summary>
+    /// <param name="node">Knows the version.</param>
+    /// <param name="folder">Where to put them.</param>
+    /// <returns>The files.</returns>
+    private static async Task<UpdateLibrary> CreateLibraryAsync(UpdatableNode node, TestFolder folder)
+    {
+        foreach (var name in TestPrograms.Names)
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder.Path, name), TestPrograms.New);
+        }
+
+        return new(node.Package, folder.Path, folder.Path, HttpFails);
+    }
+
+    /// <summary>Plays a computer that cannot reach the release.</summary>
+    /// <param name="address">What to load.</param>
+    /// <param name="cancellationToken">Not used.</param>
+    /// <returns>Always a failure.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Task<Stream> HttpFails(Uri address, CancellationToken cancellationToken) => Task.FromException<Stream>(new HttpRequestException(address.Host));
+}

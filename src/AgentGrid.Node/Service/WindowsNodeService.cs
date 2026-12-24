@@ -7,6 +7,7 @@ using System.Security.Principal;
 using System.ServiceProcess;
 using AgentGrid.Core;
 using AgentGrid.Engine.Hosting;
+using AgentGrid.Engine.Updates;
 
 namespace AgentGrid.Node.Service;
 
@@ -20,6 +21,9 @@ internal sealed class WindowsNodeService(string userSid) : ServiceBase
 {
     /// <summary>How long the service may take to stop.</summary>
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(20);
+
+    /// <summary>How long Windows may take to notice that the service runs. It does not start one again that ends before that.</summary>
+    private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>Stops the service.</summary>
     private readonly CancellationTokenSource _stop = new();
@@ -56,15 +60,22 @@ internal sealed class WindowsNodeService(string userSid) : ServiceBase
     }
 
     /// <summary>Runs the node in this process.</summary>
-    /// <returns>A task that ends with the node.</returns>
+    /// <returns>A task that ends with the node, or when another version is in place.</returns>
     /// <exception cref="InvalidOperationException">Another process already runs the node.</exception>
     private async Task RunNodeAsync()
     {
-        await using var host = NodeHost.TryStart(AgentGridPaths.Node) ?? throw new InvalidOperationException("The node is already running.");
-        await host.RunUntilAsync(_stop.Token).ConfigureAwait(false);
+        var program = new ProgramFolder(Restart.Program, TimeProvider.System);
+        if (await program.BeginAsync().ConfigureAwait(false) == ProgramStart.Restart)
+        {
+            return;
+        }
+
+        var setup = UpdateSetup.Create(program, isService: false, static () => true);
+        await using var host = NodeHost.TryStart(AgentGridPaths.Node, setup: setup) ?? throw new InvalidOperationException("The node is already running.");
+        await NodeRunner.WatchAsync(program, host.RunUntilAsync(_stop.Token)).ConfigureAwait(false);
     }
 
-    /// <summary>Stops the service when its work fails, so that Windows starts it again.</summary>
+    /// <summary>Ends the program when its work ends by itself, after a failure or an update. Windows starts a service again that did not say goodbye.</summary>
     /// <returns>A task that ends with the work.</returns>
     private async Task ReportFailureAsync()
     {
@@ -74,7 +85,12 @@ internal sealed class WindowsNodeService(string userSid) : ServiceBase
             return;
         }
 
-        ExitCode = 1;
-        Stop();
+        if (_work.Exception is { } problem)
+        {
+            ServiceLog.Warn($"The service starts again: {problem.InnerException?.Message}");
+        }
+
+        await Task.Delay(StartTimeout).ConfigureAwait(false);
+        Environment.Exit(Restart.ExitCode);
     }
 }

@@ -9,4 +9,5 @@ namespace AgentGrid.Core.Wire;
 /// <summary>Tells a master that its credentials were accepted.</summary>
 /// <param name="Node">The node's identity.</param>
 /// <param name="Token">The token issued by pairing, or an empty string.</param>
-internal sealed record Acceptance(NodeIdentity Node, string Token);
+/// <param name="Protocol">The protocol version the node speaks. When it is lower than the master's, the link only serves to update the node.</param>
+internal sealed record Acceptance(NodeIdentity Node, string Token, int Protocol);

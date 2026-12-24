@@ -7,6 +7,7 @@ using AgentGrid.Core.Client;
 using AgentGrid.Engine.Hosting;
 using AgentGrid.Engine.Network;
 using AgentGrid.Engine.Settings;
+using AgentGrid.Engine.Updates;
 
 namespace AgentGrid.App.Services;
 
@@ -20,6 +21,9 @@ internal sealed class LocalNode(NodeHost? host, string folder, Guid id, string n
 {
     /// <summary>Gets a value indicating whether the node stops together with this program.</summary>
     public bool IsEmbedded => host is not null;
+
+    /// <summary>Gets a task that ends when this program has to stop the node, because another version takes over. It never ends when another program runs the node.</summary>
+    public Task Replaced { get; } = host?.Replaced ?? Task.Delay(Timeout.Infinite);
 
     /// <summary>Gets the folder with the node's files.</summary>
     public string Folder => folder;
@@ -45,14 +49,18 @@ internal sealed class LocalNode(NodeHost? host, string folder, Guid id, string n
     /// <summary>Gets what knows whether other computers can reach the node.</summary>
     public INetworkAccess Access { get; init; } = new SystemNetworkAccess();
 
+    /// <summary>Gets what runs a command of the node program.</summary>
+    public Func<string[], Task<(bool IsDone, string Text)>> RunProgram { get; init; } = NodeProgram.RunAsync;
+
     /// <inheritdoc/>
     public ValueTask DisposeAsync() => host?.DisposeAsync() ?? ValueTask.CompletedTask;
 
     /// <summary>Finds the node that runs, or starts one.</summary>
+    /// <param name="setup">How this program can be updated, or <see langword="null"/> when it cannot.</param>
     /// <returns>The node.</returns>
-    internal static LocalNode Open()
+    internal static LocalNode Open(UpdateSetup? setup)
     {
-        var host = NodeHost.TryStart(AgentGridPaths.Node);
+        var host = NodeHost.TryStart(AgentGridPaths.Node, setup: setup);
         var settings = new NodeStore(AgentGridPaths.Node).LoadSettings();
         return new(host, AgentGridPaths.Node, settings.Id, settings.Name, host?.Endpoint ?? NodeHost.ReadEndpoint(AgentGridPaths.Node));
     }

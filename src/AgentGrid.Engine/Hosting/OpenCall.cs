@@ -12,6 +12,9 @@ internal sealed class OpenCall
     /// <summary>Gets or sets the newest connection of the caller.</summary>
     public required FrameSender Sender { get; set; }
 
+    /// <summary>Gets a value indicating whether the call does work that must not be cut off.</summary>
+    public required bool IsWork { get; init; }
+
     /// <summary>Gets or sets the reply once it is known.</summary>
     public CallReply? Reply { get; set; }
 }

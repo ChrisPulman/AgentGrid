@@ -5,6 +5,7 @@
 using System.Runtime.CompilerServices;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Updates;
 using ReactiveUI.Primitives;
 using ReactiveUI.Primitives.Disposables;
 
@@ -25,6 +26,7 @@ internal sealed class TestMaster : IAsyncDisposable
             Link.Link.Subscribe(value => State = value),
             Link.Catalog.Subscribe(value => Catalog = value),
             Link.Status.Subscribe(value => Status = value),
+            Link.Update.Subscribe(value => Update = value),
             Link.Limits.Subscribe(value => Limits = value));
         Link.Start();
     }
@@ -43,6 +45,9 @@ internal sealed class TestMaster : IAsyncDisposable
 
     /// <summary>Gets the load.</summary>
     public NodeStatus Status { get; private set; }
+
+    /// <summary>Gets how far the update of the node is.</summary>
+    public UpdateStatus Update { get; private set; } = UpdateStatus.None;
 
     /// <summary>Gets the limits in force.</summary>
     public NodeLimits? Limits { get; private set; }

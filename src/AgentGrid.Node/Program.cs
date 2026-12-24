@@ -17,8 +17,21 @@ internal static class Program
     /// <returns>Zero on success.</returns>
     internal static async Task<int> Main(string[] args)
     {
-        await using var output = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
+        int code;
+        await using (var output = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true })
+        {
+            code = await RunAsync(args, output).ConfigureAwait(false);
+        }
 
+        return code == Restart.ExitCode ? await Restart.RunAsync(args, isWatched: args is [_, NodeRunner.Wait or NodeRunner.Away]).ConfigureAwait(false) : code;
+    }
+
+    /// <summary>Runs a command and reports what goes wrong.</summary>
+    /// <param name="args">The command and its options.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>The exit code.</returns>
+    private static async Task<int> RunAsync(string[] args, StreamWriter output)
+    {
         // Nobody sees the output of a node that the service started, so its last words go to the event log.
         var hasLog = OperatingSystem.IsWindows() && args is ["run", NodeRunner.Wait or NodeRunner.Away];
         if (hasLog)

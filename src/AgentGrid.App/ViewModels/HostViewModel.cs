@@ -67,11 +67,13 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         _link = new(saved.ToEndpoint(), Feed, TimeProvider.System);
         Missing = new(_link);
         _folders = new(_link);
+        Update = new(_link, owner.Update);
         _subscriptions = new(
             _link.Identity.WitnessOn(sequencer).Subscribe(OnIdentity),
             _link.Limits.WitnessOn(sequencer).Subscribe(OnLimits),
             _link.Catalog.WitnessOn(sequencer).Subscribe(OnCatalog),
             _link.Status.WitnessOn(sequencer).Subscribe(status => OnStatus(status)),
+            _link.Update.WitnessOn(sequencer).Subscribe(Update.ShowStatus),
             _link.Link.WitnessOn(sequencer).Subscribe(OnLink));
         _link.Start();
     }
@@ -93,6 +95,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
     /// <summary>Gets the agents the host does not have.</summary>
     public MissingAgentsViewModel Missing { get; }
+
+    /// <summary>Gets the update of the host.</summary>
+    public HostUpdateViewModel Update { get; }
 
     /// <summary>Gets the host's nodes.</summary>
     public ObservableCollection<NodeViewModel> Nodes { get; } = [];
@@ -161,6 +166,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _subscriptions.Dispose();
+        Update.Dispose();
         await _link.DisposeAsync().ConfigureAwait(false);
     }
 
@@ -207,6 +213,18 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         HostPressure.MemoryBound => ($"{agents}, limited by memory", Tone.Warning),
         HostPressure.ProcessorBound => ($"{agents}, limited by processor", Tone.Warning),
         _ => (agents, Tone.Good),
+    };
+
+    /// <summary>Describes a connection.</summary>
+    /// <param name="link">Its state.</param>
+    /// <returns>The words and their tone.</returns>
+    private static (string Summary, Tone Tone) Describe(LinkStatus link) => link.State switch
+    {
+        LinkState.Online => ("Connected", Tone.Good),
+        LinkState.Connecting => (string.IsNullOrEmpty(link.Reason) ? "Connecting…" : $"Offline: {link.Reason} Trying again…", Tone.Idle),
+        LinkState.Refused => ($"Refused: {link.Reason}", Tone.Bad),
+        LinkState.Outdated => ("Works with this version of AgentGrid again after its update.", Tone.Warning),
+        _ => (string.IsNullOrEmpty(link.Reason) ? "Offline" : $"Offline: {link.Reason}", Tone.Idle),
     };
 
     /// <summary>Shows who the host is.</summary>
@@ -337,16 +355,19 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     {
         IsOnline = link.State == LinkState.Online;
         (IsProcessorStrained, IsMemoryStrained, IsStrained) = (IsProcessorStrained && IsOnline, IsMemoryStrained && IsOnline, IsStrained && IsOnline);
-        (Summary, Tone) = link.State switch
-        {
-            LinkState.Online => ("Connected", Tone.Good),
-            LinkState.Connecting => (string.IsNullOrEmpty(link.Reason) ? "Connecting…" : $"Offline: {link.Reason} Trying again…", Tone.Idle),
-            LinkState.Refused => ($"Refused: {link.Reason}", Tone.Bad),
-            _ => (string.IsNullOrEmpty(link.Reason) ? "Offline" : $"Offline: {link.Reason}", Tone.Idle),
-        };
+        (Summary, Tone) = Describe(link);
         foreach (var node in Nodes)
         {
             node.ShowState(IsOnline);
+        }
+
+        if (link.State is LinkState.Online or LinkState.Outdated)
+        {
+            _owner.CheckVersion(this, _identity?.Version ?? string.Empty);
+        }
+        else
+        {
+            Update.Disconnect();
         }
 
         if (IsOnline)

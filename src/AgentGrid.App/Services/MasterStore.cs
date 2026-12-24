@@ -21,10 +21,14 @@ internal sealed class MasterStore
         PrivateFile.CreateFolder(folder);
         _path = Path.Combine(folder, "master.json");
         PastedPath = Path.Combine(folder, "pasted");
+        UpdatesPath = Path.Combine(folder, "updates");
     }
 
     /// <summary>Gets the folder for what the user pastes into a prompt.</summary>
     public string PastedPath { get; }
+
+    /// <summary>Gets the folder for the files that hosts with another system need for their update.</summary>
+    public string UpdatesPath { get; }
 
     /// <summary>Loads the settings.</summary>
     /// <returns>The settings, or new ones on the first start.</returns>

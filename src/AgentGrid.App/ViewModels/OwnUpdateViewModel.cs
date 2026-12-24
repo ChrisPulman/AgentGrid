@@ -1,0 +1,77 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using AgentGrid.App.Services;
+using AgentGrid.Core.Updates;
+
+namespace AgentGrid.App.ViewModels;
+
+/// <summary>Tells the user that another version of this program is ready, which a master has brought or somebody has installed.</summary>
+/// <param name="host">This computer, or <see langword="null"/> when it has no node.</param>
+/// <param name="local">This computer's node, or <see langword="null"/> when it has none.</param>
+/// <param name="restart">Starts this program again.</param>
+internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? local, ProgramRestart restart) : ViewModel
+{
+    /// <summary>Gets a value indicating whether there is something to say.</summary>
+    public bool IsShown { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets what there is to say.</summary>
+    public string Text { get; private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets what the button does.</summary>
+    public string Action { get; private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the user can go on.</summary>
+    public bool IsReady
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    } = true;
+
+    /// <summary>Shows what is ready.</summary>
+    internal void Refresh()
+    {
+        var status = host?.Status ?? UpdateStatus.None;
+        var version = ProgramVersion.Shorten(status.Version);
+        (Text, Action) = status.State switch
+        {
+            _ when restart.IsReplaced => ("Another version of AgentGrid is installed. It starts when you have not used this window for a while.", "Restart now"),
+            UpdateState.Asking => ($"AgentGrid {version} is ready to be installed.", "Install"),
+            UpdateState.Waiting when local is { IsEmbedded: true } && status.Problem.Length == 0 =>
+                ($"AgentGrid {version} is ready. It starts when no agent works here and you have not used this window for a while.", "Restart now"),
+            _ => (string.Empty, string.Empty),
+        };
+        IsShown = Text.Length > 0;
+    }
+
+    /// <summary>Goes on with the other version. Agents that work on this computer stop for it.</summary>
+    /// <returns>A task that ends when the program starts again, or shows why it does not.</returns>
+    internal async Task ContinueAsync()
+    {
+        if (restart.IsReplaced || host is null || local is null)
+        {
+            restart.Request();
+            return;
+        }
+
+        IsReady = false;
+        var status = await host.OfferAsync(UpdateWish.Approve | UpdateWish.Now);
+        if (status?.State == UpdateState.Asking)
+        {
+            // The program folder belongs to an administrator, so Windows asks for one.
+            var (isDone, text) = await local.RunProgram(["update"]);
+            if (isDone && restart.IsReplaced)
+            {
+                restart.Request();
+                return;
+            }
+
+            Text = text;
+        }
+
+        IsReady = true;
+    }
+}

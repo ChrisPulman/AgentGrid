@@ -20,6 +20,24 @@
         <TextBlock Classes="quiet" Text="{Binding Summary}" TextWrapping="Wrap" />
         <TextBlock Classes="quiet" Text="{Binding Place}" TextWrapping="Wrap" />
       </StackPanel>
+      <StackPanel DataContext="{Binding Update}" Spacing="8" IsVisible="{Binding Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+        <ProgressBar Classes="load" Value="{Binding Progress}" Maximum="100" IsVisible="{Binding IsSending}" AutomationProperties.Name="Sent files" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Update" Command="{Binding Start}" IsVisible="{Binding CanStart}" />
+          <Button Content="Try again" Command="{Binding Retry}" IsVisible="{Binding CanRetry}" />
+          <Button Content="Update now" IsVisible="{Binding CanHurry}">
+            <Button.Flyout>
+              <Flyout>
+                <StackPanel Width="260" Spacing="8">
+                  <TextBlock TextWrapping="Wrap" Text="The agents that work on this computer stop, and their tasks end unfinished." />
+                  <Button Content="Stop them and update" Command="{Binding HurryAsync}" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
+      </StackPanel>
       <Grid ColumnDefinitions="*,Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8" IsEnabled="{Binding IsOnline}">
         <TextBlock Text="Agents at a time" VerticalAlignment="Center" />
         <NumericUpDown Grid.Column="1" Width="130" Value="{Binding MaxAgents}" Minimum="1" Maximum="256" FormatString="0" AutomationProperties.Name="Agents at a time" />

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Principal;
@@ -65,17 +66,22 @@ internal sealed class UserProcess : IDisposable
     /// <summary>The process.</summary>
     private readonly SafeProcessHandle _process;
 
-    /// <summary>The user the process runs for, when the user is not signed in.</summary>
+    /// <summary>The user the process runs for.</summary>
+    private readonly SafeAccessTokenHandle _token;
+
+    /// <summary>What to let go at the end, when that user is not signed in.</summary>
     private readonly UserLogon? _user;
 
     /// <summary>Initializes a new instance of the <see cref="UserProcess"/> class.</summary>
     /// <param name="job">The job.</param>
     /// <param name="process">The process.</param>
+    /// <param name="token">The user the process runs for.</param>
     /// <param name="user">The user to let go at the end, or <see langword="null"/>.</param>
-    private UserProcess(SafeFileHandle job, SafeProcessHandle process, UserLogon? user)
+    private UserProcess(SafeFileHandle job, SafeProcessHandle process, SafeAccessTokenHandle token, UserLogon? user)
     {
         _job = job;
         _process = process;
+        _token = token;
         _user = user;
     }
 
@@ -93,6 +99,7 @@ internal sealed class UserProcess : IDisposable
     {
         _job.Dispose();
         _process.Dispose();
+        _token.Dispose();
         _user?.Dispose();
     }
 
@@ -134,6 +141,13 @@ internal sealed class UserProcess : IDisposable
         using var token = FindToken(userSid);
         return token is not null;
     }
+
+    /// <summary>Opens a file with the rights of the user the process runs for. So the service never reads what that user may not read.</summary>
+    /// <param name="path">The file.</param>
+    /// <returns>The content.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal FileStream OpenFile(string path) =>
+        WindowsIdentity.RunImpersonated(_token, () => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read));
 
     /// <summary>Finds the token of a signed-in user.</summary>
     /// <param name="userSid">The user.</param>
@@ -208,24 +222,27 @@ internal sealed class UserProcess : IDisposable
             throw new Win32Exception();
         }
 
-        using (primary)
+        SafeFileHandle? job = null;
+        nint environment = 0;
+        try
         {
-            if (!NativeMethods.CreateEnvironmentBlock(out var environment, primary, inherit: false))
+            if (!NativeMethods.CreateEnvironmentBlock(out environment, primary, inherit: false))
             {
                 throw new Win32Exception();
             }
 
-            var job = CreateJob();
-            try
-            {
-                return new(job, Start(primary, command, desktop, environment, job, CreationFlags | (user is null ? HiddenConsole : NoConsole)), user);
-            }
-            catch
-            {
-                job.Dispose();
-                throw;
-            }
-            finally
+            job = CreateJob();
+            return new(job, Start(primary, command, desktop, environment, job, CreationFlags | (user is null ? HiddenConsole : NoConsole)), primary, user);
+        }
+        catch
+        {
+            job?.Dispose();
+            primary.Dispose();
+            throw;
+        }
+        finally
+        {
+            if (environment != 0)
             {
                 _ = NativeMethods.DestroyEnvironmentBlock(environment);
             }

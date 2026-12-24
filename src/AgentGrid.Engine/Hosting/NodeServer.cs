@@ -242,7 +242,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         // The addresses may have changed since the start, or the network was not there yet.
         UpdateAddresses();
         var identity = node.Identity with { Addresses = node.Addresses.Value };
-        await Handshake.SendAsync(stream, MessageKind.Welcome, new Acceptance(identity, token), WireCodec.WriteAcceptance, cancellationToken).ConfigureAwait(false);
+        await Handshake.SendAsync(stream, MessageKind.Welcome, new Acceptance(identity, token, ProtocolLimits.Version), WireCodec.WriteAcceptance, cancellationToken).ConfigureAwait(false);
         return (access, greeting.LinkId);
     }
 

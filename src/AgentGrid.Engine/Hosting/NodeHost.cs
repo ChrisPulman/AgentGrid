@@ -3,19 +3,20 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Net.NetworkInformation;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
+using AgentGrid.Core.Updates;
 using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Orchestration;
 using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.Resources;
 using AgentGrid.Engine.Runs;
 using AgentGrid.Engine.Settings;
+using AgentGrid.Engine.Updates;
 using ReactiveUI.Primitives;
 
 namespace AgentGrid.Engine.Hosting;
@@ -34,6 +35,12 @@ internal sealed class NodeHost : IAsyncDisposable
 
     /// <summary>The time between these attempts.</summary>
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>How long the host waits for its agents, and then keeps new ones away, in turns.</summary>
+    private static readonly TimeSpan ClosingTime = TimeSpan.FromMinutes(30);
+
+    /// <summary>How long a task of this host may put off an update that separates it from the other hosts.</summary>
+    private static readonly TimeSpan TaskTime = TimeSpan.FromHours(12);
 
     /// <summary>How long agents may take to stop.</summary>
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(10);
@@ -89,14 +96,22 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <param name="install">Installs a missing agent.</param>
     /// <param name="sampler">Reads the host's load.</param>
     /// <param name="processLock">The file that shows the node is running.</param>
-    private NodeHost(NodeStore store, IAgentDriver[] drivers, Func<AgentPackage, CancellationToken, Task> install, IHostSampler sampler, FileStream processLock)
+    /// <param name="setup">How the program can be updated, or <see langword="null"/>.</param>
+    /// <param name="folder">Where the store is.</param>
+    private NodeHost(
+        NodeStore store,
+        IAgentDriver[] drivers,
+        Func<AgentPackage, CancellationToken, Task> install,
+        IHostSampler sampler,
+        FileStream processLock,
+        UpdateSetup? setup,
+        string folder)
     {
         (_lock, _sampler) = (processLock, sampler);
         var owner = new OwnerSettings(store);
         var settings = owner.Current;
         _certificate = NodeCertificate.Load(store);
-        var version = typeof(NodeHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;
-        var identity = new NodeIdentity(settings.Id, settings.Name, RuntimeInformation.RuntimeIdentifier, version, HostAddresses.Find(settings.Address, settings.IsPrivate));
+        var identity = new NodeIdentity(settings.Id, settings.Name, RuntimeInformation.RuntimeIdentifier, ProgramVersion.Current, HostAddresses.Find(settings.Address, settings.IsPrivate));
         var limits = new NodeLimitsPolicy(store, settings.Limits);
         var catalog = new AgentCatalog(store, owner, drivers, TimeProvider.System);
         _files = new(store.FilesPath, TimeProvider.System);
@@ -108,14 +123,18 @@ internal sealed class NodeHost : IAsyncDisposable
         var grid = new GridDirectory(store);
         var orchestrator = new OrchestratorService(identity, () => Endpoint, owner, store, grid, _files, TimeProvider.System);
         _installer = new(owner, drivers, install);
-        var calls = new CallService(limits, _files, _workspaces, new(() => owner.Current.DefaultFolder), _installer);
-        _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator, calls, new(identity.Addresses));
+        var updates = new UpdateService(folder, setup, _files, owner, TryHold, TimeProvider.System);
+        var calls = new CallService(limits, _files, _workspaces, new(() => owner.Current.DefaultFolder), _installer, updates);
+        _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator, calls, updates, new(identity.Addresses));
         _limitChanges = limits.Current.Subscribe(scheduler.SetLimits);
         _server = new(_services, new(store, grid, TimeProvider.System), _certificate);
     }
 
     /// <summary>Gets the address and token for programs of the same user on this machine.</summary>
     public NodeEndpoint Endpoint { get; private set; }
+
+    /// <summary>Gets a task that ends when the program has to stop the node and start again, because another version takes over.</summary>
+    public Task Replaced => _services.Updates.Ready;
 
     /// <summary>Gets a value indicating whether no agent works or waits.</summary>
     public bool IsIdle => _services.Scheduler.IsIdle;
@@ -149,6 +168,10 @@ internal sealed class NodeHost : IAsyncDisposable
         _guard.Dispose();
         _certificate.Dispose();
         _stop.Dispose();
+
+        // The lock comes last, so that no other program starts the node while its files change.
+        await _services.Updates.FinishAsync().ConfigureAwait(false);
+        _services.Updates.Dispose();
         await _lock.DisposeAsync().ConfigureAwait(false);
     }
 
@@ -157,12 +180,14 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <param name="drivers">The supported agents, or <see langword="null"/> for all of them.</param>
     /// <param name="install">Installs a missing agent, or <see langword="null"/> for the installers of the makers.</param>
     /// <param name="sampler">Reads the load, or <see langword="null"/> to ask the operating system.</param>
+    /// <param name="setup">How the program can be updated, or <see langword="null"/> when it cannot.</param>
     /// <returns>The node, or <see langword="null"/> when another process runs it.</returns>
     internal static NodeHost? TryStart(
         string folder,
         IAgentDriver[]? drivers = null,
         Func<AgentPackage, CancellationToken, Task>? install = null,
-        IHostSampler? sampler = null)
+        IHostSampler? sampler = null,
+        UpdateSetup? setup = null)
     {
         PrivateFile.CreateFolder(folder);
         var store = new NodeStore(folder);
@@ -178,7 +203,7 @@ internal sealed class NodeHost : IAsyncDisposable
 
         try
         {
-            var host = new NodeHost(store, drivers ?? AgentProducts.CreateDrivers(), install ?? PackageInstaller.InstallAsync, sampler ?? HostSampler.Create(), processLock);
+            var host = new NodeHost(store, drivers ?? AgentProducts.CreateDrivers(), install ?? PackageInstaller.InstallAsync, sampler ?? HostSampler.Create(), processLock, setup, folder);
             host.Start();
             return host;
         }
@@ -186,6 +211,27 @@ internal sealed class NodeHost : IAsyncDisposable
         {
             processLock.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>Checks whether another program runs the node.</summary>
+    /// <param name="folder">The node's folder.</param>
+    /// <returns>Whether one does.</returns>
+    internal static bool IsRunning(string folder)
+    {
+        var path = new NodeStore(folder).LockPath;
+        try
+        {
+            if (File.Exists(path))
+            {
+                using var probe = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            }
+
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
         }
     }
 
@@ -239,14 +285,14 @@ internal sealed class NodeHost : IAsyncDisposable
         return $"No AgentGrid node answers on port {endpoint.Port} of this computer, so the code does not work yet. Start AgentGrid here, or start it again when you have changed the port.";
     }
 
-    /// <summary>Waits until the node is told to stop.</summary>
+    /// <summary>Waits until the node is told to stop, or has to make room for another version.</summary>
     /// <param name="cancellationToken">Ends the wait.</param>
     /// <returns>A task that fails when the node can no longer serve.</returns>
     internal async Task RunUntilAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await _work.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await (await Task.WhenAny(_work, Replaced).WaitAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -264,8 +310,26 @@ internal sealed class NodeHost : IAsyncDisposable
             Task.Run(() => _server.RunAsync(_stop.Token)),
             Task.Run(MeasureAsync),
             Task.Run(CleanUpAsync),
+            Task.Run(() => _services.Updates.RunAsync(_stop.Token)),
             Task.Run(() => _services.Catalog.RefreshAsync(_stop.Token)),
             Task.Run(() => _services.Orchestrator.RunAsync(_stop.Token)));
+    }
+
+    /// <summary>Stops starting agents for an update, unless the host has something to do that must not be cut off.</summary>
+    /// <param name="request">What the update needs, or <see langword="null"/> when it needs nothing at the moment.</param>
+    /// <returns>Whether the program can stop now.</returns>
+    private bool TryHold(UpdateHold? request)
+    {
+        if (request is not { } hold)
+        {
+            _services.Scheduler.SetClosing(false);
+            return false;
+        }
+
+        // A busy host never finds a gap between its agents by itself. So it keeps new ones away now and then, but never for good.
+        _services.Scheduler.SetClosing(uint.IsOddInteger((uint)(hold.Waited / ClosingTime)));
+        var canStop = _services.Calls.IsIdle && (!hold.HasOtherProtocol || hold.Waited > TaskTime || !_services.Orchestrator.HasWork);
+        return (hold.IsNow || canStop) && _services.Scheduler.TryHold(hold.IsNow);
     }
 
     /// <summary>Deletes what is no longer needed, now and then once a day.</summary>

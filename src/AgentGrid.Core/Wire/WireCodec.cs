@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Updates;
 
 namespace AgentGrid.Core.Wire;
 
@@ -48,6 +49,9 @@ internal static class WireCodec
         buffer.WriteString(value.Node.Version);
         WriteStrings(buffer, value.Node.Addresses);
         buffer.WriteString(value.Token);
+
+        // Older masters do not read the rest. Everything up to here keeps its form for good, because every later version reads it.
+        buffer.WriteCount(value.Protocol);
     }
 
     /// <summary>Reads the answer to accepted credentials.</summary>
@@ -57,7 +61,45 @@ internal static class WireCodec
     {
         var reader = new WireReader(payload);
         var node = new NodeIdentity(reader.ReadGuid(), reader.ReadString(), reader.ReadString(), reader.ReadString(), ReadStrings(ref reader));
-        return new(node, reader.ReadString());
+        return new(node, reader.ReadString(), reader.HasMore ? reader.ReadNumber() : ProtocolLimits.Version);
+    }
+
+    /// <summary>Writes how far an update is.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The status.</param>
+    internal static void WriteUpdate(FrameBuffer buffer, UpdateStatus value)
+    {
+        buffer.WriteCount((int)value.State);
+        buffer.WriteString(value.Version);
+        buffer.WriteString(value.Problem);
+        WriteStrings(buffer, value.Missing);
+    }
+
+    /// <summary>Reads how far an update is.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <returns>The status.</returns>
+    internal static UpdateStatus ReadUpdate(ReadOnlySpan<byte> payload)
+    {
+        var reader = new WireReader(payload);
+        return new((UpdateState)reader.ReadNumber(), reader.ReadString(), reader.ReadString(), ReadStrings(ref reader));
+    }
+
+    /// <summary>Writes the offer of a version.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The offer.</param>
+    internal static void WriteOffer(FrameBuffer buffer, UpdateOffer value)
+    {
+        buffer.WriteCount((int)value.Wish);
+        buffer.WriteRaw(value.Package);
+    }
+
+    /// <summary>Reads the offer of a version.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <returns>The offer.</returns>
+    internal static UpdateOffer ReadOffer(ReadOnlySpan<byte> payload)
+    {
+        var reader = new WireReader(payload);
+        return new((UpdateWish)reader.ReadNumber(), reader.ReadRest().ToArray());
     }
 
     /// <summary>Writes where a node can be reached.</summary>

@@ -52,6 +52,8 @@ internal sealed class TaskRunner(
         using var board = new SubTaskBoard(state, log, hosts, options, files, timeProvider, save) { Project = project };
         try
         {
+            // From here on the task survives a restart of the host.
+            save();
             log.SetPhase(0, new(RunPhase.Starting, RunFailure.None, "Looking for nodes."));
             await hosts.SettleAsync(cancellationToken).ConfigureAwait(false);
             board.Adopt();

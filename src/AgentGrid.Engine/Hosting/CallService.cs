@@ -6,10 +6,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using AgentGrid.Core;
+using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Projects;
+using AgentGrid.Engine.Updates;
 
 namespace AgentGrid.Engine.Hosting;
 
@@ -19,12 +21,14 @@ namespace AgentGrid.Engine.Hosting;
 /// <param name="workspaces">The copies of projects.</param>
 /// <param name="projects">The project folders of this host.</param>
 /// <param name="installer">Installs missing agents.</param>
+/// <param name="updates">Updates this host.</param>
 internal sealed class CallService(
     NodeLimitsPolicy limits,
     FileStore files,
     Workspaces workspaces,
     ProjectService projects,
-    AgentInstaller installer) : IAsyncDisposable
+    AgentInstaller installer,
+    UpdateService updates) : IAsyncDisposable
 {
     /// <summary>The most calls to answer at the same time.</summary>
     private const int MaxOpen = 8;
@@ -50,6 +54,26 @@ internal sealed class CallService(
     /// <summary>Stops the work when the host stops.</summary>
     private readonly CancellationTokenSource _stop = new();
 
+    /// <summary>Gets a value indicating whether no call is at work that must not be cut off.</summary>
+    public bool IsIdle
+    {
+        get
+        {
+            lock (_gate)
+            {
+                foreach (var call in _calls.Values)
+                {
+                    if (call is { IsWork: true, Reply: null })
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        }
+    }
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
@@ -72,6 +96,7 @@ internal sealed class CallService(
     internal void Handle(PeerAccess access, Guid linkId, WireReader message, FrameSender sender)
     {
         var key = new CallKey(access.Hash, linkId, message.ReadVarint());
+        var call = (HostCall)message.ReadNumber();
         OpenCall open;
         lock (_gate)
         {
@@ -86,21 +111,20 @@ internal sealed class CallService(
                 return;
             }
 
-            open = new() { Sender = sender };
+            open = new() { Sender = sender, IsWork = !IsRepeatable(call) };
             _calls.Add(key, open);
         }
 
-        var call = (HostCall)message.ReadNumber();
         var body = message.ReadRest().ToArray();
 
         // A command goes on when its caller is gone, because half a commit helps nobody.
-        _ = Task.Run(() => AnswerAsync(access.Role, key, call, body, open, _stop.Token), _stop.Token);
+        _ = Task.Run(() => AnswerAsync(access, key, call, body, open, _stop.Token), _stop.Token);
     }
 
     /// <summary>Checks whether a call can simply be done again. Its answer can be large, so it is not kept.</summary>
     /// <param name="call">The call.</param>
     /// <returns>Whether it can.</returns>
-    private static bool IsRepeatable(HostCall call) => call is HostCall.FindFile or HostCall.PutFile or HostCall.GetFile;
+    private static bool IsRepeatable(HostCall call) => call is HostCall.FindFile or HostCall.PutFile or HostCall.GetFile or HostCall.OfferUpdate;
 
     /// <summary>Sends a reply.</summary>
     /// <param name="sender">The connection of the caller.</param>
@@ -172,20 +196,20 @@ internal sealed class CallService(
     }
 
     /// <summary>Answers a call.</summary>
-    /// <param name="role">Who calls.</param>
+    /// <param name="access">Who calls.</param>
     /// <param name="key">The caller and the number of the call.</param>
     /// <param name="call">What is asked for.</param>
     /// <param name="body">The question.</param>
     /// <param name="open">Who waits for the reply.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>A task that ends when the reply is on its way.</returns>
-    private async Task AnswerAsync(PeerRole role, CallKey key, HostCall call, byte[] body, OpenCall open, CancellationToken cancellationToken)
+    private async Task AnswerAsync(PeerAccess access, CallKey key, HostCall call, byte[] body, OpenCall open, CancellationToken cancellationToken)
     {
         await _room.WaitAsync(cancellationToken).ConfigureAwait(false);
         CallReply reply;
         try
         {
-            var answer = await AnswerAsync(role, call, body, cancellationToken).ConfigureAwait(false);
+            var answer = await AnswerAsync(access, call, body, cancellationToken).ConfigureAwait(false);
             reply = answer.Length <= MaxAnswer ? new(string.Empty, answer) : new("The answer is too large to send.", []);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
@@ -206,14 +230,15 @@ internal sealed class CallService(
     }
 
     /// <summary>Finds the answer to a call.</summary>
-    /// <param name="role">Who calls.</param>
+    /// <param name="access">Who calls.</param>
     /// <param name="call">What is asked for.</param>
     /// <param name="body">The question.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The answer.</returns>
     /// <exception cref="InvalidDataException">This host does not know the call, or the caller may not use it.</exception>
-    private async Task<byte[]> AnswerAsync(PeerRole role, HostCall call, byte[] body, CancellationToken cancellationToken)
+    private async Task<byte[]> AnswerAsync(PeerAccess access, HostCall call, byte[] body, CancellationToken cancellationToken)
     {
+        var role = access.Role;
         switch (call)
         {
             case HostCall.Project when role == PeerRole.Master:
@@ -239,7 +264,14 @@ internal sealed class CallService(
                     return await AnswerFileAsync(call, body, cancellationToken).ConfigureAwait(false);
                 }
 
-            case HostCall.ListCommits or HostCall.ImportCommit or HostCall.ExportRun:
+            case HostCall.OfferUpdate when role is PeerRole.Master or PeerRole.Updater:
+                {
+                    using var answer = new FrameBuffer();
+                    WireCodec.WriteUpdate(answer, await updates.OfferAsync(WireCodec.ReadOffer(body), access.IsOwn, cancellationToken).ConfigureAwait(false));
+                    return answer.WrittenSpan.ToArray();
+                }
+
+            case HostCall.ListCommits or HostCall.ImportCommit or HostCall.ExportRun when role != PeerRole.Updater:
                 {
                     var message = Read(body, ControlJsonContext.Default.WorkspaceMessage);
                     var answer = call switch
@@ -253,7 +285,7 @@ internal sealed class CallService(
 
             default:
                 {
-                    throw new InvalidDataException("This host does not answer such a call.");
+                    throw new InvalidDataException(HostCalls.UnknownCall);
                 }
         }
     }

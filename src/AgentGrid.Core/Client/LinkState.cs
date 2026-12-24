@@ -18,4 +18,7 @@ internal enum LinkState
 
     /// <summary>The node refused the credentials, so trying again is pointless.</summary>
     Refused = 3,
+
+    /// <summary>The node speaks an older protocol, so it can only be updated.</summary>
+    Outdated = 4,
 }

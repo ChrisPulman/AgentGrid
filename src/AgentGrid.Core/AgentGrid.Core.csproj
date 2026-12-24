@@ -1,4 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Who may publish updates. Only the check in build/check-update.cs builds with another certificate. -->
+  <PropertyGroup>
+    <UpdateRoot Condition="'$(UpdateRoot)' == ''">$(MSBuildThisFileDirectory)Assets/update-root.cer</UpdateRoot>
+    <UpdatePublisher Condition="'$(UpdatePublisher)' == ''">Open Source Developer Christopher Mark Pulman</UpdatePublisher>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(UpdateRoot)" LogicalName="update-root.cer" />
+    <AssemblyMetadata Include="UpdatePublisher" Value="$(UpdatePublisher)" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ReactiveUI.Primitives" />
   </ItemGroup>
