@@ -11,7 +11,10 @@ using AgentGrid.Tests.Fakes;
 
 namespace AgentGrid.Tests;
 
-/// <summary>Checks that a stop reaches every program, and that a program which is left behind keeps nobody waiting.</summary>
+/// <summary>
+/// Checks that a stop reaches every program, and that a program which is left behind keeps nobody waiting.
+/// Agents let other programs go first, so their tests run alone. Otherwise they could wait for the other tests.
+/// </summary>
 internal sealed class StopTests
 {
     /// <summary>The file that a program writes when it was not stopped.</summary>
@@ -86,6 +89,7 @@ internal sealed class StopTests
     /// <summary>An agent whose work is stopped takes its programs along, even when it has ended by itself.</summary>
     /// <returns>A task that ends with the test.</returns>
     [Test]
+    [NotInParallel]
     internal async Task StoppedAgentTakesEveryProgramAlong()
     {
         Skip.Unless(OperatingSystem.IsWindows(), "Only Windows has jobs.");
@@ -103,6 +107,7 @@ internal sealed class StopTests
     /// <summary>The end of an agent does not wait for a program that it leaves behind with its error output.</summary>
     /// <returns>A task that ends with the test.</returns>
     [Test]
+    [NotInParallel]
     internal async Task RestOfAnAgentKeepsNobodyWaiting()
     {
         using var folder = new TestFolder();
