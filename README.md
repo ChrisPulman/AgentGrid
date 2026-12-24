@@ -68,7 +68,7 @@ Install AgentGrid on both computers. Start with the one that **helps**, because 
 
    ![Step 3: Tailscale is connected.](docs/images/connect-3.png)
 
-4. The computer that helps shows a pairing code. Paste it into the same step on the computer you work at and choose **Add**. The code works once, for ten minutes. Turn on **Run the node on start-up**, so that the computer helps without AgentGrid being open.
+4. The computer that helps shows a pairing code. Paste it into the same step on the computer you work at and choose **Add**. The code works once, for ten minutes. Turn on **Run the node on start-up**, so that the computer helps without AgentGrid being open. When its firewall is in the way, the same step says so. On Windows it offers **Open the firewall…**, elsewhere it shows what to do.
 
    ![Step 4: the pairing code.](docs/images/connect-4.png)
 
@@ -102,7 +102,27 @@ agentgrid-node install
 agentgrid-node pair
 ```
 
-The firewall of the host must let TCP port **47821** in. On Windows, `agentgrid-node install` adds a rule for private networks. For Linux see [Connect hosts](docs/agents.md#connect-hosts). If the other computer cannot resolve the host's name, put a reachable name or address into the code, for example `agentgrid-node pair 192.168.1.20`.
+The firewall of the host must let TCP port **47821** in. `agentgrid-node firewall` tells you whether it does. On Windows, `agentgrid-node install` and `agentgrid-node firewall open` add the rule, and Windows asks you before that. See [Firewall](docs/agents.md#firewall) for networks that Windows treats as public, for Linux and for macOS.
+
+A code contains the name and all addresses of the host, and AgentGrid tries them side by side. It keeps the one from the code for good and starts with the one that worked last. When the host gets another address, a master that is connected learns it. If the computers only reach each other in another way, put that name or address into the code, for example `agentgrid-node pair 192.168.1.20`.
+
+### When a computer is busy or an agent has no usage left
+
+![This computer is very busy, one agent waits for its reset, and another one needs a top-up.](docs/images/busy.png)
+
+**Grid** shows the CPU load and the used memory of every computer. **Very busy** appears when one of them reaches 90 %, or memory runs out.
+
+- **This computer stays in the grid.** Your own work starts here however busy it is, because the load may come from your own agents. Only **Agents at a time** limits it. When another computer has room, the work goes there first.
+- **Other computers** start no new agents while they are over their limits. The work waits or goes to another node.
+
+An empty battery in front of an agent means that its account has no usage left. The agent gets no work until then:
+
+| Symbol | Meaning |
+| --- | --- |
+| Orange | A usage limit is reached. AgentGrid uses the agent again after the reset. When the provider does not say when that is, AgentGrid tries again after 15 minutes. |
+| Red | The credits are used up, or a spend limit is reached. Top up the account with its provider. AgentGrid tries again once a day. |
+
+After a top-up, select the agent and choose **Use again**. AgentGrid learns about an account when an agent reports it, for some only after a task was refused.
 
 ### Install missing agents
 
@@ -113,6 +133,7 @@ agentgrid-node agent install
 agentgrid-node agent install claude
 ```
 
+- The list shows how long each installation has been running, then **Installed** or what went wrong. Agents are installed one after the other, and you can go on working.
 - An agent that is already there is never changed, updated or signed out.
 - Then sign in once on that computer. AgentGrid shows the command for it. It never sees your password.
 - A host accepts this only from a paired master, only for the agents on its own list, and only while its owner allows it.
@@ -151,6 +172,7 @@ The first node leads every task. When it is lost or its subscription is used up,
 | **Agents at a time**, **Highest CPU load**, **Memory to keep free**, **Most access** | Your limits for this computer. **Apply limits** sends them. The stricter of your value and the owner's value counts. |
 | **Look for agents** | Asks the computer again for its agents, models, skills and MCP servers, for example after you signed in to one. |
 | **Install agents…** | Installs an agent that is missing there. |
+| **This computer** | Marks the computer you are at. It is always in the grid, so it has no **Remove**. |
 | **Remove** | Forgets the computer. To withdraw your access there as well, use **Revoke** on that computer. |
 
 ### Nodes
@@ -162,9 +184,9 @@ The first node leads every task. When it is lost or its subscription is used up,
 | **Orchestrators may give work to this node** | Turn it off for an agent that should only lead, or do nothing. |
 | **Model**, **Effort** | What the agent uses for work from this grid. *Agent's default* leaves the choice to the agent. |
 | **Access** | What the agent may do without asking, see [Access](#access). |
-| **Folder without a project** | Where it works when a task has no project. |
+| **Folder without a project** | Where it works when a task has no project. Left empty, it is the folder from the setup of that computer, which is shown in grey. **Choose…** lists the folders of that computer, and **Reset** goes back to its own folder. |
 | **Instructions** | Text that is added to every task of this node. |
-| **Skills and MCP servers** | What the agent offers. You set these up in the agent itself. |
+| **Skills and MCP servers** | A list of what the agent offers, with a search. You set these up in the agent itself. |
 
 These settings apply to work from this grid. They never change the agent's own configuration.
 
@@ -172,19 +194,20 @@ These settings apply to work from this grid. They never change the agent's own c
 
 ![Settings, This computer: the settings of the owner.](docs/images/this-computer.png)
 
-These settings belong to the owner of the computer. A master can tighten them but never loosen them. **Save** applies them within a second. Only a new name or port needs a restart of AgentGrid or its service.
+Your own work starts here even when the CPU or memory limit is reached. These settings belong to the owner of the computer. A master can tighten them but never loosen them. **Save** applies them within a second. Only a new name or port needs a restart of AgentGrid or its service.
 
 | Setting | Meaning | On the command line |
 | --- | --- | --- |
 | **Name** | How the computer appears in the grid. | `setup` |
-| **Folder without a project** | Where agents work when a task names no folder. | `setup` |
+| **Folder without a project** | Where agents work when a task names no folder. **Choose…** opens the folder dialog. | `setup` |
 | **Other computers may connect**, **Port** | Off means that only this computer can use its agents. | `listen <address> [port]` |
+| **Open the firewall…** | Appears when the firewall keeps other computers out. | `firewall`, `firewall open` |
 | **Only over Tailscale** | Refuses every connection that does not come over Tailscale or from this computer. | `network`, `setup` |
 | **Masters may install missing agents** | Lets paired masters use **Install agents…** here. | `setup` |
 | **Keep this computer awake** | See [Sleep and shutdown](#sleep-and-shutdown). | `awake <working, always or never>` |
 | **Agents at a time** | The most agents that run together. | `limit agents <number>` |
-| **Highest CPU load** | Above this load no agent starts. | `limit cpu <percent>` |
-| **Memory to keep free** | An agent starts only when this much memory stays free. | `limit memory <megabytes>` |
+| **Highest CPU load** | Above this load no agent starts for others. | `limit cpu <percent>` |
+| **Memory to keep free** | An agent starts for others only when this much memory stays free. | `limit memory <megabytes>` |
 | **Most access** | The most that a master may ask for. | `allow <level>` |
 | **After it is unreachable for** | When an orchestrator on this computer gives a sub-task to another node because the first one is lost. | `node.json` |
 | **After it reports nothing for** | The same for a node that is connected but silent. | `node.json` |
@@ -284,8 +307,10 @@ Run commands as the owner of the agent installations. Quote names or paths conta
 | `limit cpu <percent>` | Set the CPU threshold above which new work waits; use 1–100. |
 | `limit memory <megabytes>` | Reserve free memory; use zero or a positive number. |
 | `listen <address> [port]` | Set the listening IP at once, and an optional port for the next restart. `127.0.0.1` accepts local clients; `0.0.0.0` accepts connections on all IPv4 interfaces. |
+| `firewall` | Show whether the firewall of this computer blocks others. |
+| `firewall open [public]` / `firewall close` | Open Windows Firewall for the node, or remove the rules of AgentGrid. `public` is for a network that Windows does not trust. See [Firewall](docs/agents.md#firewall). |
 | `allow <level>` | Set the host's access ceiling: `ReadOnly`, `Supervised`, `AutoEdit` or `Full`. |
-| `pair [address]` | Generate a one-time pairing line, optionally advertising a specific reachable address. |
+| `pair [address]` | Generate a one-time pairing line, with all addresses of this computer or only the one you name. |
 | `masters` | List trusted masters and pairing dates. |
 | `revoke <name>` | Remove a master's authorization. |
 
@@ -309,7 +334,7 @@ Turn on **Run the node on start-up** in the settings, or run `agentgrid-node ins
 
 | System | Installation and lifetime | Restart / inspect |
 | --- | --- | --- |
-| Windows | Run `agentgrid-node install` as the intended user. Windows asks for the rights of an administrator. Installs **AgentGridNode**, copies the executable to `%ProgramFiles%\AgentGrid`, lets private networks through Windows Firewall, and runs the node as that user from the start of Windows, also before the user signs in. | Elevated PowerShell: `Restart-Service AgentGridNode`; `Get-Service AgentGridNode`. |
+| Windows | Run `agentgrid-node install` as the intended user. Windows asks for the rights of an administrator. Installs **AgentGridNode**, copies the executable to `%ProgramFiles%\AgentGrid`, lets private networks through Windows Firewall when other computers may connect, and runs the node as that user from the start of Windows, also before the user signs in. | Elevated PowerShell: `Restart-Service AgentGridNode`; `Get-Service AgentGridNode`. |
 | Linux | Run `agentgrid-node install` as the intended user. Creates `~/.config/systemd/user/agentgrid-node.service` and attempts `loginctl enable-linger` so it survives sign-out. If that fails, installation reports that sign-out will stop it. | `systemctl --user restart agentgrid-node`; `systemctl --user status agentgrid-node`; `journalctl --user -u agentgrid-node`. |
 | macOS | Run `agentgrid-node install` as the signed-in user. Creates `~/Library/LaunchAgents/com.chrispulman.agentgrid.node.plist`. Runs while that user is signed in, because agents keep their sign-ins in a store that macOS opens at sign-in. | `launchctl print gui/$(id -u)/com.chrispulman.agentgrid.node`; run `agentgrid-node install` again to reload it. |
 
@@ -365,7 +390,7 @@ State contains credentials and project material. Keep it private and back it up 
 
 - Agents keep their own settings, sign-ins, skills and MCP servers. AgentGrid reads what they offer and never writes to them.
 - The limits in `node.json` belong to the host. A master can only make them stricter.
-- A host starts agents only while it has enough free memory and processor time, whatever the master asks for.
+- A host starts agents for others only while it has enough free memory and processor time, whatever the master asks for.
 - Agents ask before they change something, up to the access level that the host allows.
 
 ## Security
@@ -379,12 +404,12 @@ A paired master can run agents on the host with the rights of the user who insta
 | Symptom | What to check |
 | --- | --- |
 | No agents appear | Run `agentgrid-node agent list`; verify that the agent's own program works and is signed in as the node user. Register `path=<file>` for a missing executable, enable disabled agents, then **Look for agents**. **Install agents…** shows what is missing. |
-| Pairing fails or a host stays offline | Check that the node is running, remote listening is enabled, the code is fresh, its advertised address resolves, and the firewall lets TCP 47821 (or your custom port) through. See [Connect hosts](docs/agents.md#connect-hosts) for Linux. With **Only over Tailscale**, the master has to be connected to the same Tailscale network. |
+| Pairing fails or a host stays offline | Check that the node is running, remote listening is enabled, the code is fresh, and both computers have the same version of AgentGrid. Run `agentgrid-node firewall` on the host, or look for a notice under **Settings → This computer**; see [Firewall](docs/agents.md#firewall). The message in the app says which addresses were tried and what happened. With **Only over Tailscale**, the master has to be connected to the same Tailscale network. |
 | A host is refused after an update | All computers of a grid must run the same version of AgentGrid. |
 | The node does not start with Windows | Open the Windows event viewer, **Application**, source `AgentGridNode`. It says what the problem was. |
 | Tailscale stays disconnected | Open Tailscale itself and sign in there. On Linux run `sudo tailscale up`. Then choose **Check again**. |
 | No orchestrator is ready | Add a ready node in **Settings → Orchestrators**. For a project task, clone the project to its host through the **Project** tab. |
-| Work waits despite available agents | Check host and master concurrency limits, CPU load, free memory, node worker eligibility and agent usage limits. |
+| Work waits despite available agents | Check host and master concurrency limits, CPU load, free memory and node worker eligibility. An empty battery in front of an agent means that its account has no usage left, see [When a computer is busy](#when-a-computer-is-busy-or-an-agent-has-no-usage-left). |
 | Tools or models are missing | Configure them in the agent's own installation/account and refresh discovery. Check the node's displayed probe/error details. |
 | Git or pull request operations fail | Run Git or `gh auth status` as the user on the selected project host; check remote credentials, repository state and network access. |
 | Closing the app stops the local node | It was embedded. Install the background service to keep it independent of the app. |

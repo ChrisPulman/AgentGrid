@@ -75,9 +75,37 @@ An agent that changes the project without asking, although it has to ask, is sto
 
 [Connect another computer](../README.md#connect-another-computer) explains the steps. With Tailscale no port has to be opened.
 
-In a local network without Tailscale, a host needs TCP port 47821 open in its firewall. On Windows, `agentgrid-node install` adds the rule. On Linux with firewalld:
+### Firewall
+
+In a local network without Tailscale, a host needs TCP port 47821 open in its firewall. This says whether it is, and what to do when it is not:
 
 ```text
-sudo firewall-cmd --permanent --add-port=47821/tcp
+agentgrid-node firewall
+```
+
+**Settings → This computer** shows the same once **Other computers may connect** is on.
+
+**Windows** asks for the rights of an administrator before anything changes.
+
+```text
+agentgrid-node firewall open
+agentgrid-node firewall open public
+agentgrid-node firewall close
+```
+
+- `open` lets computers in private networks and in the domain of a company connect. `agentgrid-node install` does the same when other computers may connect.
+- `open public` is for a network that Windows treats as public, as it does with most new Wi-Fi networks. Only computers in the same network get through. It is better to tell Windows that the network at home is private: **Settings → Network & internet**, your network, **Private network**.
+- `close` removes the rules of AgentGrid. Removing AgentGrid does that as well.
+
+**Linux** needs a command. AgentGrid shows it, and only `agentgrid-node setup` runs it, when you agree. With ufw or firewalld it looks like this, with the addresses of your own network:
+
+```text
+sudo ufw allow from 192.168.1.0/24 to any port 47821 proto tcp
+```
+
+```text
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.1.0/24" port port="47821" protocol="tcp" accept'
 sudo firewall-cmd --reload
 ```
+
+**macOS** asks once whether AgentGrid may accept connections. Choose **Allow**. You can change it later under **System Settings → Network → Firewall → Options**.
