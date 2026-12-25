@@ -64,6 +64,22 @@ The registry is only loaded when you ask for it. An agent that comes as a packag
 
 An agent that changes the project without asking, although it has to ask, is stopped.
 
+## Models, efforts and accounts
+
+AgentGrid never has a list of its own. It asks the installed agent, without sending a prompt:
+
+| Agent | Models and efforts | Usage that is left |
+| --- | --- | --- |
+| Claude Code | From its control channel, with the default effort and whether a model has Ultracode | During a task |
+| Codex | From its app server | From its app server |
+| GitHub Copilot | From its server mode, or over ACP with an older version | From its server mode |
+| Pi | From its RPC mode | During a task |
+| The others | Over ACP, when they offer a choice | During a task, from their error messages |
+
+- A model that asks for your consent first is left out until you gave it in the agent itself.
+- When you use your own provider for Copilot (`COPILOT_PROVIDER_BASE_URL`), its credits do not count.
+- `ultra` of Codex works with helpers. `persistent` goes on for hours and can do work you did not ask for.
+
 ## Limits
 
 - Pi has no way to ask, so it runs only with `ReadOnly` or `Full`.

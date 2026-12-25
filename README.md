@@ -122,7 +122,9 @@ An empty battery in front of an agent means that its account has no usage left. 
 | Orange | A usage limit is reached. AgentGrid uses the agent again after the reset. When the provider does not say when that is, AgentGrid tries again after 15 minutes. |
 | Red | The credits are used up, or a spend limit is reached. Top up the account with its provider. AgentGrid tries again once a day. |
 
-After a top-up, select the agent and choose **Use again**. AgentGrid learns about an account when an agent reports it, for some only after a task was refused.
+AgentGrid asks Codex and GitHub Copilot about their accounts when it starts and every ten minutes, without sending a prompt. The other agents say it only during a task, so they look ready until a task was refused. A plan that allows usage beyond its credits does not count as used up.
+
+After a top-up, select the agent and choose **Use again**. AgentGrid then uses it at once, even when its provider needs some minutes to notice the top-up.
 
 ### Install missing agents
 
@@ -140,7 +142,8 @@ agentgrid-node agent install claude
 
 ## Desktop guide
 
-- **New task** starts a separate conversation. Select an existing task on the left to read its transcript and send a follow-up after it finishes.
+- **New task** starts a separate conversation in the selected project.
+- **Tasks** on the left are grouped by their project, in the order of the project list. New tasks come first. Click a task to read its transcript and send a follow-up after it finishes. Its project opens as well, also when you had closed it. Click the name of a project to fold its tasks. A folded project still shows when one of its tasks runs or needs you.
 - **Send** starts work with the selected project and orchestrator order. A prompt must contain text, even when attachments are present.
 - **Stop** requests cancellation of the selected active task. Review the project afterward for changes already made.
 - The task view shows the leader, delegated work, progress and tool activity. Answer agent permission requests with **Allow** or **Deny**.
@@ -170,7 +173,7 @@ The first node leads every task. When it is lost or its subscription is used up,
 | **Connect two computers…** | The steps in [Connect another computer](#connect-another-computer). |
 | **I have a pairing code** | Adds a computer whose code you have. |
 | **Agents at a time**, **Highest CPU load**, **Memory to keep free**, **Most access** | Your limits for this computer. **Apply limits** sends them. The stricter of your value and the owner's value counts. |
-| **Look for agents** | Asks the computer again for its agents, models, skills and MCP servers, for example after you signed in to one. |
+| **Look for agents** | Asks the computer again for its agents, models, skills and MCP servers, for example after you signed in to one, and shows what it found. The computer also notices by itself within ten minutes when an agent was installed, updated or removed. |
 | **Install agents…** | Installs an agent that is missing there. |
 | **Update**, **Update now**, **Try again** | Appear when the computer has an older version, see [Updates](#updates). **Update now** stops the agents that work there. |
 | **This computer** | Marks the computer you are at. It is always in the grid, so it has no **Remove**. |
@@ -183,7 +186,10 @@ The first node leads every task. When it is lost or its subscription is used up,
 | Setting | Meaning |
 | --- | --- |
 | **Orchestrators may give work to this node** | Turn it off for an agent that should only lead, or do nothing. |
-| **Model**, **Effort** | What the agent uses for work from this grid. *Agent's default* leaves the choice to the agent. |
+| **Model** | What the agent uses for work from this grid. The list comes from the installed version of the agent, so a new model can need a new version. *Agent's default* leaves the choice to the agent, and names the model when the agent tells which one it uses. |
+| **Effort** | How long the model thinks. The list shows only what the chosen model has, up to *Max*, or *Ultra* and *Persistent* for some models of Codex. When the agent does not tell its own model, choose a model first to see its efforts. |
+| **Ultracode** | Claude Code only, for models that have it. Claude plans the work and runs a whole workflow of agents on that computer. It takes longer and uses much more of the account. |
+| **A newer version** | Appears for Claude Code, Codex and GitHub Copilot from npm or WinGet when there is one, with the command that installs it. AgentGrid never updates an agent by itself. |
 | **Access** | What the agent may do without asking, see [Access](#access). |
 | **Folder without a project** | Where it works when a task has no project. Left empty, it is the folder from the setup of that computer, which is shown in grey. **Choose…** lists the folders of that computer, and **Reset** goes back to its own folder. |
 | **Instructions** | Text that is added to every task of this node. |
@@ -426,7 +432,8 @@ A paired master can run agents on the host with the rights of the user who insta
 | Tailscale stays disconnected | Open Tailscale itself and sign in there. On Linux run `sudo tailscale up`. Then choose **Check again**. |
 | No orchestrator is ready | Add a ready node in **Settings → Orchestrators**. For a project task, clone the project to its host through the **Project** tab. |
 | Work waits despite available agents | Check host and master concurrency limits, CPU load, free memory and node worker eligibility. An empty battery in front of an agent means that its account has no usage left, see [When a computer is busy](#when-a-computer-is-busy-or-an-agent-has-no-usage-left). |
-| Tools or models are missing | Configure them in the agent's own installation/account and refresh discovery. Check the node's displayed probe/error details. |
+| A model is missing | The installed version of the agent decides which models there are. **Settings → Nodes** shows a newer version of Claude Code, Codex or GitHub Copilot from npm or WinGet, with the command for it. Update other agents in the way you installed them. Then choose **Look for agents**. |
+| Tools are missing | Configure them in the agent's own installation/account and choose **Look for agents**. Check the node's displayed probe/error details. |
 | Git or pull request operations fail | Run Git or `gh auth status` as the user on the selected project host; check remote credentials, repository state and network access. |
 | Closing the app stops the local node | It was embedded. Install the background service to keep it independent of the app. |
 | Service cannot find an agent | Check the service user's sign-in and executable path. Linux/macOS capture `PATH` during install; register an explicit path or reinstall from the correct environment. |
