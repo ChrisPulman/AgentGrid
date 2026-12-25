@@ -1,9 +1,17 @@
 <Solution>
+  <Folder Name="/Config/">
+    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="LICENSE" />
+    <File Path="README.md" />
+  </Folder>
   <Folder Name="/src/">
+    <Project Path="src/AgentGrid.App/AgentGrid.App.csproj" />
     <Project Path="src/AgentGrid.Core/AgentGrid.Core.csproj" />
     <Project Path="src/AgentGrid.Engine/AgentGrid.Engine.csproj" />
     <Project Path="src/AgentGrid.Node/AgentGrid.Node.csproj" />
-    <Project Path="src/AgentGrid.App/AgentGrid.App.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AgentGrid.Tests/AgentGrid.Tests.csproj" />
