@@ -25,6 +25,9 @@ internal sealed class TextCounter : IRunSink, IRunObserver
     public void Activity(RunActivity activity) => Bytes++;
 
     /// <inheritdoc/>
+    public void Working() => Bytes++;
+
+    /// <inheritdoc/>
     public void Session(string sessionId) => Bytes++;
 
     /// <inheritdoc/>
