@@ -29,6 +29,9 @@ internal sealed class FeedbackTests
     /// <summary>A skill that both computers have.</summary>
     private const string Skill = "painting";
 
+    /// <summary>What a node with that skill says about it.</summary>
+    private const string OneSkill = "1 skill";
+
     /// <summary>How often a test looks for agents.</summary>
     private const int MaxSearches = 100;
 
@@ -57,7 +60,7 @@ internal sealed class FeedbackTests
         await Assert.That(host.SearchText).Contains("1 agent found at").And.Contains($"1 ready: Agent of {Studio}");
 
         // The answer comes after the list, so the new skill is there already.
-        await Assert.That(main.Settings.Nodes[0].Tools.Summary).Contains("1 skill");
+        await Assert.That(main.Settings.Nodes[0].Tools.Summary).Contains(OneSkill);
 
         // An agent that is gone is not found any more. The host needs a moment to see its new settings.
         node.Store.SaveSettings(node.Settings with { Agents = [] });
@@ -69,6 +72,33 @@ internal sealed class FeedbackTests
 
         await Assert.That(host.SearchText).StartsWith("No agent found");
         await Assert.That(main.Orchestrators).IsEmpty();
+    });
+
+    /// <summary>On a busy computer the end of a search gets to the screen before the list of agents. The result is right all the same.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ResultDoesNotWaitForTheList() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new TestNode(Studio);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        var sequencer = new HeldSequencer(AvaloniaScheduler.Instance);
+        await using var main = CreateMain(node, folder, themes, sequencer);
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        var (host, agent) = (main.Hosts[0], main.Settings.Nodes[0]);
+        node.Driver.Skills.Add(new(Skill, "Paints a picture"));
+        sequencer.Hold();
+        await host.RefreshAsync();
+        await Assert.That(host.SearchText).Contains("1 ready");
+        await Assert.That(agent.Tools.Summary).Contains(OneSkill);
+
+        // The lists that come late are older than what is shown.
+        var texts = new List<string>();
+        agent.Tools.PropertyChanged += (_, _) => texts.Add(agent.Tools.Summary);
+        await Assert.That(sequencer.Release()).IsGreaterThan(0);
+        await Assert.That(texts).DoesNotContain(string.Empty);
+        await Assert.That(agent.Tools.Summary).Contains(OneSkill);
     });
 
     /// <summary>The settings of a node stay as they are when the user only looks at them, also what the agent does not offer at the moment.</summary>
@@ -166,8 +196,10 @@ internal sealed class FeedbackTests
                 texts.Add(project.ComparisonText);
             }
         };
+        var lines = project.Comparison;
         await project.RefreshAsync();
         await Assert.That(project.Comparison).IsNotEmpty();
+        await Wait.UntilAsync(() => project.Comparison != lines);
         await Assert.That(texts).IsEmpty();
         project.Change = FindChange(project, "empty.txt");
         await Wait.UntilAsync(() => project.ComparisonText.StartsWith("There are no lines", StringComparison.Ordinal));
@@ -176,8 +208,88 @@ internal sealed class FeedbackTests
         // The folder is not a repository any more, but the list still shows the file.
         Directory.Move(Path.Combine(repository.Root, ".git"), Path.Combine(repository.Root, "gone"));
         project.Change = FindChange(project, TestRepository.FileName);
-        await Wait.UntilAsync(() => project.ComparisonText.Contains("not a Git repository", StringComparison.Ordinal));
+        await Wait.UntilAsync(() => project.ComparisonText is { Length: > 0 } text && !text.StartsWith("Reading", StringComparison.Ordinal));
+        await Assert.That(project.ComparisonText).IsEqualTo("This folder is not a Git repository.");
         window.Close();
+    });
+
+    /// <summary>What the user asked last is shown, also when the host answers an older question later.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task LastQuestionCounts() => HeadlessApp.RunAsync(static async () =>
+    {
+        const string Branch = "later";
+        using var repository = await TestRepository.CreateAsync();
+        await using var node = new TestNode(Studio);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = CreateMain(node, folder, themes);
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        var project = await OpenAsync(main, repository);
+        await repository.HoldAsync("old");
+        var file = FindChange(project, TestRepository.FileName);
+        project.Change = file;
+        await repository.WaitForHeldAsync();
+        project.Change = null;
+        project.Change = file;
+        await Wait.UntilAsync(() => project.Comparison.Length > 0);
+
+        // The older answer needs less time from here on than two more comparisons.
+        repository.Release();
+        _ = await repository.RunAsync(ProjectAction.ShowChanges, string.Empty, TestRepository.FileName);
+        _ = await repository.RunAsync(ProjectAction.ShowChanges, string.Empty, TestRepository.FileName);
+        await Task.Delay(_pause);
+        await Assert.That(Array.Exists(project.Comparison, static line => line.Text == "+2nd")).IsTrue();
+
+        project.Change = null;
+        await repository.HoldAsync("old");
+        var before = project.RefreshAsync();
+        await repository.WaitForHeldAsync();
+        _ = await repository.GitAsync("branch", Branch);
+        await project.RefreshAsync();
+        await Assert.That(project.Branches).Contains(Branch);
+        repository.Release();
+        await before;
+        await Assert.That(project.Branches).Contains(Branch);
+    });
+
+    /// <summary>A file can be looked at while a command is at work. That neither ends the command on the screen nor takes away what went wrong.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task LookingLeavesTheCommandAlone() => HeadlessApp.RunAsync(static async () =>
+    {
+        const string Other = "other.txt";
+        using var repository = await TestRepository.CreateAsync();
+        await using var node = new TestNode(Studio);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = CreateMain(node, folder, themes);
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        repository.Write(Other, "other\n");
+        var project = await OpenAsync(main, repository);
+        FindChange(project, Other)!.IsChosen = false;
+        await repository.HoldAsync("done");
+        project.Message = "Slow";
+        var commit = project.CommitAsync();
+        await repository.WaitForHeldAsync();
+        project.Change = FindChange(project, Other);
+        await Wait.UntilAsync(() => project.Comparison.Length > 0);
+        await Assert.That(project.IsBusy).IsTrue();
+        repository.Release();
+        await Assert.That(await commit).IsTrue();
+        await Assert.That(project.IsBusy).IsFalse();
+
+        var lines = project.Comparison;
+        await Wait.UntilAsync(() => project.Comparison != lines);
+        lines = project.Comparison;
+        project.NewBranch = "not..allowed";
+        await project.CreateBranchAsync();
+        var problem = project.Problem;
+        await Assert.That(problem).IsNotEmpty();
+        await Wait.UntilAsync(() => project.Comparison != lines);
+        await Assert.That(project.Problem).IsEqualTo(problem);
     });
 
     /// <summary>The same agent on two computers can be told apart in the list of skills.</summary>
@@ -204,10 +316,38 @@ internal sealed class FeedbackTests
     /// <param name="themes">The theme.</param>
     /// <param name="hosts">The other computers.</param>
     /// <returns>The master.</returns>
-    private static MainViewModel CreateMain(TestNode node, TestFolder folder, ThemeService themes, params SavedHost[] hosts)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static MainViewModel CreateMain(TestNode node, TestFolder folder, ThemeService themes, params SavedHost[] hosts) =>
+        CreateMain(node, folder, themes, AvaloniaScheduler.Instance, hosts);
+
+    /// <summary>Creates a master on a computer that can be busy.</summary>
+    /// <param name="node">The host of this computer.</param>
+    /// <param name="folder">The folder of the master.</param>
+    /// <param name="themes">The colors.</param>
+    /// <param name="sequencer">Runs work on the thread of the window.</param>
+    /// <param name="hosts">The other hosts.</param>
+    /// <returns>The master.</returns>
+    private static MainViewModel CreateMain(TestNode node, TestFolder folder, ThemeService themes, ISequencer sequencer, params SavedHost[] hosts)
     {
         var local = new LocalNode(null, node.Folder, node.Settings.Id, node.Settings.Name, node.Endpoint);
-        return new(new(folder.Path), new() { Hosts = hosts }, themes, local, AvaloniaScheduler.Instance);
+        return new(new(folder.Path), new() { Hosts = hosts }, themes, local, sequencer);
+    }
+
+    /// <summary>Opens a repository with a changed file.</summary>
+    /// <param name="main">The master.</param>
+    /// <param name="repository">The repository.</param>
+    /// <returns>The project.</returns>
+    private static async Task<ProjectViewModel> OpenAsync(MainViewModel main, TestRepository repository)
+    {
+        // The file is as long as before, so that Git has to read it to see that it is different.
+        repository.Write(TestRepository.FileName, "one\n2nd\nthree\n");
+        main.Projects.Finder.Open();
+        main.Projects.Finder.Folder = repository.Root;
+        await main.Projects.Finder.UseFolderAsync();
+        var project = main.Projects.Selected;
+        await Wait.UntilAsync(() => project.IsRepository);
+        await project.RefreshAsync();
+        return project;
     }
 
     /// <summary>Finds a changed file.</summary>

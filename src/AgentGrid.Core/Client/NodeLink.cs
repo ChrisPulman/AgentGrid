@@ -100,6 +100,9 @@ internal sealed class NodeLink(
     /// <summary>Gets the agents the node publishes.</summary>
     public IObservable<AgentInstallation[]> Catalog => _catalog;
 
+    /// <summary>Gets the agents the node has published last. They are here before the answer to a call that came after them.</summary>
+    public AgentInstallation[] Agents => _catalog.Value;
+
     /// <summary>Gets the operating system and architecture of the node, or an empty string before the first connection.</summary>
     public string Platform => _identity.Value?.Platform ?? string.Empty;
 

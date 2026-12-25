@@ -24,6 +24,18 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
     /// <summary>Whether values come from the host and not from the user.</summary>
     private bool _isShowing;
 
+    /// <summary>The commands that the host carries out.</summary>
+    private int _commands;
+
+    /// <summary>The number of the last question about the state.</summary>
+    private int _asked;
+
+    /// <summary>The number of the question whose answer is shown.</summary>
+    private int _shown;
+
+    /// <summary>The number of the last question about the changes of a file.</summary>
+    private int _compared;
+
     /// <summary>Gets the ways to merge a pull request.</summary>
     public static string[] MergeMethods { get; } = ["merge", "squash", "rebase"];
 
@@ -433,6 +445,23 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
         await OpenAsync();
     }
 
+    /// <summary>Sends a command to a host.</summary>
+    /// <param name="host">The host.</param>
+    /// <param name="command">The command.</param>
+    /// <returns>The answer, or <see langword="null"/> when there is none, and what went wrong.</returns>
+    private static async Task<(ProjectAnswer? Answer, string Problem)> CallAsync(HostViewModel host, ProjectCommand command)
+    {
+        try
+        {
+            var answer = await HostCalls.RunProjectAsync(host.Link, command, CancellationToken.None);
+            return (answer, answer.Problem);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            return (null, $"{host.Name}: {exception.Message}");
+        }
+    }
+
     /// <summary>Finds the folder on a host, or the first one.</summary>
     /// <param name="hostId">The host.</param>
     /// <returns>The folder, or <see langword="null"/> when no known host has the project.</returns>
@@ -493,19 +522,20 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
 
         // The lines of the same file stay until the new ones are there.
         ComparisonText = Comparison.Length == 0 ? "Reading the changes…" : string.Empty;
-        var answer = await AskAsync(host, new(ProjectAction.ShowChanges, place.Path) { Paths = [change.Path] });
-        if (Change != change)
+        var number = ++_compared;
+        var (answer, problem) = await CallAsync(host, new(ProjectAction.ShowChanges, place.Path) { Paths = [change.Path] });
+        if (Change != change || number != _compared)
         {
+            // The user has gone on, or a newer question about the same file is on its way or was answered first.
             return;
         }
 
-        Comparison = answer is null ? [] : DiffLine.Split(answer.Text);
-        ComparisonText = (answer, Comparison) switch
+        Comparison = DiffLine.Split(answer?.Text ?? string.Empty);
+        ComparisonText = (Comparison.Length, problem.Length) switch
         {
-            (null, _) => Problem,
-            ({ Problem.Length: > 0 }, []) => answer.Problem,
-            (_, []) => "There are no lines to compare.",
-            _ => string.Empty,
+            (not 0, _) => string.Empty,
+            (_, not 0) => problem,
+            _ => "There are no lines to compare.",
         };
     }
 
@@ -520,6 +550,7 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
             return false;
         }
 
+        var number = ++_asked;
         if (await AskAsync(host, command with { Folder = place.Path }) is not { } answer)
         {
             return false;
@@ -535,31 +566,35 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
             PullRequests = Array.ConvertAll(answer.PullRequests, request => new PullRequestViewModel(request, this));
         }
 
-        Show(answer);
+        // A slow answer to an older question must not replace a newer state.
+        if (number > _shown)
+        {
+            _shown = number;
+            Show(answer);
+        }
+
         return answer.Problem.Length == 0;
     }
 
-    /// <summary>Asks a host.</summary>
+    /// <summary>Asks a host and shows what went wrong.</summary>
     /// <param name="host">The host.</param>
     /// <param name="command">The command.</param>
     /// <returns>The answer, or <see langword="null"/> when there is none.</returns>
     private async Task<ProjectAnswer?> AskAsync(HostViewModel host, ProjectCommand command)
     {
-        IsBusy = command.Action is not (ProjectAction.Read or ProjectAction.ShowChanges);
+        // The state can be read beside a command, so the end of one is not the end of the other.
+        var count = command.Action == ProjectAction.Read ? 0 : 1;
+        _commands += count;
+        IsBusy = _commands > 0;
         try
         {
-            var answer = await HostCalls.RunProjectAsync(host.Link, command, CancellationToken.None);
-            Problem = answer.Problem;
+            (var answer, Problem) = await CallAsync(host, command);
             return answer;
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException)
-        {
-            Problem = $"{host.Name}: {exception.Message}";
-            return null;
         }
         finally
         {
-            IsBusy = false;
+            _commands -= count;
+            IsBusy = _commands > 0;
         }
     }
 

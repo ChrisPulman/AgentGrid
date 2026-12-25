@@ -12,13 +12,25 @@ internal static class Snapshot
     /// <summary>The start of the names under which snapshots are kept.</summary>
     internal const string Prefix = "refs/agentgrid/";
 
-    /// <summary>Records the files of a folder.</summary>
+    /// <summary>Records the files of a folder and keeps the snapshot.</summary>
     /// <param name="root">The top folder of the repository.</param>
     /// <param name="name">The name to keep the snapshot under.</param>
     /// <param name="parent">The commit the snapshot follows, or an empty string for the current one.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The commit.</returns>
     internal static async Task<string> TakeAsync(string root, string name, string parent, CancellationToken cancellationToken)
+    {
+        var commit = await RecordAsync(root, parent, cancellationToken).ConfigureAwait(false);
+        _ = await Git.ReadAsync(root, ["update-ref", Prefix + name, commit], cancellationToken).ConfigureAwait(false);
+        return commit;
+    }
+
+    /// <summary>Records the files of a folder for a moment. Git removes the snapshot some day, as nothing refers to it.</summary>
+    /// <param name="root">The top folder of the repository.</param>
+    /// <param name="parent">The commit the snapshot follows, or an empty string for the current one.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The commit.</returns>
+    internal static async Task<string> RecordAsync(string root, string parent, CancellationToken cancellationToken)
     {
         var index = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
@@ -38,9 +50,7 @@ internal static class Snapshot
             // Another host could not take over a history that is cut off.
             previous = File.Exists(Path.Combine(root, files[1])) ? string.Empty : previous;
             string[] parents = previous.Length > 0 ? ["-p", previous] : [];
-            var commit = await Git.BuildAsync(root, index, ["commit-tree", tree, .. parents, "-m", "AgentGrid snapshot"], cancellationToken).ConfigureAwait(false);
-            _ = await Git.ReadAsync(root, ["update-ref", Prefix + name, commit], cancellationToken).ConfigureAwait(false);
-            return commit;
+            return await Git.BuildAsync(root, index, ["commit-tree", tree, .. parents, "-m", "AgentGrid snapshot"], cancellationToken).ConfigureAwait(false);
         }
         finally
         {

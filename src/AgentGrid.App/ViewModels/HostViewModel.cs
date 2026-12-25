@@ -51,9 +51,6 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>What the host says about itself.</summary>
     private NodeIdentity? _identity;
 
-    /// <summary>Whether the host has listed no agents the last time. It also does so for a moment after its start.</summary>
-    private bool _hasNoAgents;
-
     /// <summary>The most access that is in force. The user may be choosing another one.</summary>
     private PermissionLevel _permission = PermissionLevel.Full;
 
@@ -77,7 +74,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         _subscriptions = new(
             _link.Identity.WitnessOn(sequencer).Subscribe(OnIdentity),
             _link.Limits.WitnessOn(sequencer).Subscribe(OnLimits),
-            _link.Catalog.WitnessOn(sequencer).Subscribe(OnCatalog),
+            _link.Catalog.WitnessOn(sequencer).Subscribe(_ => OnCatalog()),
             _link.Status.WitnessOn(sequencer).Subscribe(status => OnStatus(status)),
             _link.Update.WitnessOn(sequencer).Subscribe(Update.ShowStatus),
             _link.Link.WitnessOn(sequencer).Subscribe(OnLink));
@@ -206,11 +203,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         try
         {
             await HostCalls.FindAgentsAsync(_link, CancellationToken.None);
-            if (_hasNoAgents)
-            {
-                ShowAgents([]);
-            }
 
+            // On a busy computer the answer gets here before the list that came first.
+            ShowAgents(_link.Agents);
             SearchText = DescribeSearch();
         }
         catch (InvalidOperationException exception) when (exception.Message == HostCalls.UnknownCall)
@@ -324,12 +319,11 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         AgentMemory = limits.AgentMemoryMegabytes;
     }
 
-    /// <summary>Follows the list of the host's agents.</summary>
-    /// <param name="agents">The agents.</param>
-    private void OnCatalog(AgentInstallation[] agents)
+    /// <summary>Follows the list of the host's agents. It takes the newest list, because a search may have shown that one already.</summary>
+    private void OnCatalog()
     {
-        _hasNoAgents = agents.Length == 0;
-        if (!_hasNoAgents)
+        // A host also lists no agents for a moment after its start. Only the end of a search tells that there are none.
+        if (_link.Agents is { Length: > 0 } agents)
         {
             ShowAgents(agents);
         }

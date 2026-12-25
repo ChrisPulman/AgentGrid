@@ -14,6 +14,18 @@ internal sealed class TestRepository : IDisposable
     /// <summary>The file of the first commit.</summary>
     public const string FileName = "read me.txt";
 
+    /// <summary>The command that changes a setting.</summary>
+    private const string Configure = "config";
+
+    /// <summary>The file that shows that Git waits.</summary>
+    private const string Started = "started";
+
+    /// <summary>The file that ends the wait.</summary>
+    private const string Released = "released";
+
+    /// <summary>The filter that lets Git wait.</summary>
+    private const string Hold = "hold";
+
     /// <summary>The folder with everything.</summary>
     private readonly TestFolder _folder = new();
 
@@ -53,7 +65,7 @@ internal sealed class TestRepository : IDisposable
         (string Name, string Value)[] settings = [("user.name", "Tester"), ("user.email", "tester@localhost"), ("core.autocrlf", "false")];
         foreach (var (name, value) in settings)
         {
-            _ = await Git.ReadAsync(root, ["config", name, value], CancellationToken.None).ConfigureAwait(false);
+            _ = await Git.ReadAsync(root, [Configure, name, value], CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -62,6 +74,31 @@ internal sealed class TestRepository : IDisposable
     /// <param name="content">The content.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Write(string name, string content) => File.WriteAllText(Path.Combine(Root, name), content);
+
+    /// <summary>Lets Git wait before it reads the file of the first commit. It then gets another text than the file has.</summary>
+    /// <param name="text">The text that Git gets.</param>
+    /// <returns>A task that ends when it is set.</returns>
+    internal async Task HoldAsync(string text)
+    {
+        File.Delete(Path.Combine(_folder.Path, Started));
+        File.Delete(Path.Combine(_folder.Path, Released));
+        _ = Directory.CreateDirectory(Path.Combine(Root, ".git", "info"));
+        Write(".git/info/attributes", $"read* filter={Hold}\n");
+        const string Script = $"cat > /dev/null; touch ../{Started}; for i in $(seq 300); do test -e ../{Released} && break; sleep 0.1; done; echo ";
+        await GitAsync(Configure, $"filter.{Hold}.clean", Script + text).ConfigureAwait(false);
+    }
+
+    /// <summary>Waits until a command of Git waits, and lets the ones after it work as usual.</summary>
+    /// <returns>A task that ends when one waits.</returns>
+    internal async Task WaitForHeldAsync()
+    {
+        await Wait.UntilAsync(() => File.Exists(Path.Combine(_folder.Path, Started))).ConfigureAwait(false);
+        await GitAsync(Configure, "--unset", $"filter.{Hold}.clean").ConfigureAwait(false);
+    }
+
+    /// <summary>Lets the command that waits go on.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Release() => File.WriteAllText(Path.Combine(_folder.Path, Released), string.Empty);
 
     /// <summary>Reads a file.</summary>
     /// <param name="name">The name.</param>

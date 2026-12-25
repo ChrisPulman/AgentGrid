@@ -49,6 +49,23 @@ internal sealed class ProjectTests
         await Assert.That(text).Contains("+other").And.Contains("+changed").And.DoesNotContain(NewFile);
     }
 
+    /// <summary>Several masters can compare files of the same folder at the same time, and nothing stays in the repository.</summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    internal async Task FilesAreComparedTogether()
+    {
+        using var repository = await TestRepository.CreateAsync();
+        repository.Write(TestRepository.FileName, Changed);
+        var answers = await Task.WhenAll(Array.ConvertAll(new int[6], _ => repository.RunAsync(ProjectAction.ShowChanges, string.Empty, TestRepository.FileName)));
+        foreach (var answer in answers)
+        {
+            await Assert.That(answer.Problem).IsEmpty();
+            await Assert.That(answer.Text).Contains("+changed");
+        }
+
+        await Assert.That(await repository.GitAsync("for-each-ref", "refs/agentgrid")).IsEmpty();
+    }
+
     /// <summary>A commit takes the chosen files only, even when others are prepared.</summary>
     /// <returns>A task that ends with the test.</returns>
     [Test]

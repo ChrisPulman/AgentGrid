@@ -260,9 +260,8 @@ internal sealed class ProjectService(Func<string> defaultFolder)
     private static async Task<string> ShowChangesAsync(string root, string[] paths, CancellationToken cancellationToken)
     {
         // A snapshot also contains new files, which a plain comparison leaves out.
-        const string Name = "view";
-        var now = await Snapshot.TakeAsync(root, Name, string.Empty, cancellationToken).ConfigureAwait(false);
-        await Snapshot.ForgetAsync(root, Name, cancellationToken).ConfigureAwait(false);
+        // It has no name, because several masters can compare files at the same time.
+        var now = await Snapshot.RecordAsync(root, string.Empty, cancellationToken).ConfigureAwait(false);
         var head = await Snapshot.FindHeadAsync(root, cancellationToken).ConfigureAwait(false);
         string[] files = [.. Array.ConvertAll(paths, static path => $":(literal){path}")];
         var text = await Git.ReadAsync(root, ["diff", "--no-color", "--no-ext-diff", head.Length > 0 ? head : EmptyTree, now, "--", .. files], cancellationToken).ConfigureAwait(false);
