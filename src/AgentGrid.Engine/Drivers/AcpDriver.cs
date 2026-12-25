@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Security.Authentication;
 using System.Text.Json;
@@ -23,6 +24,9 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
     /// <summary>How long an agent may take to list its commands.</summary>
     private static readonly TimeSpan SkillPatience = TimeSpan.FromSeconds(2);
 
+    /// <summary>How long Copilot's server mode may take to answer. A busy computer needs much of it, and without a network Copilot tries for longer.</summary>
+    private static readonly TimeSpan AnswerPatience = TimeSpan.FromSeconds(20);
+
     /// <summary>Starts an agent.</summary>
     private readonly Func<AgentSpec, string, IEnumerable<string>, AgentProcess> _start = start ?? AgentProcess.Start;
 
@@ -32,14 +36,34 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
     /// <inheritdoc/>
     public string CommandName => product.Command;
 
+    /// <summary>Gets how long an agent may take to list its commands.</summary>
+    internal TimeSpan CommandPatience { get; init; } = SkillPatience;
+
+    /// <summary>Gets how long Copilot's server mode may take to answer.</summary>
+    internal TimeSpan ServerPatience { get; init; } = AnswerPatience;
+
+    /// <summary>Gets a value indicating whether the product can say more about itself than the protocol does.</summary>
+    private bool IsCopilot => product.Kind == AgentKind.Copilot;
+
     /// <inheritdoc/>
     public async Task<AgentInstallation> ProbeAsync(AgentSpec agent, CancellationToken cancellationToken)
     {
         var folder = Path.GetTempPath();
-        await using var process = Start(agent, folder);
+        var answers = IsCopilot ? await AskCopilotAsync(agent, CopilotAnswers.AllQuestions, cancellationToken).ConfigureAwait(false) : new();
+        if (answers.HasModels)
+        {
+            return answers.Describe(agent, await ToolLists.ReadModelAsync(agent, product, cancellationToken).ConfigureAwait(false)) with
+            {
+                Servers = await ReadServersAsync(agent, cancellationToken).ConfigureAwait(false),
+            };
+        }
+
+        await using var process = Start(agent, folder, product.Arguments);
         try
         {
-            return await ProbeAsync(new(process, new(PermissionLevel.ReadOnly, folder), null), agent, folder, cancellationToken).ConfigureAwait(false);
+            // What Copilot has said about its account is right, even when it could not list its models.
+            var found = await ProbeAsync(new(process, new(PermissionLevel.ReadOnly, folder), null), agent, folder, cancellationToken).ConfigureAwait(false);
+            return found with { Account = answers.Account.State, LimitedUntil = answers.Account.LimitedUntil };
         }
         catch (AuthenticationException exception)
         {
@@ -49,14 +73,22 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
     }
 
     /// <inheritdoc/>
+    public async Task<AccountReport> CheckAccountAsync(AgentSpec agent, CancellationToken cancellationToken) => IsCopilot
+        ? (await AskCopilotAsync(agent, CopilotAnswers.AccountQuestions, cancellationToken).ConfigureAwait(false)).Account
+        : default;
+
+    /// <inheritdoc/>
     public async Task<RunOutcome> RunAsync(AgentSpec agent, RunRequest request, IRunSink sink, CancellationToken cancellationToken)
     {
-        await using var process = Start(agent, request.WorkingDirectory);
+        await using var process = Start(agent, request.WorkingDirectory, product.Arguments);
         var access = new AcpAccess(request.Permission, request.WorkingDirectory);
         var client = new AcpClient(process, access, sink);
         try
         {
-            return await RunAsync(client, access, request, sink, cancellationToken).ConfigureAwait(false);
+            var outcome = await RunAsync(client, access, request, sink, cancellationToken).ConfigureAwait(false);
+            return IsCopilot && (outcome.Reason == RunFailure.None || client.Failure is { IsLimit: true })
+                ? await JudgeAsync(client, agent, cancellationToken).ConfigureAwait(false)
+                : outcome;
         }
         catch (AuthenticationException exception)
         {
@@ -91,9 +123,10 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
     /// <param name="access">What it may do.</param>
     /// <param name="session">The conversation.</param>
     /// <param name="request">The run.</param>
+    /// <param name="sink">Hears about a wish that the agent cannot meet.</param>
     /// <param name="cancellationToken">Stops the wait.</param>
     /// <returns>The error, or null when everything is set.</returns>
-    private static async Task<AcpError?> ConfigureAsync(AcpClient client, AcpAccess access, string session, RunRequest request, CancellationToken cancellationToken)
+    private static async Task<AcpError?> ConfigureAsync(AcpClient client, AcpAccess access, string session, RunRequest request, IRunSink sink, CancellationToken cancellationToken)
     {
         if (request.Model.Length > 0)
         {
@@ -106,10 +139,17 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
             }
         }
 
-        // The efforts depend on the model. One that the model does not have is left out.
-        if (client.Options.Effort is { } effort && effort.Has(request.Effort) && await SetAsync(client, session, effort, request.Effort, cancellationToken).ConfigureAwait(false) is { } refused)
+        if (client.Options.Effort is { } effort && effort.Has(request.Effort))
         {
-            return refused;
+            if (await SetAsync(client, session, effort, request.Effort, cancellationToken).ConfigureAwait(false) is { } refused)
+            {
+                return refused;
+            }
+        }
+        else if (request.Effort.Length > 0)
+        {
+            // The efforts depend on the model.
+            sink.Activity(new("Effort", $"This model does not have the effort {request.Effort}, so the agent uses its own."));
         }
 
         foreach (var (option, value) in client.Options.ListAccessChanges(access))
@@ -252,16 +292,28 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
 
     /// <summary>Writes the first call.</summary>
     /// <param name="writer">The target.</param>
-    /// <param name="version">The version of the protocol.</param>
-    private static void WriteGreeting(Utf8JsonWriter writer, int version)
+    /// <param name="isCopilot">Whether to ask for the errors that only Copilot reports.</param>
+    private static void WriteGreeting(Utf8JsonWriter writer, bool isCopilot)
     {
-        writer.WriteNumber("protocolVersion", version);
+        writer.WriteNumber("protocolVersion", ProtocolVersion);
         writer.WriteStartObject("clientCapabilities");
         writer.WriteStartObject("fs");
         writer.WriteBoolean("readTextFile", false);
         writer.WriteBoolean("writeTextFile", false);
         writer.WriteEndObject();
         writer.WriteBoolean("terminal", false);
+        if (isCopilot)
+        {
+            writer.WriteStartObject("_meta");
+            writer.WriteStartObject("github.com/copilot");
+            writer.WriteStartArray("events");
+            writer.WriteStringValue("session.error");
+            writer.WriteStringValue("assistant.turn_start");
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndObject();
         writer.WriteStartObject("clientInfo");
         writer.WriteString("name", "agentgrid");
@@ -290,7 +342,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
             return new(agent.Id, Kind, agent.Name, features.Version, error.Describe(product.SignIn), [], default);
         }
 
-        await client.WaitForSkillsAsync(SkillPatience, cancellationToken).ConfigureAwait(false);
+        await client.WaitForSkillsAsync(CommandPatience, cancellationToken).ConfigureAwait(false);
         var models = client.Options.ListModels();
         if (features.CanDelete)
         {
@@ -300,10 +352,8 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
 
         return new(agent.Id, Kind, agent.Name, features.Version, string.Empty, models, default)
         {
-            Skills = client.Skills ?? [],
-            Servers = product.ServersFile.Length > 0
-                ? await ToolLists.ReadServersAsync(agent, product.HomeVariable, product.Home, product.ServersFile, cancellationToken).ConfigureAwait(false)
-                : [],
+            Skills = IsCopilot ? [] : client.Skills ?? [],
+            Servers = await ReadServersAsync(agent, cancellationToken).ConfigureAwait(false),
         };
     }
 
@@ -323,7 +373,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
             (session, error) = await OpenAsync(client, features, request.SessionId, request.WorkingDirectory, cancellationToken).ConfigureAwait(false);
         }
 
-        error ??= await ConfigureAsync(client, access, session, request, cancellationToken).ConfigureAwait(false);
+        error ??= await ConfigureAsync(client, access, session, request, sink, cancellationToken).ConfigureAwait(false);
         if (error is not null)
         {
             return error.End(product.SignIn);
@@ -339,8 +389,9 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
     /// <summary>Starts the agent with what the product needs. An agent that was added by hand can have its own arguments.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="folder">The working folder.</param>
+    /// <param name="usual">The arguments when the agent has none of its own.</param>
     /// <returns>The process.</returns>
-    private AgentProcess Start(AgentSpec agent, string folder)
+    private AgentProcess Start(AgentSpec agent, string folder, IEnumerable<string> usual)
     {
         var variables = new Dictionary<string, string>();
         foreach (var (name, value) in product.Environment)
@@ -353,7 +404,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
             variables[name] = value;
         }
 
-        var arguments = new List<string>(agent.Arguments.Length > 0 ? agent.Arguments : product.Arguments);
+        var arguments = new List<string>(agent.Arguments.Length > 0 ? agent.Arguments : usual);
         if (product.HomeArgument.Length > 0 && agent.Environment.TryGetValue(product.HomeVariable, out var home))
         {
             arguments.Add(product.HomeArgument);
@@ -363,13 +414,59 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
         return _start(agent with { Environment = variables }, folder, arguments);
     }
 
+    /// <summary>Asks Copilot about itself.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="questions">The questions.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    /// <returns>The answers.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Task<CopilotAnswers> AskCopilotAsync(AgentSpec agent, ImmutableArray<(int Id, string Method)> questions, CancellationToken cancellationToken) =>
+        new CopilotServer((spec, arguments) => Start(spec with { Arguments = [] }, Path.GetTempPath(), arguments), ServerPatience).AskAsync(agent, questions, cancellationToken);
+
+    /// <summary>Reads the names of the MCP servers in the agent's settings.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns>The servers.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Task<string[]> ReadServersAsync(AgentSpec agent, CancellationToken cancellationToken) => product.ServersFile.Length > 0
+        ? ToolLists.ReadServersAsync(agent, product.HomeVariable, product.Home, product.ServersFile, cancellationToken)
+        : Task.FromResult<string[]>([]);
+
+    /// <summary>Checks a turn that Copilot has ended without an error, because it also does so when the account has no usage left.</summary>
+    /// <param name="client">The agent.</param>
+    /// <param name="agent">How to start it.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    /// <returns>How the run ended.</returns>
+    private async Task<RunOutcome> JudgeAsync(AcpClient client, AgentSpec agent, CancellationToken cancellationToken)
+    {
+        if (client.Failure is { IsLimit: false } problem)
+        {
+            return RunOutcome.Failure(problem.Message);
+        }
+
+        var message = client.Failure?.Message ?? client.LastError;
+        if (message.Length == 0 || (client.Failure is null && UsageWords.Read(message) == AccountState.Unknown))
+        {
+            return RunOutcome.Success;
+        }
+
+        // Only the account knows when it has usage again. Without its word, an answer that only quotes an error stays an answer.
+        var account = await CheckAccountAsync(agent, cancellationToken).ConfigureAwait(false);
+        if (client.Failure is null && !account.IsEmpty)
+        {
+            return RunOutcome.Success;
+        }
+
+        return account.IsEmpty ? RunOutcome.NoUsage(message, account.State, account.ResetsAt) : RunOutcome.NoUsage(message, AccountState.UsedUpForNow, 0);
+    }
+
     /// <summary>Greets the agent and uses its saved sign-in.</summary>
     /// <param name="client">The agent.</param>
     /// <param name="cancellationToken">Stops the wait.</param>
     /// <returns>What the agent can do and the error, if there is one.</returns>
     private async Task<(AcpFeatures Features, AcpError? Error)> GreetAsync(AcpClient client, CancellationToken cancellationToken)
     {
-        var error = await client.CallAsync("initialize", ProtocolVersion, WriteGreeting, cancellationToken).ConfigureAwait(false);
+        var error = await client.CallAsync("initialize", IsCopilot, WriteGreeting, cancellationToken).ConfigureAwait(false);
         var features = AcpFeatures.Read(client.Result);
         if (error is not null || product.SignInMethods.IsEmpty)
         {

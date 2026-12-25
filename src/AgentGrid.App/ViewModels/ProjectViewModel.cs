@@ -15,6 +15,9 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="save">Keeps changes to the project.</param>
 internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Action save) : ViewModel
 {
+    /// <summary>The name for work without a project.</summary>
+    public const string NoneName = "No project";
+
     /// <summary>The state of the repository.</summary>
     private RepositoryState? _state;
 
@@ -31,7 +34,7 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
     public bool IsNone => Info.Id == Guid.Empty;
 
     /// <summary>Gets the name.</summary>
-    public string Name => IsNone ? "No project" : Info.Name;
+    public string Name => IsNone ? NoneName : Info.Name;
 
     /// <summary>Gets the folders of the project on hosts that are known.</summary>
     public ObservableCollection<PlaceViewModel> Places { get; } = [];
@@ -157,6 +160,14 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
     /// <summary>Gets a value indicating whether the changes of a file are shown.</summary>
     public bool IsComparing => Change is not null;
 
+    /// <summary>Gets what to say while there is nothing to show, or an empty string.</summary>
+    public string ComparisonText
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    } = string.Empty;
+
     /// <summary>Gets the changes of the file.</summary>
     public DiffLine[] Comparison
     {
@@ -228,6 +239,10 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private set => Set(ref field, value);
     } = string.Empty;
+
+    /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
+    /// <returns>The words to read.</returns>
+    public override string ToString() => Name;
 
     /// <summary>Shows the project with its hosts.</summary>
     /// <returns>A task that ends when the state is shown.</returns>
@@ -476,11 +491,22 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
             return;
         }
 
+        // The lines of the same file stay until the new ones are there.
+        ComparisonText = Comparison.Length == 0 ? "Reading the changes…" : string.Empty;
         var answer = await AskAsync(host, new(ProjectAction.ShowChanges, place.Path) { Paths = [change.Path] });
-        if (answer is not null && Change == change)
+        if (Change != change)
         {
-            Comparison = DiffLine.Split(answer.Text);
+            return;
         }
+
+        Comparison = answer is null ? [] : DiffLine.Split(answer.Text);
+        ComparisonText = (answer, Comparison) switch
+        {
+            (null, _) => Problem,
+            ({ Problem.Length: > 0 }, []) => answer.Problem,
+            (_, []) => "There are no lines to compare.",
+            _ => string.Empty,
+        };
     }
 
     /// <summary>Runs a command in the folder and shows the state afterwards.</summary>

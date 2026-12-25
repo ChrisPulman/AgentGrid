@@ -71,6 +71,21 @@ internal static class AgentLocator
         return null;
     }
 
+    /// <summary>Follows links, so that one installation is not listed twice.</summary>
+    /// <param name="path">The file.</param>
+    /// <returns>The final file.</returns>
+    internal static string Resolve(string path)
+    {
+        try
+        {
+            return File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return path;
+        }
+    }
+
     /// <summary>Lists the folders to search. Services often get a short search path, so usual install folders are added.</summary>
     /// <returns>The folders.</returns>
     private static List<string> GetFolders()
@@ -156,21 +171,6 @@ internal static class AgentLocator
         }
 
         return null;
-    }
-
-    /// <summary>Follows links, so that one installation is not listed twice.</summary>
-    /// <param name="path">The file.</param>
-    /// <returns>The final file.</returns>
-    private static string Resolve(string path)
-    {
-        try
-        {
-            return File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path;
-        }
-        catch (IOException)
-        {
-            return path;
-        }
     }
 
     /// <summary>Creates an identifier that stays the same while the agent stays where it is.</summary>

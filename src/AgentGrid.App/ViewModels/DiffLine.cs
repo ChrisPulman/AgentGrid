@@ -17,11 +17,20 @@ internal sealed record DiffLine(string Text)
     /// <summary>Gets a value indicating whether the line starts a part of the comparison.</summary>
     public bool IsHeader => Text.StartsWith("@@", StringComparison.Ordinal) || Text.StartsWith("+++ ", StringComparison.Ordinal) || Text.StartsWith("--- ", StringComparison.Ordinal);
 
+    /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
+    /// <returns>The words to read.</returns>
+    public override string ToString() => Text;
+
     /// <summary>Splits a comparison into lines.</summary>
     /// <param name="text">The comparison.</param>
     /// <returns>The lines without the ones that only matter to programs.</returns>
     internal static DiffLine[] Split(string text)
     {
+        if (text.Length == 0)
+        {
+            return [];
+        }
+
         var lines = new List<DiffLine>();
         foreach (var range in text.AsSpan().Split('\n'))
         {

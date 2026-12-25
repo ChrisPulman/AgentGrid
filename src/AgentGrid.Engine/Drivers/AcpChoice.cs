@@ -8,4 +8,5 @@ namespace AgentGrid.Engine.Drivers;
 /// <param name="Value">The value.</param>
 /// <param name="Name">The name for people.</param>
 /// <param name="Description">What it means.</param>
-internal sealed record AcpChoice(string Value, string Name, string Description);
+/// <param name="Efforts">The efforts of a model, or null when it does not name them.</param>
+internal sealed record AcpChoice(string Value, string Name, string Description, string[]? Efforts = null);

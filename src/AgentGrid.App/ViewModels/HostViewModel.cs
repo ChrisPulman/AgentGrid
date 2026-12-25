@@ -51,6 +51,12 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>What the host says about itself.</summary>
     private NodeIdentity? _identity;
 
+    /// <summary>Whether the host has listed no agents the last time. It also does so for a moment after its start.</summary>
+    private bool _hasNoAgents;
+
+    /// <summary>The most access that is in force. The user may be choosing another one.</summary>
+    private PermissionLevel _permission = PermissionLevel.Full;
+
     /// <summary>Initializes a new instance of the <see cref="HostViewModel"/> class.</summary>
     /// <param name="saved">The host.</param>
     /// <param name="isLocal">Whether the host is this machine.</param>
@@ -156,6 +162,12 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>Gets or sets the most access.</summary>
     public PermissionLevel MaxPermission { get; set => Set(ref field, value); }
 
+    /// <summary>Gets a value indicating whether the host looks for agents.</summary>
+    public bool IsSearching { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets what the last search for agents has found, or an empty string.</summary>
+    public string SearchText { get; private set => Set(ref field, value); } = string.Empty;
+
     /// <summary>Gets a value indicating whether the host runs on this machine, also when it is not this computer's own.</summary>
     private bool IsHere => IsLocal || Saved.Address == Loopback;
 
@@ -170,6 +182,10 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         await _link.DisposeAsync().ConfigureAwait(false);
     }
 
+    /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
+    /// <returns>The words to read.</returns>
+    public override string ToString() => $"{Name}, {Summary}";
+
     /// <summary>Sends the limits to the host, which keeps the stricter of these and its owner's.</summary>
     internal void ApplyLimits()
     {
@@ -177,8 +193,40 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         _link.SetLimits(new((int)(MaxAgents ?? 1), (int)(MaxProcessor ?? DefaultLoad), (int)(ReserveMemory ?? 0), AgentMemory, MaxPermission));
     }
 
-    /// <summary>Asks the host to look for agents again.</summary>
-    internal void Refresh() => _ = _link.RefreshCatalog();
+    /// <summary>Lets the host look for agents again and shows what it finds.</summary>
+    /// <returns>A task that ends with the search.</returns>
+    internal async Task RefreshAsync()
+    {
+        if (IsSearching)
+        {
+            return;
+        }
+
+        (IsSearching, SearchText) = (true, "Looking for agents and asking each for its models…");
+        try
+        {
+            await HostCalls.FindAgentsAsync(_link, CancellationToken.None);
+            if (_hasNoAgents)
+            {
+                ShowAgents([]);
+            }
+
+            SearchText = DescribeSearch();
+        }
+        catch (InvalidOperationException exception) when (exception.Message == HostCalls.UnknownCall)
+        {
+            // An older version looks as well, but does not say when it is done.
+            SearchText = _link.RefreshCatalog() ? "The computer looks for agents now. New ones show up in the list of nodes." : "The computer was disconnected.";
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            SearchText = exception.Message;
+        }
+        finally
+        {
+            IsSearching = false;
+        }
+    }
 
     /// <summary>Removes the host from the grid.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -267,19 +315,30 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         MaxAgents = limits.MaxAgents;
         MaxProcessor = limits.MaxCpuPercent;
         ReserveMemory = limits.ReserveMemoryMegabytes;
-        MaxPermission = limits.MaxPermission;
+        (MaxPermission, _permission) = (limits.MaxPermission, limits.MaxPermission);
+        foreach (var node in Nodes)
+        {
+            node.MaxPermission = _permission;
+        }
+
         AgentMemory = limits.AgentMemoryMegabytes;
+    }
+
+    /// <summary>Follows the list of the host's agents.</summary>
+    /// <param name="agents">The agents.</param>
+    private void OnCatalog(AgentInstallation[] agents)
+    {
+        _hasNoAgents = agents.Length == 0;
+        if (!_hasNoAgents)
+        {
+            ShowAgents(agents);
+        }
     }
 
     /// <summary>Shows the host's agents as nodes.</summary>
     /// <param name="agents">The agents.</param>
-    private void OnCatalog(AgentInstallation[] agents)
+    private void ShowAgents(AgentInstallation[] agents)
     {
-        if (agents.Length == 0)
-        {
-            return;
-        }
-
         for (var index = Nodes.Count - 1; index >= 0; index--)
         {
             if (!Array.Exists(agents, agent => agent.Id == Nodes[index].InstallationId))
@@ -298,7 +357,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
             if (known is null)
             {
-                Nodes.Add(new(Saved.Id, agent, _owner.FindSetup(Saved.Id, agent.Id), _owner.OnNodesChanged) { HostName = Name, Folders = _folders, Link = _link });
+                Nodes.Add(new(Saved.Id, agent, _owner.FindSetup(Saved.Id, agent.Id), _owner.OnNodesChanged) { HostName = Name, Folders = _folders, Link = _link, MaxPermission = _permission });
             }
             else
             {
@@ -307,6 +366,24 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         }
 
         _owner.OnNodesChanged();
+    }
+
+    /// <summary>Describes what a search has found.</summary>
+    /// <returns>The words.</returns>
+    private string DescribeSearch()
+    {
+        var names = new List<string>(Nodes.Count);
+        var ready = 0;
+        foreach (var node in Nodes)
+        {
+            names.Add(node.Name);
+            ready += node.IsReady ? 1 : 0;
+        }
+
+        var time = TimeProvider.System.GetLocalNow().ToString("t", CultureInfo.CurrentCulture);
+        return names.Count == 0
+            ? $"No agent found at {time}."
+            : $"{names.Count} agent{(names.Count == 1 ? string.Empty : "s")} found at {time}, {ready} ready: {string.Join(", ", names)}.";
     }
 
     /// <summary>Shows the load.</summary>

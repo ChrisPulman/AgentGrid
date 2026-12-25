@@ -3,8 +3,10 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Buffers;
+using System.Buffers.Text;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using AgentGrid.Engine.Projects;
@@ -67,6 +69,12 @@ internal sealed class AgentProcess : IAsyncDisposable
 
     /// <summary>Gets the current line of output.</summary>
     public ReadOnlyMemory<byte> Line => _output.Line;
+
+    /// <summary>Gets a value indicating whether the current line is a message and not a note for people.</summary>
+    public bool IsMessage => Line.Span.TrimStart(" \t\r"u8).StartsWith("{"u8);
+
+    /// <summary>Gets what stands before the length of a text.</summary>
+    private static ReadOnlySpan<byte> LengthHeader => "Content-Length:"u8;
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
@@ -146,34 +154,94 @@ internal sealed class AgentProcess : IAsyncDisposable
         return _output.ReadAsync(cancellationToken);
     }
 
+    /// <summary>Reads the next line of output, but does not wait for ever.</summary>
+    /// <param name="patience">How long to wait, or <see langword="null"/> to wait until the agent stops.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns><see langword="false"/> when the agent closed its output or was silent for too long.</returns>
+    internal async ValueTask<bool> ReadLineAsync(TimeSpan? patience, CancellationToken cancellationToken)
+    {
+        if (patience is not { } time)
+        {
+            return await ReadLineAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(time);
+        try
+        {
+            _stop = cancellationToken;
+            return await _output.ReadAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Reads up to the next message. An agent can also write notes for people, such as a warning of its runtime.</summary>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns><see langword="false"/> when the agent closed its output.</returns>
+    internal async ValueTask<bool> ReadMessageAsync(CancellationToken cancellationToken)
+    {
+        while (await ReadLineAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (IsMessage)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Reads the next text of an agent that announces the length of each one.</summary>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns><see langword="false"/> when the agent closed its output.</returns>
+    internal async ValueTask<bool> ReadFrameAsync(CancellationToken cancellationToken)
+    {
+        var length = 0;
+        while (await ReadLineAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var header = Line.Span.Trim(" \r"u8);
+            if (header.IsEmpty && length > 0)
+            {
+                return await _output.ReadAsync(length, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (header.StartsWith(LengthHeader) && Utf8Parser.TryParse(header[LengthHeader.Length..].TrimStart(" "u8), out int announced, out _))
+            {
+                length = announced;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Writes one JSON text after its length.</summary>
+    /// <typeparam name="TState">The type of the content.</typeparam>
+    /// <param name="state">The content.</param>
+    /// <param name="write">Writes the content inside an object.</param>
+    /// <param name="cancellationToken">Stops the write.</param>
+    /// <returns>A task that ends when the text is sent.</returns>
+    internal async Task WriteFrameAsync<TState>(TState state, Action<Utf8JsonWriter, TState> write, CancellationToken cancellationToken)
+    {
+        var content = Format(state, write);
+        var frame = new ArrayBufferWriter<byte>();
+        frame.Write(LengthHeader);
+        frame.Write(Encoding.ASCII.GetBytes($" {content.WrittenCount}\r\n\r\n"));
+        frame.Write(content.WrittenSpan);
+        await SendAsync(frame.WrittenMemory, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Writes one JSON line.</summary>
     /// <typeparam name="TState">The type of the content.</typeparam>
     /// <param name="state">The content.</param>
     /// <param name="write">Writes the content inside an object.</param>
     /// <param name="cancellationToken">Stops the write.</param>
     /// <returns>A task that ends when the line is sent.</returns>
-    internal async Task WriteAsync<TState>(TState state, Action<Utf8JsonWriter, TState> write, CancellationToken cancellationToken)
-    {
-        var buffer = new ArrayBufferWriter<byte>();
-        await using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            write(writer, state);
-            writer.WriteEndObject();
-        }
-
-        buffer.Write("\n"u8);
-        await _writing.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            await _input.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
-            await _input.FlushAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _ = _writing.Release();
-        }
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task WriteAsync<TState>(TState state, Action<Utf8JsonWriter, TState> write, CancellationToken cancellationToken) =>
+        SendAsync(Format(state, write).WrittenMemory, cancellationToken);
 
     /// <summary>Explains why the agent stopped without finishing.</summary>
     /// <returns>The explanation.</returns>
@@ -185,6 +253,25 @@ internal sealed class AgentProcess : IAsyncDisposable
         {
             return _errors.Length > 0 ? _errors.ToString().Trim() : "The agent stopped without an answer.";
         }
+    }
+
+    /// <summary>Creates one JSON text that ends with a new line.</summary>
+    /// <typeparam name="TState">The type of the content.</typeparam>
+    /// <param name="state">The content.</param>
+    /// <param name="write">Writes the content inside an object.</param>
+    /// <returns>The text.</returns>
+    private static ArrayBufferWriter<byte> Format<TState>(TState state, Action<Utf8JsonWriter, TState> write)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            write(writer, state);
+            writer.WriteEndObject();
+        }
+
+        buffer.Write("\n"u8);
+        return buffer;
     }
 
     /// <summary>Lets the host's own programs go first.</summary>
@@ -215,6 +302,24 @@ internal sealed class AgentProcess : IAsyncDisposable
         }
 
         _group?.StopTree();
+    }
+
+    /// <summary>Sends a text without mixing it with another one.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="cancellationToken">Stops the write.</param>
+    /// <returns>A task that ends when the text is sent.</returns>
+    private async Task SendAsync(ReadOnlyMemory<byte> text, CancellationToken cancellationToken)
+    {
+        await _writing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _input.WriteAsync(text, cancellationToken).ConfigureAwait(false);
+            await _input.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = _writing.Release();
+        }
     }
 
     /// <summary>Keeps the end of the error output.</summary>

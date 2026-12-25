@@ -115,22 +115,6 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
         return text.ToString().AsSpan().Trim().Length == length ? task.Prompt : text.ToString();
     }
 
-    /// <summary>Writes one result.</summary>
-    /// <param name="text">The target.</param>
-    /// <param name="task">The sub-task.</param>
-    private static void WriteResult(StringBuilder text, SubTaskState task)
-    {
-        var state = task.Phase == SubTaskPhase.Done ? "Result" : "FAILED";
-        _ = text.Append(CultureInfo.InvariantCulture, $"# {state} of {task.Id}: {task.Title}");
-        _ = text.AppendLine(task.Worker is null ? string.Empty : $" (by {task.Worker.Name})");
-        if (task.Result.Length > MaxResult)
-        {
-            _ = text.AppendLine("(The start of this result was cut.)");
-        }
-
-        _ = text.Append(task.Result.AsSpan(Math.Max(0, task.Result.Length - MaxResult))).AppendLine().AppendLine();
-    }
-
     /// <summary>Writes the user's request.</summary>
     /// <param name="text">The target.</param>
     private void WriteTask(StringBuilder text)
@@ -171,6 +155,22 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
         {
             _ = text.Insert(start, $"The user wants these skills or MCP servers to be used. Only the listed nodes have them:{Environment.NewLine}").AppendLine();
         }
+    }
+
+    /// <summary>Writes one result, with the node that did the work in the end.</summary>
+    /// <param name="text">The target.</param>
+    /// <param name="task">The sub-task.</param>
+    private void WriteResult(StringBuilder text, SubTaskState task)
+    {
+        var outcome = task.Phase == SubTaskPhase.Done ? "Result" : "FAILED";
+        _ = text.Append(CultureInfo.InvariantCulture, $"# {outcome} of {task.Id}: {task.Title}");
+        _ = text.AppendLine(task.Worker is { } worker ? $" (by {worker.Name} on {hosts.Find(worker.HostId)?.Member.Name ?? "a computer that is gone"})" : string.Empty);
+        if (task.Result.Length > MaxResult)
+        {
+            _ = text.AppendLine("(The start of this result was cut.)");
+        }
+
+        _ = text.Append(task.Result.AsSpan(Math.Max(0, task.Result.Length - MaxResult))).AppendLine().AppendLine();
     }
 
     /// <summary>Writes the results of sub-tasks.</summary>
@@ -225,7 +225,7 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
     {
         var host = hosts.Find(node.HostId);
         var problem = host is null ? "its host is not part of this grid" : host.DescribeProblem(node.InstallationId);
-        var place = node.HostId == state.Leader.HostId ? "this computer" : $"another computer, {host?.Member.Name}";
+        var place = $"{(node.HostId == state.Leader.HostId ? "this computer" : "another computer")}, {host?.Member.Name}";
         _ = text.Append(CultureInfo.InvariantCulture, $"- {label}: {node.Name} on {place}, access {node.Permission}");
         if (node.Model.Length > 0)
         {

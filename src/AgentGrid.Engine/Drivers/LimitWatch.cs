@@ -13,6 +13,21 @@ internal sealed class LimitWatch
     /// <summary>A window that is fully used.</summary>
     private const long Full = 100;
 
+    /// <summary>The short window of a Codex account: whether it is fully used, and until when.</summary>
+    private (bool IsFull, long ResetsAt) _primary;
+
+    /// <summary>The long window of a Codex account.</summary>
+    private (bool IsFull, long ResetsAt) _secondary;
+
+    /// <summary>Why Codex stopped the account.</summary>
+    private (bool IsPlan, bool IsStopped, bool NeedsMoney) _reason;
+
+    /// <summary>Whether a limit for the costs is reached.</summary>
+    private bool _isSpent;
+
+    /// <summary>Whether a Codex account can pay for more than its plan.</summary>
+    private bool _hasCredits;
+
     /// <summary>Whether credits pay for the work when the plan is used up.</summary>
     private bool _isPaid;
 
@@ -47,22 +62,21 @@ internal sealed class LimitWatch
         }
     }
 
-    /// <summary>Reads the state of a Codex account.</summary>
+    /// <summary>Reads the state of a Codex account. During a turn Codex leaves out what it does not know, which stays as it was.</summary>
     /// <param name="limits">The state.</param>
     internal void ReadCodex(JsonCursor limits)
     {
-        ResetsAt = 0;
-        var reason = limits["rateLimitReachedType"u8];
-        var isPlan = reason.Is("rate_limit_reached"u8);
-        var isFull = ReadWindow(limits["primary"u8]);
-        isFull = ReadWindow(limits["secondary"u8]) || isFull || isPlan;
+        _primary = ReadWindow(limits["primary"u8], _primary);
+        _secondary = ReadWindow(limits["secondary"u8], _secondary);
+        var isFull = _primary.IsFull || _secondary.IsFull;
+        ReadReason(limits["rateLimitReachedType"u8], hasUsage: limits["primary"u8].Exists && !isFull);
+        ReadMoney(limits["spendControlReached"u8], limits["credits"u8]);
 
         // Credits pay for the work when the plan is used up, unless somebody has set a limit for them.
-        var isStopped = limits["spendControlReached"u8].Token == JsonTokenType.True || (reason.Exists && !isPlan);
-        _isPaid = !isStopped && HasCredits(limits["credits"u8]);
-        var needsMoney = NeedsCredits(reason);
-        ResetsAt = needsMoney || _isPaid ? 0 : ResetsAt;
-        Set(isStopped || (isFull && !_isPaid), needsMoney);
+        var isStopped = _isSpent || _reason.IsStopped;
+        _isPaid = !isStopped && _hasCredits;
+        ResetsAt = _reason.NeedsMoney || _isPaid ? 0 : Math.Max(_primary.ResetsAt, _secondary.ResetsAt);
+        Set(isStopped || ((isFull || _reason.IsPlan) && !_isPaid), _reason.NeedsMoney);
     }
 
     /// <summary>Reads whether the plan of a Codex account has usage left. Only this shows that an account has usage again.</summary>
@@ -107,6 +121,44 @@ internal sealed class LimitWatch
     /// <returns>Whether it can.</returns>
     private static bool HasCredits(JsonCursor credits) => credits["hasCredits"u8].Token == JsonTokenType.True || credits["unlimited"u8].Token == JsonTokenType.True;
 
+    /// <summary>Reads one window of a Codex account.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="known">What was known before.</param>
+    /// <returns>Whether it is fully used, and until when.</returns>
+    private static (bool IsFull, long ResetsAt) ReadWindow(JsonCursor window, (bool IsFull, long ResetsAt) known)
+    {
+        if (!window.Exists)
+        {
+            return known;
+        }
+
+        return window["usedPercent"u8].GetInt64() < Full ? default : (true, window["resetsAt"u8].GetInt64());
+    }
+
+    /// <summary>Reads what pays for the work beyond the plan.</summary>
+    /// <param name="spent">Whether a limit for the costs is reached.</param>
+    /// <param name="credits">The credits.</param>
+    private void ReadMoney(JsonCursor spent, JsonCursor credits)
+    {
+        _isSpent = spent.Exists ? spent.Token == JsonTokenType.True : _isSpent;
+        _hasCredits = credits.Exists ? HasCredits(credits) : _hasCredits;
+    }
+
+    /// <summary>Reads why Codex stopped the account.</summary>
+    /// <param name="reason">What Codex says, which is nothing when it has not stopped it or does not know.</param>
+    /// <param name="hasUsage">Whether the same report shows that the plan has usage left.</param>
+    private void ReadReason(JsonCursor reason, bool hasUsage)
+    {
+        if (reason.Exists)
+        {
+            var isPlan = reason.Is("rate_limit_reached"u8);
+            _reason = (isPlan, !isPlan, NeedsCredits(reason));
+            return;
+        }
+
+        _reason.IsPlan &= !hasUsage;
+    }
+
     /// <summary>Remembers the state of the account.</summary>
     /// <param name="isReached">Whether the usage is used up.</param>
     /// <param name="needsMoney">Whether somebody has to top the account up.</param>
@@ -125,19 +177,5 @@ internal sealed class LimitWatch
         }
 
         State = needsMoney ? AccountState.NoCredits : AccountState.UsedUpForNow;
-    }
-
-    /// <summary>Reads one window of a Codex account.</summary>
-    /// <param name="window">The window.</param>
-    /// <returns>Whether it is fully used.</returns>
-    private bool ReadWindow(JsonCursor window)
-    {
-        if (window["usedPercent"u8].GetInt64() < Full)
-        {
-            return false;
-        }
-
-        ResetsAt = Math.Max(ResetsAt, window["resetsAt"u8].GetInt64());
-        return true;
     }
 }

@@ -38,6 +38,12 @@ internal sealed class Workspaces(string projectsFolder, string workFolder, FileS
     /// <summary>The settings of a new repository. A program that watches a copy would keep it from being deleted.</summary>
     private const string Settings = "[core]\n\tlongpaths = true\n\tfsmonitor = false\n";
 
+    /// <summary>The file with the settings of a repository.</summary>
+    private const string SettingsFile = "config";
+
+    /// <summary>Finds the files of a folder, but not those behind links, which can belong to the user.</summary>
+    private static readonly EnumerationOptions _own = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+
     /// <summary>Lets one command change the repositories at a time.</summary>
     private readonly SemaphoreSlim _changing = new(1, 1);
 
@@ -79,7 +85,7 @@ internal sealed class Workspaces(string projectsFolder, string workFolder, FileS
     /// <param name="folder">The folder.</param>
     internal static void DeleteFolder(DirectoryInfo folder)
     {
-        foreach (var file in folder.EnumerateFiles("*", SearchOption.AllDirectories))
+        foreach (var file in folder.EnumerateFiles("*", _own))
         {
             file.Attributes = FileAttributes.Normal;
         }
@@ -93,14 +99,23 @@ internal sealed class Workspaces(string projectsFolder, string workFolder, FileS
     /// <returns>The commits.</returns>
     internal async Task<WorkspaceMessage> ListAsync(WorkspaceMessage message, CancellationToken cancellationToken)
     {
+        // The folder is there before the repository is complete, so this waits until that is done.
         var repository = GetRepository(message.ProjectId);
-        if (!Directory.Exists(repository))
+        await _changing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            return message;
-        }
+            if (!await IsCompleteAsync(repository, cancellationToken).ConfigureAwait(false))
+            {
+                return message;
+            }
 
-        var commits = await Git.ReadAsync(repository, ["for-each-ref", "--sort=-creatordate", "--count=50", "--format=%(objectname)"], cancellationToken).ConfigureAwait(false);
-        return message with { Known = commits.Split('\n', StringSplitOptions.RemoveEmptyEntries) };
+            var commits = await Git.ReadAsync(repository, ["for-each-ref", "--sort=-creatordate", "--count=50", "--format=%(objectname)"], cancellationToken).ConfigureAwait(false);
+            return message with { Known = commits.Split('\n', StringSplitOptions.RemoveEmptyEntries) };
+        }
+        finally
+        {
+            _ = _changing.Release();
+        }
     }
 
     /// <summary>Takes a state of a project over.</summary>
@@ -115,11 +130,12 @@ internal sealed class Workspaces(string projectsFolder, string workFolder, FileS
         await _changing.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!Directory.Exists(repository))
+            if (!await IsCompleteAsync(repository, cancellationToken).ConfigureAwait(false))
             {
+                // Git also completes a repository that it could not finish, because the host was stopped.
                 PrivateFile.CreateFolder(projectsFolder);
                 _ = await Git.ReadAsync(projectsFolder, ["init", "--bare", Quiet, repository], cancellationToken).ConfigureAwait(false);
-                await File.AppendAllTextAsync(Path.Combine(repository, "config"), Settings, cancellationToken).ConfigureAwait(false);
+                await File.AppendAllTextAsync(Path.Combine(repository, SettingsFile), Settings, cancellationToken).ConfigureAwait(false);
             }
 
             if (message.File.Length + message.Folder.Length > 0)
@@ -225,13 +241,37 @@ internal sealed class Workspaces(string projectsFolder, string workFolder, FileS
         {
             if (copy.CreationTimeUtc < startedAt)
             {
-                DeleteFolder(copy);
+                TryDelete(copy);
             }
         }
 
         foreach (var repository in Directory.EnumerateDirectories(projectsFolder))
         {
             _ = await Git.RunAsync(repository, [WorktreeCommand, "prune"], cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Checks whether a repository is complete. Its settings are written last.</summary>
+    /// <param name="repository">The repository.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>Whether it is.</returns>
+    private static async Task<bool> IsCompleteAsync(string repository, CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(repository, SettingsFile);
+        return File.Exists(path) && (await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false)).Contains(Settings, StringComparison.Ordinal);
+    }
+
+    /// <summary>Deletes a copy unless a program still uses it. The next start of the host tries that again.</summary>
+    /// <param name="copy">The copy.</param>
+    private static void TryDelete(DirectoryInfo copy)
+    {
+        try
+        {
+            DeleteFolder(copy);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine(exception.Message);
         }
     }
 

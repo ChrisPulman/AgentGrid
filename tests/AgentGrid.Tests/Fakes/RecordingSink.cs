@@ -25,6 +25,9 @@ internal sealed class RecordingSink(bool isAllowed) : IRunSink
     /// <summary>Gets the questions of the agent.</summary>
     public List<RunActivity> Questions { get; } = [];
 
+    /// <summary>Gets how often the agent showed that it is at work without saying what it does.</summary>
+    public int Signs { get; private set; }
+
     /// <summary>Gets the conversation.</summary>
     public string SessionId { get; private set; } = string.Empty;
 
@@ -44,6 +47,9 @@ internal sealed class RecordingSink(bool isAllowed) : IRunSink
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Activity(RunActivity activity) => Activities.Add(activity);
+
+    /// <inheritdoc/>
+    public void Working() => Signs++;
 
     /// <inheritdoc/>
     public void Session(string sessionId) => SessionId = sessionId;

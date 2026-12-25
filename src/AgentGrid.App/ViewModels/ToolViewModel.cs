@@ -19,7 +19,7 @@ internal sealed class ToolViewModel(string name, bool isServer, Action onChanged
     public List<string> Nodes { get; } = [];
 
     /// <summary>Gets what it is and who has it.</summary>
-    public string Detail => $"{(isServer ? "MCP server" : "Skill")} on {string.Join(", ", Nodes)}";
+    public string Detail => $"{(isServer ? "MCP server" : "Skill")} of {string.Join(", ", Nodes)}";
 
     /// <summary>Gets or sets a value indicating whether the user asks for it.</summary>
     public bool IsPicked
@@ -33,6 +33,10 @@ internal sealed class ToolViewModel(string name, bool isServer, Action onChanged
             }
         }
     }
+
+    /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
+    /// <returns>The words to read.</returns>
+    public override string ToString() => $"{Name}, {Detail}";
 
     /// <summary>Stops asking for it.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

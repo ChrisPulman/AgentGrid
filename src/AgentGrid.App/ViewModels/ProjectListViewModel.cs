@@ -57,6 +57,13 @@ internal sealed class ProjectListViewModel : ViewModel
         }
     }
 
+    /// <summary>Checks whether two projects are the same folder or repository.</summary>
+    /// <param name="left">One project.</param>
+    /// <param name="right">The other one.</param>
+    /// <returns>Whether they are.</returns>
+    internal static bool IsSame(ProjectInfo left, ProjectInfo right) =>
+        (right.Remote.Length > 0 && left.Remote == right.Remote) || Array.Exists(right.Folders, folder => left.FindFolder(folder.HostId) == folder.Path);
+
     /// <summary>Finds a project.</summary>
     /// <param name="id">The project.</param>
     /// <returns>The project, or the entry for no project.</returns>
@@ -71,6 +78,49 @@ internal sealed class ProjectListViewModel : ViewModel
         }
 
         return Items[0];
+    }
+
+    /// <summary>Finds the project that a task belongs to, also when the user opened the same folder or repository again.</summary>
+    /// <param name="project">The project of the task.</param>
+    /// <returns>The project, or <see langword="null"/> when it is not on the list.</returns>
+    internal ProjectViewModel? FindSame(ProjectInfo project)
+    {
+        ProjectViewModel? same = null;
+        foreach (var item in Items)
+        {
+            if (item.IsNone)
+            {
+                continue;
+            }
+
+            if (item.Info.Id == project.Id)
+            {
+                return item;
+            }
+
+            same ??= IsSame(item.Info, project) ? item : null;
+        }
+
+        return same;
+    }
+
+    /// <summary>Opens the project of a task. One that was taken off the list comes back.</summary>
+    /// <param name="project">The project, or <see langword="null"/> when the task has none.</param>
+    internal void Open(ProjectInfo? project)
+    {
+        if (project is null)
+        {
+            Selected = Items[0];
+            return;
+        }
+
+        if (FindSame(project) is not { } item)
+        {
+            item = new(project, _owner, Save);
+            Items.Add(item);
+        }
+
+        Selected = item;
     }
 
     /// <summary>Takes the open project off the list. Its files stay.</summary>
@@ -91,22 +141,8 @@ internal sealed class ProjectListViewModel : ViewModel
     /// <param name="project">The project.</param>
     private void Add(ProjectInfo project)
     {
-        var folder = project.Folders[0];
-        foreach (var item in Items)
-        {
-            var isSame = item.Info.FindFolder(folder.HostId) == folder.Path || (project.Remote.Length > 0 && item.Info.Remote == project.Remote);
-            if (item.IsNone || !isSame)
-            {
-                continue;
-            }
-
-            item.AddFolder(folder);
-            Selected = item;
-            return;
-        }
-
-        Items.Add(new(project, _owner, Save));
-        Selected = Items[^1];
+        FindSame(project)?.AddFolder(project.Folders[0]);
+        Open(project);
     }
 
     /// <summary>Keeps the projects.</summary>

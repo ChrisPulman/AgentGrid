@@ -94,13 +94,17 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         }
 
         Projects = CreateProjects();
+        Tasks = new(Projects, Open);
     }
 
     /// <summary>Gets the hosts.</summary>
     public ObservableCollection<HostViewModel> Hosts { get; } = [];
 
+    /// <summary>Gets the conversations under the names of their projects.</summary>
+    public TaskListViewModel Tasks { get; }
+
     /// <summary>Gets the conversations, newest first.</summary>
-    public ObservableCollection<ThreadViewModel> Threads { get; } = [];
+    public ObservableCollection<ThreadViewModel> Threads => Tasks.Threads;
 
     /// <summary>Gets the nodes that may lead, in order.</summary>
     public ObservableCollection<NodeViewModel> Orchestrators { get; } = [];
@@ -118,10 +122,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
 
             Raise(nameof(IsStart));
             Error = string.Empty;
-            if (value is { ProjectId: var project } && project != Guid.Empty)
-            {
-                Projects.Selected = Projects.Find(project);
-            }
+            Tasks.Select(value);
         }
     }
 
@@ -318,6 +319,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     {
         _settings = _settings with { Projects = projects, ProjectId = selected };
         _store.Save(_settings);
+        Tasks.Arrange();
         ShowTeam();
     }
 
@@ -330,7 +332,27 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     }
 
     /// <summary>Shows the start page.</summary>
-    internal void StartNew() => Selected = null;
+    internal void StartNew()
+    {
+        Selected = null;
+        Projects.Selected.CloseComparison();
+    }
+
+    /// <summary>Shows a conversation and opens its project.</summary>
+    /// <param name="thread">The conversation.</param>
+    internal void Open(ThreadViewModel thread)
+    {
+        Selected = thread;
+
+        // A click with the Ctrl key takes the mark away from the task that is shown.
+        Tasks.Select(thread);
+        if (thread.IsProjectKnown)
+        {
+            Projects.Open(thread.Project);
+        }
+
+        Projects.Selected.CloseComparison();
+    }
 
     /// <summary>Lets a node lead, as the last one in line, or takes it out of the line.</summary>
     /// <param name="node">The node.</param>
@@ -461,11 +483,15 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     /// <param name="thread">The conversation.</param>
     /// <param name="run">The task.</param>
     /// <param name="host">The host that leads it.</param>
-    private static void Restart(ThreadViewModel thread, RunSummary run, HostViewModel host)
+    private void Restart(ThreadViewModel thread, RunSummary run, HostViewModel host)
     {
         host.Feed.Reset(run.RunId);
         thread.Restart(run, host.Saved.Id);
-        thread.Main.SetNode(host.Name);
+        Tasks.Arrange();
+        if (run.Leader.Length == 0)
+        {
+            thread.Main.SetNode(host.Name);
+        }
     }
 
     /// <summary>Changes whether hosts are updated without a question.</summary>
@@ -515,9 +541,8 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
 
         var thread = Follow(summary, host.Saved.Id, Selected);
         thread.Leader = line[0];
-        thread.ProjectId = Projects.Selected.Info.Id;
-        thread.Main.SetNode($"{line[0].Name} on {host.Name}");
         Selected = thread;
+        Projects.Selected.CloseComparison();
         Error = string.Empty;
         Composer.Clear();
     }
@@ -551,8 +576,8 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         var isSameLeader = thread?.Leader?.IsSameNode(line[0]) == true;
         var session = isSameLeader ? thread!.Session : string.Empty;
         var history = thread is null || isSameLeader ? string.Empty : CreateHistory(thread);
-        summary = new(Guid.NewGuid(), IsTask: true, Guid.Empty, 0, RunPhase.Queued, prompt);
         var project = Projects.Selected.IsNone ? null : Projects.Selected.Info;
+        summary = new(Guid.NewGuid(), IsTask: true, Guid.Empty, 0, RunPhase.Queued, prompt) { Project = project, Leader = $"{line[0].Name} on {FindHost(line[0].HostId)?.Name}" };
         return new(summary.RunId, prompt, line, ListWorkers(), session, history) { MasterHostId = FindLocalId(), Project = project, Tools = Composer.ListPicked() };
     }
 
@@ -773,6 +798,10 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         {
             return;
         }
+        else if (thread.TaskId == run.RunId && thread.Learn(run))
+        {
+            Tasks.Arrange();
+        }
 
         thread.LogId = thread.TaskId == run.RunId ? run.LogId : thread.LogId;
         _ = host.Link.AttachRun(run.RunId, host.Feed.GetLast(run.RunId));
@@ -805,11 +834,12 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         if (thread is null)
         {
             thread = new(summary, hostId, Answer);
-            Threads.Insert(0, thread);
+            Tasks.Add(thread);
         }
         else
         {
             thread.Begin(summary, hostId);
+            Tasks.Arrange();
         }
 
         _threads[summary.RunId] = thread;

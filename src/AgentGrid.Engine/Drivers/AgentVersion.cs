@@ -26,17 +26,18 @@ internal static class AgentVersion
         return Parse(result.Output);
     }
 
-    /// <summary>Finds the version number in a line such as <c>codex-cli 0.180.0</c>.</summary>
+    /// <summary>Finds the version number in a line such as <c>codex-cli 0.180.0</c> or <c>v1.0.2</c>.</summary>
     /// <param name="text">The line.</param>
     /// <returns>The version, or an empty string when there is none.</returns>
     internal static string Parse(ReadOnlySpan<char> text)
     {
         foreach (var range in text.SplitAny(' ', '\n', '\r'))
         {
-            var word = text[range];
+            // Some makers write the letter v before the number.
+            var word = text[range].TrimStart('v');
             if (!word.IsEmpty && char.IsAsciiDigit(word[0]) && word.Contains('.'))
             {
-                return word.ToString();
+                return word.TrimEnd('.').ToString();
             }
         }
 

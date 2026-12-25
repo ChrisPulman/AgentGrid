@@ -69,6 +69,10 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Working() => _heardAt = timeProvider.GetTimestamp();
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Session(string sessionId) => Log.Session(0, sessionId);
 
     /// <inheritdoc/>

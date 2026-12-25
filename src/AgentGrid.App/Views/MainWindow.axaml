@@ -33,7 +33,7 @@
             </StackPanel>
           </Border>
           <DockPanel DockPanel.Dock="Top" Margin="4,16,0,6">
-            <Button DockPanel.Dock="Right" Classes="plain" Content="Open" Command="{Binding Projects.Finder.Open}" ToolTip.Tip="Open a folder or clone a repository">
+            <Button Name="OpenProject" DockPanel.Dock="Right" Classes="plain" Content="Open" Command="{Binding Projects.Finder.Open}" ToolTip.Tip="Open a folder or clone a repository">
               <Button.Flyout>
                 <Flyout Placement="BottomEdgeAlignedLeft">
                   <v:ProjectFinderView DataContext="{Binding Projects.Finder}" />
@@ -51,17 +51,7 @@
             </ComboBox.ItemTemplate>
           </ComboBox>
           <TextBlock DockPanel.Dock="Top" Classes="section" Text="Tasks" Margin="4,16,0,6" />
-          <ListBox ItemsSource="{Binding Threads}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Tasks">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:ThreadViewModel">
-                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
-                  <v:StatusDot Tone="{Binding Main.Tone}" Margin="0,0,9,0" />
-                  <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Row="1" Grid.Column="1" Classes="quiet" Text="{Binding Main.PhaseText}" TextTrimming="CharacterEllipsis" />
-                </Grid>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
+          <v:TaskListView DataContext="{Binding Tasks}" />
         </DockPanel>
       </Border>
 

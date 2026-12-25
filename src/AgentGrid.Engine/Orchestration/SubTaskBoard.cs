@@ -203,6 +203,7 @@ internal sealed class SubTaskBoard(
         if (hosts.Find(worker.HostId) is not { } host)
         {
             task.Phase = SubTaskPhase.Pending;
+            log.SetPhase(lane, new(RunPhase.Failed, RunFailure.Unreachable, "The host is no longer in the grid. Another node takes over."));
             return;
         }
 
@@ -227,7 +228,7 @@ internal sealed class SubTaskBoard(
         _writer.WriteSubTask(task, worker),
         string.Empty,
         state.Request.TaskId,
-        state.Epoch) { Attachments = state.Request.Attachments, MasterHostId = state.Request.MasterHostId };
+        state.Epoch) { Attachments = state.Request.Attachments, MasterHostId = state.Request.MasterHostId, IsUltracode = worker.IsUltracode };
 
     /// <summary>Looks at every node that works.</summary>
     private void Check()

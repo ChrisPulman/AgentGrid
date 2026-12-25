@@ -33,6 +33,15 @@ internal sealed record AgentInstallation(
     /// <summary>Gets the names of the MCP servers the agent can use.</summary>
     public string[] Servers { get; init; } = [];
 
+    /// <summary>Gets a newer version of the agent, or an empty string when there is none or nobody knows.</summary>
+    public string NewVersion { get; init; } = string.Empty;
+
+    /// <summary>Gets the command that brings the agent to that version, or an empty string when AgentGrid does not know it.</summary>
+    public string UpdateCommand { get; init; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the agent was too slow to say everything about its models. Only its host knows this, and asks again soon.</summary>
+    public bool IsPartial { get; init; }
+
     /// <summary>Gets a value indicating whether the agent can take work.</summary>
     public bool IsUsable => Problem.Length == 0;
 

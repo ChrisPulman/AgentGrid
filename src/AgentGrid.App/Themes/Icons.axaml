@@ -5,5 +5,6 @@
   <StreamGeometry x:Key="DarkIcon">M21 12.8A9 9 0 1 1 11.2 3A7 7 0 0 0 21 12.8z</StreamGeometry>
   <StreamGeometry x:Key="SettingsIcon">M3 6h10v2H3zM14 4h2v2h5v2h-5v2h-2zM3 16h4v-2h2v6H7v-2H3zM10 16h11v2H10z</StreamGeometry>
   <StreamGeometry x:Key="EmptyIcon">M3 6h15a2 2 0 0 1 2 2v2h2v4h-2v2a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM3 8v8h15V8zM5 9.5h2v5H5z</StreamGeometry>
+  <StreamGeometry x:Key="OpenIcon">M9.4 5l7 7l-7 7L8 17.6l5.6-5.6L8 6.4z</StreamGeometry>
   <StreamGeometry x:Key="UpIcon">M12 6l7 7l-1.4 1.4L12 8.8l-5.6 5.6L5 13z</StreamGeometry>
 </ResourceDictionary>

@@ -22,6 +22,8 @@
       </StackPanel>
     </DockPanel>
     <Border Classes="code" Margin="20,0,20,8">
+      <Panel>
+      <TextBlock Classes="quiet" Text="{Binding ComparisonText}" TextWrapping="Wrap" Margin="14,12" IsVisible="{Binding ComparisonText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <ListBox Classes="diff" ItemsSource="{Binding Comparison}" ScrollViewer.HorizontalScrollBarVisibility="Auto" SelectionMode="Multiple"
                AutomationProperties.Name="Changes of the file">
         <ListBox.ItemTemplate>
@@ -32,6 +34,7 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
+      </Panel>
     </Border>
   </DockPanel>
 </UserControl>

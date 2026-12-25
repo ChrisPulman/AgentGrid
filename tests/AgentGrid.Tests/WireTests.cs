@@ -11,6 +11,12 @@ namespace AgentGrid.Tests;
 /// <summary>Tests the wire format.</summary>
 internal sealed class WireTests
 {
+    /// <summary>The bytes that a catalog with one agent without models has more than in the last version: two empty texts.</summary>
+    private const int NewCatalogBytes = 2;
+
+    /// <summary>The bytes that a run without a leader and a project has more than in the last version: an empty text and an empty identifier.</summary>
+    private const int NewRunBytes = 17;
+
     /// <summary>The length of a prompt that needs a larger buffer.</summary>
     private const int LongPrompt = 100_000;
 
@@ -53,12 +59,16 @@ internal sealed class WireTests
             Commit = "abc",
             Attachments = [new("hash", "a.png", "image/png", LongPrompt)],
             MasterHostId = Guid.NewGuid(),
+            IsUltracode = true,
         };
-        var agent = new AgentInstallation("i", AgentKind.Codex, "Codex", "1", string.Empty, [new("m", "M", "d", IsDefault: true, ["low", "high"])], DateTimeOffset.UnixEpoch.AddDays(1))
+        var model = new ModelInfo("m", "M", "d", IsDefault: true, ["low", "high"]) { FullId = "m-1", DefaultEffort = "low", HasUltracode = true };
+        var agent = new AgentInstallation("i", AgentKind.Codex, "Codex", "1", string.Empty, [model], DateTimeOffset.UnixEpoch.AddDays(1))
         {
             Skills = [new("paint", "Paints")],
             Servers = ["files"],
             Account = AccountState.NoCredits,
+            NewVersion = "2",
+            UpdateCommand = "npm install -g codex",
         };
 
         var received = WireCodec.ReadRequest(Encode(request, WireCodec.WriteRequest));
@@ -66,12 +76,17 @@ internal sealed class WireTests
         await Assert.That(received.Attachments).IsEquivalentTo(request.Attachments);
         await Assert.That(WireCodec.ReadStatus(Encode(_status, static (buffer, value) => WireCodec.WriteStatus(buffer, value)))).IsEqualTo(_status);
         await Assert.That(WireCodec.ReadLimits(Encode(_limits, WireCodec.WriteLimits))).IsEqualTo(_limits);
-        var run = new RunSummary(request.RunId, IsTask: true, Guid.NewGuid(), 1, RunPhase.Running, "go");
-        await Assert.That(WireCodec.ReadRuns(Encode(new[] { run }, WireCodec.WriteRuns))[0]).IsEqualTo(run);
+        var project = new ProjectInfo(Guid.NewGuid(), "Demo", "https://example.com/demo.git", [new(Guid.NewGuid(), "C:/demo"), new(Guid.NewGuid(), "/home/demo")]);
+        var run = new RunSummary(request.RunId, IsTask: true, Guid.NewGuid(), 1, RunPhase.Running, "go") { Leader = "Claude Code on here", Project = project };
+        var runs = WireCodec.ReadRuns(Encode(new[] { run with { Project = null }, run }, WireCodec.WriteRuns));
+        await Assert.That(runs[0]).IsEqualTo(run with { Project = null });
+        await Assert.That(runs[1].Project!.Folders).IsEquivalentTo(project.Folders);
+        await Assert.That(runs[1] with { Project = null }).IsEqualTo(runs[0]);
         var copy = WireCodec.ReadCatalog(Encode(new[] { agent }, WireCodec.WriteCatalog))[0];
         await Assert.That(copy).IsEqualTo(agent with { Models = copy.Models, Skills = copy.Skills, Servers = copy.Servers });
         await Assert.That(copy.Skills).IsEquivalentTo(agent.Skills);
         await Assert.That(copy.Servers).IsEquivalentTo(agent.Servers);
+        await Assert.That(copy.Models[0]).IsEqualTo(agent.Models[0] with { Efforts = copy.Models[0].Efforts });
         await Assert.That(copy.Models[0].Efforts).IsEquivalentTo(agent.Models[0].Efforts);
     }
 
@@ -83,7 +98,10 @@ internal sealed class WireTests
         var status = Encode(_status with { MaxAgents = 0 }, static (buffer, value) => WireCodec.WriteStatus(buffer, value));
         await Assert.That(WireCodec.ReadStatus(status.AsSpan(0, status.Length - 1))).IsEqualTo(_status with { MaxAgents = 0 });
         var catalog = Encode(new[] { new AgentInstallation("i", AgentKind.Codex, "Codex", "1", string.Empty, [], default) }, WireCodec.WriteCatalog);
-        await Assert.That(WireCodec.ReadCatalog(catalog.AsSpan(0, catalog.Length - 1))[0].Account).IsEqualTo(AccountState.Unknown);
+        await Assert.That(WireCodec.ReadCatalog(catalog.AsSpan(0, catalog.Length - NewCatalogBytes - 1))[0].Account).IsEqualTo(AccountState.Unknown);
+        await Assert.That(WireCodec.ReadCatalog(catalog.AsSpan(0, catalog.Length - NewCatalogBytes))[0].NewVersion).IsEmpty();
+        var runs = Encode(new[] { new RunSummary(Guid.NewGuid(), IsTask: true, Guid.NewGuid(), 1, RunPhase.Running, "go") }, WireCodec.WriteRuns);
+        await Assert.That(WireCodec.ReadRuns(runs.AsSpan(0, runs.Length - NewRunBytes))[0].Project).IsNull();
     }
 
     /// <summary>A message that is cut short is reported as invalid, never as another failure.</summary>
@@ -94,6 +112,12 @@ internal sealed class WireTests
         var bytes = Encode(new[] { new RunSummary(Guid.NewGuid(), IsTask: false, Guid.NewGuid(), 1, RunPhase.Running, "go") }, WireCodec.WriteRuns);
         for (var length = 0; length < bytes.Length; length++)
         {
+            if (length == bytes.Length - NewRunBytes)
+            {
+                // This is what an older version sends.
+                continue;
+            }
+
             await Assert.That(() => WireCodec.ReadRuns(bytes.AsSpan(0, length))).Throws<InvalidDataException>();
         }
 

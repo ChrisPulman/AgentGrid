@@ -20,7 +20,7 @@ internal static class AgentPackages
             "claude auth login",
             "Anthropic.ClaudeCode",
             string.Empty,
-            "https://claude.ai/install.sh"),
+            "https://claude.ai/install.sh") { NpmName = "@anthropic-ai/claude-code" },
         new(
             AgentKind.Codex,
             "OpenAI Codex",
@@ -28,7 +28,7 @@ internal static class AgentPackages
             "codex login",
             "OpenAI.Codex",
             string.Empty,
-            "https://chatgpt.com/codex/install.sh"),
+            "https://chatgpt.com/codex/install.sh") { NpmName = "@openai/codex" },
         new(
             AgentKind.Copilot,
             "GitHub Copilot",
@@ -36,7 +36,7 @@ internal static class AgentPackages
             "copilot login",
             "GitHub.Copilot",
             string.Empty,
-            "https://gh.io/copilot-install"),
+            "https://gh.io/copilot-install") { NpmName = "@github/copilot" },
         new(
             AgentKind.Grok,
             "Grok Build",
@@ -94,4 +94,20 @@ internal static class AgentPackages
             string.Empty,
             "https://cli.kiro.dev/install"),
     ];
+
+    /// <summary>Finds how a product is installed.</summary>
+    /// <param name="kind">The product.</param>
+    /// <returns>The package, or null when AgentGrid does not know one.</returns>
+    internal static AgentPackage? Find(AgentKind kind)
+    {
+        foreach (var package in All)
+        {
+            if (package.Kind == kind)
+            {
+                return package;
+            }
+        }
+
+        return null;
+    }
 }

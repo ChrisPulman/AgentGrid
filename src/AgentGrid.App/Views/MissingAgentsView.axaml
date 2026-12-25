@@ -7,7 +7,7 @@
              x:DataType="vm:MissingAgentsViewModel">
   <StackPanel Spacing="8">
     <v:AdviceView Classes="error" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-    <StackPanel Spacing="8" IsVisible="{Binding IsOpen}">
+    <StackPanel Name="List" Spacing="8" IsVisible="{Binding IsOpen}">
       <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Installing means that you accept the terms of the agent's maker. Agents that are already there are never changed, and you sign in to a new one yourself." />
       <ItemsControl ItemsSource="{Binding Items}">
         <ItemsControl.ItemTemplate>

@@ -81,7 +81,7 @@ internal sealed class AgentInstaller(
                 throw new InvalidOperationException($"{offer.Name} has no installer for this system. See {offer.Page}");
             }
 
-            var package = Find(kind);
+            var package = AgentPackages.Find(kind)!;
             await install(package, cancellationToken).ConfigureAwait(false);
             return AgentLocator.FindAll(settings.Current, drivers).Exists(agent => agent.Kind == kind)
                 ? $"{package.Name} is installed. Sign in to it once on that computer: open a terminal and run: {package.SignIn}"
@@ -91,20 +91,6 @@ internal sealed class AgentInstaller(
         {
             _ = _turn.Release();
         }
-    }
-
-    /// <summary>Finds how to install a product.</summary>
-    /// <param name="kind">The product, which is in the list.</param>
-    /// <returns>The package.</returns>
-    private static AgentPackage Find(AgentKind kind)
-    {
-        var index = 0;
-        while (AgentPackages.All[index].Kind != kind)
-        {
-            index++;
-        }
-
-        return AgentPackages.All[index];
     }
 
     /// <summary>Checks whether the owner lets masters install agents.</summary>

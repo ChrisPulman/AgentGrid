@@ -109,12 +109,12 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
         {
             foreach (var server in node.Agent.Servers)
             {
-                AddTool(server, isServer: true, node.Name);
+                AddTool(server, isServer: true, node.FullName);
             }
 
             foreach (var skill in node.Agent.Skills)
             {
-                AddTool(skill.Name, isServer: false, node.Name);
+                AddTool(skill.Name, isServer: false, node.FullName);
             }
         }
 
@@ -202,7 +202,7 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
     /// <summary>Notes that a node has a skill or server.</summary>
     /// <param name="name">The name.</param>
     /// <param name="isServer">Whether it is a server.</param>
-    /// <param name="node">The node.</param>
+    /// <param name="node">The node and its computer.</param>
     private void AddTool(string name, bool isServer, string node)
     {
         if (!_tools.TryGetValue(name, out var tool))

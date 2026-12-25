@@ -21,6 +21,7 @@ internal static class UsageWords
     [
         "credit balance", "out of credits", "out of usage credits", "insufficient credit", "insufficient_quota", "insufficient balance", "insufficient funds",
         "credits ran out", "run out of credits", "no credits", "all available credits", "spend limit", "spending limit", "payment required",
+        "out of your ai credits", "out of your included ai credits",
     ];
 
     /// <summary>What agents say when a limit is reached that goes away by itself.</summary>

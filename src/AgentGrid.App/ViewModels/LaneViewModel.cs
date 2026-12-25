@@ -51,6 +51,10 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     /// <summary>Gets or sets the tokens the agent has used.</summary>
     private RunUsage Usage { get; set; }
 
+    /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
+    /// <returns>The words to read.</returns>
+    public override string ToString() => $"{Title}, {Place}, {PhaseText}";
+
     /// <summary>Shows a request.</summary>
     /// <param name="lane">The part of the task that answers it.</param>
     /// <param name="prompt">The request.</param>

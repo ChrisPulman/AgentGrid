@@ -36,8 +36,14 @@ internal sealed class AcpClient(AgentProcess process, AcpAccess access, IRunSink
     /// <summary>Gets the commands and skills the agent has listed, or null when it has not listed them yet.</summary>
     public SkillInfo[]? Skills { get; private set; }
 
+    /// <summary>Gets why the agent gave up, or null when it did not. Copilot ends such a turn like a finished one.</summary>
+    public CopilotFailure? Failure { get; private set; }
+
     /// <summary>Gets the answer to the last call.</summary>
     public JsonCursor Result => new JsonCursor(process.Line.Span)[JsonNames.Result];
+
+    /// <summary>Gets the end of the answer when it reads like an error, or an empty string. Older versions of Copilot say nothing else about one.</summary>
+    public string LastError { get; private set; } = string.Empty;
 
     /// <summary>Gets or sets a value indicating whether reports are ignored, because the agent repeats an old conversation.</summary>
     public bool IsRepeating { get; set; }
@@ -65,7 +71,7 @@ internal sealed class AcpClient(AgentProcess process, AcpAccess access, IRunSink
                 writer.WriteEndObject();
             },
             cancellationToken).ConfigureAwait(false);
-        while (await process.ReadLineAsync(cancellationToken).ConfigureAwait(false))
+        while (await process.ReadMessageAsync(cancellationToken).ConfigureAwait(false))
         {
             if (Accept(call, cancellationToken))
             {
@@ -86,7 +92,7 @@ internal sealed class AcpClient(AgentProcess process, AcpAccess access, IRunSink
         deadline.CancelAfter(patience);
         try
         {
-            while (Skills is null && await process.ReadLineAsync(deadline.Token).ConfigureAwait(false))
+            while (Skills is null && await process.ReadMessageAsync(deadline.Token).ConfigureAwait(false))
             {
                 _ = Accept(0, cancellationToken);
             }
@@ -197,8 +203,32 @@ internal sealed class AcpClient(AgentProcess process, AcpAccess access, IRunSink
         {
             Update(root[JsonNames.Params]["update"u8], line);
         }
+        else if (method.Is("github.com/copilot/sessionEvent"u8))
+        {
+            ReadEvent(root[JsonNames.Params]);
+        }
 
         return false;
+    }
+
+    /// <summary>Reads an event of Copilot. A helper's error is not one of the run, and after an error Copilot can go on.</summary>
+    /// <param name="report">The event.</param>
+    private void ReadEvent(JsonCursor report)
+    {
+        var type = report[JsonNames.Type];
+        if (IsRepeating || report["agentId"u8].Exists)
+        {
+            return;
+        }
+
+        if (type.Is("session.error"u8))
+        {
+            Failure = CopilotFailure.Read(report["data"u8]);
+        }
+        else if (type.Is("assistant.turn_start"u8))
+        {
+            (Failure, LastError) = (null, string.Empty);
+        }
     }
 
     /// <summary>Reads the error of the current line.</summary>
@@ -206,7 +236,16 @@ internal sealed class AcpClient(AgentProcess process, AcpAccess access, IRunSink
     private AcpError? ReadError()
     {
         var error = new JsonCursor(process.Line.Span)[JsonNames.Error];
-        return error.Exists ? new(error["code"u8].GetInt64(), error[JsonNames.Message].GetString()) : null;
+        if (!error.Exists)
+        {
+            return null;
+        }
+
+        // Agents that did not expect the problem only call it an internal error, and give the reason in the details.
+        var message = error[JsonNames.Message].GetString();
+        var data = error["data"u8];
+        var details = data.Token == JsonTokenType.String ? data.GetString() : data["details"u8].GetString();
+        return new(error["code"u8].GetInt64(), details.Length == 0 || message.Contains(details, StringComparison.Ordinal) ? message : $"{message}: {details}");
     }
 
     /// <summary>Handles a report.</summary>
@@ -229,7 +268,9 @@ internal sealed class AcpClient(AgentProcess process, AcpAccess access, IRunSink
         }
         else if (type.Is("agent_message_chunk"u8))
         {
-            update[JsonNames.Content]["text"u8].Stream(sink, OutputChannel.Answer);
+            var text = update[JsonNames.Content]["text"u8];
+            LastError = text.StartsWith("Error: "u8) ? text.GetString() : string.Empty;
+            text.Stream(sink, OutputChannel.Answer);
         }
         else if (type.Is("agent_thought_chunk"u8))
         {

@@ -49,4 +49,8 @@ internal sealed class ChangeViewModel(ChangedFile file, bool isChosen) : ViewMod
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         set => Set(ref field, value);
     } = isChosen;
+
+    /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
+    /// <returns>The words to read.</returns>
+    public override string ToString() => $"{Path}, {KindText}";
 }

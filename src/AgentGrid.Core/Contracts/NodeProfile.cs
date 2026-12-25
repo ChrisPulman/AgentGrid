@@ -23,6 +23,9 @@ internal sealed record NodeProfile(
     string WorkingDirectory,
     string Instructions)
 {
+    /// <summary>Gets a value indicating whether the agent plans and runs a whole workflow of agents for a big task.</summary>
+    public bool IsUltracode { get; init; }
+
     /// <summary>Checks whether two profiles use the same node.</summary>
     /// <param name="other">The other profile.</param>
     /// <returns>Whether they do.</returns>

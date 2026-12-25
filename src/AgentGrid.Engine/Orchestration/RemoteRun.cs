@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Collections.Concurrent;
-using System.Runtime.CompilerServices;
 using System.Text;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
@@ -57,6 +56,12 @@ internal sealed class RemoteRun(
 
     /// <summary>Gets a value indicating whether another orchestrator started the run.</summary>
     public bool IsAdopted { get; init; }
+
+    /// <summary>Gets what earlier turns of the same agent have taken.</summary>
+    public RunTotals Before { get; init; }
+
+    /// <summary>Gets what this turn and the earlier ones have taken.</summary>
+    public RunTotals Totals { get; private set; }
 
     /// <summary>Gets the number of the last event.</summary>
     public uint Sequence { get; private set; }
@@ -191,8 +196,12 @@ internal sealed class RemoteRun(
 
     /// <summary>Handles token usage.</summary>
     /// <param name="usage">The usage.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void OnUsage(RunUsage usage) => log.Usage(lane, usage);
+    internal void OnUsage(RunUsage usage)
+    {
+        usage = Before.Add(usage);
+        Totals = Totals with { Usage = usage };
+        log.Usage(lane, usage);
+    }
 
     /// <summary>Handles a sign of life.</summary>
     /// <param name="progress">The progress.</param>
@@ -200,6 +209,8 @@ internal sealed class RemoteRun(
     {
         Volatile.Write(ref _contactAt, timeProvider.GetTimestamp());
         Silence = TimeSpan.FromSeconds(progress.SilentSeconds);
+        progress = Before.Add(progress);
+        Totals = Totals with { Seconds = progress.ElapsedSeconds };
         log.Report(lane, progress);
     }
 

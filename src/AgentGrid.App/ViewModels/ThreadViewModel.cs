@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using AgentGrid.App.Services;
 using AgentGrid.Core.Contracts;
 
@@ -37,6 +38,8 @@ internal sealed class ThreadViewModel : ViewModel
         Main = new(new(summary.RunId, 0), new(MainTitle, MainTitle, string.Empty, string.Empty, string.Empty));
         SelectedLane = Main;
         Lanes = [Main];
+        Main.PropertyChanged += OnMainChanged;
+        Approvals.CollectionChanged += (_, _) => ShowState();
         Begin(summary, hostId);
     }
 
@@ -54,6 +57,12 @@ internal sealed class ThreadViewModel : ViewModel
 
     /// <summary>Gets or sets the part that is shown.</summary>
     public LaneViewModel? SelectedLane { get; set => Set(ref field, value); }
+
+    /// <summary>Gets the color of its state. A question of any agent comes before everything else.</summary>
+    public Tone Tone => Approvals.Count > 0 ? Tone.Warning : Main.Tone;
+
+    /// <summary>Gets its state in words.</summary>
+    public string StateText => Approvals.Count > 0 ? "Needs you" : Main.PhaseText;
 
     /// <summary>Gets a value indicating whether the grid works on it.</summary>
     public bool IsActive => !Main.Phase.IsFinished;
@@ -82,11 +91,18 @@ internal sealed class ThreadViewModel : ViewModel
     /// <summary>Gets the current request.</summary>
     public string Prompt { get; private set; } = string.Empty;
 
-    /// <summary>Gets or sets the project of the task.</summary>
-    public Guid ProjectId { get; set; }
+    /// <summary>Gets the project of the task, or <see langword="null"/> when it has none.</summary>
+    public ProjectInfo? Project { get; private set; }
+
+    /// <summary>Gets a value indicating whether somebody has said which project the task belongs to, or that it has none.</summary>
+    public bool IsProjectKnown { get; private set; }
 
     /// <summary>Gets or sets the node that was asked to lead.</summary>
     public NodeProfile? Leader { get; set; }
+
+    /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
+    /// <returns>The words to read.</returns>
+    public override string ToString() => $"{Title}, {StateText}";
 
     /// <summary>Starts a task in this conversation.</summary>
     /// <param name="summary">The task.</param>
@@ -95,6 +111,8 @@ internal sealed class ThreadViewModel : ViewModel
     {
         (TaskId, HostId, Epoch, Prompt) = (summary.RunId, hostId, summary.Epoch, summary.Prompt);
         (LogId, IsConfirmed) = (Guid.Empty, false);
+        ShowProject(summary);
+        ShowLeader(summary);
         var key = new LaneKey(summary.RunId, 0);
         _lanes[key] = Main;
         Main.Begin(key, summary.Prompt);
@@ -108,6 +126,21 @@ internal sealed class ThreadViewModel : ViewModel
     /// <returns>Whether what is shown must be replaced.</returns>
     internal bool MustRestart(RunSummary summary, Guid hostId) => TaskId == summary.RunId
         && (HostId == hostId ? IsActive && LogId != Guid.Empty && LogId != summary.LogId : summary.Epoch > Epoch);
+
+    /// <summary>Takes over what a host says about the task. A host that was updated since can tell the project of an older task.</summary>
+    /// <param name="summary">What the host says about the task.</param>
+    /// <returns>Whether the project was not known before.</returns>
+    internal bool Learn(RunSummary summary)
+    {
+        ShowLeader(summary);
+        if (IsProjectKnown)
+        {
+            return false;
+        }
+
+        ShowProject(summary);
+        return IsProjectKnown;
+    }
 
     /// <summary>Shows the task again from the start, because another host leads it now or its host was restarted. What was said before stays.</summary>
     /// <param name="summary">The task.</param>
@@ -156,6 +189,53 @@ internal sealed class ThreadViewModel : ViewModel
             lane.Apply(item);
             Track(item, lane);
         }
+    }
+
+    /// <summary>Shows what has changed at the orchestrator.</summary>
+    /// <param name="sender">The orchestrator's part.</param>
+    /// <param name="args">What has changed.</param>
+    private void OnMainChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(LaneViewModel.Tone) or nameof(LaneViewModel.PhaseText))
+        {
+            ShowState();
+        }
+        else if (args.PropertyName == nameof(LaneViewModel.Node))
+        {
+            foreach (var approval in Approvals)
+            {
+                approval.ShowNode();
+            }
+        }
+    }
+
+    /// <summary>Shows who leads the task now. An older host does not say.</summary>
+    /// <param name="summary">What the host says about the task.</param>
+    private void ShowLeader(RunSummary summary)
+    {
+        if (summary.Leader.Length > 0)
+        {
+            Main.SetNode(summary.Leader);
+        }
+    }
+
+    /// <summary>Takes over the project of a task. An older host names neither the project nor the leader, so what is known stays.</summary>
+    /// <param name="summary">What the host says about the task.</param>
+    private void ShowProject(RunSummary summary)
+    {
+        if (summary.Leader.Length == 0 && summary.Project is null)
+        {
+            return;
+        }
+
+        (Project, IsProjectKnown) = (summary.Project, true);
+    }
+
+    /// <summary>Tells the views that the state may be another one.</summary>
+    private void ShowState()
+    {
+        Raise(nameof(Tone));
+        Raise(nameof(StateText));
     }
 
     /// <summary>Adds a sub-task.</summary>

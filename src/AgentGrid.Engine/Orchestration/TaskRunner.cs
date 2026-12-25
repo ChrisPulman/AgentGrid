@@ -47,11 +47,14 @@ internal sealed class TaskRunner(
     /// <returns>A task that ends with the work.</returns>
     internal async Task RunAsync(Func<TaskEnd> reason, CancellationToken cancellationToken)
     {
-        using var project = await ProjectExchange.OpenAsync(state, files, cancellationToken).ConfigureAwait(false);
-        _writer.HasCopies = project is not null;
-        using var board = new SubTaskBoard(state, log, hosts, options, files, timeProvider, save) { Project = project };
+        ProjectExchange? project = null;
+        SubTaskBoard? board = null;
         try
         {
+            project = await ProjectExchange.OpenAsync(state, files, cancellationToken).ConfigureAwait(false);
+            _writer.HasCopies = project is not null;
+            board = new(state, log, hosts, options, files, timeProvider, save) { Project = project };
+
             // From here on the task survives a restart of the host.
             save();
             log.SetPhase(0, new(RunPhase.Starting, RunFailure.None, "Looking for nodes."));
@@ -64,6 +67,11 @@ internal sealed class TaskRunner(
         catch (OperationCanceledException)
         {
             Stop(board, reason());
+        }
+        finally
+        {
+            board?.Dispose();
+            project?.Dispose();
         }
     }
 
@@ -93,9 +101,9 @@ internal sealed class TaskRunner(
     }
 
     /// <summary>Records why the work was stopped.</summary>
-    /// <param name="board">The sub-tasks.</param>
+    /// <param name="board">The sub-tasks, or <see langword="null"/> when the project was not open yet.</param>
     /// <param name="reason">Why the work was stopped.</param>
-    private void Stop(SubTaskBoard board, TaskEnd reason)
+    private void Stop(SubTaskBoard? board, TaskEnd reason)
     {
         if (reason == TaskEnd.TakenOver)
         {
@@ -103,7 +111,7 @@ internal sealed class TaskRunner(
         }
         else if (reason != TaskEnd.Suspended)
         {
-            board.StopAll();
+            board?.StopAll();
             Finish(new(RunPhase.Cancelled));
         }
     }
@@ -164,8 +172,8 @@ internal sealed class TaskRunner(
             _writer.WriteTurn(),
             state.Session,
             state.Request.TaskId,
-            state.Epoch) { Attachments = state.IsBriefed ? [] : state.Request.Attachments, MasterHostId = state.Request.MasterHostId };
-        using var run = new RemoteRun(request, log, 0, timeProvider);
+            state.Epoch) { Attachments = state.IsBriefed ? [] : state.Request.Attachments, MasterHostId = state.Request.MasterHostId, IsUltracode = leader.IsUltracode };
+        using var run = new RemoteRun(request, log, 0, timeProvider) { Before = state.Totals };
         if (!host.Start(run))
         {
             return (new(RunPhase.Failed, RunFailure.HostCapacity, "This host does not answer itself."), string.Empty);
@@ -175,6 +183,7 @@ internal sealed class TaskRunner(
         {
             var end = await run.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
             host.Forget(request.RunId);
+            state.Totals = new(Math.Max(state.Totals.Seconds, run.Totals.Seconds), run.Totals.Usage == default ? state.Totals.Usage : run.Totals.Usage);
             state.Session = run.Session.Length > 0 ? run.Session : state.Session;
             return (end, run.GetAnswer());
         }
@@ -297,6 +306,7 @@ internal sealed class TaskRunner(
         _ = _failed.Add(next);
         state.SwitchTo(previous);
         state.Epoch++;
+        save();
         return false;
     }
 }

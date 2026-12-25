@@ -21,6 +21,9 @@ internal interface IRunSink
     /// <param name="activity">The activity.</param>
     void Activity(RunActivity activity);
 
+    /// <summary>Reports that the agent is at work without something to show.</summary>
+    void Working();
+
     /// <summary>Reports the conversation identifier.</summary>
     /// <param name="sessionId">The identifier.</param>
     void Session(string sessionId);

@@ -16,14 +16,17 @@ internal sealed class NodeViewModel : ViewModel
     /// <summary>What to do when the user does not wait for the reset.</summary>
     private const string Early = "If you top it up earlier, choose Use again.";
 
-    /// <summary>The entry that leaves the choice to the agent.</summary>
-    private const string OwnChoice = "Agent's default";
-
     /// <summary>Tells the master to save.</summary>
     private readonly Action _onChanged;
 
     /// <summary>The agent.</summary>
     private AgentInstallation _agent;
+
+    /// <summary>The chosen model, or an empty string for the agent's own choice.</summary>
+    private string _model;
+
+    /// <summary>The chosen effort, or an empty string for the agent's own choice.</summary>
+    private string _effort;
 
     /// <summary>Whether the host is connected.</summary>
     private bool _isOnline = true;
@@ -46,9 +49,9 @@ internal sealed class NodeViewModel : ViewModel
         WorkingDirectory = setup.WorkingDirectory;
         Instructions = setup.Instructions;
         IsWorker = setup.IsWorker;
+        IsUltracode = setup.IsUltracode;
         Rank = setup.Rank;
-        Model = setup.Model.Length > 0 ? setup.Model : OwnChoice;
-        Effort = setup.Effort.Length > 0 ? setup.Effort : OwnChoice;
+        (_model, _effort) = (setup.Model, setup.Effort);
         _isLoading = false;
         Update(agent);
     }
@@ -86,10 +89,13 @@ internal sealed class NodeViewModel : ViewModel
         get;
         set
         {
-            if (Set(ref field, value))
+            if (!Set(ref field, value))
             {
-                Raise(nameof(FullName));
+                return;
             }
+
+            Raise(nameof(FullName));
+            Raise(nameof(PermissionNote));
         }
     } = string.Empty;
 
@@ -97,10 +103,10 @@ internal sealed class NodeViewModel : ViewModel
     public string Heading => $"{_agent.Name} {_agent.Version}";
 
     /// <summary>Gets the models to choose from.</summary>
-    public string[] Models { get; private set => Set(ref field, value); } = [];
+    public Choice[] Models { get; private set => Set(ref field, value); } = [];
 
     /// <summary>Gets the efforts to choose from.</summary>
-    public string[] Efforts { get; private set => Set(ref field, value); } = [];
+    public Choice[] Efforts { get; private set => Set(ref field, value); } = [];
 
     /// <summary>Gets what the node uses or why it cannot be used.</summary>
     public string Summary { get; private set => Set(ref field, value); } = string.Empty;
@@ -123,14 +129,68 @@ internal sealed class NodeViewModel : ViewModel
     /// <summary>Gets what the user can do about an account that is used up, or an empty string.</summary>
     public string UsageAdvice { get; private set => Set(ref field, value); } = string.Empty;
 
+    /// <summary>Gets a newer version of the agent and how to get it, or an empty string.</summary>
+    public string NewVersion { get; private set => Set(ref field, value); } = string.Empty;
+
     /// <summary>Gets or sets the model.</summary>
-    public string? Model { get; set => Change(ref field, value); }
+    public Choice? Model
+    {
+        get;
+        set
+        {
+            // The box empties itself for a moment when it shows another node or gets another list. That is no choice of the user.
+            if (value is null || value.Value == _model)
+            {
+                _ = Set(ref field, value);
+                return;
+            }
+
+            _model = value.Value;
+            Change(ref field, value);
+        }
+    }
 
     /// <summary>Gets or sets the effort.</summary>
-    public string? Effort { get; set => Change(ref field, value); }
+    public Choice? Effort
+    {
+        get;
+        set
+        {
+            if (value is null || value.Value == _effort)
+            {
+                _ = Set(ref field, value);
+                return;
+            }
+
+            _effort = value.Value;
+            Change(ref field, value);
+        }
+    }
+
+    /// <summary>Gets or sets a value indicating whether the agent plans big tasks and runs a whole workflow of agents for them.</summary>
+    public bool IsUltracode { get; set => Change(ref field, value); }
+
+    /// <summary>Gets a value indicating whether the model can do that.</summary>
+    public bool HasUltracode { get; private set => Set(ref field, value); }
 
     /// <summary>Gets or sets what the agent may do without asking.</summary>
     public PermissionLevel Permission { get; set => Change(ref field, value); }
+
+    /// <summary>Gets or sets the most access that the owner of the host allows.</summary>
+    public PermissionLevel MaxPermission
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value))
+            {
+                Raise(nameof(PermissionNote));
+            }
+        }
+    } = PermissionLevel.Full;
+
+    /// <summary>Gets what the user has to know about the access, or an empty string.</summary>
+    public string PermissionNote => Permission > MaxPermission ? $"{HostName} allows at most {MaxPermission}, so the agent works with that. Its owner can change it there." : string.Empty;
 
     /// <summary>Gets or sets the folder on the host.</summary>
     public string WorkingDirectory
@@ -210,10 +270,11 @@ internal sealed class NodeViewModel : ViewModel
     {
         _isLoading = true;
         _agent = agent;
-        var (model, effort) = (Model, Effort);
-        Models = [OwnChoice, .. Array.ConvertAll(agent.Models, static item => item.Id)];
-        Model = Array.IndexOf(Models, model) >= 0 || agent.Models.Length == 0 ? model : OwnChoice;
-        UpdateEfforts(effort);
+        _model = NodeChoices.Normalize(agent.Models, _model);
+        Models = NodeChoices.ListModels(agent.Models, _model);
+        Model = Array.Find(Models, item => item.Value == _model);
+        UpdateEfforts();
+        NewVersion = Describe(agent);
         _isLoading = false;
         Raise(nameof(Heading));
         Tools.Update(agent);
@@ -232,7 +293,7 @@ internal sealed class NodeViewModel : ViewModel
             _ when !isOnline => ("Host offline", Tone.Idle),
             { IsUsable: false, Problem: AgentInstallation.Checking } => ("Checking…", Tone.Idle),
             { IsUsable: false } => (_agent.Problem, Tone.Bad),
-            _ when _agent.IsAvailable(now) => (Model == OwnChoice || Model is null ? "Default model" : Model, Tone.Good),
+            _ when _agent.IsAvailable(now) => (DescribeChoice(), Tone.Good),
             { Account: AccountState.NoCredits } => ("Out of credits", Tone.Bad),
             { Account: AccountState.UsedUpForNow } => ($"No usage left, next try {until}", Tone.Warning),
             _ => ($"No usage left until {until}", Tone.Warning),
@@ -258,27 +319,49 @@ internal sealed class NodeViewModel : ViewModel
     /// <returns>The profile.</returns>
     internal NodeProfile ToProfile()
     {
-        var setup = ToSetup();
-        return new(HostId, _agent.Id, _agent.Name, setup.Model, setup.Effort, Permission, WorkingDirectory, Instructions);
+        // An effort that the model does not have would only fail.
+        var model = NodeChoices.Find(_agent.Models, _model);
+        var effort = model is null || model.Efforts.Contains(_effort) ? _effort : string.Empty;
+        var permission = Permission > MaxPermission ? MaxPermission : Permission;
+        return new(HostId, _agent.Id, _agent.Name, _model, effort, permission, WorkingDirectory, Instructions) { IsUltracode = IsUltracode && HasUltracode };
     }
 
     /// <summary>Creates what the master remembers.</summary>
     /// <returns>How the grid uses the node.</returns>
     internal NodeSetup ToSetup() =>
-        new(HostId, _agent.Id, ToValue(Model), ToValue(Effort), Permission, WorkingDirectory, Instructions, IsWorker, Rank);
+        new(HostId, _agent.Id, _model, _effort, Permission, WorkingDirectory, Instructions, IsWorker, Rank) { IsUltracode = IsUltracode };
 
-    /// <summary>Converts a choice to a value.</summary>
-    /// <param name="choice">The choice.</param>
-    /// <returns>The value, or an empty string for the agent's own choice.</returns>
-    private static string ToValue(string? choice) => choice is null or OwnChoice ? string.Empty : choice;
+    /// <summary>Describes a newer version of an agent.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The words, or an empty string when it is up to date or nobody knows.</returns>
+    private static string Describe(AgentInstallation agent)
+    {
+        if (agent.NewVersion.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var news = $"{agent.Name} {agent.NewVersion} is available. A newer version can have more models and efforts.";
+        return agent.UpdateCommand.Length == 0 ? news : $"{news} To get it, close the agent on that computer, open a terminal there and run: {agent.UpdateCommand}";
+    }
+
+    /// <summary>Describes what the user has chosen.</summary>
+    /// <returns>The words.</returns>
+    private string DescribeChoice()
+    {
+        var model = NodeChoices.Find(_agent.Models, _model);
+        var name = _model.Length > 0 ? Model?.Name ?? _model : "Default model";
+        var effort = _effort.Length > 0 && model?.Efforts.Contains(_effort) != false ? $", {NodeChoices.NameEffort(_effort).ToLowerInvariant()} effort" : string.Empty;
+        return $"{name}{effort}{(IsUltracode && HasUltracode ? ", Ultracode" : string.Empty)}";
+    }
 
     /// <summary>Lists the efforts of the chosen model.</summary>
-    /// <param name="effort">The effort to keep when the model has it.</param>
-    private void UpdateEfforts(string? effort)
+    private void UpdateEfforts()
     {
-        var model = Array.Find(_agent.Models, item => item.Id == Model) ?? Array.Find(_agent.Models, static item => item.IsDefault);
-        Efforts = [OwnChoice, .. model?.Efforts ?? []];
-        Effort = Array.IndexOf(Efforts, effort) >= 0 || model is null ? effort : OwnChoice;
+        var model = NodeChoices.Find(_agent.Models, _model);
+        HasUltracode = model?.HasUltracode == true;
+        Efforts = NodeChoices.ListEfforts(model, _effort);
+        Effort = Array.Find(Efforts, item => item.Value == _effort);
     }
 
     /// <summary>Changes a value and saves it.</summary>
@@ -295,12 +378,15 @@ internal sealed class NodeViewModel : ViewModel
 
         if (name == nameof(Model))
         {
+            // The new model may not have the effort of the last one.
             _isLoading = true;
-            UpdateEfforts(Effort);
+            _effort = NodeChoices.Find(_agent.Models, _model)?.Efforts.Contains(_effort) == false ? string.Empty : _effort;
+            UpdateEfforts();
             _isLoading = false;
-            ShowState(_isOnline);
         }
 
+        ShowState(_isOnline);
+        Raise(nameof(PermissionNote));
         _onChanged();
     }
 }

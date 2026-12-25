@@ -36,6 +36,9 @@ internal sealed class AcpTests
     /// <summary>The file the agent changes.</summary>
     private const string FileName = "a.txt";
 
+    /// <summary>The end of a turn.</summary>
+    private const string TurnEnd = """{"stopReason":"end_turn"}""";
+
     /// <summary>The call with the prompt.</summary>
     private const string PromptCall = "session/prompt";
 
@@ -48,26 +51,40 @@ internal sealed class AcpTests
     /// <summary>The tokens the agent writes.</summary>
     private const int OutputTokens = 4;
 
+    /// <summary>How long to wait for commands that never come.</summary>
+    private static readonly TimeSpan _short = TimeSpan.FromMilliseconds(100);
+
     /// <summary>The product under test.</summary>
     private static readonly AgentProduct _product = AgentProducts.Find(AgentKind.Copilot);
 
-    /// <summary>The agent under test.</summary>
-    private static readonly AgentSpec _agent = new("id", AgentKind.Copilot, "Copilot", "copilot", new Dictionary<string, string>());
+    /// <summary>The agent under test. Its settings folder does not exist, so nothing comes from the user who runs the tests.</summary>
+    private static readonly AgentSpec _agent = FakeCopilot.Describe(Path.Combine(AppContext.BaseDirectory, "no-settings"));
 
-    /// <summary>An agent publishes its models, efforts and commands, and the question leaves no conversation behind.</summary>
+    /// <summary>
+    /// An agent publishes its models, efforts and commands, and the question leaves no conversation behind.
+    /// Copilot is asked in its server mode first, which has nothing to say here, and its commands are no skills.
+    /// </summary>
+    /// <param name="kind">The product.</param>
+    /// <param name="starts">The arguments of each start.</param>
+    /// <param name="variable">A variable that the product needs.</param>
+    /// <param name="skills">The skills that are found.</param>
     /// <returns>The test.</returns>
     [Test]
-    internal async Task AgentIsDescribed()
+    [Arguments(AgentKind.OpenCode, "acp", "OPENCODE_CONFIG_CONTENT", "release-notes")]
+    [Arguments(AgentKind.Copilot, "--headless --no-auto-update --log-level none --stdio; --acp", "COPILOT_AUTO_UPDATE", "")]
+    internal async Task AgentIsDescribed(AgentKind kind, string starts, string variable, string skills)
     {
+        var product = AgentProducts.Find(kind);
         var agent = new ScriptedAgent(static message => Answer(message));
-        var found = await new AcpDriver(_product, agent.Start).ProbeAsync(_agent, CancellationToken.None);
+        var found = await new AcpDriver(product, agent.Start).ProbeAsync(_agent with { Kind = kind }, CancellationToken.None);
         await Assert.That(found.Problem).IsEmpty();
+        await Assert.That(found.Kind).IsEqualTo(kind);
         await Assert.That(found.Version).IsEqualTo("1.2.3");
         var models = Array.ConvertAll(found.Models, static model => $"{model.Id} {model.IsDefault} {string.Join('+', model.Efforts)}");
         await Assert.That(models).IsEquivalentTo(["small True low+high", "large False low+high"]);
-        await Assert.That(found.Skills[0].Name).IsEqualTo("release-notes");
-        await Assert.That(agent.Arguments).IsEqualTo("--acp");
-        await Assert.That(agent.Agent!.Environment["COPILOT_AUTO_UPDATE"]).IsEqualTo("false");
+        await Assert.That(string.Join(' ', Array.ConvertAll(found.Skills, static skill => skill.Name))).IsEqualTo(skills);
+        await Assert.That(string.Join("; ", agent.Starts)).IsEqualTo(starts);
+        await Assert.That(agent.Agent!.Environment).ContainsKey(variable);
         await Assert.That(agent.Find("session/delete")).HasSingleItem();
     }
 
@@ -146,7 +163,7 @@ internal sealed class AcpTests
         var file = JsonSerializer.Serialize(Path.Combine(folder.Path, FileName));
         var change = Update($$"""{"sessionUpdate":"tool_call","toolCallId":"t","title":"Write a.txt","kind":"edit","status":"completed","locations":[{"path":{{file}}}]}""");
         var agent = new ScriptedAgent(message => GetMethod(message) == PromptCall
-            ? [change, Result(message, """{"stopReason":"end_turn"}""")]
+            ? [change, Result(message, TurnEnd)]
             : Answer(message));
         var outcome = await new AcpDriver(_product, agent.Start).RunAsync(_agent, CreateRequest(folder.Path, permission), new RecordingSink(true), CancellationToken.None);
         await Assert.That(outcome.Reason).IsEqualTo(reason);
@@ -175,7 +192,8 @@ internal sealed class AcpTests
     internal async Task AgentWithoutCommandsIsDescribed()
     {
         var agent = new ScriptedAgent(static message => GetMethod(message) == "session/new" ? [Result(message, """{"sessionId":"s-1"}""")] : Answer(message));
-        var found = await new AcpDriver(_product, agent.Start).ProbeAsync(_agent, CancellationToken.None);
+        var driver = new AcpDriver(AgentProducts.Find(AgentKind.OpenCode), agent.Start) { CommandPatience = _short };
+        var found = await driver.ProbeAsync(_agent, CancellationToken.None);
         await Assert.That(found.Problem).IsEmpty();
         await Assert.That(found.Skills).IsEmpty();
         await Assert.That(agent.Find("session/delete")).HasSingleItem();
@@ -190,7 +208,7 @@ internal sealed class AcpTests
         var agent = new ScriptedAgent(static message => GetMethod(message) switch
         {
             "session/load" => [Update("""{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"old"}}"""), Result(message, "{}")],
-            PromptCall => [Update("""{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"new"}}"""), Result(message, """{"stopReason":"end_turn"}""")],
+            PromptCall => [Update("""{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"new"}}"""), Result(message, TurnEnd)],
             _ => Answer(message),
         });
         var sink = new RecordingSink(true);
@@ -200,17 +218,48 @@ internal sealed class AcpTests
         await Assert.That(sink.SessionId).IsEqualTo("s-0");
     }
 
-    /// <summary>A used up quota is reported as such, so that another node can take the work.</summary>
+    /// <summary>A used up quota is reported as such, so that another node can take the work. Many agents say the reason only in the details of the error.</summary>
+    /// <param name="error">The error.</param>
     /// <returns>The test.</returns>
     [Test]
-    internal async Task LimitIsReported()
+    [Arguments("""{"code":-32603,"message":"You have exceeded your premium request quota."}""")]
+    [Arguments("""{"code":-32603,"message":"Internal error","data":{"details":"You have exceeded your premium request quota."}}""")]
+    [Arguments("""{"code":-32603,"message":"Internal error","data":"You have exceeded your premium request quota."}""")]
+    internal async Task LimitIsReported(string error)
     {
         using var folder = new TestFolder();
-        var agent = new ScriptedAgent(static message => GetMethod(message) == PromptCall
-            ? [$$$"""{"jsonrpc":"2.0","id":{{{message.GetProperty("id")}}},"error":{"code":-32603,"message":"You have exceeded your premium request quota."}}"""]
-            : Answer(message));
+        var agent = new ScriptedAgent(message => GetMethod(message) == PromptCall ? [$$"""{"jsonrpc":"2.0","id":@turn,"error":{{error}}}"""] : Answer(message));
         var outcome = await new AcpDriver(_product, agent.Start).RunAsync(_agent, CreateRequest(folder.Path, PermissionLevel.Full), new RecordingSink(true), CancellationToken.None);
         await Assert.That(outcome.Reason).IsEqualTo(RunFailure.UsageLimit);
+        await Assert.That(outcome.Message).Contains("premium request quota");
+    }
+
+    /// <summary>Copilot can let another model answer its questions. AgentGrid turns that off, unless the agent need not ask.</summary>
+    /// <param name="permission">The access.</param>
+    /// <param name="changes">How often it is turned off.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(PermissionLevel.Supervised, 1)]
+    [Arguments(PermissionLevel.ReadOnly, 1)]
+    [Arguments(PermissionLevel.Full, 0)]
+    internal async Task AssistedApprovalIsTurnedOff(PermissionLevel permission, int changes)
+    {
+        const string Session = """
+            {"sessionId":"s-1","configOptions":[{"id":"allow_all","category":"permissions","type":"select","currentValue":"auto","options":[
+            {"value":"off","name":"Manual"},{"value":"auto","name":"Assisted"},{"value":"on","name":"Allow All"}]}]}
+            """;
+        using var folder = new TestFolder();
+        var agent = new ScriptedAgent(static message => GetMethod(message) switch
+        {
+            "session/new" => [Result(message, Session)],
+            PromptCall => [Result(message, TurnEnd)],
+            _ => Answer(message),
+        });
+        var outcome = await new AcpDriver(_product, agent.Start).RunAsync(_agent, CreateRequest(folder.Path, permission), new RecordingSink(true), CancellationToken.None);
+        await Assert.That(outcome).IsEqualTo(RunOutcome.Success);
+        var calls = Array.ConvertAll(agent.Find("session/set_config_option"), static call => call.GetProperty(Parameters));
+        await Assert.That(calls.Length).IsEqualTo(changes);
+        await Assert.That(Array.TrueForAll(calls, static call => call.GetProperty("configId").GetString() == "allow_all" && call.GetProperty("value").GetString() == "off")).IsTrue();
     }
 
     /// <summary>Creates a run.</summary>

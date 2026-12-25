@@ -41,6 +41,9 @@ internal sealed class TaskState
     /// <summary>Gets or sets something the leader must know next, or an empty string.</summary>
     public string Note { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets what the orchestrators have taken so far. The next one adds to it.</summary>
+    public RunTotals Totals { get; set; }
+
     /// <summary>Gets the sub-tasks in the order they were planned.</summary>
     public List<SubTaskState> SubTasks { get; init; } = [];
 

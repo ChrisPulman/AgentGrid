@@ -34,6 +34,12 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <summary>How often to look for a node that has to answer.</summary>
     private const int MaxChecks = 4;
 
+    /// <summary>After how many short checks the agents are asked for everything again.</summary>
+    private const int AgentRefreshInterval = 24;
+
+    /// <summary>How often to ask whether the accounts of the agents have usage left.</summary>
+    private static readonly TimeSpan AgentCheckInterval = TimeSpan.FromMinutes(10);
+
     /// <summary>The time between these attempts.</summary>
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(1);
 
@@ -94,7 +100,7 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <summary>Initializes a new instance of the <see cref="NodeHost"/> class.</summary>
     /// <param name="store">The node's folder.</param>
     /// <param name="drivers">The supported agents.</param>
-    /// <param name="install">Installs a missing agent.</param>
+    /// <param name="packaging">Gets the programs of agents.</param>
     /// <param name="sampler">Reads the host's load.</param>
     /// <param name="processLock">The file that shows the node is running.</param>
     /// <param name="setup">How the program can be updated, or <see langword="null"/>.</param>
@@ -102,7 +108,7 @@ internal sealed class NodeHost : IAsyncDisposable
     private NodeHost(
         NodeStore store,
         IAgentDriver[] drivers,
-        Func<AgentPackage, CancellationToken, Task> install,
+        AgentPackaging packaging,
         IHostSampler sampler,
         FileStream processLock,
         UpdateSetup? setup,
@@ -114,7 +120,7 @@ internal sealed class NodeHost : IAsyncDisposable
         _certificate = NodeCertificate.Load(store);
         var identity = new NodeIdentity(settings.Id, settings.Name, RuntimeInformation.RuntimeIdentifier, ProgramVersion.Current, HostAddresses.Find(settings.Address, settings.IsPrivate));
         var limits = new NodeLimitsPolicy(store, settings.Limits);
-        var catalog = new AgentCatalog(store, owner, drivers, TimeProvider.System);
+        var catalog = new AgentCatalog(store, owner, drivers, TimeProvider.System, packaging.FindUpdate);
         _files = new(store.FilesPath, TimeProvider.System);
         _promptFiles = new(store.AttachedPath, _files, TimeProvider.System);
         _workspaces = new(store.ProjectsPath, store.WorkPath, _files);
@@ -123,9 +129,9 @@ internal sealed class NodeHost : IAsyncDisposable
         Endpoint = new(HostAddresses.FindOwn(settings.Address), settings.Port, CertificatePin.GetFingerprint(_certificate), store.LoadLocalToken());
         var grid = new GridDirectory(store);
         var orchestrator = new OrchestratorService(identity, () => Endpoint, owner, store, grid, _files, TimeProvider.System);
-        _installer = new(owner, drivers, install);
+        _installer = new(owner, drivers, packaging.Install);
         var updates = new UpdateService(folder, setup, _files, owner, TryHold, TimeProvider.System);
-        var calls = new CallService(limits, _files, _workspaces, new(() => owner.Current.DefaultFolder), _installer, updates);
+        var calls = new CallService(limits, _files, _workspaces, new(() => owner.Current.DefaultFolder), _installer, updates, catalog.FindAsync);
         _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator, calls, updates, new(identity.Addresses));
         _limitChanges = limits.Current.Subscribe(scheduler.SetLimits);
         _server = new(_services, new(store, grid, TimeProvider.System), _certificate);
@@ -207,7 +213,14 @@ internal sealed class NodeHost : IAsyncDisposable
 
         try
         {
-            var host = new NodeHost(store, drivers ?? AgentProducts.CreateDrivers(), install ?? PackageInstaller.InstallAsync, sampler ?? HostSampler.Create(), processLock, setup, folder);
+            var host = new NodeHost(
+                store,
+                drivers ?? AgentProducts.CreateDrivers(),
+                new(install ?? PackageInstaller.InstallAsync, drivers is null ? AgentUpdates.FindAsync : null),
+                sampler ?? HostSampler.Create(),
+                processLock,
+                setup,
+                folder);
             host.Start();
             return host;
         }
@@ -330,7 +343,7 @@ internal sealed class NodeHost : IAsyncDisposable
             Task.Run(MeasureAsync),
             Task.Run(CleanUpAsync),
             Task.Run(() => _services.Updates.RunAsync(_stop.Token)),
-            Task.Run(() => _services.Catalog.RefreshAsync(_stop.Token)),
+            Task.Run(WatchAgentsAsync),
             Task.Run(() => _services.Orchestrator.RunAsync(_stop.Token)));
     }
 
@@ -363,6 +376,19 @@ internal sealed class NodeHost : IAsyncDisposable
             _promptFiles.CleanUp();
         }
         while (await timer.WaitForNextTickAsync(_stop.Token).ConfigureAwait(false));
+    }
+
+    /// <summary>Looks for agents, and then keeps what is known about them right.</summary>
+    /// <returns>A task that ends with the node.</returns>
+    private async Task WatchAgentsAsync()
+    {
+        await _services.Catalog.RefreshAsync(_stop.Token).ConfigureAwait(false);
+        using var timer = new PeriodicTimer(AgentCheckInterval);
+        for (var count = 1; await timer.WaitForNextTickAsync(_stop.Token).ConfigureAwait(false); count++)
+        {
+            // An agent can get new models without a new version.
+            await (count % AgentRefreshInterval == 0 ? _services.Catalog.RefreshAsync(_stop.Token) : _services.Catalog.CheckAsync(_stop.Token)).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Reads the host's load once a second.</summary>

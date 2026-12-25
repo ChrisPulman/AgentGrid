@@ -18,6 +18,12 @@ internal sealed class AccountTests
     /// <summary>A time that the samples give.</summary>
     private const long Reset = 1_900_000_000;
 
+    /// <summary>The name of an agent.</summary>
+    private const string Agent = "Agent";
+
+    /// <summary>How long the word of the user counts more than the one of the agent.</summary>
+    private static readonly TimeSpan _belief = TimeSpan.FromMinutes(6);
+
     /// <summary>The words of agents tell credits, limits and other failures apart.</summary>
     /// <param name="message">What the agent said.</param>
     /// <param name="state">What it means.</param>
@@ -76,6 +82,27 @@ internal sealed class AccountTests
         await CheckAsync(watch, state, resetsAt);
     }
 
+    /// <summary>During a turn Codex only says what has changed, so what it said before stays right.</summary>
+    /// <param name="first">The first report.</param>
+    /// <param name="second">The next one.</param>
+    /// <param name="state">What both mean.</param>
+    /// <param name="resetsAt">When the account has usage again.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("""{"credits":{"hasCredits":true}}""", """{"primary":{"usedPercent":100,"resetsAt":1900000000},"credits":null}""", AccountState.Unknown, 0)]
+    [Arguments("""{"secondary":{"usedPercent":100,"resetsAt":1900000000}}""", """{"primary":{"usedPercent":30},"secondary":null}""", AccountState.UsedUp, Reset)]
+    [Arguments("""{"primary":{"usedPercent":100,"resetsAt":1900000000}}""", """{"primary":{"usedPercent":1}}""", AccountState.Unknown, 0)]
+    [Arguments("""{"rateLimitReachedType":"rate_limit_reached"}""", """{"primary":{"usedPercent":1}}""", AccountState.Unknown, 0)]
+    [Arguments("""{"rateLimitReachedType":"workspace_owner_credits_depleted"}""", """{"primary":{"usedPercent":1}}""", AccountState.NoCredits, 0)]
+    [Arguments("""{"spendControlReached":true}""", """{"spendControlReached":false,"primary":{"usedPercent":1}}""", AccountState.Unknown, 0)]
+    internal async Task CodexReportsAreMerged(string first, string second, AccountState state, long resetsAt)
+    {
+        var watch = new LimitWatch();
+        watch.ReadCodex(new(Encoding.UTF8.GetBytes(first)));
+        watch.ReadCodex(new(Encoding.UTF8.GetBytes(second)));
+        await CheckAsync(watch, state, resetsAt);
+    }
+
     /// <summary>A failed turn says what the user has to do, and a time that the agent gave beats its words.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -129,6 +156,101 @@ internal sealed class AccountTests
         time.Advance(TimeSpan.FromDays(1));
         restarted.ReleaseLimits();
         await Assert.That(found[0].Account).IsEqualTo(AccountState.Unknown);
+    }
+
+    /// <summary>An agent that is not sure about its account does not end a limit that a run has found.</summary>
+    /// <param name="state">What the run has found.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(AccountState.NoCredits)]
+    [Arguments(AccountState.UsedUp)]
+    [Arguments(AccountState.UsedUpForNow)]
+    internal async Task UnsureCheckKeepsTheLimit(AccountState state)
+    {
+        using var catalog = new TestCatalog(new(), [Agent]);
+        await catalog.List.RefreshAsync(CancellationToken.None);
+        catalog.List.SetLimited(catalog.Current[0].Id, state, state == AccountState.UsedUp ? Reset : 0);
+        var until = catalog.Current[0].LimitedUntil;
+        catalog.Time.Advance(TimeSpan.FromMinutes(1));
+
+        await catalog.List.CheckAsync(CancellationToken.None);
+        await Assert.That(catalog.Driver.Checked).HasSingleItem();
+        await Assert.That(catalog.Current[0].Account).IsEqualTo(state);
+        await catalog.List.RefreshAsync(CancellationToken.None);
+        await Assert.That(catalog.Current[0].Account).IsEqualTo(state);
+        await Assert.That(catalog.Current[0].LimitedUntil).IsEqualTo(until);
+    }
+
+    /// <summary>The user knows first that an account was topped up. The agent can say something else for a while, but not for good.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task UserIsBelievedForAWhile()
+    {
+        using var catalog = new TestCatalog(new() { Account = static (_, _) => Task.FromResult(new AccountReport(AccountState.NoCredits, 0)) }, [Agent]);
+        await catalog.List.RefreshAsync(CancellationToken.None);
+        await catalog.List.CheckAsync(CancellationToken.None);
+        await Assert.That(catalog.Current[0].Account).IsEqualTo(AccountState.NoCredits);
+
+        catalog.List.UseAgain(catalog.Current[0].Id);
+        await catalog.List.CheckAsync(CancellationToken.None);
+        catalog.Time.Advance(_belief - TimeSpan.FromSeconds(1));
+        await catalog.List.CheckAsync(CancellationToken.None);
+        await Assert.That(catalog.Current[0].IsAvailable(catalog.Time.GetUtcNow())).IsTrue();
+        await Assert.That(catalog.Current[0].Account).IsEqualTo(AccountState.Unknown);
+
+        catalog.Time.Advance(TimeSpan.FromSeconds(1));
+        await catalog.List.CheckAsync(CancellationToken.None);
+        await Assert.That(catalog.Current[0].Account).IsEqualTo(AccountState.NoCredits);
+
+        // A run that fails knows it better than the user.
+        catalog.List.UseAgain(catalog.Current[0].Id);
+        catalog.List.SetLimited(catalog.Current[0].Id, AccountState.NoCredits, 0);
+        await Assert.That(catalog.Current[0].Account).IsEqualTo(AccountState.NoCredits);
+    }
+
+    /// <summary>An agent that says that its account has usage ends the limit. Copilot does not know its short limits, so it cannot end those.</summary>
+    /// <param name="kind">The product.</param>
+    /// <param name="state">What a run has found.</param>
+    /// <param name="expected">What is left of it after the check.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(AgentKind.Codex, AccountState.UsedUpForNow, AccountState.Unknown)]
+    [Arguments(AgentKind.Codex, AccountState.UsedUp, AccountState.Unknown)]
+    [Arguments(AgentKind.Codex, AccountState.NoCredits, AccountState.Unknown)]
+    [Arguments(AgentKind.Copilot, AccountState.UsedUpForNow, AccountState.UsedUpForNow)]
+    [Arguments(AgentKind.Copilot, AccountState.UsedUp, AccountState.Unknown)]
+    [Arguments(AgentKind.Copilot, AccountState.NoCredits, AccountState.Unknown)]
+    internal async Task ReadyAccountIsUsedAgain(AgentKind kind, AccountState state, AccountState expected)
+    {
+        var driver = new CatalogDriver { Kind = kind, Account = static (_, _) => Task.FromResult(new AccountReport(AccountState.Ready, 0)) };
+        using var catalog = new TestCatalog(driver, [Agent]);
+        await catalog.List.RefreshAsync(CancellationToken.None);
+        catalog.List.SetLimited(catalog.Current[0].Id, state, state == AccountState.UsedUp ? Reset : 0);
+        await catalog.List.CheckAsync(CancellationToken.None);
+        await Assert.That(catalog.Current[0].Account).IsEqualTo(expected);
+        await Assert.That(catalog.Current[0].IsAvailable(catalog.Time.GetUtcNow())).IsEqualTo(expected == AccountState.Unknown);
+        await Assert.That(catalog.Store.LoadAccounts().Count).IsEqualTo(expected == AccountState.Unknown ? 0 : 1);
+    }
+
+    /// <summary>A limit that a check has found is still known after a restart, with its time, and an ended one does not come back.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task FoundLimitSurvivesARestart()
+    {
+        using var catalog = new TestCatalog(new() { Account = static (_, _) => Task.FromResult(new AccountReport(AccountState.UsedUp, Reset)) }, [Agent]);
+        await catalog.List.RefreshAsync(CancellationToken.None);
+        await catalog.List.CheckAsync(CancellationToken.None);
+        catalog.Driver.Account = static (_, _) => Task.FromResult(default(AccountReport));
+        catalog.Restart();
+        await catalog.List.RefreshAsync(CancellationToken.None);
+        await catalog.List.CheckAsync(CancellationToken.None);
+        await Assert.That(catalog.Current[0].Account).IsEqualTo(AccountState.UsedUp);
+        await Assert.That(catalog.Current[0].LimitedUntil).IsEqualTo(DateTimeOffset.FromUnixTimeSeconds(Reset));
+
+        catalog.List.UseAgain(catalog.Current[0].Id);
+        catalog.Restart();
+        await catalog.List.RefreshAsync(CancellationToken.None);
+        await Assert.That(catalog.Current[0].Account).IsEqualTo(AccountState.Unknown);
     }
 
     /// <summary>Checks what a watch knows.</summary>

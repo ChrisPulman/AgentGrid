@@ -25,4 +25,8 @@ internal sealed record NodeSetup(
     string WorkingDirectory,
     string Instructions,
     bool IsWorker,
-    int Rank);
+    int Rank)
+{
+    /// <summary>Gets a value indicating whether the agent plans and runs a whole workflow of agents for a big task.</summary>
+    public bool IsUltracode { get; init; }
+}

@@ -5,6 +5,14 @@
              x:Class="AgentGrid.App.Views.NodeSettingsView"
              x:ClassModifier="internal"
              x:DataType="vm:NodeViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="ChoiceTemplate" x:DataType="vm:Choice">
+      <DockPanel ToolTip.Tip="{Binding Tip}">
+        <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" />
+        <TextBlock Classes="quiet" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0,0,0" />
+      </DockPanel>
+    </DataTemplate>
+  </UserControl.Resources>
   <StackPanel Spacing="8" MaxWidth="560" HorizontalAlignment="Stretch">
     <TextBlock Classes="title" Text="{Binding Heading}" />
     <v:AdviceView Text="{Binding Summary}" IsVisible="{Binding !IsReady}" />
@@ -17,17 +25,25 @@
         </StackPanel>
       </DockPanel>
     </Border>
+    <Border Classes="notice" IsVisible="{Binding NewVersion, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <v:AdviceView Text="{Binding NewVersion}" />
+    </Border>
     <TextBlock Classes="quiet" Text="These settings apply to work from this grid only. The agent's own setup stays as it is." TextWrapping="Wrap" />
     <CheckBox IsChecked="{Binding IsWorker}" Content="Orchestrators may give work to this node" />
-    <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+    <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
       <TextBlock Text="Model" VerticalAlignment="Center" />
-      <ComboBox Grid.Column="1" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" HorizontalAlignment="Stretch" AutomationProperties.Name="Model" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Model" />
       <TextBlock Grid.Row="1" Text="Effort" VerticalAlignment="Center" />
-      <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Efforts}" SelectedItem="{Binding Effort}" HorizontalAlignment="Stretch" AutomationProperties.Name="Effort" />
-      <TextBlock Grid.Row="2" Text="Access" VerticalAlignment="Center" />
-      <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding Permission}" HorizontalAlignment="Stretch" AutomationProperties.Name="Access" />
-      <TextBlock Grid.Row="3" Text="Folder without a project" VerticalAlignment="Center" />
-      <DockPanel Grid.Row="3" Grid.Column="1">
+      <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Efforts}" SelectedItem="{Binding Effort}" ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Effort" />
+      <StackPanel Grid.Row="2" Grid.Column="1" Spacing="2" IsVisible="{Binding HasUltracode}">
+        <CheckBox IsChecked="{Binding IsUltracode}" Content="Ultracode" />
+        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="For big coding tasks. Claude plans the work and runs a whole workflow of agents, which takes longer and uses much more of the account." />
+      </StackPanel>
+      <TextBlock Grid.Row="3" Text="Access" VerticalAlignment="Center" />
+      <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding Permission}" HorizontalAlignment="Stretch" AutomationProperties.Name="Access" />
+      <TextBlock Grid.Row="4" Grid.Column="1" Classes="quiet" TextWrapping="Wrap" Text="{Binding PermissionNote}" IsVisible="{Binding PermissionNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Grid.Row="5" Text="Folder without a project" VerticalAlignment="Center" />
+      <DockPanel Grid.Row="5" Grid.Column="1">
         <Button x:Name="FolderButton" DockPanel.Dock="Right" Content="Choose…" Command="{Binding BrowseAsync}" Margin="8,0,0,0" ToolTip.Tip="Shows the folders of the computer this node runs on">
           <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedRight">
@@ -43,8 +59,8 @@
         <Button DockPanel.Dock="Right" Content="Reset" Command="{Binding ResetFolder}" IsVisible="{Binding HasFolder}" Margin="8,0,0,0" ToolTip.Tip="Uses the folder from the node's own setup again" />
         <TextBox Text="{Binding WorkingDirectory, UpdateSourceTrigger=LostFocus}" PlaceholderText="{Binding Folders.Hint}" AutomationProperties.Name="Folder" />
       </DockPanel>
-      <TextBlock Grid.Row="4" Text="Instructions" Margin="0,8,0,0" />
-      <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Instructions, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="200"
+      <TextBlock Grid.Row="6" Text="Instructions" Margin="0,8,0,0" />
+      <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding Instructions, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="200"
                PlaceholderText="Added to every task" AutomationProperties.Name="Instructions" />
     </Grid>
     <DockPanel Margin="0,8,0,0">

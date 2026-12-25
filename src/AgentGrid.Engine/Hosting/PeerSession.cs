@@ -237,7 +237,7 @@ internal sealed class PeerSession(
                         node.Catalog.UseAgain(message.ReadString());
                     }
 
-                    _ = node.Catalog.RefreshAsync(cancellationToken);
+                    _ = node.Catalog.FindAsync(cancellationToken);
                     break;
                 }
 

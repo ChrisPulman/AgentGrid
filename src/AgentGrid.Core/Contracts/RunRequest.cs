@@ -34,6 +34,9 @@ internal sealed record RunRequest(
     /// <summary>Gets the host at which the user sits. A busy host does not hold back the work of its own user.</summary>
     public Guid MasterHostId { get; init; }
 
+    /// <summary>Gets a value indicating whether the agent plans and runs a whole workflow of agents for a big task.</summary>
+    public bool IsUltracode { get; init; }
+
     /// <summary>Gets the project, or an empty identifier when the agent works in <see cref="WorkingDirectory"/> itself.</summary>
     public Guid ProjectId { get; init; }
 

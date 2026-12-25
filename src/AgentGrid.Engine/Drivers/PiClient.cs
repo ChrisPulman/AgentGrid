@@ -19,6 +19,9 @@ internal sealed class PiClient(AgentProcess process, IRunSink? sink)
     /// <summary>The problem of the last answer of the model, or an empty string.</summary>
     private string _problem = string.Empty;
 
+    /// <summary>The tokens of all answers so far.</summary>
+    private RunUsage _usage;
+
     /// <summary>Gets the answer to the last call.</summary>
     public JsonCursor Data => new JsonCursor(process.Line.Span)["data"u8];
 
@@ -50,13 +53,8 @@ internal sealed class PiClient(AgentProcess process, IRunSink? sink)
                 message.write(writer, message.state);
             },
             cancellationToken).ConfigureAwait(false);
-        while (await process.ReadLineAsync(cancellationToken).ConfigureAwait(false))
+        while (await process.ReadMessageAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (!IsMessage())
-            {
-                continue;
-            }
-
             var root = new JsonCursor(process.Line.Span);
             if (root[JsonNames.Type].Is(JsonNames.Response) && root[JsonNames.Id].GetString() == call)
             {
@@ -76,9 +74,9 @@ internal sealed class PiClient(AgentProcess process, IRunSink? sink)
     /// <exception cref="IOException">Pi has stopped.</exception>
     internal async Task<string> FinishAsync(CancellationToken cancellationToken)
     {
-        while (await process.ReadLineAsync(cancellationToken).ConfigureAwait(false))
+        while (await process.ReadMessageAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (IsMessage() && Handle(new(process.Line.Span), cancellationToken))
+            if (Handle(new(process.Line.Span), cancellationToken))
             {
                 return _problem;
             }
@@ -102,11 +100,6 @@ internal sealed class PiClient(AgentProcess process, IRunSink? sink)
         }
     }
 
-    /// <summary>Checks whether the current line is a message and not a note for people.</summary>
-    /// <returns>Whether it is.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool IsMessage() => process.Line.Span.StartsWith("{"u8);
-
     /// <summary>Handles a report.</summary>
     /// <param name="root">The report.</param>
     /// <param name="cancellationToken">Ends with the run.</param>
@@ -116,6 +109,7 @@ internal sealed class PiClient(AgentProcess process, IRunSink? sink)
         var type = root[JsonNames.Type];
         if (type.Is("agent_settled"u8))
         {
+            ReadStop(root["aborted"u8]);
             return true;
         }
 
@@ -150,8 +144,22 @@ internal sealed class PiClient(AgentProcess process, IRunSink? sink)
 
         var error = message["errorMessage"u8].GetString();
         _problem = message["stopReason"u8].Is("error"u8) ? $"The model gave an error. {error}" : string.Empty;
+
+        // Each answer counts only its own tokens, and those from the cache not as input.
         var usage = message["usage"u8];
-        sink?.Usage(new(usage[JsonNames.Input].GetInt64(), usage["output"u8].GetInt64()));
+        var input = usage[JsonNames.Input].GetInt64() + usage["cacheRead"u8].GetInt64() + usage["cacheWrite"u8].GetInt64();
+        _usage = new(_usage.InputTokens + input, _usage.OutputTokens + usage["output"u8].GetInt64());
+        sink?.Usage(_usage);
+    }
+
+    /// <summary>Notes when the work was stopped, for example by an extension. It is not done then.</summary>
+    /// <param name="isStopped">Whether it was.</param>
+    private void ReadStop(JsonCursor isStopped)
+    {
+        if (isStopped.Token == JsonTokenType.True && _problem.Length == 0)
+        {
+            _problem = "Pi was stopped before the task was done.";
+        }
     }
 
     /// <summary>Closes a question of an extension, since nobody sees it.</summary>

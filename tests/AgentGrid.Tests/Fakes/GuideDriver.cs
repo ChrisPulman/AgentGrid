@@ -94,10 +94,14 @@ internal sealed class GuideDriver(AgentKind kind, Task release) : IAgentDriver
     /// <inheritdoc/>
     public Task<AgentInstallation> ProbeAsync(AgentSpec agent, CancellationToken cancellationToken)
     {
-        string[] efforts = ["low", "medium", "high"];
-        ModelInfo[] models = kind == AgentKind.Claude
-            ? [new("opus", "Opus", string.Empty, IsDefault: true, efforts), new("sonnet", "Sonnet", string.Empty, IsDefault: false, efforts)]
-            : [new("default", "Default", string.Empty, IsDefault: true, efforts)];
+        string[] efforts = ["low", "medium", "high", "xhigh", "max"];
+        ModelInfo[] models =
+        [
+            CreateModel("Opus 5.6", "For complex work and everyday tasks", efforts),
+            CreateModel("Fable 5.2", "For your toughest challenges", efforts),
+            CreateModel("Sonnet 5.6", "Most efficient for simpler tasks", efforts),
+        ];
+        models = kind == AgentKind.Claude ? models : [new("default", "Default", string.Empty, IsDefault: true, efforts)];
         return Task.FromResult(new AgentInstallation(agent.Id, kind, agent.Name, "2.1", string.Empty, models, default)
         {
             Skills = [new("code-review", "Reviews a change"), new("release-notes", "Writes release notes")],
@@ -114,6 +118,14 @@ internal sealed class GuideDriver(AgentKind kind, Task release) : IAgentDriver
         sink.Text(OutputChannel.Answer, Encoding.UTF8.GetBytes(answer));
         return RunOutcome.Success;
     }
+
+    /// <summary>Creates a model. The first one is what Claude Code uses by itself.</summary>
+    /// <param name="name">Its name.</param>
+    /// <param name="description">What it is for.</param>
+    /// <param name="efforts">Its efforts.</param>
+    /// <returns>The model.</returns>
+    private static ModelInfo CreateModel(string name, string description, string[] efforts) =>
+        new(name, name, description, name.StartsWith("Opus", StringComparison.Ordinal), efforts) { DefaultEffort = "medium", HasUltracode = true };
 
     /// <summary>Writes a file in the agent's copy of the project.</summary>
     /// <param name="request">The request.</param>

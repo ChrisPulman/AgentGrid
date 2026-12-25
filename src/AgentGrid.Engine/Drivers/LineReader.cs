@@ -74,6 +74,35 @@ internal sealed class LineReader(Stream stream) : IDisposable
         }
     }
 
+    /// <summary>Reads a text whose length was announced.</summary>
+    /// <param name="length">The number of bytes.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns><see langword="false"/> when the stream ends before.</returns>
+    /// <exception cref="InvalidDataException">The text is too long.</exception>
+    internal async ValueTask<bool> ReadAsync(int length, CancellationToken cancellationToken)
+    {
+        if (length is < 0 or > MaxLine)
+        {
+            throw new InvalidDataException("The agent announced a text that is too long.");
+        }
+
+        while (_end - _start < length)
+        {
+            MakeRoom();
+            var read = await stream.ReadAsync(_bytes.AsMemory(_end), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                return false;
+            }
+
+            _end += read;
+        }
+
+        Line = _bytes.AsMemory(_start, length);
+        _start += length;
+        return true;
+    }
+
     /// <summary>Makes sure that at least one byte can be read.</summary>
     /// <exception cref="InvalidDataException">The line is too long.</exception>
     private void MakeRoom()

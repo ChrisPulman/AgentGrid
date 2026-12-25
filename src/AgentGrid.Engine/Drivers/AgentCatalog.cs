@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Updates;
 using AgentGrid.Engine.Settings;
 using ReactiveUI.Primitives.Signals;
 
@@ -16,7 +17,15 @@ namespace AgentGrid.Engine.Drivers;
 /// <param name="settings">The owner's settings.</param>
 /// <param name="drivers">The supported products.</param>
 /// <param name="timeProvider">The clock.</param>
-internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAgentDriver[] drivers, TimeProvider timeProvider) : IDisposable
+/// <param name="findUpdate">Finds a newer version of an agent, or null to leave that out.</param>
+/// <param name="patience">How long an agent may take to answer, or null for the usual time.</param>
+internal sealed class AgentCatalog(
+    NodeStore store,
+    OwnerSettings settings,
+    IAgentDriver[] drivers,
+    TimeProvider timeProvider,
+    Func<AgentSpec, string, CancellationToken, Task<AgentUpdate>>? findUpdate = null,
+    TimeSpan? patience = null) : IDisposable
 {
     /// <summary>How often a slow agent is asked. Its first start after a restart of the host can take long.</summary>
     private const int MaxProbes = 3;
@@ -27,20 +36,23 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
     /// <summary>How long an agent may take to answer. The first start after an update can be slow.</summary>
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(45);
 
-    /// <summary>How long to leave an account alone when it did not say when it has usage left again.</summary>
-    private static readonly TimeSpan UnknownReset = TimeSpan.FromMinutes(15);
-
-    /// <summary>How long to leave an account without credits alone. A daily or monthly spend limit goes away without the user.</summary>
-    private static readonly TimeSpan CreditCheck = TimeSpan.FromDays(1);
-
     /// <summary>Allows one refresh at a time.</summary>
     private readonly SemaphoreSlim _refreshing = new(1, 1);
+
+    /// <summary>Ends the searches with the host.</summary>
+    private readonly CancellationTokenSource _stop = new();
 
     /// <summary>Guards the published list.</summary>
     private readonly Lock _publishing = new();
 
-    /// <summary>The accounts that are used up, and until when. The lock of the published list guards them.</summary>
-    private readonly Dictionary<string, AccountLimit> _limited = store.LoadAccounts();
+    /// <summary>The accounts that are used up. The lock of the published list guards them.</summary>
+    private readonly AgentAccounts _accounts = new(store, timeProvider);
+
+    /// <summary>The newer versions of the agents. The lock of the published list guards them.</summary>
+    private readonly Dictionary<string, AgentUpdate> _updates = [];
+
+    /// <summary>When the programs of the agents were changed.</summary>
+    private readonly Dictionary<string, DateTime> _changes = [];
 
     /// <summary>Which MCP servers worked in the last run of each agent.</summary>
     private readonly ConcurrentDictionary<string, Dictionary<string, bool>> _servers = [];
@@ -57,9 +69,17 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
     /// <inheritdoc/>
     public void Dispose()
     {
+        _stop.Cancel();
+        _stop.Dispose();
         _installations.Dispose();
         _refreshing.Dispose();
     }
+
+    /// <summary>Looks for agents because a master wants it. The search goes on when that master leaves, so that no agent stays without an answer.</summary>
+    /// <param name="cancellationToken">Stops the wait, but not the search.</param>
+    /// <returns>A task that ends when the result is published.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task FindAsync(CancellationToken cancellationToken) => RefreshAsync(_stop.Token).WaitAsync(cancellationToken);
 
     /// <summary>Looks for agents and asks each for its models.</summary>
     /// <param name="cancellationToken">Stops the search.</param>
@@ -71,6 +91,11 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
         {
             var agents = AgentLocator.Find(settings.Current, drivers);
             _agents = agents;
+            foreach (var agent in agents)
+            {
+                _changes[agent.Id] = ReadChange(agent);
+            }
+
             var known = _installations.Value;
             var results = new AgentInstallation[agents.Count];
             for (var index = 0; index < results.Length; index++)
@@ -94,6 +119,30 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
         {
             _ = _refreshing.Release();
         }
+
+        await FindUpdatesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Asks again about what can change without AgentGrid: the usage of the accounts, agents that did not work, and agents that were installed, updated or removed.</summary>
+    /// <param name="cancellationToken">Stops the search.</param>
+    /// <returns>A task that ends when the result is published.</returns>
+    internal async Task CheckAsync(CancellationToken cancellationToken)
+    {
+        await _refreshing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!HasChanged(AgentLocator.Find(settings.Current, drivers)))
+            {
+                await CheckKnownAsync(cancellationToken).ConfigureAwait(false);
+                return;
+            }
+        }
+        finally
+        {
+            _ = _refreshing.Release();
+        }
+
+        await RefreshAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Notes which MCP servers worked in a run.</summary>
@@ -118,9 +167,8 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
     {
         lock (_publishing)
         {
-            _limited[id] = CreateLimit(state, resetsAt);
+            _accounts.Set(id, state, resetsAt);
             Publish(null);
-            SaveLimits();
         }
     }
 
@@ -130,10 +178,9 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
     {
         lock (_publishing)
         {
-            if (_limited.Remove(id))
+            if (_accounts.Forget(id))
             {
                 Publish(null);
-                SaveLimits();
             }
         }
     }
@@ -143,17 +190,9 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
     {
         lock (_publishing)
         {
-            var now = timeProvider.GetUtcNow();
-            var hasChanged = false;
-            foreach (var (id, limit) in _limited)
-            {
-                hasChanged |= limit.Until <= now && _limited.Remove(id);
-            }
-
-            if (hasChanged)
+            if (_accounts.Release())
             {
                 Publish(null);
-                SaveLimits();
             }
         }
     }
@@ -188,6 +227,55 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
     /// <returns>The description.</returns>
     private static AgentInstallation Describe(AgentSpec agent, string problem) => new(agent.Id, agent.Kind, agent.Name, string.Empty, problem, [], default);
 
+    /// <summary>Fills the gaps of a slow answer with what the agent said before.</summary>
+    /// <param name="found">The models of the slow answer.</param>
+    /// <param name="known">The models from before.</param>
+    /// <returns>The models with all that is known about them.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ModelInfo[] KeepDetails(ModelInfo[] found, ModelInfo[] known) => Array.ConvertAll(
+        found,
+        model => model.DefaultEffort.Length == 0 && Array.Find(known, item => item.Id == model.Id && item.FullId == model.FullId) is { } old
+            ? model with { DefaultEffort = old.DefaultEffort, HasUltracode = old.HasUltracode }
+            : model);
+
+    /// <summary>Reads when the program of an agent was last changed.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The time, which is the same as long as the program is.</returns>
+    private static DateTime ReadChange(AgentSpec agent)
+    {
+        try
+        {
+            return File.GetLastWriteTimeUtc(AgentLocator.Resolve(agent.Path));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // The owner may have saved an agent without a program. It is listed with its problem.
+            return default;
+        }
+    }
+
+    /// <summary>Checks whether agents were installed, updated or removed.</summary>
+    /// <param name="agents">The agents that are there now.</param>
+    /// <returns>Whether they are others than before.</returns>
+    private bool HasChanged(List<AgentSpec> agents)
+    {
+        var known = _agents;
+        if (agents.Count != known.Count || _installations.Value.Length != agents.Count)
+        {
+            return true;
+        }
+
+        for (var index = 0; index < agents.Count; index++)
+        {
+            if (agents[index].Id != known[index].Id || _changes.GetValueOrDefault(agents[index].Id) != ReadChange(agents[index]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Combines the servers in the agent's settings with what its last run showed.</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>The servers that should work.</returns>
@@ -218,53 +306,6 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
         return [.. names];
     }
 
-    /// <summary>Remembers what an agent said about its account. Most agents say nothing before they work.</summary>
-    /// <param name="agent">The answer of the agent.</param>
-    private void Note(AgentInstallation agent)
-    {
-        if (agent.Account == AccountState.Unknown || (agent.Account == AccountState.Ready && !_limited.Remove(agent.Id)))
-        {
-            return;
-        }
-
-        if (agent.Account != AccountState.Ready)
-        {
-            _limited[agent.Id] = CreateLimit(agent.Account, agent.LimitedUntil == default ? 0 : agent.LimitedUntil.ToUnixTimeSeconds());
-        }
-
-        SaveLimits();
-    }
-
-    /// <summary>Works out how long to leave an account alone.</summary>
-    /// <param name="state">Why it has no usage left.</param>
-    /// <param name="resetsAt">When it has usage again, in Unix seconds, or zero when that is not known.</param>
-    /// <returns>The limit.</returns>
-    private AccountLimit CreateLimit(AccountState state, long resetsAt)
-    {
-        var now = timeProvider.GetUtcNow();
-        if (state == AccountState.NoCredits)
-        {
-            return new(state, now + CreditCheck);
-        }
-
-        return resetsAt > now.ToUnixTimeSeconds()
-            ? new(AccountState.UsedUp, DateTimeOffset.FromUnixTimeSeconds(resetsAt))
-            : new(AccountState.UsedUpForNow, now + UnknownReset);
-    }
-
-    /// <summary>Saves the accounts that are used up. The node goes on without the file when that fails.</summary>
-    private void SaveLimits()
-    {
-        try
-        {
-            store.SaveAccounts(_limited);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            System.Diagnostics.Debug.WriteLine(exception.Message);
-        }
-    }
-
     /// <summary>Publishes the agents with the state of their accounts.</summary>
     /// <param name="found">The agents of a new search, or <see langword="null"/> to keep the last ones.</param>
     private void Publish(AgentInstallation[]? found)
@@ -276,8 +317,19 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
             for (var index = 0; index < current.Length; index++)
             {
                 var agent = agents[index];
-                var limit = _limited.GetValueOrDefault(agent.Id);
-                current[index] = agent with { Account = limit.State, LimitedUntil = limit.Until, Servers = MergeServers(agent) };
+                var limit = _accounts.Get(agent.Id);
+                var update = _updates.GetValueOrDefault(agent.Id, AgentUpdate.None);
+
+                // Somebody may have installed the newer version since the last search.
+                update = ReleaseVersion.IsNewer(update.Version, agent.Version) ? update : AgentUpdate.None;
+                current[index] = agent with
+                {
+                    Account = limit.State,
+                    LimitedUntil = limit.Until,
+                    Servers = MergeServers(agent),
+                    NewVersion = update.Version,
+                    UpdateCommand = update.Command,
+                };
             }
 
             _installations.Value = current;
@@ -289,6 +341,82 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
     /// <returns>The driver, or <see langword="null"/> when the product is not supported.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private IAgentDriver? FindDriver(AgentKind kind) => Array.Find(drivers, driver => driver.Kind == kind);
+
+    /// <summary>Asks the agents that work about their accounts and the others for everything.</summary>
+    /// <param name="cancellationToken">Stops the attempt.</param>
+    /// <returns>A task that ends when all agents have answered.</returns>
+    private async Task CheckKnownAsync(CancellationToken cancellationToken)
+    {
+        var agents = _agents;
+        AgentInstallation[] results = [.. _installations.Value];
+        var checks = new Task[results.Length];
+        for (var index = 0; index < checks.Length; index++)
+        {
+            checks[index] = results[index] is { IsUsable: true, IsPartial: false }
+                ? CheckAccountAsync(agents[index], cancellationToken)
+                : ProbeAsync(agents[index], results, index, cancellationToken);
+        }
+
+        await Task.WhenAll(checks).ConfigureAwait(false);
+    }
+
+    /// <summary>Asks one agent only whether its account has usage left.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Stops the attempt.</param>
+    /// <returns>A task that ends when the answer is published.</returns>
+    private async Task CheckAccountAsync(AgentSpec agent, CancellationToken cancellationToken)
+    {
+        if (FindDriver(agent.Kind) is not { } driver)
+        {
+            return;
+        }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(patience ?? ProbeTimeout);
+        try
+        {
+            var report = await driver.CheckAccountAsync(agent, deadline.Token).ConfigureAwait(false);
+            lock (_publishing)
+            {
+                if (_accounts.Note(agent.Id, agent.Kind, report))
+                {
+                    Publish(null);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // Nobody knows more than before. The next check asks again.
+            System.Diagnostics.Debug.WriteLine(exception.Message);
+        }
+    }
+
+    /// <summary>Looks for newer versions of the agents. That can take long, so the agents are published before.</summary>
+    /// <param name="cancellationToken">Stops the search.</param>
+    /// <returns>A task that ends when the result is published.</returns>
+    private async Task FindUpdatesAsync(CancellationToken cancellationToken)
+    {
+        if (findUpdate is null)
+        {
+            return;
+        }
+
+        foreach (var agent in _agents)
+        {
+            var version = Array.Find(_installations.Value, item => item.Id == agent.Id)?.Version ?? string.Empty;
+            var update = await findUpdate(agent, version, cancellationToken).ConfigureAwait(false);
+            lock (_publishing)
+            {
+                if (_updates.GetValueOrDefault(agent.Id, AgentUpdate.None) == update)
+                {
+                    continue;
+                }
+
+                _updates[agent.Id] = update;
+                Publish(null);
+            }
+        }
+    }
 
     /// <summary>Asks one agent for its models and publishes the answer at once, so that a slow agent does not hold up the others.</summary>
     /// <param name="agent">The agent.</param>
@@ -308,8 +436,14 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
 
         lock (_publishing)
         {
-            results[index] = result;
-            Note(result);
+            var report = new AccountReport(result.Account, result.LimitedUntil == default ? 0 : result.LimitedUntil.ToUnixTimeSeconds());
+            if (!_accounts.Note(agent.Id, agent.Kind, report) && !result.IsUsable && result.Problem == results[index].Problem)
+            {
+                // The agent still has the same problem, which is no news.
+                return;
+            }
+
+            results[index] = result.IsPartial ? result with { Models = KeepDetails(result.Models, results[index].Models) } : result;
             Publish(results);
         }
     }
@@ -326,7 +460,7 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
         }
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(ProbeTimeout);
+        deadline.CancelAfter(patience ?? ProbeTimeout);
         try
         {
             return await driver.ProbeAsync(agent, deadline.Token).ConfigureAwait(false);
@@ -335,9 +469,9 @@ internal sealed class AgentCatalog(NodeStore store, OwnerSettings settings, IAge
         {
             return Describe(agent, NoAnswer);
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return Describe(agent, exception.Message);
+            return Describe(agent, exception.Message.Length > 0 ? exception.Message : "The agent cannot be used.");
         }
     }
 }

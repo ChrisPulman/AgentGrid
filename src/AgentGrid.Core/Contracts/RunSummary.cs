@@ -17,4 +17,11 @@ internal sealed record RunSummary(
     Guid LogId,
     int Epoch,
     RunPhase Phase,
-    string Prompt);
+    string Prompt)
+{
+    /// <summary>Gets the project it belongs to, or <see langword="null"/> when there is none or the host does not say.</summary>
+    public ProjectInfo? Project { get; init; }
+
+    /// <summary>Gets the node that leads the task now and its host, or an empty string when the host does not say.</summary>
+    public string Leader { get; init; } = string.Empty;
+}

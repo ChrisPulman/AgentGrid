@@ -24,11 +24,15 @@ internal sealed class ApprovalViewModel(
     /// <summary>Gets the number of the question.</summary>
     public int Number => number;
 
-    /// <summary>Gets who asks for what.</summary>
-    public string Title => $"{lane.Node} asks: {activity.Title}";
+    /// <summary>Gets who asks for what. The computer belongs to it, because the same agent can be on several ones.</summary>
+    public string Title => $"{lane.Place} asks: {activity.Title}";
 
     /// <summary>Gets the details.</summary>
     public string Detail => activity.Detail;
+
+    /// <summary>Shows who asks now, because another orchestrator took over.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void ShowNode() => Raise(nameof(Title));
 
     /// <summary>Allows it.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -39,6 +39,9 @@ internal sealed class ProjectFinderViewModel(IProjectOwner owner, Action<Project
         set => Set(ref field, value ?? string.Empty);
     } = string.Empty;
 
+    /// <summary>Gets or sets what to do when a project was opened.</summary>
+    internal Action OnAdded { get; set; } = static () => { };
+
     /// <summary>Starts with the first host that answers.</summary>
     internal void Open()
     {
@@ -91,5 +94,6 @@ internal sealed class ProjectFinderViewModel(IProjectOwner owner, Action<Project
         var name = Path.GetFileName(answer.Folder.TrimEnd('/', '\\').Replace('\\', '/'));
         add(new(Guid.NewGuid(), name.Length > 0 ? name : answer.Folder, answer.State?.Remote ?? string.Empty, [new(host.Saved.Id, answer.Folder)]));
         Message = $"{name} is open.";
+        OnAdded();
     }
 }

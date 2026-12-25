@@ -23,6 +23,12 @@ internal sealed class AcpOptions
     /// <summary>The value of a switch that is on.</summary>
     private const string On = "on";
 
+    /// <summary>The value of a switch of Copilot with which another model answers the questions.</summary>
+    private const string Assisted = "auto";
+
+    /// <summary>The effort that leaves the choice to the agent. AgentGrid has its own entry for that.</summary>
+    private const string Usual = "default";
+
     /// <summary>The names under which agents offer the effort.</summary>
     private static readonly string[] _effortNames = ["reasoning_effort", "effort", "effortLevel"];
 
@@ -90,8 +96,12 @@ internal sealed class AcpOptions
             return [];
         }
 
-        var efforts = Effort is { } effort ? Array.ConvertAll(effort.Choices, static choice => choice.Value) : [];
-        return Array.ConvertAll(model.Choices, choice => new ModelInfo(choice.Value, choice.Name, choice.Description, choice.Value == model.Current, efforts));
+        var efforts = Effort is { } effort ? ListEfforts(effort) : [];
+        var own = Effort?.Current ?? string.Empty;
+        return Array.ConvertAll(model.Choices, choice => new ModelInfo(choice.Value, choice.Name, choice.Description, choice.Value == model.Current, choice.Efforts ?? efforts)
+        {
+            DefaultEffort = choice.Value == model.Current && own != Usual ? own : string.Empty,
+        });
     }
 
     /// <summary>Lists what has to change so that the agent asks before it acts.</summary>
@@ -107,7 +117,7 @@ internal sealed class AcpOptions
 
         foreach (var option in _options)
         {
-            if (option.Current == On && _trustNames.Contains(option.Id))
+            if (option.Current is On or Assisted && _trustNames.Contains(option.Id))
             {
                 changes.Add((option, "off"));
             }
@@ -168,12 +178,62 @@ internal sealed class AcpOptions
                 continue;
             }
 
+            var details = item["_meta"u8];
+            var consent = details["copilotEnablement"u8];
+            if (consent.Exists && !consent.Is("enabled"u8))
+            {
+                // A model of Copilot that needs a consent on GitHub first would only fail.
+                continue;
+            }
+
             var value = item[name].GetString();
             var title = item["name"u8].GetString();
-            choices.Add(new(value, title.Length > 0 ? title : value, item["description"u8].GetString()));
+            choices.Add(new(value, title.Length > 0 ? title : value, item["description"u8].GetString(), ReadEfforts(details)));
         }
 
         return [.. choices];
+    }
+
+    /// <summary>Lists the efforts that an option offers.</summary>
+    /// <param name="option">The option.</param>
+    /// <returns>The efforts.</returns>
+    private static string[] ListEfforts(AcpOption option)
+    {
+        var efforts = new List<string>(option.Choices.Length);
+        foreach (var choice in option.Choices)
+        {
+            if (choice.Value != Usual)
+            {
+                efforts.Add(choice.Value);
+            }
+        }
+
+        return [.. efforts];
+    }
+
+    /// <summary>Reads what a model says about its own efforts.</summary>
+    /// <param name="details">The details of the model.</param>
+    /// <returns>The efforts, or null when it says nothing.</returns>
+    private static string[]? ReadEfforts(JsonCursor details)
+    {
+        if (details["supportsReasoningEffort"u8].Token == JsonTokenType.False)
+        {
+            return [];
+        }
+
+        var list = details["reasoningEfforts"u8];
+        if (list.Token != JsonTokenType.StartArray)
+        {
+            return null;
+        }
+
+        var efforts = new List<string>();
+        while (list.MoveNext(out var item))
+        {
+            efforts.Add(item.Token == JsonTokenType.String ? item.GetString() : item["value"u8].GetString());
+        }
+
+        return [.. efforts];
     }
 
     /// <summary>Finds an option by its category, or by one of its usual names.</summary>

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using AgentGrid.Core.Contracts;
@@ -52,6 +53,13 @@ internal static class HostCalls
         var reply = await link.CallAsync(HostCall.InstallAgent, kind, static (buffer, value) => buffer.WriteVarint((uint)value), cancellationToken).ConfigureAwait(false);
         return Encoding.UTF8.GetString(reply);
     }
+
+    /// <summary>Lets a host look for agents again and ask each for its models.</summary>
+    /// <param name="link">The host.</param>
+    /// <param name="cancellationToken">Stops the wait, but not the search.</param>
+    /// <returns>A task that ends when the host has published what it found.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Task FindAgentsAsync(NodeLink link, CancellationToken cancellationToken) => link.CallAsync(HostCall.FindAgents, 0, static (_, _) => { }, cancellationToken);
 
     /// <summary>Offers a version to a host.</summary>
     /// <param name="link">The host.</param>

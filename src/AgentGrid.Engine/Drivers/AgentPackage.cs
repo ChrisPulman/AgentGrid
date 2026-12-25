@@ -23,6 +23,9 @@ internal sealed record AgentPackage(
     string WindowsScript,
     string UnixScript)
 {
+    /// <summary>Gets the name of the package for npm, or an empty string when the maker does not publish there.</summary>
+    public string NpmName { get; init; } = string.Empty;
+
     /// <summary>Gets a value indicating whether this system has a way to install the agent.</summary>
     public bool CanInstall => OperatingSystem.IsWindows() ? WingetId.Length + WindowsScript.Length > 0 : UnixScript.Length > 0;
 }

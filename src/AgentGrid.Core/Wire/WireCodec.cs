@@ -152,6 +152,11 @@ internal static class WireCodec
         {
             buffer.WriteCount((int)item.Account);
         }
+
+        foreach (var item in value)
+        {
+            WriteDetails(buffer, item);
+        }
     }
 
     /// <summary>Reads installed agents.</summary>
@@ -181,6 +186,11 @@ internal static class WireCodec
         for (var index = 0; index < items.Length && reader.HasMore; index++)
         {
             items[index] = items[index] with { Account = (AccountState)reader.ReadNumber() };
+        }
+
+        for (var index = 0; index < items.Length && reader.HasMore; index++)
+        {
+            items[index] = ReadDetails(ref reader, items[index]);
         }
 
         return items;
@@ -267,7 +277,9 @@ internal static class WireCodec
             buffer.WriteInt64(attachment.Size);
         }
 
+        // Older versions do not read the rest.
         buffer.WriteGuid(value.MasterHostId);
+        buffer.WriteBoolean(value.IsUltracode);
     }
 
     /// <summary>Reads a run request.</summary>
@@ -290,7 +302,8 @@ internal static class WireCodec
             reader.ReadGuid(),
             reader.ReadNumber())
         { ProjectId = reader.ReadGuid(), Commit = reader.ReadString(), Attachments = ReadAttachments(ref reader) };
-        return reader.HasMore ? request with { MasterHostId = reader.ReadGuid() } : request;
+        request = reader.HasMore ? request with { MasterHostId = reader.ReadGuid() } : request;
+        return reader.HasMore ? request with { IsUltracode = reader.ReadBoolean() } : request;
     }
 
     /// <summary>Writes remembered runs.</summary>
@@ -308,6 +321,13 @@ internal static class WireCodec
             buffer.WriteCount((int)item.Phase);
             buffer.WriteString(item.Prompt);
         }
+
+        // Older versions do not read the rest.
+        foreach (var item in value)
+        {
+            buffer.WriteString(item.Leader);
+            WriteProject(buffer, item.Project);
+        }
     }
 
     /// <summary>Reads remembered runs.</summary>
@@ -322,7 +342,54 @@ internal static class WireCodec
             items[index] = new(reader.ReadGuid(), reader.ReadBoolean(), reader.ReadGuid(), reader.ReadNumber(), (RunPhase)reader.ReadNumber(), reader.ReadString());
         }
 
+        for (var index = 0; index < items.Length && reader.HasMore; index++)
+        {
+            items[index] = items[index] with { Leader = reader.ReadString(), Project = ReadProject(ref reader) };
+        }
+
         return items;
+    }
+
+    /// <summary>Writes a project.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="project">The project, or <see langword="null"/>.</param>
+    private static void WriteProject(FrameBuffer buffer, ProjectInfo? project)
+    {
+        buffer.WriteGuid(project?.Id ?? Guid.Empty);
+        if (project is null)
+        {
+            return;
+        }
+
+        buffer.WriteString(project.Name);
+        buffer.WriteString(project.Remote);
+        buffer.WriteCount(project.Folders.Length);
+        foreach (var folder in project.Folders)
+        {
+            buffer.WriteGuid(folder.HostId);
+            buffer.WriteString(folder.Path);
+        }
+    }
+
+    /// <summary>Reads a project.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <returns>The project, or <see langword="null"/>.</returns>
+    private static ProjectInfo? ReadProject(ref WireReader reader)
+    {
+        var id = reader.ReadGuid();
+        if (id == Guid.Empty)
+        {
+            return null;
+        }
+
+        var (name, remote) = (reader.ReadString(), reader.ReadString());
+        var folders = new ProjectFolder[reader.ReadCount()];
+        for (var index = 0; index < folders.Length; index++)
+        {
+            folders[index] = new(reader.ReadGuid(), reader.ReadString());
+        }
+
+        return new(id, name, remote, folders);
     }
 
     /// <summary>Reads a permission and rejects a value this version does not know.</summary>
@@ -363,6 +430,37 @@ internal static class WireCodec
         }
 
         return attachments;
+    }
+
+    /// <summary>Writes what older versions do not know about an agent.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The agent.</param>
+    private static void WriteDetails(FrameBuffer buffer, AgentInstallation value)
+    {
+        buffer.WriteString(value.NewVersion);
+        buffer.WriteString(value.UpdateCommand);
+        foreach (var model in value.Models)
+        {
+            buffer.WriteString(model.FullId);
+            buffer.WriteString(model.DefaultEffort);
+            buffer.WriteBoolean(model.HasUltracode);
+        }
+    }
+
+    /// <summary>Reads what older versions do not know about an agent.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <param name="value">The agent without it.</param>
+    /// <returns>The agent.</returns>
+    private static AgentInstallation ReadDetails(ref WireReader reader, AgentInstallation value)
+    {
+        var version = reader.ReadString();
+        var command = reader.ReadString();
+        for (var index = 0; index < value.Models.Length; index++)
+        {
+            value.Models[index] = value.Models[index] with { FullId = reader.ReadString(), DefaultEffort = reader.ReadString(), HasUltracode = reader.ReadBoolean() };
+        }
+
+        return value with { NewVersion = version, UpdateCommand = command };
     }
 
     /// <summary>Writes a model.</summary>

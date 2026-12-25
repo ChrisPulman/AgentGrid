@@ -22,13 +22,15 @@ namespace AgentGrid.Engine.Hosting;
 /// <param name="projects">The project folders of this host.</param>
 /// <param name="installer">Installs missing agents.</param>
 /// <param name="updates">Updates this host.</param>
+/// <param name="findAgents">Looks for agents again.</param>
 internal sealed class CallService(
     NodeLimitsPolicy limits,
     FileStore files,
     Workspaces workspaces,
     ProjectService projects,
     AgentInstaller installer,
-    UpdateService updates) : IAsyncDisposable
+    UpdateService updates,
+    Func<CancellationToken, Task> findAgents) : IAsyncDisposable
 {
     /// <summary>The most calls to answer at the same time.</summary>
     private const int MaxOpen = 8;
@@ -124,7 +126,8 @@ internal sealed class CallService(
     /// <summary>Checks whether a call can simply be done again. Its answer can be large, so it is not kept.</summary>
     /// <param name="call">The call.</param>
     /// <returns>Whether it can.</returns>
-    private static bool IsRepeatable(HostCall call) => call is HostCall.FindFile or HostCall.PutFile or HostCall.GetFile or HostCall.OfferUpdate;
+    private static bool IsRepeatable(HostCall call) =>
+        call is HostCall.FindFile or HostCall.PutFile or HostCall.GetFile or HostCall.OfferUpdate or HostCall.FindAgents;
 
     /// <summary>Sends a reply.</summary>
     /// <param name="sender">The connection of the caller.</param>
@@ -212,9 +215,9 @@ internal sealed class CallService(
             var answer = await AnswerAsync(access, call, body, cancellationToken).ConfigureAwait(false);
             reply = answer.Length <= MaxAnswer ? new(string.Empty, answer) : new("The answer is too large to send.", []);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
-            or ArgumentException or JsonException)
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            // The caller waits until it gets a reply, whatever went wrong here.
             reply = new(exception.Message.Length > 0 ? exception.Message : "The host could not do this.", []);
         }
         finally
@@ -257,6 +260,12 @@ internal sealed class CallService(
                 {
                     var kind = (AgentKind)new WireReader(body).ReadVarint();
                     return Encoding.UTF8.GetBytes(await installer.InstallForMasterAsync(kind, cancellationToken).ConfigureAwait(false));
+                }
+
+            case HostCall.FindAgents when role == PeerRole.Master:
+                {
+                    await findAgents(cancellationToken).ConfigureAwait(false);
+                    return [];
                 }
 
             case HostCall.FindFile or HostCall.PutFile or HostCall.GetFile:

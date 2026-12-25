@@ -10,6 +10,8 @@ using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Settings;
 using AgentGrid.Tests.Fakes;
 using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace AgentGrid.Tests;
 
@@ -70,6 +72,8 @@ internal sealed class GuideTests
         await main.SendAsync();
         var thread = main.Threads[0];
         await Wait.UntilAsync(() => thread.Approvals.Count == 1 && thread.Lanes.Count == Lanes && thread.Lanes[1].Phase == RunPhase.Completed);
+        await Assert.That(thread.Main.Place).IsEqualTo("Claude Code on Studio PC");
+        await Assert.That(thread.Approvals[0].Title).IsEqualTo($"{thread.Approvals[0].Lane.Place} asks: Run a command");
         await Pictures.SaveAsync(window, "guide-task");
 
         thread.Approvals[0].Allow();
@@ -114,6 +118,14 @@ internal sealed class GuideTests
         await server.Missing.ToggleAsync();
         await Assert.That(server.Missing.IsOpen).IsTrue();
         window.Height = TallWindow;
+
+        // The page goes to the list when it opens. The picture shows it from the start.
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
+        foreach (var item in window.GetVisualDescendants())
+        {
+            (item as ScrollViewer)?.ScrollToHome();
+        }
+
         await Pictures.SaveAsync(window, "guide-computers");
         await server.Missing.ToggleAsync();
 

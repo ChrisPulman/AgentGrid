@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.TaskListView"
+             x:ClassModifier="internal"
+             x:DataType="vm:TaskListViewModel">
+  <Panel>
+    <TextBlock Classes="quiet" Margin="4,0" TextWrapping="Wrap" Text="Your tasks show up here, under the name of their project." IsVisible="{Binding IsEmpty}" />
+    <ScrollViewer>
+      <ItemsControl ItemsSource="{Binding Groups}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:TaskGroupViewModel">
+            <StackPanel Margin="0,0,0,10">
+              <ToggleButton Classes="group" IsChecked="{Binding IsExpanded}" ToolTip.Tip="{Binding Detail}" AutomationProperties.Name="{Binding Label}">
+                <DockPanel>
+                  <PathIcon DockPanel.Dock="Left" Data="{StaticResource OpenIcon}" />
+                  <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="{Binding Summary}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                  <v:StatusDot DockPanel.Dock="Right" Tone="{Binding Tone}" IsVisible="{Binding IsStateShown}" Margin="8,0,0,0" />
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+              </ToggleButton>
+              <ListBox ItemsSource="{Binding Threads}" SelectedItem="{Binding Selected}" IsVisible="{Binding IsExpanded}"
+                       ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding Name, StringFormat='Tasks of {0}'}">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel />
+                  </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ThreadViewModel">
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ToolTip.Tip="{Binding Title}">
+                      <v:StatusDot Tone="{Binding Tone}" Margin="0,0,9,0" />
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Row="1" Grid.Column="1" Classes="quiet" Text="{Binding StateText}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Panel>
+</UserControl>

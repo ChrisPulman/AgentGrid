@@ -2,29 +2,30 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.Engine.Drivers;
 
 /// <summary>Runs Codex through its app server.</summary>
-internal sealed class CodexDriver : IAgentDriver
+/// <param name="start">Starts the agent in a folder, or null to start it as a program.</param>
+/// <param name="helperPatience">How long helpers may be silent after the end of the turn, or null for the usual time.</param>
+internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, AgentProcess>? start = null, TimeSpan? helperPatience = null) : IAgentDriver
 {
     /// <summary>The identifier of the greeting.</summary>
     private const int InitializeId = 1;
 
-    /// <summary>The identifier of the request that opens a conversation.</summary>
-    private const int ThreadId = 2;
-
     /// <summary>The identifier of the request that starts the turn.</summary>
     private const int TurnId = 3;
 
-    /// <summary>The JSON-RPC code for a method that is not supported.</summary>
-    private const int MethodNotFound = -32_601;
+    /// <summary>How long helpers may usually be silent after the end of the turn before they are stopped.</summary>
+    private static readonly TimeSpan HelperPatience = TimeSpan.FromMinutes(10);
 
     /// <summary>The arguments that start the app server.</summary>
     private static readonly string[] _arguments = ["app-server"];
+
+    /// <summary>Starts an agent.</summary>
+    private readonly Func<AgentSpec, string, IEnumerable<string>, AgentProcess> _start = start ?? AgentProcess.Start;
 
     /// <inheritdoc/>
     public AgentKind Kind => AgentKind.Codex;
@@ -36,51 +37,81 @@ internal sealed class CodexDriver : IAgentDriver
     public async Task<AgentInstallation> ProbeAsync(AgentSpec agent, CancellationToken cancellationToken)
     {
         var version = await AgentVersion.ReadAsync(agent, cancellationToken).ConfigureAwait(false);
-        await using var process = AgentProcess.Start(agent, Path.GetTempPath(), _arguments);
+        await using var process = _start(agent, Path.GetTempPath(), _arguments);
         await InitializeAsync(process, cancellationToken).ConfigureAwait(false);
-        foreach (var (id, method) in CodexProbe.Questions)
-        {
-            await RequestAsync(process, id, method, cancellationToken).ConfigureAwait(false);
-        }
+        var probe = new CodexProbe(process);
+        return await probe.AskAsync(CodexProbe.AllQuestions, cancellationToken).ConfigureAwait(false)
+            ? probe.Describe(agent, version)
+            : new(agent.Id, Kind, agent.Name, version, await process.DescribeExitAsync().ConfigureAwait(false), [], default);
+    }
 
-        var probe = new CodexProbe();
-        while (await process.ReadLineAsync(cancellationToken).ConfigureAwait(false))
-        {
-            if (probe.Add(new(process.Line.Span)))
-            {
-                return probe.Describe(agent, version);
-            }
-        }
-
-        return new(agent.Id, Kind, agent.Name, version, await process.DescribeExitAsync().ConfigureAwait(false), [], default);
+    /// <inheritdoc/>
+    public async Task<AccountReport> CheckAccountAsync(AgentSpec agent, CancellationToken cancellationToken)
+    {
+        await using var process = _start(agent, Path.GetTempPath(), _arguments);
+        await InitializeAsync(process, cancellationToken).ConfigureAwait(false);
+        var probe = new CodexProbe(process);
+        return await probe.AskAsync(CodexProbe.AccountQuestions, cancellationToken).ConfigureAwait(false) ? probe.Account : default;
     }
 
     /// <inheritdoc/>
     public async Task<RunOutcome> RunAsync(AgentSpec agent, RunRequest request, IRunSink sink, CancellationToken cancellationToken)
     {
-        await using var process = AgentProcess.Start(agent, request.WorkingDirectory, _arguments);
+        await using var process = _start(agent, request.WorkingDirectory, _arguments);
         await InitializeAsync(process, cancellationToken).ConfigureAwait(false);
-        await process.WriteAsync(request, WriteThread, cancellationToken).ConfigureAwait(false);
-        var limit = new LimitWatch();
-        while (await process.ReadLineAsync(cancellationToken).ConfigureAwait(false))
+        if (await SettleAsync(process, request, cancellationToken).ConfigureAwait(false) is not { } settled)
         {
-            var (thread, outcome) = Handle(process, sink, limit, cancellationToken);
-            if (outcome is { } ended)
-            {
-                return ended;
-            }
+            return RunOutcome.Failure(await process.DescribeExitAsync().ConfigureAwait(false));
+        }
 
-            if (thread.Length == 0)
+        await process.WriteAsync(settled, WriteThread, cancellationToken).ConfigureAwait(false);
+        var turn = new CodexTurn(process, sink, helperPatience ?? HelperPatience);
+        while (await process.ReadLineAsync(turn.Patience, cancellationToken).ConfigureAwait(false))
+        {
+            if (!process.IsMessage)
             {
                 continue;
             }
 
-            sink.Session(thread);
-            await process.WriteAsync((thread, request), WriteTurn, cancellationToken).ConfigureAwait(false);
+            var wasOpen = turn.Thread.Length > 0;
+            if (turn.Handle(cancellationToken) is { } outcome)
+            {
+                return outcome;
+            }
+
+            if (wasOpen || turn.Thread.Length == 0)
+            {
+                continue;
+            }
+
+            sink.Session(turn.Thread);
+            await process.WriteAsync((turn.Thread, settled), WriteTurn, cancellationToken).ConfigureAwait(false);
             sink.Started();
         }
 
-        return RunOutcome.Failure(await process.DescribeExitAsync().ConfigureAwait(false));
+        return turn.Outcome ?? RunOutcome.Failure(await process.DescribeExitAsync().ConfigureAwait(false));
+    }
+
+    /// <summary>Fills in the agent's own model and effort for a conversation that goes on. Codex would keep those of the last turn, which the user may have changed back since.</summary>
+    /// <param name="process">The agent.</param>
+    /// <param name="request">The run.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    /// <returns>The run with its model and effort, or <see langword="null"/> when the agent has stopped.</returns>
+    private static async Task<RunRequest?> SettleAsync(AgentProcess process, RunRequest request, CancellationToken cancellationToken)
+    {
+        if (request.SessionId.Length == 0 || (request.Model.Length > 0 && request.Effort.Length > 0))
+        {
+            return request;
+        }
+
+        var probe = new CodexProbe(process, Path.GetFullPath(request.WorkingDirectory));
+        if (!await probe.AskAsync(CodexProbe.ModelQuestions, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var (model, effort) = probe.Settle(request.Model);
+        return request with { Model = model, Effort = request.Effort.Length > 0 ? request.Effort : effort };
     }
 
     /// <summary>Greets the app server.</summary>
@@ -107,30 +138,12 @@ internal sealed class CodexDriver : IAgentDriver
         await process.WriteAsync(0, static (writer, _) => writer.WriteString(JsonNames.Method, "initialized"), cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Sends a request that has no input.</summary>
-    /// <param name="process">The agent.</param>
-    /// <param name="id">The identifier.</param>
-    /// <param name="method">The method.</param>
-    /// <param name="cancellationToken">Stops the write.</param>
-    /// <returns>A task that ends when the request is sent.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Task RequestAsync(AgentProcess process, int id, string method, CancellationToken cancellationToken) => process.WriteAsync(
-        (id, method),
-        static (writer, state) =>
-        {
-            writer.WriteNumber(JsonNames.Id, state.id);
-            writer.WriteString(JsonNames.Method, state.method);
-            writer.WriteStartObject(JsonNames.Params);
-            writer.WriteEndObject();
-        },
-        cancellationToken);
-
     /// <summary>Writes the request that opens a conversation. Its settings apply to this conversation only.</summary>
     /// <param name="writer">The writer.</param>
     /// <param name="request">The run.</param>
     private static void WriteThread(Utf8JsonWriter writer, RunRequest request)
     {
-        writer.WriteNumber(JsonNames.Id, ThreadId);
+        writer.WriteNumber(JsonNames.Id, CodexTurn.ThreadId);
         writer.WriteString(JsonNames.Method, request.SessionId.Length > 0 ? "thread/resume" : "thread/start");
         writer.WriteStartObject(JsonNames.Params);
         Write(writer, "threadId", request.SessionId);
@@ -199,203 +212,5 @@ internal sealed class CodexDriver : IAgentDriver
         {
             writer.WriteString(name, value);
         }
-    }
-
-    /// <summary>Handles one line of output.</summary>
-    /// <param name="process">The agent.</param>
-    /// <param name="sink">Receives progress.</param>
-    /// <param name="limit">Remembers the usage limit.</param>
-    /// <param name="cancellationToken">Stops an open question.</param>
-    /// <returns>The conversation once it is open, and the outcome once the turn ends.</returns>
-    private static (string Thread, RunOutcome? Outcome) Handle(AgentProcess process, IRunSink sink, LimitWatch limit, CancellationToken cancellationToken)
-    {
-        var line = process.Line.Span;
-        var root = new JsonCursor(line);
-        var method = root[JsonNames.Method];
-        var parameters = root[JsonNames.Params];
-        if (!method.Exists)
-        {
-            return HandleAnswer(root, limit);
-        }
-
-        if (root[JsonNames.Id].Exists)
-        {
-            HandleQuestion(process, root, line, sink, cancellationToken);
-        }
-        else if (method.Is("item/agentMessage/delta"u8))
-        {
-            parameters["delta"u8].Stream(sink, OutputChannel.Answer);
-        }
-        else if (method.Is("item/reasoning/summaryTextDelta"u8))
-        {
-            parameters["delta"u8].Stream(sink, OutputChannel.Reasoning);
-        }
-        else if (method.Is("item/started"u8))
-        {
-            ReportItem(parameters["item"u8], sink);
-        }
-        else if (method.Is("turn/completed"u8))
-        {
-            return (string.Empty, Finish(parameters["turn"u8], limit));
-        }
-        else
-        {
-            HandleState(method, parameters, sink, limit);
-        }
-
-        return (string.Empty, null);
-    }
-
-    /// <summary>Handles news about the account and the tools.</summary>
-    /// <param name="method">The kind of news.</param>
-    /// <param name="parameters">The news.</param>
-    /// <param name="sink">Receives the news.</param>
-    /// <param name="limit">Remembers the usage limit.</param>
-    private static void HandleState(JsonCursor method, JsonCursor parameters, IRunSink sink, LimitWatch limit)
-    {
-        if (method.Is("thread/tokenUsage/updated"u8))
-        {
-            var total = parameters["tokenUsage"u8]["total"u8];
-            sink.Usage(new(total["inputTokens"u8].GetInt64(), total["outputTokens"u8].GetInt64()));
-        }
-        else if (method.Is("account/rateLimits/updated"u8))
-        {
-            limit.ReadCodex(parameters["rateLimits"u8]);
-        }
-        else if (method.Is("mcpServer/startupStatus/updated"u8))
-        {
-            var status = parameters[JsonNames.Status];
-            sink.Server(parameters["name"u8].GetString(), !status.Is("failed"u8) && !status.Is("cancelled"u8));
-        }
-    }
-
-    /// <summary>Handles the answer to one of our requests.</summary>
-    /// <param name="root">The answer.</param>
-    /// <param name="limit">Remembers the usage limit.</param>
-    /// <returns>The conversation once it is open, or a failure.</returns>
-    private static (string Thread, RunOutcome? Outcome) HandleAnswer(JsonCursor root, LimitWatch limit)
-    {
-        if (root[JsonNames.Error].Exists)
-        {
-            return (string.Empty, limit.Fail(root[JsonNames.Error][JsonNames.Message].GetString()));
-        }
-
-        return root[JsonNames.Id].GetInt64() == ThreadId
-            ? (root[JsonNames.Result]["thread"u8][JsonNames.Id].GetString(), null)
-            : (string.Empty, null);
-    }
-
-    /// <summary>Reads how the turn ended.</summary>
-    /// <param name="turn">The turn.</param>
-    /// <param name="limit">Remembers the usage limit.</param>
-    /// <returns>The outcome.</returns>
-    private static RunOutcome Finish(JsonCursor turn, LimitWatch limit)
-    {
-        if (turn[JsonNames.Status].Is("completed"u8))
-        {
-            return RunOutcome.Success;
-        }
-
-        var message = turn[JsonNames.Error][JsonNames.Message].GetString();
-        var kind = turn[JsonNames.Error]["codexErrorInfo"u8];
-        return limit.Fail(message.Length > 0 ? message : $"The turn was {turn[JsonNames.Status].GetString()}.", kind.Token == JsonTokenType.String ? ReadKind(kind.GetString()) : AccountState.Unknown);
-    }
-
-    /// <summary>Reads what a kind of error says about the account.</summary>
-    /// <param name="kind">The kind of error.</param>
-    /// <returns>The state of the account.</returns>
-    private static AccountState ReadKind(string kind) => kind switch
-    {
-        "usageLimitExceeded" or "rateLimitExceeded" => AccountState.UsedUpForNow,
-        _ => kind.EndsWith("SpendLimitExceeded", StringComparison.Ordinal) ? AccountState.NoCredits : AccountState.Unknown,
-    };
-
-    /// <summary>Reports a tool.</summary>
-    /// <param name="item">The item that started.</param>
-    /// <param name="sink">Receives the activity.</param>
-    private static void ReportItem(JsonCursor item, IRunSink sink)
-    {
-        var type = item["type"u8];
-        if (type.Is("commandExecution"u8))
-        {
-            sink.Activity(new("Command", item["command"u8].GetString()));
-        }
-        else if (type.Is("fileChange"u8))
-        {
-            sink.Activity(new("Edit", string.Join('\n', JsonLists.ReadStrings(item["changes"u8], "path"u8))));
-        }
-        else if (type.Is("mcpToolCall"u8))
-        {
-            sink.Activity(new(item["server"u8].GetString(), item["tool"u8].GetString()));
-        }
-        else if (type.Is("webSearch"u8))
-        {
-            sink.Activity(new("Web search", item["query"u8].GetString()));
-        }
-    }
-
-    /// <summary>Handles a question from the agent.</summary>
-    /// <param name="process">The agent.</param>
-    /// <param name="root">The question.</param>
-    /// <param name="line">The whole line.</param>
-    /// <param name="sink">Asks the person.</param>
-    /// <param name="cancellationToken">Withdraws the question.</param>
-    private static void HandleQuestion(AgentProcess process, JsonCursor root, ReadOnlySpan<byte> line, IRunSink sink, CancellationToken cancellationToken)
-    {
-        var id = root[JsonNames.Id].CopyRaw(line);
-        var parameters = root[JsonNames.Params];
-        Task<bool>? decision = null;
-        if (root[JsonNames.Method].Is("item/commandExecution/requestApproval"u8))
-        {
-            decision = sink.ApproveAsync(new("Command", parameters["command"u8].GetString()), cancellationToken);
-        }
-        else if (root[JsonNames.Method].Is("item/fileChange/requestApproval"u8))
-        {
-            decision = sink.ApproveAsync(new("Edit", parameters["reason"u8].GetString()), cancellationToken);
-        }
-
-        _ = AnswerAsync(process, id, decision, cancellationToken);
-    }
-
-    /// <summary>Sends an answer to the agent.</summary>
-    /// <param name="process">The agent.</param>
-    /// <param name="id">The question.</param>
-    /// <param name="decision">The person's decision, or <see langword="null"/> when AgentGrid cannot answer.</param>
-    /// <param name="cancellationToken">Stops the wait.</param>
-    /// <returns>A task that ends when the answer is sent.</returns>
-    private static async Task AnswerAsync(AgentProcess process, byte[] id, Task<bool>? decision, CancellationToken cancellationToken)
-    {
-        try
-        {
-            bool? allowed = decision is null ? null : await decision.ConfigureAwait(false);
-            await process.WriteAsync((id, allowed), WriteAnswer, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is OperationCanceledException or IOException or ObjectDisposedException)
-        {
-            // The run ended while the question was open, so nobody needs the answer.
-            System.Diagnostics.Debug.WriteLine(exception.Message);
-        }
-    }
-
-    /// <summary>Writes an answer.</summary>
-    /// <param name="writer">The writer.</param>
-    /// <param name="state">The question and the decision.</param>
-    private static void WriteAnswer(Utf8JsonWriter writer, (byte[] Id, bool? Allowed) state)
-    {
-        writer.WritePropertyName(JsonNames.Id);
-        writer.WriteRawValue(state.Id, skipInputValidation: true);
-        if (state.Allowed is { } allowed)
-        {
-            writer.WriteStartObject(JsonNames.Result);
-            writer.WriteString("decision", allowed ? "accept" : "decline");
-        }
-        else
-        {
-            writer.WriteStartObject(JsonNames.Error);
-            writer.WriteNumber("code", MethodNotFound);
-            writer.WriteString(JsonNames.Message, "AgentGrid does not support this request.");
-        }
-
-        writer.WriteEndObject();
     }
 }

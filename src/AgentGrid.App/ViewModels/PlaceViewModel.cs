@@ -12,4 +12,8 @@ internal sealed record PlaceViewModel(Guid HostId, string HostName, string Path)
 {
     /// <summary>Gets the text to show.</summary>
     public string Text => $"{HostName}: {Path}";
+
+    /// <summary>Describes it for a screen reader.</summary>
+    /// <returns>The words to read.</returns>
+    public override string ToString() => Text;
 }

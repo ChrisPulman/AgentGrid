@@ -37,6 +37,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <summary>This host.</summary>
     private readonly Guid _selfId;
 
+    /// <summary>The name of this host.</summary>
+    private readonly string _selfName;
+
     /// <summary>The owner's settings.</summary>
     private readonly OwnerSettings _settings;
 
@@ -70,7 +73,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
         TimeProvider timeProvider)
     {
         _files = files;
-        _selfId = self.Id;
+        (_selfId, _selfName) = (self.Id, self.Name);
         _settings = settings;
         _store = store;
         _timeProvider = timeProvider;
@@ -143,6 +146,12 @@ internal sealed class OrchestratorService : IAsyncDisposable
         ActiveTask? started = null;
         lock (_gate)
         {
+            if (_standbys.TryGetValue(id, out var standby) && standby.State.Epoch > state.Epoch)
+            {
+                // A leader that was away does not know yet that another one took over.
+                return;
+            }
+
             _ = _standbys.Remove(id);
             var current = _tasks.GetValueOrDefault(id);
             if (state.IsFinished || (current is { State: { } known } && known.Epoch >= state.Epoch))
@@ -220,7 +229,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
             {
                 if (task.End != TaskEnd.TakenOver)
                 {
-                    items.Add(new(task.State.Request.TaskId, IsTask: true, task.Log.Id, task.State.Epoch, task.Log.Phase, task.State.Request.Prompt));
+                    items.Add(Describe(task));
                 }
             }
 
@@ -281,6 +290,31 @@ internal sealed class OrchestratorService : IAsyncDisposable
 
         task.Log.SetPhase(0, state.End);
         task.Work = Task.CompletedTask;
+    }
+
+    /// <summary>Describes a task, with its project and leader, so that a master that was started later knows them too.</summary>
+    /// <param name="task">The task.</param>
+    /// <returns>The description.</returns>
+    private RunSummary Describe(ActiveTask task)
+    {
+        var request = task.State.Request;
+        return new(request.TaskId, IsTask: true, task.Log.Id, task.State.Epoch, task.Log.Phase, request.Prompt) { Project = request.Project, Leader = DescribeLeader(task.State) };
+    }
+
+    /// <summary>Names the node that leads a task and its host.</summary>
+    /// <param name="state">The task.</param>
+    /// <returns>The names, or an empty string when none of the orchestrators is on this host.</returns>
+    private string DescribeLeader(TaskState state)
+    {
+        if (state.Active < 0)
+        {
+            return string.Empty;
+        }
+
+        // The links are only open while there is something to do, but this host always knows its own name.
+        var leader = state.Leader;
+        var host = leader.HostId == _selfId ? _selfName : _hosts.Find(leader.HostId)?.Member.Name;
+        return host is null ? leader.Name : $"{leader.Name} on {host}";
     }
 
     /// <summary>Continues the tasks this host was leading when it stopped.</summary>
@@ -363,8 +397,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
             {
                 await runner.RunAsync(() => task.End, task.Stopping).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                // Whatever went wrong, the masters wait for an end.
                 task.Log.SetPhase(0, new(RunPhase.Failed, RunFailure.Agent, exception.Message));
             }
 
@@ -390,7 +425,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
         var result = state.Result;
         state.Result = string.Empty;
         var content = JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState);
-        task.Checkpoint = content;
+        task.Keep(content);
         state.Result = result;
         _store.SaveTask(state.Request.TaskId, result.Length == 0 ? content : JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState));
 
@@ -398,6 +433,15 @@ internal sealed class OrchestratorService : IAsyncDisposable
         {
             Send(task, _hosts.Find(orchestrator.HostId));
         }
+
+        if (task.ShownLeader == state.Active)
+        {
+            return;
+        }
+
+        // The user has to know who asks for an approval.
+        task.ShownLeader = state.Active;
+        Announce();
     }
 
     /// <summary>Sends the state of a task to another host.</summary>
@@ -405,9 +449,10 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="host">The host.</param>
     private void Send(ActiveTask task, PeerHost? host)
     {
-        if (host is not null && host.Member.HostId != _selfId && task.Checkpoint.Length is > 0 and < ProtocolLimits.MaxPayload)
+        var content = task.Checkpoint;
+        if (host is not null && host.Member.HostId != _selfId && content.Length is > 0 and < ProtocolLimits.MaxPayload)
         {
-            _ = host.SendCheckpoint(task.Checkpoint);
+            _ = host.SendCheckpoint(content);
         }
     }
 
@@ -429,6 +474,13 @@ internal sealed class OrchestratorService : IAsyncDisposable
         }
     }
 
+    /// <summary>Checks whether another host that knows a task is in charge of it.</summary>
+    /// <param name="state">The task as it is here.</param>
+    /// <param name="epoch">How often it has changed hands as the other host knows it.</param>
+    /// <returns>Whether it is.</returns>
+    private bool IsBehind(TaskState state, int epoch) =>
+        epoch > state.Epoch || (epoch == state.Epoch && (state.Active < 0 || state.Leader.HostId != _selfId));
+
     /// <summary>Compares the tasks of another host with the ones here.</summary>
     /// <param name="host">The other host.</param>
     /// <param name="runs">Its runs and tasks.</param>
@@ -445,7 +497,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
             foreach (var task in _tasks.Values)
             {
                 var other = Array.Find(runs, run => run.IsTask && run.RunId == task.State.Request.TaskId);
-                if (other is not null && (other.Epoch > task.State.Epoch || (other.Epoch == task.State.Epoch && task.State.Leader.HostId != _selfId)))
+                if (other is not null && IsBehind(task.State, other.Epoch))
                 {
                     task.Stop(TaskEnd.TakenOver);
                     _store.DeleteTask(task.State.Request.TaskId);

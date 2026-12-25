@@ -21,6 +21,12 @@ internal interface IAgentDriver
     /// <returns>What the agent offers.</returns>
     Task<AgentInstallation> ProbeAsync(AgentSpec agent, CancellationToken cancellationToken);
 
+    /// <summary>Asks an installed agent only whether its account has usage left. Most agents do not say before they work.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Stops the attempt.</param>
+    /// <returns>The state of the account.</returns>
+    Task<AccountReport> CheckAccountAsync(AgentSpec agent, CancellationToken cancellationToken) => Task.FromResult(default(AccountReport));
+
     /// <summary>Runs one turn.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="request">The task.</param>

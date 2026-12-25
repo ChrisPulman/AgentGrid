@@ -39,4 +39,7 @@ internal enum HostCall
 
     /// <summary>Offers a version of AgentGrid. The form of this request and of the ones for files never changes, so that a host with an older protocol can be updated.</summary>
     OfferUpdate = 10,
+
+    /// <summary>Looks for agents again and answers when that is done.</summary>
+    FindAgents = 11,
 }

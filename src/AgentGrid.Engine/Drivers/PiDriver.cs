@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using AgentGrid.Core.Contracts;
 
@@ -17,6 +18,9 @@ internal sealed class PiDriver(Func<AgentSpec, string, IEnumerable<string>, Agen
     /// <summary>The arguments that every use of Pi needs.</summary>
     private static readonly string[] _serving = ["--mode", "rpc"];
 
+    /// <summary>The efforts that a model can have.</summary>
+    private static readonly string[] _efforts = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
     /// <summary>Starts an agent.</summary>
     private readonly Func<AgentSpec, string, IEnumerable<string>, AgentProcess> _start = start ?? AgentProcess.Start;
 
@@ -29,12 +33,13 @@ internal sealed class PiDriver(Func<AgentSpec, string, IEnumerable<string>, Agen
     /// <inheritdoc/>
     public async Task<AgentInstallation> ProbeAsync(AgentSpec agent, CancellationToken cancellationToken)
     {
+        var version = start is null ? await AgentVersion.ReadAsync(agent, cancellationToken).ConfigureAwait(false) : string.Empty;
         await using var process = _start(agent, Path.GetTempPath(), [.. _serving, "--no-session", "--no-approve"]);
         var client = new PiClient(process, null);
-        string[] efforts = [];
-        if ((await client.CallAsync("get_available_thinking_levels", cancellationToken).ConfigureAwait(false)).Length == 0)
+        var (own, level) = (string.Empty, string.Empty);
+        if ((await client.CallAsync("get_state", cancellationToken).ConfigureAwait(false)).Length == 0)
         {
-            efforts = JsonLists.ReadStrings(client.Data["levels"u8]);
+            (own, level) = (ReadId(client.Data["model"u8]), client.Data["thinkingLevel"u8].GetString());
         }
 
         SkillInfo[] skills = [];
@@ -44,9 +49,9 @@ internal sealed class PiDriver(Func<AgentSpec, string, IEnumerable<string>, Agen
         }
 
         var problem = await client.CallAsync("get_available_models", cancellationToken).ConfigureAwait(false);
-        var models = problem.Length == 0 ? ReadModels(client.Data["models"u8], efforts) : [];
+        var models = problem.Length == 0 ? ReadModels(client.Data["models"u8], own, level) : [];
         problem = problem.Length == 0 && models.Length == 0 ? SignInHint : problem;
-        return new(agent.Id, Kind, agent.Name, string.Empty, problem, models, default) { Skills = skills };
+        return new(agent.Id, Kind, agent.Name, version, problem, models, default) { Skills = skills };
     }
 
     /// <inheritdoc/>
@@ -142,19 +147,40 @@ internal sealed class PiDriver(Func<AgentSpec, string, IEnumerable<string>, Agen
 
     /// <summary>Reads the models.</summary>
     /// <param name="list">The list.</param>
-    /// <param name="efforts">The levels of the model in use.</param>
+    /// <param name="own">The model in the owner's settings.</param>
+    /// <param name="level">The effort in the owner's settings.</param>
     /// <returns>The models.</returns>
-    private static ModelInfo[] ReadModels(JsonCursor list, string[] efforts)
+    private static ModelInfo[] ReadModels(JsonCursor list, string own, string level)
     {
         var models = new List<ModelInfo>();
         while (list.MoveNext(out var model))
         {
-            var id = $"{model["provider"u8].GetString()}/{model[JsonNames.Id].GetString()}";
-            var canThink = model["reasoning"u8].Token == JsonTokenType.True;
-            models.Add(new(id, model["name"u8].GetString(), string.Empty, IsDefault: false, canThink ? efforts : []));
+            var id = ReadId(model);
+            var efforts = model["reasoning"u8].Token == JsonTokenType.True ? ReadEfforts(model["thinkingLevelMap"u8]) : [];
+            models.Add(new(id, model["name"u8].GetString(), string.Empty, id == own, efforts) { DefaultEffort = efforts.Contains(level) ? level : string.Empty });
         }
 
         return [.. models];
+    }
+
+    /// <summary>Reads the identifier of a model.</summary>
+    /// <param name="model">The model.</param>
+    /// <returns>The provider and the model.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static string ReadId(JsonCursor model) => $"{model["provider"u8].GetString()}/{model[JsonNames.Id].GetString()}";
+
+    /// <summary>Reads which efforts a model has.</summary>
+    /// <param name="map">What the model calls them. An effort without a name does not exist, and the highest ones exist only when they have a name.</param>
+    /// <returns>The efforts.</returns>
+    private static string[] ReadEfforts(JsonCursor map)
+    {
+        var named = new Dictionary<string, bool>();
+        while (map.MoveNext(out var name, out var value))
+        {
+            named[name] = value.Token != JsonTokenType.Null;
+        }
+
+        return Array.FindAll(_efforts, effort => named.GetValueOrDefault(effort, effort is not ("xhigh" or "max")));
     }
 
     /// <summary>Writes the choice of a model.</summary>
