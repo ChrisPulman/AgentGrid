@@ -60,7 +60,7 @@ internal sealed class SystemStartup : IStartup
             .Replace("$", @"\\$", StringComparison.Ordinal)
             .Replace("`", @"\\`", StringComparison.Ordinal)
             .Replace("%", "%%", StringComparison.Ordinal);
-        return $"[Desktop Entry]\nType=Application\nName={EntryName}\nExec=\"{command}\"\nX-GNOME-Autostart-enabled=true\n";
+        return $"[Desktop Entry]\nType=Application\nName={EntryName}\nExec=\"{command}\" {ProgramRestart.Background}\nX-GNOME-Autostart-enabled=true\n";
     }
 
     /// <summary>Writes the entry that opens this program after the sign-in on a Mac.</summary>
@@ -76,6 +76,7 @@ internal sealed class SystemStartup : IStartup
             <key>ProgramArguments</key>
             <array>
                 <string>{SecurityElement.Escape(program)}</string>
+                <string>{ProgramRestart.Background}</string>
             </array>
             <key>RunAtLoad</key>
             <true/>
@@ -107,7 +108,7 @@ internal sealed class SystemStartup : IStartup
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
         if (isOn)
         {
-            key.SetValue(EntryName, $"\"{Environment.ProcessPath}\"");
+            key.SetValue(EntryName, $"\"{Environment.ProcessPath}\" {ProgramRestart.Background}");
         }
         else
         {

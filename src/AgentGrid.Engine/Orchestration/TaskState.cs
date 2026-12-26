@@ -11,6 +11,12 @@ namespace AgentGrid.Engine.Orchestration;
 /// <summary>Holds everything another orchestrator needs to continue a task.</summary>
 internal sealed class TaskState
 {
+    /// <summary>The longest conversation that is given to an orchestrator that does not know it.</summary>
+    private const int MaxHistory = 40_000;
+
+    /// <summary>What the user wants done after this task.</summary>
+    private QueuedTask[] _queue = [];
+
     /// <summary>Gets or sets the task.</summary>
     public required TaskRequest Request { get; set; }
 
@@ -59,7 +65,17 @@ internal sealed class TaskState
         init => field = value ?? [];
     } = [];
 
-    /// <summary>Gets the node that leads the task.</summary>
+    /// <summary>Gets what the user wants done after this task. The next orchestrator gets it together with the task.</summary>
+    public QueuedTask[] Queue
+    {
+        get => _queue;
+        init => _queue = value ?? [];
+    }
+
+    /// <summary>Gets or sets a value indicating whether another task goes on with this conversation.</summary>
+    public bool IsFollowed { get; set; }
+
+    /// <summary>Gets the messages of the user that the leader has not read.</summary>
     [JsonIgnore]
     public UserMessages Messages { get; } = new();
 
@@ -77,6 +93,37 @@ internal sealed class TaskState
     /// <summary>Gets the folder of the project on the orchestrator's host, or an empty string.</summary>
     [JsonIgnore]
     public string ProjectFolder => Request.Project?.FindFolder(Leader.HostId) ?? string.Empty;
+
+    /// <summary>Changes what the user wants done after this task.</summary>
+    /// <param name="queue">The queued tasks.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SetQueue(QueuedTask[] queue) => _queue = queue;
+
+    /// <summary>Creates the task that is next in the queue. It goes on with the conversation of this one.</summary>
+    /// <returns>The task, or <see langword="null"/> when this one was not completed, is followed already or nothing waits.</returns>
+    internal TaskState? CreateNext()
+    {
+        if (!IsFinished || End.Phase != RunPhase.Completed || IsFollowed || Queue is not [var next, .. var rest])
+        {
+            return null;
+        }
+
+        var history = Session.Length > 0 ? string.Empty : $"User: {Request.Prompt}\n\nAnswer: {Result}";
+        var request = Request with
+        {
+            TaskId = Guid.NewGuid(),
+            Prompt = next.Prompt,
+            SessionId = Session,
+            History = history.Length > MaxHistory ? history[^MaxHistory..] : history,
+            Attachments = next.Files,
+            IsGoal = next.IsGoal,
+            Tools = next.Tools,
+            PreviousId = Request.TaskId,
+            OrderId = next.Id,
+        };
+        (IsFollowed, _queue) = (true, []);
+        return new() { Request = request, Active = Active, Session = Session, Queue = rest };
+    }
 
     /// <summary>Finds the folder a node works in: the project if its host has it, or the node's own folder.</summary>
     /// <param name="node">The node.</param>

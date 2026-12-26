@@ -2,7 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-namespace AgentGrid.App.Services;
+namespace AgentGrid.Core.Contracts;
 
 /// <summary>Computes when scheduled tasks run. A daily task keeps its time of day when the clocks change.</summary>
 internal static class SchedulePlan

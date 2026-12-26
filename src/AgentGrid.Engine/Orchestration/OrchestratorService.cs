@@ -55,6 +55,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <summary>The links to the hosts.</summary>
     private readonly PeerHosts _hosts;
 
+    /// <summary>What comes after the tasks.</summary>
+    private readonly QueueBook _queues;
+
     /// <summary>Initializes a new instance of the <see cref="OrchestratorService"/> class.</summary>
     /// <param name="self">This host.</param>
     /// <param name="selfEndpoint">Gets how to reach this host's own server.</param>
@@ -78,6 +81,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
         _store = store;
         _timeProvider = timeProvider;
         _hosts = new(self, selfEndpoint, grid, OnPeerRuns, timeProvider);
+        _queues = new(store);
     }
 
     /// <summary>Gets a signal that changes with the list of tasks.</summary>
@@ -106,8 +110,8 @@ internal sealed class OrchestratorService : IAsyncDisposable
 
     /// <summary>Starts a task for a master. A repeated request only attaches the master.</summary>
     /// <param name="request">The task.</param>
-    /// <param name="follower">The master.</param>
-    internal void Start(TaskRequest request, FrameSender follower)
+    /// <param name="follower">The master, or <see langword="null"/> when this host starts the task by itself.</param>
+    internal void Start(TaskRequest request, FrameSender? follower)
     {
         var state = new TaskState { Request = request, Active = FindOwn(request), Session = request.SessionId };
         ActiveTask task;
@@ -115,12 +119,19 @@ internal sealed class OrchestratorService : IAsyncDisposable
         {
             if (_tasks.TryGetValue(request.TaskId, out var existing))
             {
-                existing.Log.Attach(follower, 0);
+                if (follower is not null)
+                {
+                    existing.Log.Attach(follower, 0);
+                }
+
                 return;
             }
 
             task = Add(state);
-            task.Log.Attach(follower, 0);
+            if (follower is not null)
+            {
+                task.Log.Attach(follower, 0);
+            }
         }
 
         if (state.Active < 0)
@@ -202,6 +213,48 @@ internal sealed class OrchestratorService : IAsyncDisposable
         }
     }
 
+    /// <summary>Takes what the user wants done after a task. When the task is done already, the first one starts now.</summary>
+    /// <param name="taskId">The task.</param>
+    /// <param name="queue">What to do next.</param>
+    internal void SetQueue(Guid taskId, QueuedTask[] queue)
+    {
+        ActiveTask? task;
+        lock (_gate)
+        {
+            task = _tasks.GetValueOrDefault(taskId);
+            if (task is null || task.State.IsFollowed)
+            {
+                // The master learns about the task that follows and sends the rest of its queue for that one.
+                return;
+            }
+
+            task.State.SetQueue(queue);
+            _queues.Keep(task.State);
+        }
+
+        if (task.Log.Phase.IsFinished)
+        {
+            GoOn(task);
+        }
+    }
+
+    /// <summary>Looks for questions that wait for the user while no master shows them.</summary>
+    /// <param name="known">The numbers of the questions that were found before. New ones are added.</param>
+    /// <returns>Whether there is a new one that no master shows.</returns>
+    internal bool FindQuestions(HashSet<int> known)
+    {
+        lock (_gate)
+        {
+            var isNew = false;
+            foreach (var task in _tasks.Values)
+            {
+                isNew |= task.Log.FindQuestions(known);
+            }
+
+            return isNew;
+        }
+    }
+
     /// <summary>Forgets a finished task.</summary>
     /// <param name="taskId">The task.</param>
     internal void Forget(Guid taskId)
@@ -211,6 +264,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
             if (_tasks.TryGetValue(taskId, out var task) && task.IsDone)
             {
                 _store.DeleteTask(taskId);
+                _queues.Forget(taskId);
                 _ = _tasks.Remove(taskId);
                 task.Dispose();
             }
@@ -310,7 +364,13 @@ internal sealed class OrchestratorService : IAsyncDisposable
     private RunSummary Describe(ActiveTask task)
     {
         var request = task.State.Request;
-        return new(request.TaskId, IsTask: true, task.Log.Id, task.State.Epoch, task.Log.Phase, request.Prompt) { Project = request.Project, Leader = DescribeLeader(task.State) };
+        return new(request.TaskId, IsTask: true, task.Log.Id, task.State.Epoch, task.Log.Phase, request.Prompt)
+        {
+            Project = request.Project,
+            Leader = DescribeLeader(task.State),
+            PreviousId = request.PreviousId,
+            OrderId = request.OrderId,
+        };
     }
 
     /// <summary>Names the node that leads a task and its host.</summary>
@@ -341,6 +401,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
             }
 
             ActiveTask task;
+            state.SetQueue(_queues.Get(state.Request.TaskId));
             lock (_gate)
             {
                 task = Add(state);
@@ -349,6 +410,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
             if (state.IsFinished)
             {
                 Show(task);
+                GoOn(task);
             }
             else
             {
@@ -380,6 +442,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
 
             _tasks.RemoveAt(index);
             _store.DeleteTask(oldest.State.Request.TaskId);
+            _queues.Forget(oldest.State.Request.TaskId);
             oldest.Dispose();
             break;
         }
@@ -395,6 +458,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
     private ActiveTask Replace(TaskState state)
     {
         _ = _tasks.Remove(state.Request.TaskId);
+        _queues.Keep(state);
         return Add(state);
     }
 
@@ -416,7 +480,32 @@ internal sealed class OrchestratorService : IAsyncDisposable
             }
 
             Announce();
+            GoOn(task);
         });
+    }
+
+    /// <summary>Starts what comes next once a task is done. This needs no master.</summary>
+    /// <param name="task">The task.</param>
+    private void GoOn(ActiveTask task)
+    {
+        ActiveTask next;
+        lock (_gate)
+        {
+            if (task.State.CreateNext() is not { } state)
+            {
+                return;
+            }
+
+            next = Add(state);
+            _queues.Keep(state);
+            _queues.Keep(task.State);
+        }
+
+        // The new task is written first. So a host that stops here neither loses it nor starts it twice.
+        Save(next);
+        Save(task);
+        Launch(next);
+        Announce();
     }
 
     /// <summary>Tells the peers that the list of tasks changed.</summary>

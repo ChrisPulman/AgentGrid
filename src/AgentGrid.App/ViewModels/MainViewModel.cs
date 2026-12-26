@@ -80,7 +80,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     {
         _store = store;
         _settings = settings;
-        _unclaimed = settings.Queue;
+
+        // Tasks from before version 0.4.1 have no number yet.
+        _unclaimed = Array.ConvertAll(settings.Queue, static task => task.Id == Guid.Empty ? task with { Id = Guid.NewGuid() } : task);
         _themes = themes;
         _sequencer = sequencer;
         _inbox = new(sequencer, OnEvent);
@@ -131,6 +133,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     /// <summary>Gets the nodes that may lead, in order.</summary>
     public ObservableCollection<NodeViewModel> Orchestrators { get; } = [];
 
+    /// <summary>Gets which computer runs scheduled and unfinished tasks.</summary>
+    public string DutyTitle { get; private set => Set(ref field, value); } = "No computer runs scheduled and unfinished tasks yet";
+
     /// <summary>Gets or sets the conversation that is shown.</summary>
     public ThreadViewModel? Selected
     {
@@ -171,6 +176,18 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
 
     /// <summary>Gets the tasks that start at set times.</summary>
     public ScheduleViewModel Schedule { get; }
+
+    /// <summary>Gets or sets a value indicating whether the program goes on when the user closes its window.</summary>
+    public bool StaysOpen
+    {
+        get => _settings.StaysOpen;
+        set
+        {
+            _settings = _settings with { StaysOpen = value };
+            _store.Save(_settings);
+            Raise(nameof(StaysOpen));
+        }
+    }
 
     /// <summary>Gets or sets a value indicating whether to look for new versions of this program.</summary>
     public bool FindsUpdates
@@ -300,6 +317,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         Settings.SetNodes(ListNodes());
         SaveNodes();
         ShowTeam();
+        ShareSchedule();
         AdvanceAll();
     }
 
@@ -309,6 +327,31 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         ShareGrid();
         ShowTeam();
         _ = Projects.Selected.OpenAsync();
+    }
+
+    /// <inheritdoc/>
+    public void OnAgenda(HostViewModel host, ScheduledTask[] tasks, bool isFirst)
+    {
+        Schedule.Learn(host, tasks);
+        if (isFirst)
+        {
+            ShareSchedule();
+        }
+    }
+
+    /// <inheritdoc/>
+    public HostViewModel? FindDuty(ScheduledTask task)
+    {
+        var project = Projects.Find(task.ProjectId);
+        if (project.Info.Id != task.ProjectId)
+        {
+            return null;
+        }
+
+        // A host that cannot be reached keeps its duty. It starts the task without this program.
+        var line = Array.FindAll(_settings.Nodes, node => node.Rank != 0 && FindHost(node.HostId) is not null);
+        Array.Sort(line, static (left, right) => left.Rank.CompareTo(right.Rank));
+        return Array.Find(line, node => project.IsNone || project.Info.FindFolder(node.HostId).Length > 0) is { } first ? FindHost(first.HostId) : null;
     }
 
     /// <inheritdoc/>
@@ -376,6 +419,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         _store.Save(_settings);
         Tasks.Arrange();
         ShowTeam();
+        ShareSchedule();
     }
 
     /// <inheritdoc/>
@@ -405,10 +449,14 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     }
 
     /// <inheritdoc/>
-    public void SaveSchedule(ScheduledTask[] tasks)
+    public void SaveSchedule(ScheduledTask[] tasks, bool isChanged)
     {
         _settings = _settings with { Schedule = tasks };
         _store.Save(_settings);
+        if (isChanged)
+        {
+            ShareSchedule();
+        }
     }
 
     /// <inheritdoc/>
@@ -430,6 +478,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
 
         _settings = _settings with { Queue = [.. tasks] };
         _store.Save(_settings);
+        ShareQueues();
     }
 
     /// <inheritdoc/>
@@ -437,6 +486,12 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     {
         if (thread.IsActive || thread.Queue is not { HasItems: true, IsHeld: false })
         {
+            return;
+        }
+
+        if (thread.Main.Phase == RunPhase.Completed && FindHost(thread.HostId) is { Link.KeepsAgenda: true })
+        {
+            // The host goes on by itself, whether this program runs or not.
             return;
         }
 
@@ -495,9 +550,35 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         Projects.Selected.CloseComparison();
     }
 
+    /// <summary>Tells the user, once, that the program goes on without its window.</summary>
+    internal void ShowTrayNotice()
+    {
+        if (_settings.KnowsTray)
+        {
+            return;
+        }
+
+        _settings = _settings with { KnowsTray = true };
+        _store.Save(_settings);
+        Attention.Tell(new(
+            "AgentGrid keeps running",
+            "Your tasks go on, and AgentGrid tells you when it needs you. Find it next to the clock, or start it again to see its window. Settings, General turns this off.",
+            static () => { },
+            IsUrgent: false));
+    }
+
     /// <summary>Lets a node lead, as the last one in line, or takes it out of the line.</summary>
     /// <param name="node">The node.</param>
-    internal void ToggleOrchestrator(NodeViewModel node) => node.Rank = node.IsOrchestrator ? 0 : Orchestrators.Count + 1;
+    internal void ToggleOrchestrator(NodeViewModel node)
+    {
+        var last = 0;
+        foreach (var known in _settings.Nodes)
+        {
+            last = Math.Max(last, known.Rank);
+        }
+
+        node.Rank = node.IsOrchestrator ? 0 : last + 1;
+    }
 
     /// <summary>Lets an orchestrator lead before the one above it.</summary>
     /// <param name="node">The orchestrator.</param>
@@ -510,8 +591,8 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         }
 
         _isRanking = true;
-        Orchestrators[place - 1].Rank = place + 1;
-        node.Rank = place;
+        var above = Orchestrators[place - 1];
+        (above.Rank, node.Rank) = (node.Rank, above.Rank);
         _isRanking = false;
         OnNodesChanged();
     }
@@ -710,9 +791,17 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     /// <returns>A task that ends when the host has the message, or does not take it.</returns>
     private async Task SteerAsync(ThreadViewModel thread, QueuedTaskViewModel item)
     {
-        if (!IsSending && await TellAsync(thread, item.Prompt))
+        var place = thread.Queue.Items.IndexOf(item);
+        if (IsSending || place < 0)
         {
-            thread.Queue.Remove(item);
+            return;
+        }
+
+        // The host must not start it as a task of its own when the running one ends at this moment.
+        thread.Queue.Remove(item);
+        if (!await TellAsync(thread, item.Prompt))
+        {
+            thread.Queue.Return(item, place);
         }
     }
 
@@ -851,7 +940,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     private ThreadViewModel? Start(QueuedTask task, NodeProfile[] line, ThreadViewModel? shown, ProjectViewModel place)
     {
         var host = FindHost(line[0].HostId)!;
-        var request = CreateRequest(task.Prompt, line, shown, place, out var summary) with { Attachments = task.Files, IsGoal = task.IsGoal, Tools = task.Tools };
+        var request = CreateRequest(task.Prompt, line, shown, place, out var summary) with { Attachments = task.Files, IsGoal = task.IsGoal, Tools = task.Tools, OrderId = task.Id };
         if (!host.Link.StartTask(request))
         {
             return null;
@@ -933,7 +1022,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         var history = thread is null || isSameLeader ? string.Empty : CreateHistory(thread);
         var project = place.IsNone ? null : place.Info;
         summary = new(Guid.NewGuid(), IsTask: true, Guid.Empty, 0, RunPhase.Queued, prompt) { Project = project, Leader = $"{line[0].Name} on {FindHost(line[0].HostId)?.Name}" };
-        return new(summary.RunId, prompt, line, ListWorkers(), session, history) { MasterHostId = FindLocalId(), Project = project };
+        return new(summary.RunId, prompt, line, ListWorkers(), session, history) { MasterHostId = FindLocalId(), Project = project, PreviousId = thread?.TaskId ?? Guid.Empty };
     }
 
     /// <summary>Finds the node of this computer.</summary>
@@ -1035,7 +1124,10 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     {
         var nodes = ListNodes();
         var line = nodes.FindAll(static node => node.Rank != 0);
-        if (line.Count == 0 && nodes.Find(static node => node.IsReady) is { } first)
+
+        // The place of an orchestrator whose host has not been reached yet stays free.
+        var absent = Array.FindAll(_settings.Nodes, node => node.Rank != 0 && FindHost(node.HostId) is { Nodes.Count: 0 });
+        if (line.Count == 0 && absent.Length == 0 && nodes.Find(static node => node.IsReady) is { } first)
         {
             line.Add(first);
         }
@@ -1043,10 +1135,17 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         line.Sort(static (left, right) => left.Rank.CompareTo(right.Rank));
         _isRanking = true;
         Orchestrators.Clear();
-        for (var index = 0; index < line.Count; index++)
+        var rank = 0;
+        foreach (var node in line)
         {
-            line[index].Rank = index + 1;
-            Orchestrators.Add(line[index]);
+            do
+            {
+                rank++;
+            }
+            while (Array.Exists(absent, other => other.Rank == rank));
+
+            node.Rank = rank;
+            Orchestrators.Add(node);
         }
 
         foreach (var host in Hosts)
@@ -1103,6 +1202,41 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         }
     }
 
+    /// <summary>Gives each scheduled task to the host of the first orchestrator that can lead it. The host starts it also while this program is closed.</summary>
+    private void ShareSchedule()
+    {
+        Schedule.ShowDuties();
+        DutyTitle = FindDuty(new(Guid.Empty, string.Empty, ScheduleRepeat.Once, default)) is { } first
+            ? $"{first.Name} runs scheduled and unfinished tasks"
+            : "No computer runs scheduled and unfinished tasks yet";
+        var orchestrators = new List<NodeProfile>();
+        foreach (var node in Orchestrators)
+        {
+            orchestrators.Add(node.ToProfile());
+        }
+
+        foreach (var host in Hosts)
+        {
+            var tasks = Array.FindAll(_settings.Schedule, task => FindDuty(task) == host);
+            var projects = Array.FindAll(_settings.Projects, project => Array.Exists(tasks, task => task.ProjectId == project.Id));
+            host.Share(tasks.Length == 0
+                ? new([], [], [], [], Guid.Empty, string.Empty)
+                : new(tasks, [.. orchestrators], ListWorkers(), projects, FindLocalId(), TimeZoneInfo.Local.ToSerializedString()));
+        }
+    }
+
+    /// <summary>Tells the hosts what comes after the tasks they lead, so that they go on also while this program is closed.</summary>
+    private void ShareQueues()
+    {
+        foreach (var thread in Threads)
+        {
+            if (FindHost(thread.HostId)?.Link is { KeepsAgenda: true } link && thread.Queue.CreateChange() is { } change)
+            {
+                link.SetQueue(change);
+            }
+        }
+    }
+
     /// <summary>Handles an event of a host.</summary>
     /// <param name="item">The event.</param>
     private void OnEvent(FeedEvent item)
@@ -1139,15 +1273,26 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             return;
         }
 
-        foreach (var run in runs)
+        // A task that goes on with another one comes after it.
+        var known = _threads.Count;
+        var waiting = new List<RunSummary>(runs);
+        _ = waiting.RemoveAll(static run => !run.IsTask);
+        while (waiting.Count > 0)
         {
-            if (run.IsTask)
-            {
-                OnTask(host, run);
-            }
+            var next = Math.Max(0, waiting.FindIndex(run => !waiting.Exists(other => other.RunId == run.PreviousId)));
+            OnTask(host, waiting[next]);
+            waiting.RemoveAt(next);
         }
 
         EndLostTasks(host, runs);
+        if (_threads.Count == known)
+        {
+            ShareQueues();
+            return;
+        }
+
+        // The host may have taken tasks out of a queue.
+        SaveQueues();
     }
 
     /// <summary>Follows a task of a host.</summary>
@@ -1157,8 +1302,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     {
         if (!_threads.TryGetValue(run.RunId, out var thread))
         {
-            thread = Follow(run, host.Saved.Id, null);
-            thread.IsHistory = run.Phase.IsFinished;
+            thread = FollowNew(host, run);
         }
         else if (thread.MustRestart(run, host.Saved.Id))
         {
@@ -1175,6 +1319,25 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
 
         thread.LogId = thread.TaskId == run.RunId ? run.LogId : thread.LogId;
         _ = host.Link.AttachRun(run.RunId, host.Feed.GetLast(run.RunId));
+    }
+
+    /// <summary>Follows a task that is new here. One that a host has started from the queue goes on with its conversation.</summary>
+    /// <param name="host">The host.</param>
+    /// <param name="run">The task.</param>
+    /// <returns>The conversation.</returns>
+    private ThreadViewModel FollowNew(HostViewModel host, RunSummary run)
+    {
+        var previous = _threads.GetValueOrDefault(run.PreviousId);
+        _ = previous?.Queue.TryTake(run.OrderId);
+        if (previous is { IsActive: false, IsConfirmed: true, IsHistory: false } && previous.TaskId == run.PreviousId)
+        {
+            return Follow(run, host.Saved.Id, previous);
+        }
+
+        var thread = Follow(run, host.Saved.Id, null);
+        thread.IsHistory = run.Phase.IsFinished;
+        previous?.Queue.MoveTo(thread.Queue);
+        return thread;
     }
 
     /// <summary>Ends the tasks a host has forgotten, so that nobody waits for them. Another host that took one over shows it again.</summary>

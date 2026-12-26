@@ -2,11 +2,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:s="using:AgentGrid.App.Services"
         xmlns:v="using:AgentGrid.App.Views"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
         x:Class="AgentGrid.App.Views.NoticeWindow"
         x:ClassModifier="internal"
         Title="AgentGrid needs you"
         Icon="avares://AgentGrid/Assets/AgentGrid.ico"
-        Width="380" SizeToContent="Height" CanResize="False"
+        Width="440" SizeToContent="Height" CanResize="False"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" WindowDecorations="None"
         WindowStartupLocation="Manual">
   <ItemsControl Name="List" Margin="0,0,0,2">
@@ -14,6 +15,16 @@
       <DataTemplate x:DataType="s:Notice">
         <Border Classes="notice" Margin="2,2,2,4">
           <DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,0" IsVisible="{Binding Questions, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <ContentControl Content="{Binding Questions}">
+                <ContentControl.ContentTemplate>
+                  <DataTemplate x:DataType="vm:QuestionDeckViewModel">
+                    <v:QuestionView />
+                  </DataTemplate>
+                </ContentControl.ContentTemplate>
+              </ContentControl>
+              <Button Classes="plain" Content="Open AgentGrid to see more" Command="{Binding $parent[v:NoticeWindow].Open}" CommandParameter="{Binding}" />
+            </StackPanel>
             <Button DockPanel.Dock="Right" Classes="close" VerticalAlignment="Top" Content="×" AutomationProperties.Name="Close"
                     Command="{Binding $parent[v:NoticeWindow].Remove}" CommandParameter="{Binding}" />
             <Button Classes="plain" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" ToolTip.Tip="Show it in AgentGrid"

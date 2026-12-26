@@ -24,4 +24,10 @@ internal sealed record RunSummary(
 
     /// <summary>Gets the node that leads the task now and its host, or an empty string when the host does not say.</summary>
     public string Leader { get; init; } = string.Empty;
+
+    /// <summary>Gets the task whose conversation it goes on with, or an empty identifier.</summary>
+    public Guid PreviousId { get; init; }
+
+    /// <summary>Gets the queued task it carries out, or an empty identifier.</summary>
+    public Guid OrderId { get; init; }
 }

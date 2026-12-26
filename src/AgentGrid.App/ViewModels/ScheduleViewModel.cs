@@ -4,7 +4,7 @@
 
 using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
-using AgentGrid.App.Services;
+using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.App.ViewModels;
 
@@ -154,6 +154,13 @@ internal sealed class ScheduleViewModel : ViewModel
                 continue;
             }
 
+            if (_owner.FindDuty(item.Task) is { Link.LacksAgenda: false } host)
+            {
+                // The host starts it by itself, whether this program runs or not.
+                item.Problem = host.IsOnline ? item.Problem : $"Waits until {host.Name} can be reached.";
+                continue;
+            }
+
             item.Problem = _owner.Run(item.Task);
             if (item.Problem.Length > 0)
             {
@@ -164,9 +171,51 @@ internal sealed class ScheduleViewModel : ViewModel
             isChanged = true;
         }
 
+        ShowDuties();
         if (isChanged)
         {
             Keep();
+        }
+    }
+
+    /// <summary>Takes over what a host tells about the tasks it starts.</summary>
+    /// <param name="host">The host.</param>
+    /// <param name="tasks">The tasks as it knows them.</param>
+    internal void Learn(HostViewModel host, ScheduledTask[] tasks)
+    {
+        var isChanged = false;
+        foreach (var item in Items)
+        {
+            if (Array.Find(tasks, task => task.Id == item.Task.Id) is not { } known)
+            {
+                continue;
+            }
+
+            var joined = item.Task.Join(known);
+            item.Problem = _owner.FindDuty(item.Task) == host ? joined.Problem : item.Problem;
+            joined = joined with { Problem = string.Empty };
+            isChanged |= joined != item.Task;
+            item.Show(joined);
+        }
+
+        if (isChanged)
+        {
+            _owner.SaveSchedule(ListTasks(), isChanged: false);
+        }
+    }
+
+    /// <summary>Shows which computer starts each task.</summary>
+    internal void ShowDuties()
+    {
+        foreach (var item in Items)
+        {
+            item.Duty = _owner.FindDuty(item.Task) switch
+            {
+                null => "Waits for an orchestrator that has its project",
+                { Link.LacksAgenda: true } host => $"Starts only while this program is open, because {host.Name} has an older AgentGrid",
+                { IsOnline: false } host => $"{host.Name} starts it, but cannot be reached now",
+                var host => $"{host.Name} starts it",
+            };
         }
     }
 
@@ -231,16 +280,24 @@ internal sealed class ScheduleViewModel : ViewModel
         Keep();
     }
 
-    /// <summary>Remembers the tasks.</summary>
+    /// <summary>Lists the tasks.</summary>
+    /// <returns>The tasks.</returns>
+    private ScheduledTask[] ListTasks()
+    {
+        var tasks = new ScheduledTask[Items.Count];
+        for (var index = 0; index < tasks.Length; index++)
+        {
+            tasks[index] = Items[index].Task;
+        }
+
+        return tasks;
+    }
+
+    /// <summary>Remembers the tasks after a change.</summary>
     private void Keep()
     {
         Raise(nameof(IsEmpty));
-        var tasks = new List<ScheduledTask>(Items.Count);
-        foreach (var item in Items)
-        {
-            tasks.Add(item.Task);
-        }
-
-        _owner.SaveSchedule([.. tasks]);
+        ShowDuties();
+        _owner.SaveSchedule(ListTasks(), isChanged: true);
     }
 }

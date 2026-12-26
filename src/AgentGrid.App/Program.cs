@@ -29,7 +29,14 @@ internal static class Program
         if (args is [ProgramRestart.Watch, .. var rest])
         {
             // This process has no window, so nothing in the system waits for it.
-            ProgramRestart.Run(folder, rest is [ProgramRestart.Minimized]);
+            ProgramRestart.Run(folder, ProgramRestart.ReadMode(rest));
+            return 0;
+        }
+
+        var mode = ProgramRestart.ReadMode(args);
+        using var instance = SingleInstance.TryOpen(AgentGridPaths.Master, shows: mode.Length == 0);
+        if (instance is null)
+        {
             return 0;
         }
 
@@ -39,19 +46,21 @@ internal static class Program
         var start = NodeHost.IsRunning(AgentGridPaths.Node) ? ProgramStart.Normal : folder.BeginAsync().GetAwaiter().GetResult();
         if (start == ProgramStart.Restart)
         {
-            ProgramRestart.Run(folder, args is [ProgramRestart.Minimized]);
+            instance.Release();
+            ProgramRestart.Run(folder, mode);
             return 0;
         }
 
         App? app = null;
-        var code = AppBuilder.Configure(() => app = new() { Folder = folder, Began = start })
+        var code = AppBuilder.Configure(() => app = new() { Folder = folder, Began = start, Instance = instance })
             .UsePlatformDetect()
             .WithInterFont()
             .StartWithClassicDesktopLifetime(args);
 
-        if (app?.Next is { } isMinimized)
+        if (app?.Next is { } next)
         {
-            ProgramRestart.StartNext(isMinimized);
+            instance.Release();
+            ProgramRestart.StartNext(next);
         }
 
         return code;

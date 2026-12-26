@@ -46,6 +46,9 @@ internal enum MessageKind
     /// <summary>Node to master: how far its update is. Its form never changes. Older masters skip it.</summary>
     Update = 17,
 
+    /// <summary>The scheduled tasks that the host starts for this master.</summary>
+    Agenda = 18,
+
     /// <summary>Master to node: start a run.</summary>
     StartRun = 20,
 
@@ -81,6 +84,12 @@ internal enum MessageKind
 
     /// <summary>Peer to node: asks for a <see cref="Confirmed"/> with the same number.</summary>
     Confirm = 31,
+
+    /// <summary>Gives a host the tasks it starts at set times.</summary>
+    SetAgenda = 32,
+
+    /// <summary>Gives an orchestrator what comes after a task.</summary>
+    SetQueue = 33,
 
     /// <summary>Node to master: a run moved to another phase.</summary>
     RunPhase = 40,

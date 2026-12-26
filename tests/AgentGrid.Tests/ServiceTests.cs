@@ -3,7 +3,9 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Xml.Linq;
+using AgentGrid.Engine.Updates;
 using AgentGrid.Node.Service;
+using AgentGrid.Tests.Fakes;
 
 namespace AgentGrid.Tests;
 
@@ -19,6 +21,25 @@ internal sealed class ServiceTests
         await Assert.That(unit).Contains("ExecStart=\"/opt/my \\\"grid\\\"/agentgrid-node\" run wait\n");
         await Assert.That(unit).Contains("Environment=\"PATH=/usr/bin:/100%%/bin\"");
         await Assert.That(unit).Contains("Restart=on-failure");
+    }
+
+    /// <summary>The node starts the desktop program next to it for a question, when there is one.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task DesktopProgramIsCalled()
+    {
+        using var folder = new TestFolder();
+        var program = new ProgramFolder(Path.Combine(folder.Path, ProgramFolder.NodeName), TimeProvider.System);
+        await Assert.That(AppCaller.Call(program)).IsFalse();
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // A small program of Windows takes the place of the real one.
+        File.Copy(Path.Combine(Environment.SystemDirectory, "hostname.exe"), Path.Combine(folder.Path, ProgramFolder.AppName));
+        await Assert.That(AppCaller.Call(program)).IsTrue();
+        await Task.Delay(TimeSpan.FromSeconds(1));
     }
 
     /// <summary>The launchd list is valid XML with the program and path.</summary>

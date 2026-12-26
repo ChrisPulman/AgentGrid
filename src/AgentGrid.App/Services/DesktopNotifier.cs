@@ -17,7 +17,7 @@ internal sealed class DesktopNotifier(Window window, SoundPlayer player) : INoti
     private NoticeWindow? _notices;
 
     /// <inheritdoc/>
-    public bool IsWatched => window is { IsActive: true, WindowState: not WindowState.Minimized };
+    public bool IsWatched => window is { IsVisible: true, IsActive: true, WindowState: not WindowState.Minimized };
 
     /// <inheritdoc/>
     public void Show(Notice notice)

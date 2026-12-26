@@ -30,6 +30,12 @@ internal sealed class AttentionTests
     /// <summary>The message that the agent writes.</summary>
     private const string Written = "Explain the second line";
 
+    /// <summary>The name of the host.</summary>
+    private const string Studio = "Studio PC";
+
+    /// <summary>The title of a notice with a question.</summary>
+    private const string Asks = "A question for you";
+
     /// <summary>A task of the project and one without.</summary>
     private const int Both = 2;
 
@@ -75,7 +81,7 @@ internal sealed class AttentionTests
         main.Attention.Volume = Quiet;
         main.Ask($"{FakeDriver.PlanMark}{{\"tasks\":[{{\"id\":\"a\",\"title\":\"Write a file\",\"prompt\":\"{FakeDriver.AskPrompt}\"}}]}}\n.");
         await Wait.UntilAsync(() => notifier.Notices.Count == 1);
-        await Assert.That((notifier.Notices[0].Title, notifier.Notices[0].IsUrgent)).IsEqualTo(("A question for you", true));
+        await Assert.That((notifier.Notices[0].Title, notifier.Notices[0].IsUrgent)).IsEqualTo((Asks, true));
         await Assert.That(notifier.Sounds).IsEquivalentTo([Quiet]);
         var thread = main.Threads[0];
         main.StartNew();
@@ -125,7 +131,7 @@ internal sealed class AttentionTests
         var window = new MainWindow { DataContext = main };
         window.Show();
         var opened = 0;
-        var question = new Notice("A question for you", "Rename the service\nCodex on Studio PC asks", () => opened++, IsUrgent: true);
+        var question = new Notice(Asks, "Rename the service\nCodex on Studio PC asks", () => opened++, IsUrgent: true);
         var notices = new NoticeWindow(window);
         notices.Show();
         notices.Add(question);
@@ -154,6 +160,74 @@ internal sealed class AttentionTests
         await Assert.That(notices.IsVisible).IsFalse();
     });
 
+    /// <summary>The user answers a question in the notice while the window is hidden. The notice goes away then.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task QuestionIsAnsweredInTheNotice() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        await using var node = new TestNode(Studio);
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = CreateMain(node, folder, themes);
+        var notifier = new FakeNotifier();
+        main.Attention.Notifier = notifier;
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        node.Driver.Answers.Enqueue("""
+            ```agentgrid
+            {"questions":[{"title":"Database","question":"Which database should the shop use?",
+            "options":[{"label":"SQLite","description":"One file, nothing to install"},{"label":"PostgreSQL","description":"For many users","recommended":true}]}]}
+            ```
+            """);
+        main.Ask("Build the shop");
+        await Wait.UntilAsync(() => notifier.Notices.Count == 1);
+        var questions = main.Threads[0].Questions;
+        await Assert.That(notifier.Notices[0].Questions).IsEqualTo(questions);
+
+        var window = new MainWindow { DataContext = main };
+        var notices = new NoticeWindow(window);
+        notices.Show();
+        notices.Add(notifier.Notices[0]);
+        notices.Add(notifier.Notices[0]);
+        await Pictures.SaveAsync(notices, "guide-question");
+        await Assert.That(window.IsVisible).IsFalse();
+        await Assert.That(questions.Current!.Options[0].Label).IsEqualTo("PostgreSQL");
+        questions.Current.Options[1].IsChosen = true;
+        questions.Accept();
+        await Wait.UntilAsync(() => !questions.HasQuestions && !main.Threads[0].IsActive);
+        await Assert.That(notices.IsVisible).IsFalse();
+        RunRequest[] turns = [.. node.Driver.Requests];
+        await Assert.That(turns[^1].Prompt).Contains("SQLite");
+
+        // The other way is to open the program.
+        var next = new NoticeWindow(window);
+        next.Show();
+        next.Add(new(Asks, "Rename the service", static () => { }, IsUrgent: true));
+        next.Open(new(Asks, "Rename the service", static () => { }, IsUrgent: true));
+        await Assert.That(window.IsVisible).IsTrue();
+        window.Close();
+    });
+
+    /// <summary>The user hears once that the program goes on without its window.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task TrayIsExplainedOnce() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        await using var node = new TestNode();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = CreateMain(node, folder, themes);
+        var notifier = new FakeNotifier();
+        main.Attention.Notifier = notifier;
+        await Assert.That(main.StaysOpen).IsTrue();
+        main.ShowTrayNotice();
+        main.ShowTrayNotice();
+        await Assert.That(notifier.Notices).HasSingleItem();
+        main.StaysOpen = false;
+        await Assert.That(new MasterStore(folder.Path).Load().StaysOpen).IsFalse();
+    });
+
     /// <summary>A scheduled task starts when it is due, and only once.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -161,46 +235,43 @@ internal sealed class AttentionTests
     internal Task ScheduledTaskStarts() => HeadlessApp.RunAsync(static async () =>
     {
         using var folder = new TestFolder();
-        await using var node = new TestNode();
+        await using var node = new TestNode(Studio);
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
         await using var main = CreateMain(node, folder, themes);
         var window = new MainWindow { DataContext = main };
         window.Show();
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
         var time = new ManualTime();
-        var schedule = new ScheduleViewModel(main, main.Projects, [], time);
+        var owner = new FakeScheduleOwner { Problem = "Waits." };
+        var schedule = new ScheduleViewModel(owner, main.Projects, [], time);
         schedule.Add();
         schedule.Save();
         await Assert.That(schedule.Problem).Contains("Say what");
         schedule.Prompt = "water the plants";
         schedule.Save();
         await Assert.That(schedule.Items).HasSingleItem();
-        schedule.Check();
-        await Assert.That(main.Threads).IsEmpty();
-
-        // The host is not there yet, so the task waits.
-        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
         time.Advance(_laterToday);
         schedule.Check();
+        await Assert.That(schedule.Items[0].Problem).IsEqualTo(owner.Problem);
+        owner.Problem = string.Empty;
         schedule.Check();
-        await Assert.That(main.Threads).HasSingleItem();
-        await Assert.That(main.Selected).IsNull();
-        await Wait.UntilAsync(() => !main.Threads[0].IsActive);
-        var saved = new MasterStore(folder.Path).Load().Schedule;
-        await Assert.That(saved).HasSingleItem();
-        await Assert.That(saved[0].Last).IsEqualTo(time.GetUtcNow());
-        await Assert.That(saved[0].Next!.Value).IsGreaterThan(time.GetUtcNow());
+        schedule.Check();
+        await Assert.That(owner.Started).HasSingleItem();
+        await Assert.That(owner.Saved).HasSingleItem();
+        await Assert.That(owner.Saved[0].Last).IsEqualTo(time.GetUtcNow());
+        await Assert.That(owner.Saved[0].Next!.Value).IsGreaterThan(time.GetUtcNow());
 
         schedule.Items[0].IsEnabled = false;
         time.Advance(_later);
         schedule.Check();
-        await Assert.That(main.Threads).HasSingleItem();
-        main.SaveSchedule([]);
+        await Assert.That(owner.Started).HasSingleItem();
 
         main.Schedule.Add();
         main.Schedule.Prompt = "Update the packages, run all tests and open a pull request";
         main.Schedule.IsGoal = true;
         main.Schedule.Repeat = (int)ScheduleRepeat.Weekdays;
         main.Schedule.Save();
+        await Assert.That(main.Schedule.Items[0].Duty).EndsWith(" starts it");
         main.Schedule.Add();
         main.Settings.ShowSchedule();
         await Assert.That(main.Settings.Page).IsEqualTo(SchedulePage);
@@ -288,7 +359,7 @@ internal sealed class AttentionTests
     internal Task LowDiskIsShown() => HeadlessApp.RunAsync(static async () =>
     {
         using var folder = new TestFolder();
-        await using var node = new TestNode("Studio PC");
+        await using var node = new TestNode(Studio);
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
         await using var main = CreateMain(node, folder, themes);
         var notifier = new FakeNotifier();

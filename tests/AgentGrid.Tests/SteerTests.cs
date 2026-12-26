@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
@@ -153,7 +154,7 @@ internal sealed class SteerTests
         await Pictures.SaveAsync(window, "queue-held-light");
 
         await using var other = new MainViewModel(store, store.Load(), themes, CreateLocal(node), AvaloniaScheduler.Instance);
-        await Wait.UntilAsync(() => Array.Exists((ThreadViewModel[])[.. other.Threads], static item => item.Queue is { HasItems: true, IsHeld: true }));
+        await Wait.UntilAsync(() => HasHeldQueue(other.Threads));
 
         node.Driver.IsStuck = false;
         thread.Queue.Release();
@@ -176,6 +177,22 @@ internal sealed class SteerTests
         var saved = new List<QueuedTask>();
         thread.Queue.Save(saved);
         await Assert.That(saved[0].TaskId).IsEqualTo(run);
+    }
+
+    /// <summary>Checks whether a queue waits for the user. The list may grow on another thread in the meantime.</summary>
+    /// <param name="threads">The conversations.</param>
+    /// <returns>Whether one does.</returns>
+    private static bool HasHeldQueue(ObservableCollection<ThreadViewModel> threads)
+    {
+        for (var index = 0; index < threads.Count; index++)
+        {
+            if (threads[index].Queue is { HasItems: true, IsHeld: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Describes this computer without touching its real settings.</summary>

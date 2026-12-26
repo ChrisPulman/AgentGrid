@@ -125,6 +125,12 @@ internal static class NodeRunner
             return cancellationToken.IsCancellationRequested ? 0 : 1;
         }
 
+        if (mode != Away)
+        {
+            // Nobody sees a window while the user is not signed in.
+            host.CallUser = () => AppCaller.Call(program);
+        }
+
         if (program.IsReplaced)
         {
             // Another version was installed while this one waited for its turn.

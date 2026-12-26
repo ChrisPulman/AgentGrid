@@ -341,6 +341,12 @@ internal static class WireCodec
             buffer.WriteString(item.Leader);
             WriteProject(buffer, item.Project);
         }
+
+        foreach (var item in value)
+        {
+            buffer.WriteGuid(item.PreviousId);
+            buffer.WriteGuid(item.OrderId);
+        }
     }
 
     /// <summary>Reads remembered runs.</summary>
@@ -358,6 +364,11 @@ internal static class WireCodec
         for (var index = 0; index < items.Length && reader.HasMore; index++)
         {
             items[index] = items[index] with { Leader = reader.ReadString(), Project = ReadProject(ref reader) };
+        }
+
+        for (var index = 0; index < items.Length && reader.HasMore; index++)
+        {
+            items[index] = items[index] with { PreviousId = reader.ReadGuid(), OrderId = reader.ReadGuid() };
         }
 
         return items;

@@ -78,6 +78,12 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
     /// <returns>Whether it may.</returns>
     internal bool IsStillAllowed(PeerAccess access) => Identify(access.Hash).Role == (access.Role == PeerRole.Updater ? PeerRole.Master : access.Role);
 
+    /// <summary>Checks whether a secret belongs to a master.</summary>
+    /// <param name="hash">The hash of the secret.</param>
+    /// <returns>Whether it does.</returns>
+    internal bool IsMaster(string hash) =>
+        IsOwn(hash) || Array.Exists(store.LoadMasters(), master => Secrets.AreEqual(master.TokenHash, hash));
+
     /// <summary>Finds out who has a secret.</summary>
     /// <param name="hash">The hash of the secret.</param>
     /// <returns>The peer.</returns>
@@ -98,12 +104,6 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
     /// <returns>Whether it does.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsOwn(string hash) => Secrets.AreEqual(hash, _localHash);
-
-    /// <summary>Checks whether a secret belongs to a master.</summary>
-    /// <param name="hash">The hash of the secret.</param>
-    /// <returns>Whether it does.</returns>
-    private bool IsMaster(string hash) =>
-        IsOwn(hash) || Array.Exists(store.LoadMasters(), master => Secrets.AreEqual(master.TokenHash, hash));
 
     /// <summary>Pairs a master.</summary>
     /// <param name="codeHash">The hash of the code it presents.</param>

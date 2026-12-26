@@ -158,7 +158,7 @@ agentgrid-node agent install claude
 - The orchestrator asks in the same way: each card shows its options with the recommended one first, and a box for your own answer. Questions and proposals that it writes as text, such as "Questions for you" or "unless you object", become cards too.
 - Answers are formatted: headings, lists, tables, quotations, code and links. Click a link to open it in your browser.
 - **Steer** changes the task that runs. The orchestrator stops what it is doing, reads your message and goes on in the same conversation. Nodes keep working on their sub-tasks unless the orchestrator ends them. A message to a task that waits for you counts as your answer to the questions that are left. Use Ctrl+Enter.
-- **Queue** adds the next task, also with files, skills or as a goal. Tasks in the queue start one after the other in the same conversation while AgentGrid is open. You can change their order, edit or remove them, or steer the running task with one. When a task fails or you stop it, the queue waits until you choose **Start next**. Use Ctrl+Shift+Enter.
+- **Queue** adds the next task, also with files, skills or as a goal. Tasks in the queue start one after the other in the same conversation, also while AgentGrid is closed. You can change their order, edit or remove them, or steer the running task with one. When a task fails or you stop it, the queue waits until you choose **Start next**. Use Ctrl+Shift+Enter.
 - **Grid** shows computers and nodes. **Manage** opens their settings. **Project** shows the selected project's files, branches and pull requests.
 - **Settings** opens with **Ctrl+,**. **Done** returns to the workspace. The three small buttons at the bottom choose the theme of the system, the light one or the dark one.
 
@@ -175,6 +175,8 @@ The theme, the version, the folder with AgentGrid's files, and links to the proj
 ![Settings, Orchestrators: the order of the leaders.](docs/images/orchestrators.png)
 
 The first node leads every task. When it is lost or its subscription is used up, the next one takes over. **Add** makes a node a leader, the arrow moves it up, and **Remove** takes it off the list. Choose leaders on different computers, so that a task survives the loss of one.
+
+The computer of the first leader also starts [scheduled tasks](#scheduled-tasks) and goes on with unfinished and queued ones while the window of AgentGrid is closed. **Put the computer first that is on most of the time**, and turn on **Run the node on start-up** there. The page names the computer that has this duty. It keeps the duty while it cannot be reached.
 
 ### Computers
 
@@ -234,7 +236,7 @@ Your own work starts here even when the CPU or memory limit is reached. These se
 | **After it keeps work waiting for** | The same for a node that is too busy to start. | `node.json` |
 | **Next orchestrator takes over after** | How long this computer waits for a lost leader before it leads itself. | `node.json` |
 | **Run the node on start-up** | Installs the [background service](#background-services). | `install`, `uninstall`, `startup` |
-| **Open AgentGrid when I sign in** | Opens the desktop program after the sign-in. | |
+| **Start AgentGrid in the background when I sign in** | Starts the desktop program next to the clock after the sign-in, without its window. | |
 | **Agents** | The box in front of an agent lets the grid use it. | `agent enable`, `agent disable` |
 | **Install agents…** | Installs one that is missing. | `agent install` |
 | **Add an agent** | A second account, another executable or any program that speaks ACP. | `agent add` |
@@ -245,6 +247,10 @@ Your own work starts here even when the CPU or memory limit is reached. These se
 ### Notifications
 
 ![Two notifications: a question of an agent, and a computer with little disk space.](docs/images/notices.png)
+
+![A notification with a question and its possible answers.](docs/images/question.png)
+
+A question can be answered right in the notification. **Open AgentGrid to see more** shows the whole task instead. When AgentGrid is closed and a task on this computer has a question, its background service starts AgentGrid next to the clock, so that you still see the question.
 
 AgentGrid tells you when an agent has a question, when a task has failed or is paused, when a computer runs out of disk space, and when a task is done. It stays silent about the task on your screen while you use the window.
 
@@ -286,7 +292,10 @@ A goal can use much of your accounts. The limits of the computers and the access
 
 Choose **Scheduled tasks** on the left, then **New scheduled task**. A task runs once, every hour, every day, from Monday to Friday or every week, in a project or without one, and also as a goal.
 
-- AgentGrid must be open at that time. When it was closed, the task starts once as soon as you open it.
+- The computer of your first [orchestrator](#orchestrators) that has the project starts the task, also while AgentGrid is closed. Each task names it. For this, the node must run there: turn on **Run the node on start-up**, or leave AgentGrid in the background.
+- When that computer was off at the time, the task starts once as soon as it is on again.
+- When you put another computer first while the old one is off, the old one still has the list until it is connected again. A task may then start on both.
+- A computer with an AgentGrid older than 0.4.1 starts nothing by itself. Its tasks start while AgentGrid is open here.
 - A task that is due waits while no orchestrator is ready.
 - A daily task keeps its time of day when the clocks change.
 - **Run now** starts it at once, and the switch turns it off without removing it.
@@ -392,7 +401,13 @@ Replace the example paths with existing locations on your host. **Settings → T
 
 ## Background services
 
-Turn on **Run the node on start-up** in the settings, or run `agentgrid-node install`. Use the published native node for it, and place it in its permanent location before installing on Linux/macOS because those service definitions point to the current executable. While AgentGrid runs the node itself, the service waits, and it takes over when you close AgentGrid.
+Turn on **Run the node on start-up** in the settings, or run `agentgrid-node install`. Use the published native node for it, and place it in its permanent location before installing on Linux/macOS because those service definitions point to the current executable. While AgentGrid runs the node itself, the service waits, and it takes over when you quit AgentGrid.
+
+### When you close the window
+
+AgentGrid stays next to the clock and goes on working. Choose **Open AgentGrid** in its menu, or start it again, to see the window. **Quit** ends it. On a Linux desktop without such icons, start it again to see the window. **Settings → General → Keep working in the background when I close the window** turns this off.
+
+After **Quit**, the [background service](#background-services) goes on with scheduled, queued and unfinished tasks. Without the service, they wait until AgentGrid runs again.
 
 | System | Installation and lifetime | Restart / inspect |
 | --- | --- | --- |

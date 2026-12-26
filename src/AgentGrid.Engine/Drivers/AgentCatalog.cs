@@ -78,6 +78,16 @@ internal sealed class AgentCatalog(
         _refreshing.Dispose();
     }
 
+    /// <summary>Checks whether an agent can work now.</summary>
+    /// <param name="installationId">The agent.</param>
+    /// <returns>Whether it can, or <see langword="null"/> while the host still looks for its agents.</returns>
+    internal bool? IsReady(string installationId)
+    {
+        var agents = _installations.Value;
+        var agent = Array.Find(agents, item => item.Id == installationId);
+        return agents.Length == 0 || agent?.Problem == AgentInstallation.Checking ? null : agent is { IsUsable: true };
+    }
+
     /// <summary>Looks for agents because a master wants it. The search goes on when that master leaves, so that no agent stays without an answer.</summary>
     /// <param name="cancellationToken">Stops the wait, but not the search.</param>
     /// <returns>A task that ends when the result is published.</returns>

@@ -75,7 +75,7 @@ internal sealed class StartupViewModel(IStartup startup, bool isEmbedded, Action
         Message = "Asking the operating system…";
         var answer = await startup.SetNodeAsync(isOn);
         await LoadAsync();
-        Message = isOn && IsNodeOn && isEmbedded ? $"{answer} It takes over when you close AgentGrid." : answer;
+        Message = isOn && IsNodeOn && isEmbedded ? $"{answer} It takes over when you quit AgentGrid." : answer;
         onChanged();
     }
 

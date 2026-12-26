@@ -27,4 +27,6 @@ namespace AgentGrid.Engine.Settings;
 [JsonSerializable(typeof(TaskPlan))]
 [JsonSerializable(typeof(UpdateJournal))]
 [JsonSerializable(typeof(UpdateFailure[]))]
+[JsonSerializable(typeof(Dictionary<string, Agenda>))]
+[JsonSerializable(typeof(Dictionary<Guid, QueuedTask[]>))]
 internal sealed partial class EngineJsonContext : JsonSerializerContext;

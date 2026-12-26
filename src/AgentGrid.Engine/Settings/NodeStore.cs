@@ -54,6 +54,12 @@ internal sealed class NodeStore(string folder)
     /// <summary>Gets the file with the accounts that have no usage left.</summary>
     private string AccountsPath { get; } = Path.Combine(folder, "accounts.json");
 
+    /// <summary>Gets the file with the scheduled tasks.</summary>
+    private string AgendasPath { get; } = Path.Combine(folder, "schedule.json");
+
+    /// <summary>Gets the file with what comes after the tasks.</summary>
+    private string QueuesPath { get; } = Path.Combine(folder, "queues.json");
+
     /// <summary>Gets the folder with the tasks this host leads.</summary>
     private string TasksPath { get; } = Path.Combine(folder, "tasks");
 
@@ -120,6 +126,24 @@ internal sealed class NodeStore(string folder)
     /// <param name="grids">The hosts by master.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void SaveGrids(Dictionary<string, GridMember[]> grids) => Save(GridPath, grids, EngineJsonContext.Default.DictionaryStringGridMemberArray);
+
+    /// <summary>Loads the scheduled tasks.</summary>
+    /// <returns>What each master wants, by its credential.</returns>
+    internal Dictionary<string, Agenda> LoadAgendas() => LoadOrSetAside(AgendasPath, EngineJsonContext.Default.DictionaryStringAgenda) ?? [];
+
+    /// <summary>Saves the scheduled tasks.</summary>
+    /// <param name="agendas">What each master wants, by its credential.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SaveAgendas(Dictionary<string, Agenda> agendas) => Save(AgendasPath, agendas, EngineJsonContext.Default.DictionaryStringAgenda);
+
+    /// <summary>Loads what comes after the tasks.</summary>
+    /// <returns>The queues by their task.</returns>
+    internal Dictionary<Guid, QueuedTask[]> LoadQueues() => LoadOrSetAside(QueuesPath, EngineJsonContext.Default.DictionaryGuidQueuedTaskArray) ?? [];
+
+    /// <summary>Saves what comes after the tasks.</summary>
+    /// <param name="queues">The queues by their task.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SaveQueues(Dictionary<Guid, QueuedTask[]> queues) => Save(QueuesPath, queues, EngineJsonContext.Default.DictionaryGuidQueuedTaskArray);
 
     /// <summary>Loads the accounts that have no usage left.</summary>
     /// <returns>The limits by agent.</returns>

@@ -64,6 +64,15 @@ internal sealed class NodeLink(
     /// <summary>How far the update of the node is.</summary>
     private readonly StateSignal<UpdateStatus> _update = new(UpdateStatus.None);
 
+    /// <summary>The scheduled tasks that the host starts for this master, or <see langword="null"/> until it says so.</summary>
+    private readonly StateSignal<ScheduledTask[]?> _agenda = new(null);
+
+    /// <summary>Whether the host has ever told its scheduled tasks.</summary>
+    private volatile bool _keepsAgenda;
+
+    /// <summary>Whether the host is connected and too old to start tasks by itself.</summary>
+    private volatile bool _lacksAgenda;
+
     /// <summary>The sender of the current connection.</summary>
     private volatile FrameSender? _sender;
 
@@ -109,6 +118,15 @@ internal sealed class NodeLink(
     /// <summary>Gets how far the update of the node is.</summary>
     public IObservable<UpdateStatus> Update => _update;
 
+    /// <summary>Gets the scheduled tasks that the host starts for this master, or <see langword="null"/> after each connection until it has told them.</summary>
+    public IObservable<ScheduledTask[]?> Agenda => _agenda;
+
+    /// <summary>Gets a value indicating whether the host starts scheduled and queued tasks by itself.</summary>
+    public bool KeepsAgenda => _keepsAgenda;
+
+    /// <summary>Gets a value indicating whether the host is an older one that leaves this to its master.</summary>
+    public bool LacksAgenda => _lacksAgenda;
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
@@ -127,6 +145,7 @@ internal sealed class NodeLink(
         _limits.Dispose();
         _catalog.Dispose();
         _update.Dispose();
+        _agenda.Dispose();
     }
 
     /// <summary>Starts connecting.</summary>
@@ -193,6 +212,23 @@ internal sealed class NodeLink(
     /// <summary>Changes the node's limits, which the node combines with its own.</summary>
     /// <param name="limits">The limits.</param>
     internal void SetLimits(NodeLimits limits) => _ = _outbox.Send(MessageKind.SetLimits, limits, WireCodec.WriteLimits, canWait: true);
+
+    /// <summary>Gives the host the tasks it starts at set times. They replace the ones from before.</summary>
+    /// <param name="agenda">The tasks.</param>
+    /// <returns>Whether the host is connected.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool SetAgenda(Agenda agenda) => TrySend(
+        MessageKind.SetAgenda,
+        JsonSerializer.SerializeToUtf8Bytes(agenda, ControlJsonContext.Default.Agenda),
+        static (buffer, bytes) => buffer.WriteRaw(bytes));
+
+    /// <summary>Tells the host what comes after a task. This waits while the host cannot be reached.</summary>
+    /// <param name="queue">The queue, which replaces the one from before.</param>
+    internal void SetQueue(TaskQueue queue) => _ = _outbox.Send(
+        MessageKind.SetQueue,
+        JsonSerializer.SerializeToUtf8Bytes(queue, ControlJsonContext.Default.TaskQueue),
+        static (buffer, bytes) => buffer.WriteRaw(bytes),
+        canWait: true);
 
     /// <summary>Asks the host to lead a task.</summary>
     /// <param name="request">The task.</param>
@@ -362,6 +398,7 @@ internal sealed class NodeLink(
             _addresses = link.Acceptance.Node.Addresses;
             _identity.Value = link.Acceptance.Node;
             _update.Value = UpdateStatus.None;
+            (_agenda.Value, _lacksAgenda) = (null, false);
             if (!isOutdated)
             {
                 _outbox.Open(link.Sender);
@@ -426,13 +463,7 @@ internal sealed class NodeLink(
 
             case MessageKind.Update:
                 {
-                    // The host may repeat this. That is no news, and must not hide what a master shows about its own part of the update.
-                    var status = WireCodec.ReadUpdate(payload);
-                    if (_update.Value is not { } known || status with { Missing = known.Missing } != known)
-                    {
-                        _update.Value = status;
-                    }
-
+                    OnUpdate(WireCodec.ReadUpdate(payload));
                     break;
                 }
 
@@ -448,8 +479,17 @@ internal sealed class NodeLink(
                     break;
                 }
 
+            case MessageKind.Agenda:
+                {
+                    _keepsAgenda = true;
+                    _agenda.Value = JsonSerializer.Deserialize(payload, ControlJsonContext.Default.ScheduledTaskArray) ?? [];
+                    break;
+                }
+
             case MessageKind.Runs:
                 {
+                    // A host that starts tasks by itself says so first.
+                    _lacksAgenda = _agenda.Value is null;
                     observer.OnRuns(WireCodec.ReadRuns(payload));
                     break;
                 }
@@ -459,6 +499,17 @@ internal sealed class NodeLink(
                     RunEventReader.Dispatch(kind, payload, observer);
                     break;
                 }
+        }
+    }
+
+    /// <summary>Takes how far the update of the host is.</summary>
+    /// <param name="status">The state.</param>
+    private void OnUpdate(UpdateStatus status)
+    {
+        // The host may repeat this. That is no news, and must not hide what a master shows about its own part of the update.
+        if (_update.Value is not { } known || status with { Missing = known.Missing } != known)
+        {
+            _update.Value = status;
         }
     }
 }

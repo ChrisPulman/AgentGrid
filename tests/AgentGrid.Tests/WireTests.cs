@@ -17,6 +17,9 @@ internal sealed class WireTests
     /// <summary>The bytes for an unknown disk, which hosts before version 0.4 do not send.</summary>
     private const int NewDiskBytes = 17;
 
+    /// <summary>The bytes of the two identifiers that tell which task a run goes on with.</summary>
+    private const int NewTaskBytes = 32;
+
     /// <summary>The bytes that a run without a leader and a project has more than in the last version: an empty text and an empty identifier.</summary>
     private const int NewRunBytes = 17;
 
@@ -81,7 +84,13 @@ internal sealed class WireTests
         await Assert.That(WireCodec.ReadStatus(Encode(_status, static (buffer, value) => WireCodec.WriteStatus(buffer, value)))).IsEqualTo(_status);
         await Assert.That(WireCodec.ReadLimits(Encode(_limits, WireCodec.WriteLimits))).IsEqualTo(_limits);
         var project = new ProjectInfo(Guid.NewGuid(), "Demo", "https://example.com/demo.git", [new(Guid.NewGuid(), "C:/demo"), new(Guid.NewGuid(), "/home/demo")]);
-        var run = new RunSummary(request.RunId, IsTask: true, Guid.NewGuid(), 1, RunPhase.Running, "go") { Leader = "Claude Code on here", Project = project };
+        var run = new RunSummary(request.RunId, IsTask: true, Guid.NewGuid(), 1, RunPhase.Running, "go")
+        {
+            Leader = "Claude Code on here",
+            Project = project,
+            PreviousId = Guid.NewGuid(),
+            OrderId = Guid.NewGuid(),
+        };
         var runs = WireCodec.ReadRuns(Encode(new[] { run with { Project = null }, run }, WireCodec.WriteRuns));
         await Assert.That(runs[0]).IsEqualTo(run with { Project = null });
         await Assert.That(runs[1].Project!.Folders).IsEquivalentTo(project.Folders);
@@ -108,7 +117,8 @@ internal sealed class WireTests
         await Assert.That(WireCodec.ReadCatalog(catalog.AsSpan(0, catalog.Length - NewCatalogBytes))[0].NewVersion).IsEmpty();
         await Assert.That(WireCodec.ReadCatalog(catalog.AsSpan(0, catalog.Length - 1))[0].Usage).IsEmpty();
         var runs = Encode(new[] { new RunSummary(Guid.NewGuid(), IsTask: true, Guid.NewGuid(), 1, RunPhase.Running, "go") }, WireCodec.WriteRuns);
-        await Assert.That(WireCodec.ReadRuns(runs.AsSpan(0, runs.Length - NewRunBytes))[0].Project).IsNull();
+        await Assert.That(WireCodec.ReadRuns(runs.AsSpan(0, runs.Length - NewRunBytes - NewTaskBytes))[0].Project).IsNull();
+        await Assert.That(WireCodec.ReadRuns(runs.AsSpan(0, runs.Length - NewTaskBytes))[0].OrderId).IsEqualTo(Guid.Empty);
     }
 
     /// <summary>A message that is cut short is reported as invalid, never as another failure.</summary>
@@ -119,9 +129,9 @@ internal sealed class WireTests
         var bytes = Encode(new[] { new RunSummary(Guid.NewGuid(), IsTask: false, Guid.NewGuid(), 1, RunPhase.Running, "go") }, WireCodec.WriteRuns);
         for (var length = 0; length < bytes.Length; length++)
         {
-            if (length == bytes.Length - NewRunBytes)
+            if (length == bytes.Length - NewTaskBytes || length == bytes.Length - NewTaskBytes - NewRunBytes)
             {
-                // This is what an older version sends.
+                // This is what older versions send.
                 continue;
             }
 

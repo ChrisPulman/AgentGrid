@@ -94,6 +94,9 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <summary>Passes changed limits to the scheduler.</summary>
     private readonly IDisposable _limitChanges;
 
+    /// <summary>The questions the user has been told about.</summary>
+    private readonly HashSet<int> _questions = [];
+
     /// <summary>The seconds until the addresses are read again after a change of the network, or zero.</summary>
     private int _settling;
 
@@ -135,9 +138,11 @@ internal sealed class NodeHost : IAsyncDisposable
         _installer = new(owner, drivers, packaging.Install);
         var updates = new UpdateService(folder, setup, _files, owner, TryHold, TimeProvider.System);
         var calls = new CallService(limits, _files, _workspaces, new(() => owner.Current.DefaultFolder), _installer, updates, catalog.FindAsync);
-        _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator, calls, updates, new(identity.Addresses));
+        var authority = new NodeAuthority(store, grid, TimeProvider.System);
+        var schedule = new ScheduleService(store, identity.Id, request => orchestrator.Start(request, null), catalog.IsReady, authority.IsMaster, TimeProvider.System);
+        _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator, schedule, calls, updates, new(identity.Addresses));
         _limitChanges = limits.Current.Subscribe(scheduler.SetLimits);
-        _server = new(_services, new(store, grid, TimeProvider.System), _certificate);
+        _server = new(_services, authority, _certificate);
     }
 
     /// <summary>Gets the address and token for programs of the same user on this machine.</summary>
@@ -151,6 +156,9 @@ internal sealed class NodeHost : IAsyncDisposable
 
     /// <summary>Gets a value indicating whether no agent works or waits.</summary>
     public bool IsIdle => _services.Scheduler.IsIdle;
+
+    /// <summary>Gets or sets what shows a question to the user of this computer. It is only used while no master follows the task.</summary>
+    public Action? CallUser { get; set; }
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
@@ -167,6 +175,7 @@ internal sealed class NodeHost : IAsyncDisposable
         NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
         await _stop.CancelAsync().ConfigureAwait(false);
         await _work.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        _services.Schedule.Dispose();
         await _services.Orchestrator.DisposeAsync().ConfigureAwait(false);
         _limitChanges.Dispose();
         _server.Dispose();
@@ -347,7 +356,8 @@ internal sealed class NodeHost : IAsyncDisposable
             Task.Run(CleanUpAsync),
             Task.Run(() => _services.Updates.RunAsync(_stop.Token)),
             Task.Run(WatchAgentsAsync),
-            Task.Run(() => _services.Orchestrator.RunAsync(_stop.Token)));
+            Task.Run(() => _services.Orchestrator.RunAsync(_stop.Token)),
+            Task.Run(() => _services.Schedule.RunAsync(_stop.Token)));
     }
 
     /// <summary>Stops starting agents for an update, unless the host has something to do that must not be cut off.</summary>
@@ -425,12 +435,7 @@ internal sealed class NodeHost : IAsyncDisposable
                 await MoveAsync().ConfigureAwait(false);
             }
 
-            if (Volatile.Read(ref _settling) > 0 && Interlocked.Decrement(ref _settling) == 0)
-            {
-                _server.LeaveMissingAddress();
-                _server.UpdateAddresses();
-            }
-
+            Settle();
             seconds++;
             if (seconds % ReportInterval != 0)
             {
@@ -439,6 +444,28 @@ internal sealed class NodeHost : IAsyncDisposable
 
             _services.Scheduler.ReportProgress();
             _server.DropRevoked();
+            ShowQuestions();
+        }
+    }
+
+    /// <summary>Reads the addresses again a moment after a change of the network.</summary>
+    private void Settle()
+    {
+        if (Volatile.Read(ref _settling) <= 0 || Interlocked.Decrement(ref _settling) != 0)
+        {
+            return;
+        }
+
+        _server.LeaveMissingAddress();
+        _server.UpdateAddresses();
+    }
+
+    /// <summary>Calls the user when a task has a new question and no master shows it.</summary>
+    private void ShowQuestions()
+    {
+        if (_services.Orchestrator.FindQuestions(_questions))
+        {
+            CallUser?.Invoke();
         }
     }
 

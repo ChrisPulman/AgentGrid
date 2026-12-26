@@ -178,6 +178,32 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool DestroyEnvironmentBlock(nint environment);
 
+    /// <summary>Starts a process.</summary>
+    /// <param name="application">Not used.</param>
+    /// <param name="command">The first character of the command line, which Windows may change.</param>
+    /// <param name="processAttributes">Zero for the default security.</param>
+    /// <param name="threadAttributes">Zero for the default security of the thread.</param>
+    /// <param name="inherit">Whether the process gets this process's handles.</param>
+    /// <param name="flags">How to start.</param>
+    /// <param name="environment">Zero for the variables of this process.</param>
+    /// <param name="folder">The folder to start in.</param>
+    /// <param name="startup">The first field of the window settings.</param>
+    /// <param name="information">The first field of the new process's handles and numbers.</param>
+    /// <returns>Whether the call succeeded.</returns>
+    [LibraryImport(Kernel, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool CreateProcessW(
+        string? application,
+        ref char command,
+        nint processAttributes,
+        nint threadAttributes,
+        [MarshalAs(UnmanagedType.Bool)] bool inherit,
+        uint flags,
+        nint environment,
+        string folder,
+        ref nint startup,
+        ref nint information);
+
     /// <summary>Starts a process as a user.</summary>
     /// <param name="token">The user's token.</param>
     /// <param name="application">Not used.</param>

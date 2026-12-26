@@ -48,8 +48,11 @@ internal sealed class App : Application, IDisposable
     /// <summary>Gets how the program goes on after its last update.</summary>
     internal ProgramStart Began { get; init; }
 
-    /// <summary>Gets a value indicating whether the window of the next version stays out of the way, or <see langword="null"/> when none follows this one.</summary>
-    internal bool? Next { get; private set; }
+    /// <summary>Gets what other starts of the program call, or <see langword="null"/>.</summary>
+    internal SingleInstance? Instance { get; init; }
+
+    /// <summary>Gets how the next version shows its window, or <see langword="null"/> when none follows this one.</summary>
+    internal string? Next { get; private set; }
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -142,25 +145,31 @@ internal sealed class App : Application, IDisposable
 
     /// <summary>Stops everything that runs in the background and closes the program.</summary>
     /// <param name="desktop">The desktop.</param>
+    /// <param name="window">The window.</param>
     /// <param name="main">The master.</param>
     /// <param name="restarts">Whether the program starts again.</param>
     /// <returns>A task that ends when the program may close.</returns>
-    private async Task StopAsync(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel main, bool restarts)
+    private async Task StopAsync(IClassicDesktopStyleApplicationLifetime desktop, Window window, MainViewModel main, bool restarts)
     {
         if (_ending.IsCancellationRequested)
         {
             return;
         }
 
-        var isMinimized = desktop.MainWindow is { WindowState: WindowState.Minimized };
+        var mode = window switch
+        {
+            { IsVisible: false } => ProgramRestart.Background,
+            { WindowState: WindowState.Minimized } => ProgramRestart.Minimized,
+            _ => string.Empty,
+        };
         await _ending.CancelAsync();
         await _proof.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
-        desktop.MainWindow?.Hide();
+        window.Hide();
         await main.DisposeAsync();
         await _stopNode();
 
         // The main program starts the next version once the desktop has let this one go.
-        Next = restarts ? isMinimized : null;
+        Next = restarts ? mode : null;
         _ = Interlocked.Exchange(ref _stopped, 1);
         desktop.Shutdown();
     }
@@ -204,13 +213,13 @@ internal sealed class App : Application, IDisposable
     }
 
     /// <summary>Starts the program again when another version has taken its place.</summary>
-    /// <param name="desktop">The desktop.</param>
+    /// <param name="stop">Closes the program so that it starts again.</param>
     /// <param name="main">The master.</param>
     /// <param name="local">This machine's node.</param>
     /// <param name="presence">Knows whether the user has begun something.</param>
     /// <param name="restart">Knows when that is.</param>
     /// <returns>A task that ends with the program.</returns>
-    private async Task WatchAsync(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel main, LocalNode? local, Presence presence, ProgramRestart restart)
+    private async Task WatchAsync(Func<Task> stop, MainViewModel main, LocalNode? local, Presence presence, ProgramRestart restart)
     {
         try
         {
@@ -220,12 +229,40 @@ internal sealed class App : Application, IDisposable
                 await WaitForNodeAsync(restart, presence, _ending.Token);
             }
 
-            await StopAsync(desktop, main, restarts: true);
+            await stop();
         }
         catch (OperationCanceledException) when (_ending.IsCancellationRequested)
         {
             // The user has closed the program.
         }
+    }
+
+    /// <summary>Hides the window when the user closes it, or closes the program then.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="main">The master.</param>
+    /// <param name="quit">Closes the program.</param>
+    private void FollowWindow(MainWindow window, MainViewModel main, Action quit)
+    {
+        window.Closing += (_, args) =>
+        {
+            if (args.CloseReason != WindowCloseReason.WindowClosing || _ending.IsCancellationRequested)
+            {
+                return;
+            }
+
+            // The program needs its window until everything has stopped.
+            args.Cancel = true;
+            if (!main.StaysOpen)
+            {
+                quit();
+                return;
+            }
+
+            window.Hide();
+            main.ShowTrayNotice();
+        };
+        Tray.Show(this, () => Tray.Reveal(window), quit);
+        _ = Instance?.ListenAsync(() => Dispatcher.UIThread.Post(static state => Tray.Reveal((Window)state!), window));
     }
 
     /// <summary>Creates the parts of the program and shows the window.</summary>
@@ -243,34 +280,40 @@ internal sealed class App : Application, IDisposable
         var main = new MainViewModel(store, settings, themes, local, AvaloniaScheduler.Instance, library, restart);
         presence.HasDraft = () => main.Composer.HasDraft || main.IsSending || main.IsPairing;
         var window = new MainWindow { DataContext = main, Presence = presence };
-        window.WindowState = desktop.Args is [ProgramRestart.Minimized] ? WindowState.Minimized : window.WindowState;
-        desktop.MainWindow = window;
+        var mode = ProgramRestart.ReadMode(desktop.Args ?? []);
+        window.WindowState = mode == ProgramRestart.Minimized ? WindowState.Minimized : window.WindowState;
+        desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         if (OperatingSystem.IsWindows())
         {
             ShutdownHold.Attach(window, () => main.HoldsShutdown);
         }
 
+        void Quit() => _ = StopAsync(desktop, window, main, restarts: false);
         desktop.ShutdownRequested += (_, args) =>
         {
-            // While the window is still there, the user signs out or turns the computer off. On a Mac nothing tells that apart from closing the program.
-            var mayBeSystem = OperatingSystem.IsMacOS() || desktop.Windows.Count > 0;
-            if (Volatile.Read(ref _stopped) != 0 || (mayBeSystem && !_ending.IsCancellationRequested && !main.HoldsShutdown))
+            // The program closes itself in another way, so the user signs out or turns the computer off. On a Mac this may also be the menu.
+            if (Volatile.Read(ref _stopped) != 0 || (!_ending.IsCancellationRequested && !main.HoldsShutdown))
             {
-                // The system would stop turning off when a program says no. An idle AgentGrid stops its node after its window has closed.
+                // The system would stop turning off when a program says no. AgentGrid stops its node after its window has closed.
                 return;
             }
 
             // The node must stop before the process ends, so that tasks are saved.
             args.Cancel = true;
-            _ = StopAsync(desktop, main, restarts: false);
+            Quit();
         };
         desktop.Exit += (_, _) => Finish();
-        window.Show();
+        FollowWindow(window, main, Quit);
+        if (mode != ProgramRestart.Background)
+        {
+            window.Show();
+        }
+
         main.Attention.Notifier = new DesktopNotifier(window, new(store.Folder));
         _ = main.Schedule.WatchAsync(_ending.Token);
         main.Release.Source = ReleaseSource.Create(store.ReleasePath);
         _ = main.Release.WatchAsync(TimeProvider.System);
-        _ = WatchAsync(desktop, main, local, presence, restart);
+        _ = WatchAsync(() => StopAsync(desktop, window, main, restarts: true), main, local, presence, restart);
         if (Began == ProgramStart.Trial)
         {
             _proof = ProveAsync(Folder, restart, _ending.Token);

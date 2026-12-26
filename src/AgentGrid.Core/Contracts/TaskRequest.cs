@@ -33,4 +33,10 @@ internal sealed record TaskRequest(
 
     /// <summary>Gets the skills and MCP servers the user wants to be used where they exist.</summary>
     public string[] Tools { get; init; } = [];
+
+    /// <summary>Gets the task whose conversation this one goes on with, or an empty identifier.</summary>
+    public Guid PreviousId { get; init; }
+
+    /// <summary>Gets the queued task that this one carries out, or an empty identifier.</summary>
+    public Guid OrderId { get; init; }
 }

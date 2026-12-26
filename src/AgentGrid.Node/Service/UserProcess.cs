@@ -39,8 +39,8 @@ internal sealed class UserProcess : IDisposable
     /// <summary>The kind of job setting that holds the limit flags.</summary>
     private const int ExtendedLimits = 9;
 
-    /// <summary>Ends every process of the job when its last handle closes.</summary>
-    private const ulong KillOnClose = 0x2000;
+    /// <summary>Ends the processes of the job together with it. Only AgentGrid itself, which the node starts for a question, asks to stay out of the job.</summary>
+    private const ulong JobLimits = 0x2000 | 0x0800;
 
     /// <summary>The 64-bit fields in the job settings on a 64-bit system.</summary>
     private const int JobFields = 18;
@@ -310,7 +310,7 @@ internal sealed class UserProcess : IDisposable
         var job = NativeMethods.CreateJobObjectW(0, null);
         Span<ulong> settings = stackalloc ulong[JobFields];
         settings.Clear();
-        settings[FlagsField] = KillOnClose;
+        settings[FlagsField] = JobLimits;
         if (!job.IsInvalid && NativeMethods.SetInformationJobObject(job, ExtendedLimits, ref settings[0], JobFields * sizeof(ulong)))
         {
             return job;

@@ -87,7 +87,7 @@ internal sealed class HostTests
     [Test]
     internal async Task SignInEntriesAreEscaped()
     {
-        await Assert.That(SystemStartup.CreateDesktopEntry("/opt/100% $grid/AgentGrid")).Contains("Exec=\"/opt/100%% \\\\$grid/AgentGrid\"\n");
+        await Assert.That(SystemStartup.CreateDesktopEntry("/opt/100% $grid/AgentGrid")).Contains("Exec=\"/opt/100%% \\\\$grid/AgentGrid\" --background\n");
         var list = XDocument.Parse(SystemStartup.CreateAgent("/Apps/A & B/AgentGrid"));
         var values = new List<string>();
         foreach (var element in list.Descendants("string"))
@@ -96,6 +96,7 @@ internal sealed class HostTests
         }
 
         await Assert.That(values).Contains("/Apps/A & B/AgentGrid");
+        await Assert.That(values).Contains("--background");
     }
 
     /// <summary>The switches show what the operating system says and change it.</summary>
@@ -116,7 +117,7 @@ internal sealed class HostTests
         await Wait.UntilAsync(() => model.IsReady && model.Message.StartsWith(FakeStartup.Answer, StringComparison.Ordinal));
         await Assert.That(startup.OpensAtSignIn).IsFalse();
         await Assert.That(await startup.IsNodeOnAsync()).IsTrue();
-        await Assert.That(model.Message).Contains("takes over when you close AgentGrid");
+        await Assert.That(model.Message).Contains("takes over when you quit AgentGrid");
         await Assert.That(changes).IsEqualTo(1);
     }
 }

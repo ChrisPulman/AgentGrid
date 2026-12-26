@@ -5,7 +5,9 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using AgentGrid.App.Services;
+using AgentGrid.Core;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using ReactiveUI.Primitives;
@@ -51,6 +53,12 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>The folders of the host.</summary>
     private readonly NodeFolderViewModel _folders;
 
+    /// <summary>The scheduled tasks that the host starts, or <see langword="null"/> until it has told them.</summary>
+    private ScheduledTask[]? _agenda;
+
+    /// <summary>The scheduled tasks that the host got last, or <see langword="null"/>.</summary>
+    private byte[]? _shared;
+
     /// <summary>What the host says about itself.</summary>
     private NodeIdentity? _identity;
 
@@ -83,6 +91,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
             _link.Catalog.WitnessOn(sequencer).Subscribe(_ => OnCatalog()),
             _link.Status.WitnessOn(sequencer).Subscribe(status => OnStatus(status)),
             _link.Update.WitnessOn(sequencer).Subscribe(Update.ShowStatus),
+            _link.Agenda.WitnessOn(sequencer).Subscribe(OnAgenda),
             _link.Link.WitnessOn(sequencer).Subscribe(OnLink));
         _link.Start();
     }
@@ -265,6 +274,23 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>Removes the host from the grid.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Remove() => _owner.Remove(this);
+
+    /// <summary>Gives the host the tasks it starts at set times, unless it has them already.</summary>
+    /// <param name="agenda">The tasks.</param>
+    internal void Share(Agenda agenda)
+    {
+        // Without its agents, nobody knows yet who can lead here. The list of agents comes a moment after the connection.
+        if (_agenda is null || Nodes.Count == 0 || (_agenda.Length == 0 && agenda.Tasks.Length == 0 && _shared is null))
+        {
+            return;
+        }
+
+        var content = JsonSerializer.SerializeToUtf8Bytes(agenda, ControlJsonContext.Default.Agenda);
+        if (_shared is null || !_shared.AsSpan().SequenceEqual(content))
+        {
+            _shared = _link.SetAgenda(agenda) ? content : null;
+        }
+    }
 
     /// <summary>Describes the host for another host.</summary>
     /// <param name="target">The other host.</param>
@@ -489,6 +515,21 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         }
 
         return (status.Running < status.MaxAgents ? $"{agents}. Your own work still starts here." : agents, Tone.Warning);
+    }
+
+    /// <summary>Takes the scheduled tasks that the host starts.</summary>
+    /// <param name="tasks">The tasks, or <see langword="null"/> until the host has told them.</param>
+    private void OnAgenda(ScheduledTask[]? tasks)
+    {
+        var isFirst = _agenda is null;
+        _agenda = tasks;
+        if (tasks is null)
+        {
+            _shared = null;
+            return;
+        }
+
+        _owner.OnAgenda(this, tasks, isFirst);
     }
 
     /// <summary>Shows the state of the connection.</summary>

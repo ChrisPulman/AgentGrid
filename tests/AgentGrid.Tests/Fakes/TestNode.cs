@@ -27,6 +27,9 @@ internal sealed class TestNode : IAsyncDisposable
     /// <summary>The host.</summary>
     private NodeHost _host;
 
+    /// <summary>How often the node has called its user.</summary>
+    private int _calls;
+
     /// <summary>Initializes a new instance of the <see cref="TestNode"/> class.</summary>
     /// <param name="name">The host's name.</param>
     /// <param name="skills">The skills of its agent.</param>
@@ -48,6 +51,7 @@ internal sealed class TestNode : IAsyncDisposable
         Settings = new() { Name = name, Port = 0, DefaultFolder = _folder.Path, Limits = _limits, Agents = agents, Orchestrator = _options };
         Store.SaveSettings(Settings);
         _host = NodeHost.TryStart(_folder.Path, [Driver], sampler: _sampler)!;
+        _host.CallUser = () => Interlocked.Increment(ref _calls);
         Relay = new(_host.Endpoint.Port);
     }
 
@@ -72,6 +76,9 @@ internal sealed class TestNode : IAsyncDisposable
     /// <summary>Gets the host's address.</summary>
     public NodeEndpoint Endpoint => _host.Endpoint;
 
+    /// <summary>Gets how often the node has called its user.</summary>
+    public int Calls => Volatile.Read(ref _calls);
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
@@ -86,6 +93,7 @@ internal sealed class TestNode : IAsyncDisposable
     {
         await _host.DisposeAsync().ConfigureAwait(false);
         _host = NodeHost.TryStart(_folder.Path, [Driver], sampler: _sampler)!;
+        _host.CallUser = () => Interlocked.Increment(ref _calls);
         Relay.Target = _host.Endpoint.Port;
     }
 }

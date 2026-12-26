@@ -86,6 +86,12 @@ internal sealed class PeerSession(
     private MultipleDisposable Subscribe()
     {
         var subscriptions = new MultipleDisposable();
+        if (access.Role == PeerRole.Master)
+        {
+            // This comes before the runs, so that a master knows who starts what is due.
+            subscriptions.Add(node.Schedule.Changes.Subscribe(_ => SendAgenda()));
+        }
+
         if (access.Role != PeerRole.Updater)
         {
             // The list of runs comes first, so that a peer knows what it can attach to.
@@ -103,6 +109,13 @@ internal sealed class PeerSession(
 
         return subscriptions;
     }
+
+    /// <summary>Tells a master the scheduled tasks that this host starts for it.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private void SendAgenda() => sender.Send(
+        MessageKind.Agenda,
+        JsonSerializer.SerializeToUtf8Bytes(node.Schedule.List(access.Hash), ControlJsonContext.Default.ScheduledTaskArray),
+        static (buffer, bytes) => buffer.WriteRaw(bytes));
 
     /// <summary>Tells a master how far the update of this host is.</summary>
     /// <param name="status">How far it is.</param>
@@ -214,6 +227,19 @@ internal sealed class PeerSession(
             case MessageKind.StartTask:
                 {
                     node.Orchestrator.Start(node.Complete(access, ReadJson(reader.Payload, ControlJsonContext.Default.TaskRequest)), sender);
+                    break;
+                }
+
+            case MessageKind.SetAgenda:
+                {
+                    node.Schedule.Set(access.Hash, node.Complete(access, ReadJson(reader.Payload, ControlJsonContext.Default.Agenda)));
+                    break;
+                }
+
+            case MessageKind.SetQueue:
+                {
+                    var queue = ReadJson(reader.Payload, ControlJsonContext.Default.TaskQueue);
+                    node.Orchestrator.SetQueue(queue.TaskId, queue.Tasks);
                     break;
                 }
 

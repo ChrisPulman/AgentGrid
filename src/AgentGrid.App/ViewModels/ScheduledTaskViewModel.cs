@@ -4,7 +4,7 @@
 
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using AgentGrid.App.Services;
+using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.App.ViewModels;
 
@@ -47,6 +47,9 @@ internal sealed class ScheduledTaskViewModel(ScheduledTask task, string project,
             return Task.Last is { } last ? $"{next}. Last: {Format(last)}" : next;
         }
     }
+
+    /// <summary>Gets which computer starts it.</summary>
+    public string Duty { get; internal set => Set(ref field, value); } = string.Empty;
 
     /// <summary>Gets why it has not started yet, or an empty string.</summary>
     public string Problem { get; internal set => Set(ref field, value); } = string.Empty;

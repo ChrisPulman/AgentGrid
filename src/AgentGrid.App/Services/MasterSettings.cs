@@ -37,6 +37,12 @@ internal sealed record MasterSettings
     /// <summary>Gets a value indicating whether to look for new versions of this program.</summary>
     public bool FindsUpdates { get; init; } = true;
 
+    /// <summary>Gets a value indicating whether the program goes on when the user closes its window.</summary>
+    public bool StaysOpen { get; init; } = true;
+
+    /// <summary>Gets a value indicating whether the user has been told that the program goes on without its window.</summary>
+    public bool KnowsTray { get; init; }
+
     /// <summary>Gets the tasks that start at set times.</summary>
     public ScheduledTask[] Schedule { get; init; } = [];
 

@@ -2,7 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using AgentGrid.App.Services;
+using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.App.ViewModels;
 
@@ -16,5 +16,11 @@ internal interface IScheduleOwner
 
     /// <summary>Remembers the tasks.</summary>
     /// <param name="tasks">All tasks.</param>
-    void SaveSchedule(ScheduledTask[] tasks);
+    /// <param name="isChanged">Whether the user has changed them, so that the hosts have to know. Otherwise a host has told something about them.</param>
+    void SaveSchedule(ScheduledTask[] tasks, bool isChanged);
+
+    /// <summary>Finds the host that starts a task when it is due.</summary>
+    /// <param name="task">The task.</param>
+    /// <returns>The host, or <see langword="null"/> when no orchestrator can lead the task.</returns>
+    HostViewModel? FindDuty(ScheduledTask task);
 }

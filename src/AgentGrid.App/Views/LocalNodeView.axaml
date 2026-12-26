@@ -68,7 +68,8 @@
       <TextBlock Classes="title" Text="Start-up" />
       <CheckBox IsChecked="{Binding IsNodeOn}" IsEnabled="{Binding IsReady}" Content="Run the node on start-up"
                 ToolTip.Tip="The node starts with this computer and runs without AgentGrid. Windows asks for the rights of an administrator." />
-      <CheckBox IsChecked="{Binding IsAppOn}" IsEnabled="{Binding IsReady}" Content="Open AgentGrid when I sign in" />
+      <CheckBox IsChecked="{Binding IsAppOn}" IsEnabled="{Binding IsReady}" Content="Start AgentGrid in the background when I sign in"
+                ToolTip.Tip="AgentGrid starts without its window and shows up next to the clock. It opens when you start it again." />
       <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     </StackPanel>
 

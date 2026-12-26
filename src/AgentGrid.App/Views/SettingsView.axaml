@@ -20,6 +20,9 @@
             <StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Left">
               <TextBlock Classes="title" Text="Appearance" />
               <v:ThemePicker HorizontalAlignment="Left" />
+              <TextBlock Classes="title" Text="Window" Margin="0,18,0,0" />
+              <CheckBox IsChecked="{Binding StaysOpen}" Content="Keep working in the background when I close the window"
+                        ToolTip.Tip="AgentGrid stays next to the clock and tells you when a task needs you. Quit in its menu closes it." />
               <TextBlock Classes="title" Text="Updates" Margin="0,18,0,0" />
               <CheckBox IsChecked="{Binding FindsUpdates}" Content="Look for new versions of AgentGrid" />
               <StackPanel Orientation="Horizontal" Spacing="8" DataContext="{Binding Release}">
@@ -50,6 +53,13 @@
             <StackPanel Spacing="8" Width="620" HorizontalAlignment="Left" Margin="0,0,0,24">
               <TextBlock Classes="title" Text="Orchestrators" />
               <TextBlock Classes="quiet" TextWrapping="Wrap" Text="The first one leads every task. When it is lost or out of usage, the next one takes over." />
+              <Border Classes="notice" Padding="14,10" Margin="0,4,0,6">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding DutyTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Classes="quiet" TextWrapping="Wrap"
+                             Text="The computer of the first orchestrator starts scheduled tasks and goes on with unfinished and queued ones, also while this window is closed. Put the computer first that is on most of the time, and turn on “Run the node on start-up” there." />
+                </StackPanel>
+              </Border>
               <ItemsControl ItemsSource="{Binding Orchestrators}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:NodeViewModel">

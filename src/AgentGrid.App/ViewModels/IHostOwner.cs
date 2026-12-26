@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.App.Services;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Updates;
 
 namespace AgentGrid.App.ViewModels;
@@ -21,6 +22,12 @@ internal interface IHostOwner
 
     /// <summary>Handles a host that was connected.</summary>
     void OnHostOnline();
+
+    /// <summary>Handles what a host tells about the scheduled tasks it starts.</summary>
+    /// <param name="host">The host.</param>
+    /// <param name="tasks">The tasks as the host knows them.</param>
+    /// <param name="isFirst">Whether the host has just been connected.</param>
+    void OnAgenda(HostViewModel host, ScheduledTask[] tasks, bool isFirst);
 
     /// <summary>Handles a host whose disk space runs out, or is there again.</summary>
     /// <param name="host">The host.</param>

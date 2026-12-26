@@ -4,7 +4,6 @@
 
 using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
-using AgentGrid.App.Services;
 using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.App.ViewModels;
@@ -16,6 +15,9 @@ internal sealed class TaskQueueViewModel(ThreadViewModel thread, IQueueOwner own
 {
     /// <summary>Whether the user starts the next task although the last one was not completed.</summary>
     private bool _isReleased;
+
+    /// <summary>What the orchestrator of the conversation knows about the queue.</summary>
+    private (Guid HostId, Guid TaskId, Guid[] Items) _told = (Guid.Empty, Guid.Empty, []);
 
     /// <summary>Gets the tasks.</summary>
     public ObservableCollection<QueuedTaskViewModel> Items { get; } = [];
@@ -62,11 +64,71 @@ internal sealed class TaskQueueViewModel(ThreadViewModel thread, IQueueOwner own
         owner.SaveQueues();
     }
 
-    /// <summary>Notes that the next task has started.</summary>
+    /// <summary>Puts a task back into the queue.</summary>
+    /// <param name="item">The task.</param>
+    /// <param name="place">Where it was.</param>
+    internal void Return(QueuedTaskViewModel item, int place)
+    {
+        Items.Insert(Math.Min(place, Items.Count), item);
+        Show();
+        owner.SaveQueues();
+    }
+
+    /// <summary>Takes the first task out of the queue, because it has started.</summary>
     internal void OnStarted()
     {
         _isReleased = false;
         Remove(Items[0]);
+    }
+
+    /// <summary>Takes a task out of the queue, because the orchestrator has started it.</summary>
+    /// <param name="orderId">The queued task.</param>
+    /// <returns>Whether it was here.</returns>
+    internal bool TryTake(Guid orderId)
+    {
+        foreach (var item in Items)
+        {
+            if (item.Task.Id != orderId)
+            {
+                continue;
+            }
+
+            _isReleased = false;
+            _ = Items.Remove(item);
+            Show();
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Gives the whole queue to another conversation.</summary>
+    /// <param name="other">Its queue.</param>
+    internal void MoveTo(TaskQueueViewModel other)
+    {
+        foreach (var item in (QueuedTaskViewModel[])[.. Items])
+        {
+            other.Add(item.Task);
+        }
+
+        Items.Clear();
+        Show();
+    }
+
+    /// <summary>Gets what the orchestrator has to know about the queue.</summary>
+    /// <returns>The queue, or <see langword="null"/> when nothing has changed.</returns>
+    internal TaskQueue? CreateChange()
+    {
+        var tasks = new QueuedTask[Items.Count];
+        for (var index = 0; index < tasks.Length; index++)
+        {
+            tasks[index] = Items[index].Task;
+        }
+
+        var items = Array.ConvertAll(tasks, static task => task.Id);
+        var isKnown = _told.HostId == thread.HostId && _told.TaskId == thread.TaskId ? _told.Items.AsSpan().SequenceEqual(items) : items.Length == 0;
+        _told = (thread.HostId, thread.TaskId, items);
+        return isKnown ? null : new(thread.TaskId, tasks);
     }
 
     /// <summary>Moves a task one place up.</summary>

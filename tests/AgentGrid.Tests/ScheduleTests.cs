@@ -3,7 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using AgentGrid.App.Services;
+using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.Tests;
 

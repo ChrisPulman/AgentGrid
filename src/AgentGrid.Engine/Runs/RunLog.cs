@@ -200,6 +200,24 @@ internal sealed class RunLog(Guid runId) : IDisposable
         return answer.Task;
     }
 
+    /// <summary>Looks for questions that wait for an answer while nobody shows them.</summary>
+    /// <param name="known">The numbers of the questions that were found before. New ones are added.</param>
+    /// <returns>Whether there is a new one that nobody shows.</returns>
+    internal bool FindQuestions(HashSet<int> known)
+    {
+        lock (_gate)
+        {
+            var isNew = false;
+            foreach (var number in _questions.Keys)
+            {
+                isNew |= known.Add(number);
+            }
+
+            // A master that follows the run shows the question.
+            return isNew && _followers.Count == 0;
+        }
+    }
+
     /// <summary>Answers a question. An unknown or answered question changes nothing.</summary>
     /// <param name="questionId">The question.</param>
     /// <param name="answer">The answer.</param>

@@ -19,6 +19,9 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
     /// <summary>The argument for a program that takes over from one whose window was out of the way.</summary>
     internal const string Minimized = "--minimized";
 
+    /// <summary>The argument that starts the program without its window.</summary>
+    internal const string Background = "--background";
+
     /// <summary>The argument for a program without a window that starts the real one and looks after it.</summary>
     internal const string Watch = "watch";
 
@@ -55,6 +58,12 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
     /// <summary>Gets a value indicating whether another version is in the place of this program.</summary>
     public bool IsReplaced => isReplaced();
 
+    /// <summary>Reads how the program shows its window.</summary>
+    /// <param name="args">The command line.</param>
+    /// <returns>The argument, or an empty string for the usual way.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string ReadMode(string[] args) => args is [Minimized or Background] ? args[0] : string.Empty;
+
     /// <summary>Lets the service start the node first when it has just installed this version. Only the service can replace the programs again.</summary>
     /// <param name="folder">The program folder.</param>
     internal static void WaitForService(ProgramFolder folder)
@@ -66,12 +75,12 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
     }
 
     /// <summary>Starts the program that is in the place of this one now, and something that looks after it. Both outlive this one.</summary>
-    /// <param name="isMinimized">Whether its window stays out of the way.</param>
-    internal static void StartNext(bool isMinimized)
+    /// <param name="mode">How the program shows its window: an argument of the command line, or an empty string for the usual way.</param>
+    internal static void StartNext(string mode)
     {
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            using var process = TryStart(isMinimized ? [Watch, Minimized] : [Watch]);
+            using var process = TryStart(mode.Length > 0 ? [Watch, mode] : [Watch]);
             if (process is not null)
             {
                 return;
@@ -83,12 +92,12 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
 
     /// <summary>Starts the program, and starts it again when a new version crashes. Such a version counts its starts and goes back to the old one in the end.</summary>
     /// <param name="folder">The program folder.</param>
-    /// <param name="isMinimized">Whether its window stays out of the way.</param>
-    internal static void Run(ProgramFolder folder, bool isMinimized)
+    /// <param name="mode">How the program shows its window: an argument of the command line, or an empty string for the usual way.</param>
+    internal static void Run(ProgramFolder folder, string mode)
     {
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            if (!HasCrashed(folder, isMinimized))
+            if (!HasCrashed(folder, mode))
             {
                 return;
             }
@@ -173,11 +182,11 @@ internal sealed class ProgramRestart(Func<bool> isReplaced, Func<bool> canRestar
 
     /// <summary>Starts the program, and looks at it for as long as its version has to prove itself.</summary>
     /// <param name="folder">The program folder.</param>
-    /// <param name="isMinimized">Whether its window stays out of the way.</param>
+    /// <param name="mode">How the program shows its window: an argument of the command line, or an empty string for the usual way.</param>
     /// <returns>Whether it has crashed, or did not start.</returns>
-    private static bool HasCrashed(ProgramFolder folder, bool isMinimized)
+    private static bool HasCrashed(ProgramFolder folder, string mode)
     {
-        using var process = TryStart(isMinimized ? [Minimized] : []);
+        using var process = TryStart(mode.Length > 0 ? [mode] : []);
         if (process is null)
         {
             return true;
