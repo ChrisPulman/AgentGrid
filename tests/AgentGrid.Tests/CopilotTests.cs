@@ -133,7 +133,7 @@ internal sealed class CopilotTests
         using var home = new TestFolder();
         var copilot = new FakeCopilot { Quotas = quotas, Plan = plan };
         var report = await CreateDriver(copilot).CheckAccountAsync(FakeCopilot.Describe(home.Path), CancellationToken.None);
-        await Assert.That(report).IsEqualTo(new(state, resetsAt));
+        await Assert.That(report with { Usage = null }).IsEqualTo(new(state, resetsAt));
         await Assert.That(copilot.Agent.Starts).IsEquivalentTo([Serving]);
         await Assert.That(copilot.Agent.Find("models.list")).IsEmpty();
     }

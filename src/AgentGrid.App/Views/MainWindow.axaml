@@ -15,7 +15,6 @@
       <!-- Tasks -->
       <Border Classes="panel" BorderThickness="0,0,1,0">
         <DockPanel Margin="12">
-          <TextBlock DockPanel.Dock="Top" Classes="title" Text="{x:Static vm:MainViewModel.Title}" Margin="4,0,0,10" />
           <Border DockPanel.Dock="Top" Classes="notice" Margin="0,0,0,10" DataContext="{Binding Release}"
                   IsVisible="{Binding IsShown}">
             <StackPanel Spacing="8">

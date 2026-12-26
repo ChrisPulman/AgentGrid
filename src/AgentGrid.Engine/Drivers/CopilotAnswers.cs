@@ -111,7 +111,7 @@ internal sealed class CopilotAnswers
     {
         var account = Account;
         var models = Array.ConvertAll(_models, model => model.Id == ownModel ? model with { IsDefault = true } : model);
-        return new(agent.Id, agent.Kind, agent.Name, _version, string.Empty, models, account.LimitedUntil) { Account = account.State, Skills = _skills };
+        return new(agent.Id, agent.Kind, agent.Name, _version, string.Empty, models, account.LimitedUntil) { Account = account.State, Usage = account.Usage ?? [], Skills = _skills };
     }
 
     /// <summary>Reads the models that the account can use.</summary>

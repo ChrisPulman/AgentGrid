@@ -11,8 +11,8 @@ namespace AgentGrid.Tests;
 /// <summary>Tests the wire format.</summary>
 internal sealed class WireTests
 {
-    /// <summary>The bytes that a catalog with one agent without models has more than in the last version: two empty texts.</summary>
-    private const int NewCatalogBytes = 2;
+    /// <summary>The bytes that a catalog with one agent without models has more than in the last version: two empty texts and an empty list.</summary>
+    private const int NewCatalogBytes = 3;
 
     /// <summary>The bytes for an unknown disk, which hosts before version 0.4 do not send.</summary>
     private const int NewDiskBytes = 17;
@@ -72,6 +72,7 @@ internal sealed class WireTests
             Account = AccountState.NoCredits,
             NewVersion = "2",
             UpdateCommand = "npm install -g codex",
+            Usage = [new("Weekly", 1, 1, IsForAll: true), new("Model", UsageWindow.Full, 0, IsForAll: false)],
         };
 
         var received = WireCodec.ReadRequest(Encode(request, WireCodec.WriteRequest));
@@ -86,7 +87,8 @@ internal sealed class WireTests
         await Assert.That(runs[1].Project!.Folders).IsEquivalentTo(project.Folders);
         await Assert.That(runs[1] with { Project = null }).IsEqualTo(runs[0]);
         var copy = WireCodec.ReadCatalog(Encode(new[] { agent }, WireCodec.WriteCatalog))[0];
-        await Assert.That(copy).IsEqualTo(agent with { Models = copy.Models, Skills = copy.Skills, Servers = copy.Servers });
+        await Assert.That(copy).IsEqualTo(agent with { Models = copy.Models, Skills = copy.Skills, Servers = copy.Servers, Usage = copy.Usage });
+        await Assert.That(copy.Usage).IsEquivalentTo(agent.Usage);
         await Assert.That(copy.Skills).IsEquivalentTo(agent.Skills);
         await Assert.That(copy.Servers).IsEquivalentTo(agent.Servers);
         await Assert.That(copy.Models[0]).IsEqualTo(agent.Models[0] with { Efforts = copy.Models[0].Efforts });
@@ -104,6 +106,7 @@ internal sealed class WireTests
         var catalog = Encode(new[] { new AgentInstallation("i", AgentKind.Codex, "Codex", "1", string.Empty, [], default) }, WireCodec.WriteCatalog);
         await Assert.That(WireCodec.ReadCatalog(catalog.AsSpan(0, catalog.Length - NewCatalogBytes - 1))[0].Account).IsEqualTo(AccountState.Unknown);
         await Assert.That(WireCodec.ReadCatalog(catalog.AsSpan(0, catalog.Length - NewCatalogBytes))[0].NewVersion).IsEmpty();
+        await Assert.That(WireCodec.ReadCatalog(catalog.AsSpan(0, catalog.Length - 1))[0].Usage).IsEmpty();
         var runs = Encode(new[] { new RunSummary(Guid.NewGuid(), IsTask: true, Guid.NewGuid(), 1, RunPhase.Running, "go") }, WireCodec.WriteRuns);
         await Assert.That(WireCodec.ReadRuns(runs.AsSpan(0, runs.Length - NewRunBytes))[0].Project).IsNull();
     }

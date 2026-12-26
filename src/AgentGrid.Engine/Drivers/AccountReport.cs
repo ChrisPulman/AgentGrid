@@ -13,6 +13,9 @@ namespace AgentGrid.Engine.Drivers;
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct AccountReport(AccountState State, long ResetsAt)
 {
+    /// <summary>Gets how much of the limits is used, or null when the agent did not say it.</summary>
+    public UsageWindow[]? Usage { get; init; }
+
     /// <summary>Gets a value indicating whether the account cannot work now.</summary>
     public bool IsEmpty => State is AccountState.UsedUp or AccountState.UsedUpForNow or AccountState.NoCredits;
 

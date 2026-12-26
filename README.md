@@ -122,7 +122,11 @@ An empty battery in front of an agent means that its account has no usage left. 
 | Orange | A usage limit is reached. AgentGrid uses the agent again after the reset. When the provider does not say when that is, AgentGrid tries again after 15 minutes. |
 | Red | The credits are used up, or a spend limit is reached. Top up the account with its provider. AgentGrid tries again once a day. |
 
-AgentGrid asks Codex and GitHub Copilot about their accounts when it starts and every ten minutes, without sending a prompt. The other agents say it only during a task, so they look ready until a task was refused. A plan that allows usage beyond its credits does not count as used up.
+The ring beside an agent shows how much of its limit is used. A full ring means that nothing is left. It turns orange at 75 % and red at 90 %. Point at it to see every limit, what is left of it and when it starts again. With several limits, the ring shows the one that is used most, without those for a single model.
+
+An empty gray ring means that the usage is not known. Claude Code with a subscription, Codex and GitHub Copilot report it. The other agents do not, and neither does a computer with an older AgentGrid.
+
+AgentGrid asks these three about their accounts when it starts and every ten minutes, without sending a prompt, so the ring can lag behind a running task. Only Codex and GitHub Copilot also say this way whether the account can still work. The others say it only during a task, so they look ready until a task was refused. A plan that allows usage beyond its credits does not count as used up.
 
 After a top-up, select the agent and choose **Use again**. AgentGrid then uses it at once, even when its provider needs some minutes to notice the top-up.
 
@@ -164,7 +168,7 @@ agentgrid-node agent install claude
 
 ### General
 
-The theme, the version and the folder with AgentGrid's files. **Look for new versions of AgentGrid** checks GitHub after the start and every six hours, and **Check now** does it at once. **Keep the other computers up to date** brings this version to every computer with an older one, see [Updates](#updates).
+The theme, the version, the folder with AgentGrid's files, and links to the project, its author and this documentation. **Look for new versions of AgentGrid** checks GitHub after the start and every six hours, and **Check now** does it at once. **Keep the other computers up to date** brings this version to every computer with an older one, see [Updates](#updates).
 
 ### Orchestrators
 

@@ -16,6 +16,9 @@ internal static class ClaudeRequests
     /// <summary>The identifier of the question for the settings in use.</summary>
     internal const string SettingsId = "agentgrid-settings";
 
+    /// <summary>The identifier of the question about the usage.</summary>
+    internal const string UsageId = "agentgrid-usage";
+
     /// <summary>The identifier of the choice of a model.</summary>
     private const string ModelId = "agentgrid-model";
 
@@ -46,6 +49,19 @@ internal static class ClaudeRequests
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static Task AskSettingsAsync(AgentProcess process, CancellationToken cancellationToken) =>
         SendAsync(process, SettingsId, "get_settings", string.Empty, static (_, _) => { }, cancellationToken);
+
+    /// <summary>Asks how much of the limits of the account is used. It costs no usage. Without the flag, Claude also goes through the saved conversations to give advice.</summary>
+    /// <param name="process">The agent.</param>
+    /// <param name="cancellationToken">Stops the attempt.</param>
+    /// <returns>A task that ends when the question is sent.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Task AskUsageAsync(AgentProcess process, CancellationToken cancellationToken) => SendAsync(
+        process,
+        UsageId,
+        "get_usage",
+        string.Empty,
+        static (writer, _) => writer.WriteBoolean("skip_behaviors", true),
+        cancellationToken);
 
     /// <summary>Chooses a model for this process only. The other request that does this sends a prompt to the model, which costs usage.</summary>
     /// <param name="process">The agent.</param>

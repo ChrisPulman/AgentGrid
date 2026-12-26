@@ -2,7 +2,6 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -20,6 +19,9 @@ internal readonly record struct CopilotQuota(bool IsKnown, bool IsEmpty, long Re
     /// <summary>The plan that counts conversations. All others count credits or premium requests.</summary>
     private const string FreePlan = "free";
 
+    /// <summary>Gets the used part from 0 to 100, or null when Copilot does not say it or has no limit.</summary>
+    public int? Percent { get; private init; }
+
     /// <summary>Reads one kind of usage.</summary>
     /// <param name="quota">What Copilot says about it.</param>
     /// <returns>What is left.</returns>
@@ -32,13 +34,9 @@ internal readonly record struct CopilotQuota(bool IsKnown, bool IsEmpty, long Re
 
         var isUsed = IsUsed(quota);
         var goesOn = IsTrue(quota["isUnlimitedEntitlement"u8]) || IsTrue(quota["overageAllowedWithExhaustedQuota"u8]) || IsTrue(quota["usageAllowedWithExhaustedQuota"u8]);
-        if (isUsed is null && !goesOn)
-        {
-            return default;
-        }
-
-        var hasTime = DateTimeOffset.TryParse(quota["resetDate"u8].GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var reset);
-        return new(IsKnown: true, isUsed is true && !goesOn, hasTime ? reset.ToUnixTimeSeconds() : 0);
+        return isUsed is null && !goesOn
+            ? default
+            : new(IsKnown: true, isUsed is true && !goesOn, UsageReader.ReadTime(quota["resetDate"u8])) { Percent = ReadPercent(quota) };
     }
 
     /// <summary>Decides whether an account can work.</summary>
@@ -48,19 +46,19 @@ internal readonly record struct CopilotQuota(bool IsKnown, bool IsEmpty, long Re
     /// <returns>The state of the account.</returns>
     internal static AccountReport Judge(in CopilotQuota credits, in CopilotQuota chat, string plan)
     {
-        var quota = plan == FreePlan || !credits.IsKnown ? chat : credits;
+        var isChat = plan == FreePlan || !credits.IsKnown;
+        var quota = isChat ? chat : credits;
         var isDoubtful = plan.Length == 0 && credits.IsKnown && chat.IsKnown && credits.IsEmpty != chat.IsEmpty;
-        if (!quota.IsKnown || isDoubtful)
-        {
-            return default;
-        }
+        return !quota.IsKnown || isDoubtful ? default : quota.Report(isChat ? "Monthly · chat" : "Monthly · credits");
+    }
 
-        if (!quota.IsEmpty)
-        {
-            return new(AccountState.Ready, 0);
-        }
-
-        return new(quota.ResetsAt > 0 ? AccountState.UsedUp : AccountState.NoCredits, quota.ResetsAt);
+    /// <summary>Reads the used part.</summary>
+    /// <param name="quota">What Copilot says about it.</param>
+    /// <returns>The part from 0 to 100, or null when Copilot does not say it or has no limit.</returns>
+    private static int? ReadPercent(JsonCursor quota)
+    {
+        var rest = quota["remainingPercentage"u8];
+        return rest.Token == JsonTokenType.Number && !IsTrue(quota["isUnlimitedEntitlement"u8]) ? UsageReader.Round(UsageWindow.Full - rest.GetDouble()) : null;
     }
 
     /// <summary>Checks whether nothing is left. Newer versions say it in one word. The rest of the percentage can be less than one.</summary>
@@ -82,4 +80,18 @@ internal readonly record struct CopilotQuota(bool IsKnown, bool IsEmpty, long Re
     /// <returns>Whether it is true.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsTrue(JsonCursor value) => value.Token == JsonTokenType.True;
+
+    /// <summary>Tells what this usage means for the account.</summary>
+    /// <param name="name">The name of the limit.</param>
+    /// <returns>The state of the account.</returns>
+    private AccountReport Report(string name)
+    {
+        UsageWindow[]? usage = Percent is { } percent ? [new(name, percent, ResetsAt, IsForAll: true)] : null;
+        if (!IsEmpty)
+        {
+            return new(AccountState.Ready, 0) { Usage = usage };
+        }
+
+        return new(ResetsAt > 0 ? AccountState.UsedUp : AccountState.NoCredits, ResetsAt) { Usage = usage };
+    }
 }

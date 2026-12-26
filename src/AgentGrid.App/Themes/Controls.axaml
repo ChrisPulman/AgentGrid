@@ -75,6 +75,25 @@
     <Setter Property="Opacity" Value="1" />
   </Style>
 
+  <Style Selector="HyperlinkButton.about">
+    <Setter Property="Padding" Value="0,2" />
+  </Style>
+
+  <Style Selector="Ellipse.usage">
+    <Setter Property="Stroke" Value="{DynamicResource LineBrush}" />
+    <Setter Property="StrokeThickness" Value="3" />
+  </Style>
+  <Style Selector="Arc.usage">
+    <Setter Property="Stroke" Value="{DynamicResource BusyBrush}" />
+    <Setter Property="StrokeThickness" Value="3" />
+  </Style>
+  <Style Selector="Arc.usage.high">
+    <Setter Property="Stroke" Value="{DynamicResource WarningBrush}" />
+  </Style>
+  <Style Selector="Arc.usage.full">
+    <Setter Property="Stroke" Value="{DynamicResource BadBrush}" />
+  </Style>
+
   <Style Selector="PathIcon.used">
     <Setter Property="Width" Value="17" />
     <Setter Property="Height" Value="12" />

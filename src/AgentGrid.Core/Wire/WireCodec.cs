@@ -157,6 +157,11 @@ internal static class WireCodec
         {
             WriteDetails(buffer, item);
         }
+
+        foreach (var item in value)
+        {
+            WriteUsage(buffer, item.Usage);
+        }
     }
 
     /// <summary>Reads installed agents.</summary>
@@ -191,6 +196,11 @@ internal static class WireCodec
         for (var index = 0; index < items.Length && reader.HasMore; index++)
         {
             items[index] = ReadDetails(ref reader, items[index]);
+        }
+
+        for (var index = 0; index < items.Length && reader.HasMore; index++)
+        {
+            items[index] = items[index] with { Usage = ReadUsage(ref reader) };
         }
 
         return items;
@@ -536,6 +546,35 @@ internal static class WireCodec
         }
 
         return value with { NewVersion = version, UpdateCommand = command };
+    }
+
+    /// <summary>Writes how much of the limits of an account is used.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The limits.</param>
+    private static void WriteUsage(FrameBuffer buffer, UsageWindow[] value)
+    {
+        buffer.WriteCount(value.Length);
+        foreach (var window in value)
+        {
+            buffer.WriteString(window.Name);
+            buffer.WriteCount(window.Percent);
+            buffer.WriteInt64(window.ResetsAt);
+            buffer.WriteBoolean(window.IsForAll);
+        }
+    }
+
+    /// <summary>Reads how much of the limits of an account is used.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <returns>The limits.</returns>
+    private static UsageWindow[] ReadUsage(ref WireReader reader)
+    {
+        var windows = new UsageWindow[reader.ReadCount()];
+        for (var index = 0; index < windows.Length; index++)
+        {
+            windows[index] = new(reader.ReadString(), Math.Min(reader.ReadNumber(), UsageWindow.Full), reader.ReadInt64(), reader.ReadBoolean());
+        }
+
+        return windows;
     }
 
     /// <summary>Writes a model.</summary>

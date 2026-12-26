@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.UsageRing"
+             x:ClassModifier="internal"
+             x:DataType="vm:UsageViewModel"
+             IsVisible="{Binding IsShown}">
+  <Panel Background="Transparent" Width="18" Height="18" ToolTip.Tip="{Binding Details}" AutomationProperties.Name="{Binding Details}">
+    <Ellipse Classes="usage" />
+    <Arc Classes="usage" Classes.high="{Binding IsHigh}" Classes.full="{Binding IsVeryHigh}" StartAngle="-90" SweepAngle="{Binding Angle}" IsVisible="{Binding IsKnown}" />
+  </Panel>
+</UserControl>

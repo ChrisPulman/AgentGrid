@@ -124,7 +124,10 @@ internal sealed class NodeViewModel : ViewModel
     public bool CanUseAgain => IsUsedUp && _agent.Account != AccountState.Unknown;
 
     /// <summary>Gets the name and the state, for a screen reader.</summary>
-    public string Label => $"{Name}, {Summary}";
+    public string Label => Usage is { IsShown: true, IsKnown: true } ? $"{Name}, {Summary}, {Usage.Percent}% used" : $"{Name}, {Summary}";
+
+    /// <summary>Gets how much of its limits the account has used.</summary>
+    public UsageViewModel Usage { get; } = new();
 
     /// <summary>Gets what the user can do about an account that is used up, or an empty string.</summary>
     public string UsageAdvice { get; private set => Set(ref field, value); } = string.Empty;
@@ -298,6 +301,7 @@ internal sealed class NodeViewModel : ViewModel
             { Account: AccountState.UsedUpForNow } => ($"No usage left, next try {until}", Tone.Warning),
             _ => ($"No usage left until {until}", Tone.Warning),
         };
+        Usage.Update(_agent, isOnline, now);
         IsUsedUp = isOnline && _agent.IsUsable && !_agent.IsAvailable(now);
         IsRefilling = IsUsedUp && _agent.Account != AccountState.NoCredits;
         UsageAdvice = _agent.Account switch

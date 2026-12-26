@@ -72,8 +72,11 @@ internal sealed class CodexProbe(AgentProcess process, string folder = "")
     /// <summary>The names of the MCP servers.</summary>
     private string[] _servers = [];
 
+    /// <summary>How much of the limits is used, or null when Codex did not say it.</summary>
+    private UsageWindow[]? _usage;
+
     /// <summary>Gets the state of the account.</summary>
-    public AccountReport Account => new(_limit.State, _limit.LimitedUntil == default ? 0 : _limit.LimitedUntil.ToUnixTimeSeconds());
+    public AccountReport Account => new(_limit.State, _limit.LimitedUntil == default ? 0 : _limit.LimitedUntil.ToUnixTimeSeconds()) { Usage = _usage };
 
     /// <summary>Sends questions and collects the answers. An older agent answers some with an error, which is fine.</summary>
     /// <param name="questions">The questions.</param>
@@ -116,7 +119,7 @@ internal sealed class CodexProbe(AgentProcess process, string folder = "")
     /// <param name="version">The version.</param>
     /// <returns>The description.</returns>
     internal AgentInstallation Describe(AgentSpec agent, string version) =>
-        new(agent.Id, agent.Kind, agent.Name, version, _problem, ListModels(), _limit.LimitedUntil) { Account = _limit.State, Skills = _skills, Servers = _servers };
+        new(agent.Id, agent.Kind, agent.Name, version, _problem, ListModels(), _limit.LimitedUntil) { Account = _limit.State, Usage = _usage ?? [], Skills = _skills, Servers = _servers };
 
     /// <summary>Finds the model and the effort that Codex uses by itself. A model from the settings of the owner need not be in the list.</summary>
     /// <param name="id">The model of the run, or an empty string for Codex's own.</param>
@@ -227,6 +230,7 @@ internal sealed class CodexProbe(AgentProcess process, string folder = "")
                 {
                     // An account that is not a subscription has no limits to read. That is fine.
                     _limit.ReadCodex(result["rateLimits"u8]);
+                    _usage = UsageReader.ReadCodex(result["rateLimits"u8]);
                     _limit.ReadCodexPermission(result["ordinaryUsageAllowed"u8]);
                     break;
                 }

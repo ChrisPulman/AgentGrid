@@ -57,7 +57,17 @@ internal sealed class ClaudeProbe(AgentProcess process)
         var skills = ToolLists.ReadSkills(Answer["commands"u8]);
         var models = ReadModels(Answer["models"u8]);
         var isComplete = await AddDetailsAsync(models, cancellationToken).ConfigureAwait(false);
-        return new(agent.Id, agent.Kind, agent.Name, version, problem, models, default) { Skills = skills, IsPartial = !isComplete };
+        var usage = isComplete && problem.Length == 0 ? await AskUsageAsync(cancellationToken).ConfigureAwait(false) : null;
+        return new(agent.Id, agent.Kind, agent.Name, version, problem, models, default) { Skills = skills, IsPartial = !isComplete, Usage = usage ?? [] };
+    }
+
+    /// <summary>Starts the agent only to ask how much of the limits of the account is used.</summary>
+    /// <param name="cancellationToken">Stops the attempt.</param>
+    /// <returns>The limits, or null when the agent does not say them.</returns>
+    internal async Task<UsageWindow[]?> ReadUsageAsync(CancellationToken cancellationToken)
+    {
+        await ClaudeRequests.InitializeAsync(process, string.Empty, cancellationToken).ConfigureAwait(false);
+        return await WaitAsync(ClaudeRequests.InitializeId, cancellationToken).ConfigureAwait(false) ? await AskUsageAsync(cancellationToken).ConfigureAwait(false) : null;
     }
 
     /// <summary>Reads the models.</summary>
@@ -126,6 +136,26 @@ internal sealed class ClaudeProbe(AgentProcess process)
         }
 
         return true;
+    }
+
+    /// <summary>Asks how much of the limits of the account is used.</summary>
+    /// <param name="cancellationToken">Stops the attempt.</param>
+    /// <returns>The limits, or null when the agent does not say them.</returns>
+    private async Task<UsageWindow[]?> AskUsageAsync(CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(DetailPatience);
+        try
+        {
+            await ClaudeRequests.AskUsageAsync(process, deadline.Token).ConfigureAwait(false);
+            return await WaitAsync(ClaudeRequests.UsageId, deadline.Token).ConfigureAwait(false) ? UsageReader.ReadClaude(Answer["rate_limits"u8]) : null;
+        }
+        catch (Exception exception) when (exception is IOException || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // The usage is only for the user to see, so the agent can work without it.
+            System.Diagnostics.Debug.WriteLine(exception.Message);
+            return null;
+        }
     }
 
     /// <summary>Asks for the settings a model gets.</summary>

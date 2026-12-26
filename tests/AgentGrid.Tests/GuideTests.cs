@@ -52,6 +52,9 @@ internal sealed class GuideTests
     /// <summary>The leader and the three sub-tasks of the sample.</summary>
     private const int Lanes = 4;
 
+    /// <summary>The page of the author.</summary>
+    private const string Author = "https://github.com/ChrisPulman";
+
     /// <summary>The page with the orchestrators.</summary>
     private const int OrchestratorPage = 1;
 
@@ -107,8 +110,11 @@ internal sealed class GuideTests
         await using var grid = new GuideGrid();
         var (settings, window) = (grid.Main.Settings, grid.Window);
         await grid.ReadyAsync();
-        settings.Page = OrchestratorPage;
         settings.Open();
+        await Pictures.SaveAsync(window, "guide-general");
+        string[] links = [.. FindLinks(window)];
+        await Assert.That(links).IsEquivalentTo([Author, $"{Author}/AgentGrid", $"{Author}/AgentGrid#readme"]);
+        settings.Page = OrchestratorPage;
         (window.MinHeight, window.Height) = (0, PageWindow);
         await Pictures.SaveAsync(window, "guide-orchestrators");
         window.Height = StepWindow;
@@ -171,13 +177,31 @@ internal sealed class GuideTests
         window.Close();
     });
 
+    /// <summary>Finds the addresses that the settings link to.</summary>
+    /// <param name="window">The window.</param>
+    /// <returns>The addresses.</returns>
+    private static IEnumerable<string> FindLinks(MainWindow window)
+    {
+        foreach (var item in window.GetVisualDescendants())
+        {
+            if (item is HyperlinkButton { IsEffectivelyVisible: true } link)
+            {
+                yield return link.NavigateUri!.OriginalString;
+            }
+        }
+    }
+
     /// <summary>Uses up the account of an agent.</summary>
     /// <param name="node">The agent.</param>
     /// <param name="state">Why it is used up.</param>
     /// <param name="until">When it has usage again.</param>
     private static void Spend(NodeViewModel node, AccountState state, DateTimeOffset until)
     {
-        node.Update(new(node.InstallationId, AgentKind.Codex, node.Name, "2.1", string.Empty, [], until) { Account = state });
+        node.Update(new(node.InstallationId, AgentKind.Codex, node.Name, "2.1", string.Empty, [], until)
+        {
+            Account = state,
+            Usage = [new("Weekly", UsageWindow.Full, until.ToUnixTimeSeconds(), IsForAll: true)],
+        });
         node.ShowState(isOnline: true);
     }
 

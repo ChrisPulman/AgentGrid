@@ -85,6 +85,18 @@ internal sealed class GuideDriver(AgentKind kind, Task release) : IAgentDriver
         Nothing is committed yet. Look at the changes in the Project tab.
         """;
 
+    /// <summary>The used percent of Claude's limit for some hours.</summary>
+    private const int ClaudeSession = 20;
+
+    /// <summary>The used percent of Claude's limit for a week.</summary>
+    private const int ClaudeWeek = 65;
+
+    /// <summary>The used percent of the limit of Codex.</summary>
+    private const int CodexWeek = 30;
+
+    /// <summary>The used percent of the limit of Copilot.</summary>
+    private const int CopilotMonth = 82;
+
     /// <inheritdoc/>
     public AgentKind Kind => kind;
 
@@ -94,6 +106,8 @@ internal sealed class GuideDriver(AgentKind kind, Task release) : IAgentDriver
     /// <inheritdoc/>
     public Task<AgentInstallation> ProbeAsync(AgentSpec agent, CancellationToken cancellationToken)
     {
+        var soon = TimeProvider.System.GetUtcNow().AddHours(1).ToUnixTimeSeconds();
+        var later = TimeProvider.System.GetUtcNow().AddDays(1).ToUnixTimeSeconds();
         string[] efforts = ["low", "medium", "high", "xhigh", "max"];
         ModelInfo[] models =
         [
@@ -106,6 +120,12 @@ internal sealed class GuideDriver(AgentKind kind, Task release) : IAgentDriver
         {
             Skills = [new("code-review", "Reviews a change"), new("release-notes", "Writes release notes")],
             Servers = ["github"],
+            Usage = kind switch
+            {
+                AgentKind.Claude => [new("5 hours", ClaudeSession, soon, IsForAll: true), new("Weekly · all models", ClaudeWeek, later, IsForAll: true)],
+                AgentKind.Codex => [new("Weekly", CodexWeek, later, IsForAll: true)],
+                _ => [new("Monthly · credits", CopilotMonth, later, IsForAll: true)],
+            },
         });
     }
 

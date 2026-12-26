@@ -63,7 +63,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
         {
             // What Copilot has said about its account is right, even when it could not list its models.
             var found = await ProbeAsync(new(process, new(PermissionLevel.ReadOnly, folder), null), agent, folder, cancellationToken).ConfigureAwait(false);
-            return found with { Account = answers.Account.State, LimitedUntil = answers.Account.LimitedUntil };
+            return found with { Account = answers.Account.State, LimitedUntil = answers.Account.LimitedUntil, Usage = answers.Account.Usage ?? [] };
         }
         catch (AuthenticationException exception)
         {

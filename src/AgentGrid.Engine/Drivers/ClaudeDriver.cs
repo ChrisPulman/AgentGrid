@@ -60,6 +60,13 @@ internal sealed class ClaudeDriver(Func<AgentSpec, string, IEnumerable<string>, 
     }
 
     /// <inheritdoc/>
+    public async Task<AccountReport> CheckAccountAsync(AgentSpec agent, CancellationToken cancellationToken)
+    {
+        await using var process = _start(agent, Path.GetTempPath(), _probing);
+        return new(AccountState.Unknown, 0) { Usage = await new ClaudeProbe(process).ReadUsageAsync(cancellationToken).ConfigureAwait(false) };
+    }
+
+    /// <inheritdoc/>
     public async Task<RunOutcome> RunAsync(AgentSpec agent, RunRequest request, IRunSink sink, CancellationToken cancellationToken)
     {
         var variables = new Dictionary<string, string>(agent.Environment);

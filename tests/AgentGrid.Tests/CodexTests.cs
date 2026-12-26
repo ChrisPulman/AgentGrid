@@ -145,7 +145,8 @@ internal sealed class CodexTests
 
         var check = new ScriptedAgent(script.Answer);
         var report = await new CodexDriver(check.Start).CheckAccountAsync(_agent, CancellationToken.None);
-        await Assert.That(report).IsEqualTo(new(state, resetsAt));
+        await Assert.That(report with { Usage = null }).IsEqualTo(new(state, resetsAt));
+        await Assert.That(found.Usage).IsEquivalentTo(report.Usage!);
         var calls = Array.ConvertAll(check.Received.ToArray(), static message => message.GetProperty("method").GetString());
         await Assert.That(string.Join(' ', calls)).IsEqualTo("initialize initialized account/rateLimits/read");
     }

@@ -34,6 +34,9 @@ internal sealed class ClaudeAnswers(string own, ModelInfo[] models)
     /// <summary>Gets the number of questions about the settings so far.</summary>
     public int Questions { get; private set; }
 
+    /// <summary>Gets the answer to the question about the usage.</summary>
+    public string Usage { get; init; } = """{"type":"control_response","response":{"subtype":"error","request_id":"ID","error":"Unsupported control request subtype: get_usage"}}""";
+
     /// <summary>Reads models from a table with the columns id, exact name, name, description, efforts, own effort and Ultracode.</summary>
     /// <param name="table">The table, with a line for each model.</param>
     /// <returns>The models.</returns>
@@ -61,6 +64,7 @@ internal sealed class ClaudeAnswers(string own, ModelInfo[] models)
             "initialize" => [Reply(id, new { commands = Array.Empty<string>(), models = Array.ConvertAll(models, Describe), account = new { tokenSource = TokenSource } })],
             "apply_flag_settings" => Choose(id, request.GetProperty("settings").GetProperty("model").GetString()!),
             "get_settings" => Ask(id),
+            "get_usage" => [Usage.Replace("ID", id, StringComparison.Ordinal)],
             _ => [],
         };
     }

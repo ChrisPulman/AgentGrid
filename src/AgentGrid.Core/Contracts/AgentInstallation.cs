@@ -33,6 +33,9 @@ internal sealed record AgentInstallation(
     /// <summary>Gets the names of the MCP servers the agent can use.</summary>
     public string[] Servers { get; init; } = [];
 
+    /// <summary>Gets how much of the limits of the account is used, or an empty list when nobody knows.</summary>
+    public UsageWindow[] Usage { get; init; } = [];
+
     /// <summary>Gets a newer version of the agent, or an empty string when there is none or nobody knows.</summary>
     public string NewVersion { get; init; } = string.Empty;
 

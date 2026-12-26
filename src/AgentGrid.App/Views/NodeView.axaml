@@ -9,6 +9,7 @@
           Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Settings.Show}" CommandParameter="{Binding}"
           AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Summary}">
     <DockPanel>
+      <v:UsageRing DockPanel.Dock="Right" DataContext="{Binding Usage}" VerticalAlignment="Center" Margin="10,0,0,0" />
       <Border DockPanel.Dock="Right" Classes="rank" IsVisible="{Binding IsOrchestrator}" Margin="8,0,0,0" ToolTip.Tip="Orchestrator order">
         <TextBlock Text="{Binding RankText}" />
       </Border>

@@ -51,6 +51,9 @@ internal sealed class AgentCatalog(
     /// <summary>The newer versions of the agents. The lock of the published list guards them.</summary>
     private readonly Dictionary<string, AgentUpdate> _updates = [];
 
+    /// <summary>How much of the limits of each account is used.</summary>
+    private readonly Dictionary<string, UsageWindow[]> _usage = [];
+
     /// <summary>When the programs of the agents were changed.</summary>
     private readonly Dictionary<string, DateTime> _changes = [];
 
@@ -306,6 +309,21 @@ internal sealed class AgentCatalog(
         return [.. names];
     }
 
+    /// <summary>Remembers how much of the limits of an account is used.</summary>
+    /// <param name="id">The agent.</param>
+    /// <param name="usage">The limits, or null when the agent did not say them.</param>
+    /// <returns>Whether that is news.</returns>
+    private bool KeepUsage(string id, UsageWindow[]? usage)
+    {
+        if (usage is null || usage.AsSpan().SequenceEqual(_usage.GetValueOrDefault(id, [])))
+        {
+            return false;
+        }
+
+        _usage[id] = usage;
+        return true;
+    }
+
     /// <summary>Publishes the agents with the state of their accounts.</summary>
     /// <param name="found">The agents of a new search, or <see langword="null"/> to keep the last ones.</param>
     private void Publish(AgentInstallation[]? found)
@@ -326,6 +344,7 @@ internal sealed class AgentCatalog(
                 {
                     Account = limit.State,
                     LimitedUntil = limit.Until,
+                    Usage = _usage.GetValueOrDefault(agent.Id, []),
                     Servers = MergeServers(agent),
                     NewVersion = update.Version,
                     UpdateCommand = update.Command,
@@ -378,7 +397,8 @@ internal sealed class AgentCatalog(
             var report = await driver.CheckAccountAsync(agent, deadline.Token).ConfigureAwait(false);
             lock (_publishing)
             {
-                if (_accounts.Note(agent.Id, agent.Kind, report))
+                var hasNewUsage = KeepUsage(agent.Id, report.Usage);
+                if (_accounts.Note(agent.Id, agent.Kind, report) || hasNewUsage)
                 {
                     Publish(null);
                 }
@@ -443,6 +463,7 @@ internal sealed class AgentCatalog(
                 return;
             }
 
+            _ = KeepUsage(agent.Id, result.Usage.Length > 0 ? result.Usage : null);
             results[index] = result.IsPartial ? result with { Models = KeepDetails(result.Models, results[index].Models) } : result;
             Publish(results);
         }
