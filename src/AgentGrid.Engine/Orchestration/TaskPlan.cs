@@ -7,4 +7,5 @@ namespace AgentGrid.Engine.Orchestration;
 /// <summary>Is the work an orchestrator hands out.</summary>
 /// <param name="Tasks">The sub-tasks.</param>
 /// <param name="Questions">What only the user can decide.</param>
-internal sealed record TaskPlan(PlannedTask[]? Tasks, PlannedQuestion[]? Questions = null);
+/// <param name="Stop">The sub-tasks that are not needed any more.</param>
+internal sealed record TaskPlan(PlannedTask[]? Tasks, PlannedQuestion[]? Questions = null, string[]? Stop = null);

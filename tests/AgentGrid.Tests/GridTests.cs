@@ -38,7 +38,7 @@ internal sealed class GridTests
             ```
             """;
 
-        var problem = PlanParser.Read(Answer, state, out var tasks, out _);
+        var problem = PlanParser.Read(Answer, state, out var tasks, out _, out _);
 
         await Assert.That(problem).IsEmpty();
         await Assert.That(tasks!.Count).IsEqualTo(state.Request.Workers.Length + 1);
@@ -58,7 +58,7 @@ internal sealed class GridTests
     [Arguments("```agentgrid\n{\"tasks\":[{\"id\":\"a\"}]}\n```", true)]
     internal async Task UnusablePlanIsExplained(string answer, bool hasProblem)
     {
-        var problem = PlanParser.Read(answer, CreateState(), out var tasks, out _);
+        var problem = PlanParser.Read(answer, CreateState(), out var tasks, out _, out _);
 
         await Assert.That(problem.Length > 0).IsEqualTo(hasProblem);
         await Assert.That(tasks).IsNull();

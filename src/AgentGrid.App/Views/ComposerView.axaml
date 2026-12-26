@@ -1,18 +1,50 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
              xmlns:vm="using:AgentGrid.App.ViewModels"
              x:Class="AgentGrid.App.Views.ComposerView"
              x:ClassModifier="internal"
              x:DataType="vm:MainViewModel">
   <StackPanel Spacing="6">
     <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <Border Classes="box" Padding="12,8" IsVisible="{Binding Selected.Queue.HasItems, FallbackValue=False}">
+      <StackPanel DataContext="{Binding Selected.Queue}" Spacing="4">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="small" Content="Start next" Command="{Binding Release}" IsVisible="{Binding IsHeld}" />
+          <TextBlock Classes="quiet" Text="{Binding Text}" VerticalAlignment="Center" />
+        </DockPanel>
+        <ScrollViewer MaxHeight="130">
+          <ItemsControl ItemsSource="{Binding Items}" AutomationProperties.Name="Queue">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:QueuedTaskViewModel">
+                <DockPanel Margin="0,2">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" Margin="10,0,0,0">
+                    <Button Classes="small" Content="Steer" Command="{Binding Steer}" IsVisible="{Binding CanSteer}" ToolTip.Tip="Give this to the running task now"
+                            IsEnabled="{Binding $parent[ItemsControl].((vm:TaskQueueViewModel)DataContext).IsRunning, FallbackValue=False}" />
+                    <Button Classes="small" Content="Edit" Command="{Binding Edit}" IsVisible="{Binding CanSteer}" ToolTip.Tip="Put this back into the box" />
+                    <Button Classes="small" Content="Up" Command="{Binding MoveUp}" ToolTip.Tip="Do this earlier" />
+                    <Button Classes="close" Content="✕" Command="{Binding Remove}" AutomationProperties.Name="Remove from the queue" />
+                  </StackPanel>
+                  <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                  <TextBlock Text="{Binding Prompt}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Prompt}" />
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
     <Border Name="Box" Classes="box" Padding="6">
       <DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="2,2,2,2">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
             <Button Content="Stop" Command="{Binding Stop}" IsVisible="{Binding Selected.IsActive, FallbackValue=False}" ToolTip.Tip="Stop this task" />
-            <Button Classes="primary" Content="Send" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}"
-                    ToolTip.Tip="Ctrl+Enter. While a task works, its orchestrator reads your message before its next step." />
+            <Button Content="Queue" Command="{Binding QueueAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding Selected.IsActive, FallbackValue=False}"
+                    ToolTip.Tip="Ctrl+Shift+Enter. Start this as the next task when the running one is done." />
+            <Button Classes="primary" Content="Steer" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding Selected.IsActive, FallbackValue=False}"
+                    ToolTip.Tip="Ctrl+Enter. Change the running task: the orchestrator stops what it does right now, reads this and goes on." />
+            <Button Classes="primary" Content="Send" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding !Selected.IsActive, FallbackValue=True}"
+                    ToolTip.Tip="Ctrl+Enter" />
           </StackPanel>
           <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="2" Margin="0,0,10,0">
             <Button Classes="plain" Content="Attach" Name="AttachButton" ToolTip.Tip="You can also paste or drop files and images" />
@@ -87,7 +119,7 @@
         </ItemsControl>
 
         <TextBox Name="PromptBox" Classes="bare" Text="{Binding Composer.Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="220"
-                 PlaceholderText="Describe the task. Paste or drop images and files here." AutomationProperties.Name="Task" />
+                 PlaceholderText="{Binding Selected.IsActive, Converter={x:Static v:ComposerView.Hint}, FallbackValue='Describe the task. Paste or drop images and files here.'}" AutomationProperties.Name="Task" />
       </DockPanel>
     </Border>
   </StackPanel>

@@ -78,6 +78,9 @@ internal sealed class RemoteRun(
     /// <summary>Gets the conversation, or an empty string.</summary>
     public string Session { get; private set; } = string.Empty;
 
+    /// <summary>Gets a value indicating whether the agent has done something, so that its conversation contains the prompt.</summary>
+    public bool HasBegun { get; private set; }
+
     /// <summary>Gets a task that ends with the run.</summary>
     public Task<PhaseChange> Completion => _completion.Task;
 
@@ -122,6 +125,12 @@ internal sealed class RemoteRun(
             return;
         }
 
+        foreach (var (_, question) in _questions)
+        {
+            // Nobody waits for these answers any more.
+            log.Resolve(question, RunAnswer.Declined);
+        }
+
         // Lane zero belongs to the task, which goes on after a turn of its orchestrator.
         if (lane != 0 && change.Phase != RunPhase.Failed)
         {
@@ -136,6 +145,7 @@ internal sealed class RemoteRun(
     /// <param name="utf8">The text.</param>
     internal void OnText(OutputChannel channel, ReadOnlySpan<byte> utf8)
     {
+        HasBegun = true;
         log.Text(lane, channel, utf8);
         if (channel != OutputChannel.Answer)
         {
@@ -160,6 +170,7 @@ internal sealed class RemoteRun(
     /// <param name="activity">The activity.</param>
     internal void OnActivity(RunActivity activity)
     {
+        HasBegun = true;
         log.Activity(lane, activity);
         var part = string.Empty;
         lock (_gate)

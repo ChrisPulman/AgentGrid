@@ -141,7 +141,7 @@ internal sealed class TaskListTests
         foreach (var title in (string[])["one", "two"])
         {
             var project = new ProjectInfo(Guid.NewGuid(), Shop, string.Empty, place);
-            main.Tasks.Add(new(_older with { RunId = Guid.NewGuid(), Prompt = title, Project = project, Leader = Leader }, Guid.Empty, static (_, _) => { }));
+            main.Tasks.Add(new(_older with { RunId = Guid.NewGuid(), Prompt = title, Project = project, Leader = Leader }, Guid.Empty, static (_, _) => { }, new NoQueues()));
         }
 
         await Assert.That(Describe(main)).IsEqualTo($"{Shop}: two, one");
@@ -188,14 +188,14 @@ internal sealed class TaskListTests
         await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
         await OpenAsync(main, folder, Shop);
         var open = main.Projects.Selected;
-        var known = new ThreadViewModel(_older with { Project = open.Info, Leader = Leader }, Guid.Empty, static (_, _) => { });
+        var known = new ThreadViewModel(_older with { Project = open.Info, Leader = Leader }, Guid.Empty, static (_, _) => { }, new NoQueues());
         known.Restart(_older, Guid.Empty);
         await Assert.That(known.Project).IsEqualTo(open.Info);
 
-        var unknown = new ThreadViewModel(_older, Guid.Empty, static (_, _) => { });
+        var unknown = new ThreadViewModel(_older, Guid.Empty, static (_, _) => { }, new NoQueues());
         main.Open(unknown);
         await Assert.That(main.Projects.Selected).IsEqualTo(open);
-        main.Open(new(_older with { Leader = Leader }, Guid.Empty, static (_, _) => { }));
+        main.Open(new(_older with { Leader = Leader }, Guid.Empty, static (_, _) => { }, new NoQueues()));
         await Assert.That(main.Projects.Selected.IsNone).IsTrue();
 
         // After its update, the host tells it.

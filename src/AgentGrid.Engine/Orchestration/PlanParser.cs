@@ -27,10 +27,11 @@ internal static class PlanParser
     /// <param name="state">The task, whose nodes the plan names.</param>
     /// <param name="tasks">The sub-tasks, or <see langword="null"/> when there is no usable plan.</param>
     /// <param name="questions">What only the user can decide.</param>
+    /// <param name="stops">The sub-tasks that are not needed any more.</param>
     /// <returns>What is wrong with the plan, or an empty string.</returns>
-    internal static string Read(string answer, TaskState state, out List<SubTaskState>? tasks, out AgentQuestion[] questions)
+    internal static string Read(string answer, TaskState state, out List<SubTaskState>? tasks, out AgentQuestion[] questions, out string[] stops)
     {
-        (tasks, questions) = (null, []);
+        (tasks, questions, stops) = (null, [], []);
         var start = answer.LastIndexOf(Fence, StringComparison.Ordinal);
         if (start < 0)
         {
@@ -45,8 +46,9 @@ internal static class PlanParser
         }
 
         questions = ListQuestions(plan.Questions ?? []);
+        stops = plan.Stop ?? [];
         var items = plan.Tasks ?? [];
-        return questions.Length > 0 && items.Length == 0 ? string.Empty : CreateTasks(items, state, out tasks);
+        return questions.Length + stops.Length > 0 && items.Length == 0 ? string.Empty : CreateTasks(items, state, out tasks);
     }
 
     /// <summary>Creates the sub-tasks of a plan.</summary>

@@ -91,9 +91,9 @@ internal sealed class SubTaskBoard(
         }
     }
 
-    /// <summary>Works until every sub-task is finished or given up.</summary>
+    /// <summary>Works until every sub-task is finished or given up, or the user writes something. The nodes go on in that case.</summary>
     /// <param name="cancellationToken">Stops the work, but not the nodes.</param>
-    /// <returns>A task that ends with the last sub-task.</returns>
+    /// <returns>A task that ends then.</returns>
     internal async Task RunAsync(CancellationToken cancellationToken)
     {
         var shown = -1;
@@ -104,7 +104,7 @@ internal sealed class SubTaskBoard(
             Check();
             Assign();
             var open = CountOpen();
-            if (open == 0)
+            if (open == 0 || state.Messages.Waiting.Length > 0)
             {
                 return;
             }
@@ -119,6 +119,29 @@ internal sealed class SubTaskBoard(
             }
 
             _ = await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Stops sub-tasks that the orchestrator does not need any more.</summary>
+    /// <param name="ids">Their names.</param>
+    internal void Stop(string[] ids)
+    {
+        foreach (var task in state.SubTasks)
+        {
+            if (task.IsClosed || !Array.Exists(ids, id => string.Equals(id, task.Id, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            if (_active.Remove(task, out var job))
+            {
+                job.Stop();
+                log.SetPhase(job.Lane, new(RunPhase.Cancelled));
+                job.Dispose();
+            }
+
+            GiveUp(task, "You stopped it.");
+            task.IsReported = true;
         }
     }
 

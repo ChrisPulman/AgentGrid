@@ -134,6 +134,11 @@ internal sealed class PeerHost : IAsyncDisposable
         _link.ForgetRun(runId);
     }
 
+    /// <summary>Stops a run, but still follows it until its agent has ended.</summary>
+    /// <param name="runId">The run.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Interrupt(Guid runId) => _link.CancelRun(runId);
+
     /// <summary>Stops a run, now or as soon as the host can be reached.</summary>
     /// <param name="runId">The run.</param>
     internal void Abandon(Guid runId)

@@ -24,12 +24,17 @@ internal sealed class ThreadViewModel : ViewModel
     /// <summary>Sends answers to an agent.</summary>
     private readonly Action<ThreadViewModel, ApprovalViewModel> _answer;
 
+    /// <summary>Does what the user chooses for the queue.</summary>
+    private readonly IQueueOwner _owner;
+
     /// <summary>Initializes a new instance of the <see cref="ThreadViewModel"/> class.</summary>
     /// <param name="summary">The first task.</param>
     /// <param name="hostId">The host that leads it.</param>
     /// <param name="answer">Sends an answer to an agent.</param>
-    public ThreadViewModel(RunSummary summary, Guid hostId, Action<ThreadViewModel, ApprovalViewModel> answer)
+    /// <param name="owner">Does what the user chooses for the queue.</param>
+    public ThreadViewModel(RunSummary summary, Guid hostId, Action<ThreadViewModel, ApprovalViewModel> answer, IQueueOwner owner)
     {
+        _owner = owner;
         _answer = answer;
         var line = summary.Prompt.AsSpan().Trim();
         var end = line.IndexOfAny('\r', '\n');
@@ -45,6 +50,9 @@ internal sealed class ThreadViewModel : ViewModel
 
     /// <summary>Gets the title.</summary>
     public string Title { get; }
+
+    /// <summary>Gets what comes after the task.</summary>
+    public TaskQueueViewModel Queue => field ??= new(this, _owner);
 
     /// <summary>Gets the orchestrator's part.</summary>
     public LaneViewModel Main { get; }
@@ -134,6 +142,7 @@ internal sealed class ThreadViewModel : ViewModel
         Main.Begin(key, summary.Prompt);
         SelectedLane = Main;
         Raise(nameof(IsActive));
+        Queue.Show();
     }
 
     /// <summary>Checks whether a host tells the task from the start: it took the task over, or it was restarted and numbers its events from one again.</summary>
@@ -189,6 +198,7 @@ internal sealed class ThreadViewModel : ViewModel
     {
         ClearApprovals();
         Raise(nameof(IsActive));
+        Queue.Show();
     }
 
     /// <summary>Applies an event.</summary>
@@ -311,6 +321,7 @@ internal sealed class ThreadViewModel : ViewModel
             case FeedKind.Phase:
                 {
                     Raise(nameof(IsActive));
+                    Queue.Show();
                     Place(lane);
                     if (lane.Phase.IsFinished)
                     {

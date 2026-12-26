@@ -33,6 +33,10 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
         ```
         AgentGrid shows the user one question at a time with your options and a box for an own answer. It sends you all answers as the next message.
 
+        The user can write to you while you or the nodes work. Their message comes first: change your plan where it asks for that.
+        Each message says which sub-tasks still run. They go on, and their results follow. End the ones that are not needed any more
+        with "stop" in such a block, alone or next to "tasks": {"stop":["api"]}
+
         - Leave "node" out to let AgentGrid choose a node. Use "me" for work that needs your own files.
         - List ids in "after" when a sub-task needs the results of others. AgentGrid adds those results to its prompt.
         - A node knows nothing about this conversation. Its prompt must contain everything it needs, including what to answer.
@@ -97,6 +101,7 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
         }
 
         WriteResults(text, onlyNew: state.IsBriefed);
+        WriteOpen(text);
         if (state.Note.Length > 0)
         {
             _ = text.AppendLine(state.Note).AppendLine();
@@ -202,6 +207,25 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
             {
                 WriteResult(text, task);
             }
+        }
+    }
+
+    /// <summary>Writes which sub-tasks are not finished. There are some only when the user has written in between.</summary>
+    /// <param name="text">The target.</param>
+    private void WriteOpen(StringBuilder text)
+    {
+        var start = text.Length;
+        foreach (var task in state.SubTasks)
+        {
+            if (!task.IsClosed)
+            {
+                _ = text.AppendLine(CultureInfo.InvariantCulture, $"- {task.Id}: {task.Title} ({(task.Phase == SubTaskPhase.Running ? $"{task.Worker?.Name} works on it" : "waits")})");
+            }
+        }
+
+        if (text.Length > start)
+        {
+            _ = text.Insert(start, $"# Sub-tasks that go on{Environment.NewLine}").AppendLine();
         }
     }
 

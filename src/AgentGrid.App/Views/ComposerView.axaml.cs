@@ -4,6 +4,7 @@
 
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -25,6 +26,11 @@ internal sealed partial class ComposerView : UserControl
         DragDrop.AddDragOverHandler(Box, OnDragOver);
         DragDrop.AddDropHandler(Box, OnDrop);
     }
+
+    /// <summary>Gets what the empty box says, depending on whether a task runs.</summary>
+    public static FuncValueConverter<bool, string> Hint { get; } = new(static isActive => isActive
+        ? "Change the running task with Steer, or add the next one with Queue."
+        : "Describe the task. Paste or drop images and files here.");
 
     /// <summary>Gets what the user is about to send.</summary>
     private ComposerViewModel? Composer => (DataContext as MainViewModel)?.Composer;
@@ -68,7 +74,7 @@ internal sealed partial class ComposerView : UserControl
         args.Handled = true;
     }
 
-    /// <summary>Sends the prompt with Ctrl+Enter.</summary>
+    /// <summary>Sends the prompt with Ctrl+Enter, or puts it in the queue with Ctrl+Shift+Enter.</summary>
     /// <param name="sender">The text box.</param>
     /// <param name="args">The key.</param>
     private void OnPromptKeyDown(object? sender, KeyEventArgs args)
@@ -79,7 +85,7 @@ internal sealed partial class ComposerView : UserControl
         }
 
         args.Handled = true;
-        _ = (DataContext as MainViewModel)?.SendAsync();
+        _ = (args.KeyModifiers & KeyModifiers.Shift) == 0 ? (DataContext as MainViewModel)?.SendAsync() : (DataContext as MainViewModel)?.QueueAsync();
     }
 
     /// <summary>Replaces the text box's own paste, which knows only text.</summary>

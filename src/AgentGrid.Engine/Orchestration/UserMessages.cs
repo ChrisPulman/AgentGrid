@@ -31,6 +31,18 @@ internal sealed class UserMessages
         }
     }
 
+    /// <summary>Gets a task that ends as soon as a message waits.</summary>
+    public Task Arrival
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return Waiting.Length > 0 ? Task.CompletedTask : _arrival.Task;
+            }
+        }
+    }
+
     /// <summary>Adds a message.</summary>
     /// <param name="text">What the user has written.</param>
     /// <returns>Whether the task still reads it.</returns>

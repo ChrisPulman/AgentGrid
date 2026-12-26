@@ -14,7 +14,7 @@ using ReactiveUI.Primitives.Concurrency;
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Is the master: it knows the hosts, starts tasks and follows them.</summary>
-internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IScheduleOwner, IAsyncDisposable
+internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IScheduleOwner, IQueueOwner, IAsyncDisposable
 {
     /// <summary>The most characters of an earlier conversation to send to a new leader.</summary>
     private const int MaxHistory = 40_000;
@@ -52,6 +52,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     /// <summary>Whether ranks are being changed.</summary>
     private bool _isRanking;
 
+    /// <summary>The tasks that wait for others whose host has not been reached yet.</summary>
+    private QueuedTask[] _unclaimed;
+
     /// <summary>The message that is on its way to a task, or an empty string.</summary>
     private string _told = string.Empty;
 
@@ -77,6 +80,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     {
         _store = store;
         _settings = settings;
+        _unclaimed = settings.Queue;
         _themes = themes;
         _sequencer = sequencer;
         _inbox = new(sequencer, OnEvent);
@@ -296,6 +300,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         Settings.SetNodes(ListNodes());
         SaveNodes();
         ShowTeam();
+        AdvanceAll();
     }
 
     /// <inheritdoc/>
@@ -415,6 +420,51 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     }
 
     /// <inheritdoc/>
+    public void SaveQueues()
+    {
+        var tasks = new List<QueuedTask>(_unclaimed);
+        foreach (var thread in Threads)
+        {
+            thread.Queue.Save(tasks);
+        }
+
+        _settings = _settings with { Queue = [.. tasks] };
+        _store.Save(_settings);
+    }
+
+    /// <inheritdoc/>
+    public void Advance(ThreadViewModel thread)
+    {
+        if (thread.IsActive || thread.Queue is not { HasItems: true, IsHeld: false })
+        {
+            return;
+        }
+
+        var line = FindPlace(thread) is { } place ? ListOrchestrators(place) : [];
+        if (line.Length > 0 && Start(thread.Queue.Items[0].Task, line, thread, FindPlace(thread)!) is not null)
+        {
+            thread.Queue.OnStarted();
+        }
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Steer(ThreadViewModel thread, QueuedTaskViewModel item) => _ = SteerAsync(thread, item);
+
+    /// <inheritdoc/>
+    public bool TryEdit(QueuedTaskViewModel item)
+    {
+        if (Composer.HasDraft)
+        {
+            Error = "Send or delete the text in the box first.";
+            return false;
+        }
+
+        (Composer.Prompt, Composer.IsGoal) = (item.Prompt, item.Task.IsGoal);
+        return true;
+    }
+
+    /// <inheritdoc/>
     public void Ask(string prompt)
     {
         StartNew();
@@ -475,6 +525,43 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         }
     }
 
+    /// <summary>Puts what the user has written behind the task that runs. Without one, it starts now.</summary>
+    /// <returns>A task that ends when it is in the queue.</returns>
+    internal async Task QueueAsync()
+    {
+        var prompt = Composer.Prompt.Trim();
+        if (FindContinued() is not { IsActive: true } thread)
+        {
+            await SendAsync();
+            return;
+        }
+
+        if (prompt.Length == 0 || IsSending)
+        {
+            return;
+        }
+
+        IsSending = true;
+        try
+        {
+            thread.Queue.Add(await CreateTaskAsync(prompt, ListOrchestrators(FindPlace(thread) ?? Projects.Selected)));
+            SaveQueues();
+            Error = string.Empty;
+            Composer.Clear();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            Error = $"The task was not put in the queue: {exception.Message}";
+        }
+        finally
+        {
+            IsSending = false;
+        }
+
+        // The task before may have ended while the files were on their way.
+        Advance(thread);
+    }
+
     /// <summary>Gives the text of the prompt to the grid.</summary>
     /// <returns>A task that ends when the grid has it.</returns>
     internal async Task SendAsync()
@@ -488,7 +575,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
 
         if (thread is { IsActive: true })
         {
-            await TellAsync(thread, prompt);
+            await SteerAsync(thread, prompt);
             return;
         }
 
@@ -504,8 +591,15 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         IsSending = true;
         try
         {
-            var files = await Composer.SendFilesAsync(FindLinks(line));
-            Start(prompt, line, files, thread);
+            var task = await CreateTaskAsync(prompt, line);
+            if (Start(task, line, thread, Projects.Selected) is { } started)
+            {
+                ShowStarted(started);
+            }
+            else
+            {
+                Error = $"{FindHost(line[0].HostId)?.Name} was disconnected.";
+            }
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
@@ -587,22 +681,51 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         }
     }
 
-    /// <summary>Sends a message to a task that works. The text stays in the box until the host has it.</summary>
+    /// <summary>Takes what the user has written, with its files, which go to the hosts now.</summary>
+    /// <param name="prompt">What the user asks for.</param>
+    /// <param name="line">The orchestrators.</param>
+    /// <returns>The task.</returns>
+    private async Task<QueuedTask> CreateTaskAsync(string prompt, NodeProfile[] line) =>
+        new(Guid.Empty, prompt) { Files = await Composer.SendFilesAsync(FindLinks(line)), IsGoal = Composer.IsGoal, Tools = Composer.ListPicked() };
+
+    /// <summary>Gives the text in the box to a task that works. It stays there until the host has it.</summary>
     /// <param name="thread">The conversation.</param>
     /// <param name="text">The message.</param>
     /// <returns>A task that ends when the host has the message, or does not take it.</returns>
-    private async Task TellAsync(ThreadViewModel thread, string text)
+    private async Task SteerAsync(ThreadViewModel thread, string text)
     {
         if (Composer.HasAttachments)
         {
-            Error = "Files can be sent when the task is done, or in a new task.";
-            return;
+            Error = "A running task takes only text. Choose Queue to send the files with the next task.";
         }
+        else if (await TellAsync(thread, text))
+        {
+            Composer.Clear();
+        }
+    }
 
+    /// <summary>Gives an entry of the queue to a task that works.</summary>
+    /// <param name="thread">The conversation.</param>
+    /// <param name="item">The entry.</param>
+    /// <returns>A task that ends when the host has the message, or does not take it.</returns>
+    private async Task SteerAsync(ThreadViewModel thread, QueuedTaskViewModel item)
+    {
+        if (!IsSending && await TellAsync(thread, item.Prompt))
+        {
+            thread.Queue.Remove(item);
+        }
+    }
+
+    /// <summary>Sends a message to a task that works.</summary>
+    /// <param name="thread">The conversation.</param>
+    /// <param name="text">The message.</param>
+    /// <returns>Whether the host has it.</returns>
+    private async Task<bool> TellAsync(ThreadViewModel thread, string text)
+    {
         if (FindHost(thread.HostId) is not { IsOnline: true } host)
         {
             Error = "The computer that leads this task cannot be reached. Send the message when it is back.";
-            return;
+            return false;
         }
 
         text = thread.Questions.AddAnswers(thread.Main, text);
@@ -612,11 +735,12 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         {
             host.Link.Tell(thread.TaskId, text);
             await _arrival.Task.WaitAsync(MessageTimeout);
-            Composer.Clear();
+            return true;
         }
         catch (TimeoutException)
         {
             Error = $"{host.Name} did not take the message. The task has just ended, or its AgentGrid is older than 0.4.1.";
+            return false;
         }
         finally
         {
@@ -683,8 +807,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             return Selected;
         }
 
-        var project = thread.Project is { } known ? Projects.FindSame(known) : Projects.Items[0];
-        return project == Projects.Selected ? thread : null;
+        return FindPlace(thread) == Projects.Selected ? thread : null;
     }
 
     /// <summary>Finds an agent of a host that can answer a short question. The ones that lead are preferred.</summary>
@@ -720,26 +843,62 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     }
 
     /// <summary>Starts a task.</summary>
-    /// <param name="prompt">What to do.</param>
+    /// <param name="task">What the user asks for.</param>
     /// <param name="line">The orchestrators.</param>
-    /// <param name="files">The files.</param>
-    /// <param name="shown">The conversation it continues, or <see langword="null"/>.</param>
-    private void Start(string prompt, NodeProfile[] line, Attachment[] files, ThreadViewModel? shown)
+    /// <param name="shown">The conversation to continue, or <see langword="null"/> for a new one.</param>
+    /// <param name="place">The project.</param>
+    /// <returns>The conversation, or <see langword="null"/> when the host cannot be reached.</returns>
+    private ThreadViewModel? Start(QueuedTask task, NodeProfile[] line, ThreadViewModel? shown, ProjectViewModel place)
     {
         var host = FindHost(line[0].HostId)!;
-        var request = CreateRequest(prompt, line, shown, Projects.Selected, out var summary) with { Attachments = files, IsGoal = Composer.IsGoal, Tools = Composer.ListPicked() };
+        var request = CreateRequest(task.Prompt, line, shown, place, out var summary) with { Attachments = task.Files, IsGoal = task.IsGoal, Tools = task.Tools };
         if (!host.Link.StartTask(request))
         {
-            Error = $"{host.Name} was disconnected.";
-            return;
+            return null;
         }
 
         var thread = Follow(summary, host.Saved.Id, shown);
         thread.Leader = line[0];
+        return thread;
+    }
+
+    /// <summary>Shows a task that the user has just started.</summary>
+    /// <param name="thread">The conversation.</param>
+    private void ShowStarted(ThreadViewModel thread)
+    {
         Selected = thread;
         Projects.Selected.CloseComparison();
         Error = string.Empty;
         Composer.Clear();
+    }
+
+    /// <summary>Finds the project of a conversation.</summary>
+    /// <param name="thread">The conversation.</param>
+    /// <returns>The project, the entry for none, or <see langword="null"/> when the project is not on the list any more.</returns>
+    private ProjectViewModel? FindPlace(ThreadViewModel thread) => thread.Project is { } known ? Projects.FindSame(known) : Projects.Items[0];
+
+    /// <summary>Gives a conversation the tasks that were in its queue when the program ended.</summary>
+    /// <param name="thread">The conversation.</param>
+    private void Claim(ThreadViewModel thread)
+    {
+        foreach (var task in _unclaimed)
+        {
+            if (task.TaskId == thread.TaskId)
+            {
+                thread.Queue.Add(task);
+            }
+        }
+
+        _unclaimed = Array.FindAll(_unclaimed, task => task.TaskId != thread.TaskId);
+    }
+
+    /// <summary>Starts what waits in all queues, because an orchestrator may be ready now.</summary>
+    private void AdvanceAll()
+    {
+        foreach (var thread in (ThreadViewModel[])[.. Threads])
+        {
+            Advance(thread);
+        }
     }
 
     /// <summary>Finds the connections to the hosts of orchestrators that are online, so that each can take over with the files.</summary>
@@ -960,6 +1119,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             Attention.Follow(thread, item, before, () => Selected == thread && !Settings.IsOpen);
             if (item.Kind == FeedKind.Phase && !thread.IsActive && item.Lane.Lane == 0)
             {
+                Advance(thread);
                 _ = Projects.Selected.RefreshAsync();
             }
         }
@@ -1043,8 +1203,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     {
         if (thread is null)
         {
-            thread = new(summary, hostId, Answer);
+            thread = new(summary, hostId, Answer, this);
             Tasks.Add(thread);
+            Claim(thread);
         }
         else
         {

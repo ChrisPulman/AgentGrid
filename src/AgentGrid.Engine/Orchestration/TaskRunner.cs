@@ -147,10 +147,15 @@ internal sealed class TaskRunner(
             if (end.Phase == RunPhase.Completed)
             {
                 _isRetry = false;
-                if (!ReadPlan(answer) && Close(end, answer) is { } result)
+                if (!ReadPlan(answer, board) && Close(end, answer) is { } result)
                 {
                     return result;
                 }
+            }
+            else if (end.Phase == RunPhase.Cancelled && state.Messages.Waiting.Length > 0)
+            {
+                // The user has steered. The next turn begins with what they wrote.
+                _isRetry = false;
             }
             else if (await RecoverAsync(end, cancellationToken).ConfigureAwait(false) is { } failure)
             {
@@ -169,7 +174,8 @@ internal sealed class TaskRunner(
         var messages = state.Messages.Take();
         if (messages.Length > 0)
         {
-            text = $"{text}\nThe user writes:\n{string.Join("\n\n", messages)}";
+            text = $"{text}\nThe user writes:\n{string.Join("\n\n", messages)}\n\nFollow this now, and go on with the rest of the task as far as it still applies.";
+            text += isAsked ? " Your open questions were closed by this message. Ask again what it does not answer." : string.Empty;
         }
 
         if (isAsked && text.Length == 0)
@@ -207,7 +213,8 @@ internal sealed class TaskRunner(
             _questions.Add([new("Goal", question, IsMultiple: false, [])]);
         }
 
-        if (_questions.HasQuestions)
+        // The answer to a message of the user is not the end while nodes still work.
+        if (_questions.HasQuestions || !state.SubTasks.TrueForAll(static task => task.IsClosed))
         {
             state.Turns++;
             save();
@@ -269,16 +276,50 @@ internal sealed class TaskRunner(
 
         try
         {
-            var end = await run.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var end = await WaitAsync(run, host, cancellationToken).ConfigureAwait(false);
             host.Forget(request.RunId);
             state.Totals = new(Math.Max(state.Totals.Seconds, run.Totals.Seconds), run.Totals.Usage == default ? state.Totals.Usage : run.Totals.Usage);
             state.Session = run.Session.Length > 0 ? run.Session : state.Session;
+            if (end.Phase == RunPhase.Cancelled && run is { HasBegun: true, Session.Length: > 0 })
+            {
+                NoteRead();
+            }
+
             return (end, run.GetAnswer());
         }
         catch (OperationCanceledException)
         {
             host.Abandon(request.RunId);
             throw;
+        }
+    }
+
+    /// <summary>Waits for the end of a turn. A message of the user ends it early, because it can change what the leader does right now.</summary>
+    /// <param name="run">The turn.</param>
+    /// <param name="host">The leader's host.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    /// <returns>How the turn ended.</returns>
+    private async Task<PhaseChange> WaitAsync(RemoteRun run, PeerHost host, CancellationToken cancellationToken)
+    {
+        _ = await Task.WhenAny(run.Completion, state.Messages.Arrival).WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (!run.Completion.IsCompleted)
+        {
+            log.SetPhase(0, new(RunPhase.Running, RunFailure.None, "Takes your message."));
+            host.Interrupt(run.Request.RunId);
+        }
+
+        // The agent must have ended before its conversation can go on.
+        return await run.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Notes that the leader's conversation contains everything up to now.</summary>
+    private void NoteRead()
+    {
+        state.IsBriefed = true;
+        state.Note = string.Empty;
+        foreach (var task in state.SubTasks)
+        {
+            task.IsReported |= task.IsClosed;
         }
     }
 
@@ -289,19 +330,15 @@ internal sealed class TaskRunner(
 
     /// <summary>Takes the plan from the leader's answer.</summary>
     /// <param name="answer">The answer.</param>
+    /// <param name="board">The sub-tasks.</param>
     /// <returns>Whether there is more to do.</returns>
-    private bool ReadPlan(string answer)
+    private bool ReadPlan(string answer, SubTaskBoard board)
     {
-        state.IsBriefed = true;
-        state.Note = string.Empty;
-        foreach (var task in state.SubTasks)
-        {
-            task.IsReported |= task.IsClosed;
-        }
-
-        var problem = PlanParser.Read(answer, state, out var tasks, out var questions);
+        NoteRead();
+        var problem = PlanParser.Read(answer, state, out var tasks, out var questions, out var stops);
+        board.Stop(stops);
         _questions.Add(questions.Length > 0 ? questions : WrittenQuestions.Read(answer));
-        if (IsAtLimit() || (tasks is null && problem.Length == 0))
+        if (IsAtLimit() || (tasks is null && problem.Length == 0 && stops.Length == 0))
         {
             return false;
         }

@@ -39,4 +39,7 @@ internal sealed record MasterSettings
 
     /// <summary>Gets the tasks that start at set times.</summary>
     public ScheduledTask[] Schedule { get; init; } = [];
+
+    /// <summary>Gets the tasks that wait for the end of others.</summary>
+    public QueuedTask[] Queue { get; init; } = [];
 }

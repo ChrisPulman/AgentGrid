@@ -248,7 +248,7 @@ internal sealed class QuestionTests
     internal async Task WorkingCardsComeFirst()
     {
         var run = Guid.NewGuid();
-        var thread = new ThreadViewModel(new(run, IsTask: true, Guid.NewGuid(), 0, RunPhase.Running, "do it"), Guid.NewGuid(), static (_, _) => { });
+        var thread = new ThreadViewModel(new(run, IsTask: true, Guid.NewGuid(), 0, RunPhase.Running, "do it"), Guid.NewGuid(), static (_, _) => { }, new NoQueues());
         string[] titles = ["one", "two", "three"];
         for (var index = 0; index < titles.Length; index++)
         {
