@@ -26,10 +26,11 @@ internal static class PlanParser
     /// <param name="answer">The answer.</param>
     /// <param name="state">The task, whose nodes the plan names.</param>
     /// <param name="tasks">The sub-tasks, or <see langword="null"/> when there is no usable plan.</param>
+    /// <param name="questions">What only the user can decide.</param>
     /// <returns>What is wrong with the plan, or an empty string.</returns>
-    internal static string Read(string answer, TaskState state, out List<SubTaskState>? tasks)
+    internal static string Read(string answer, TaskState state, out List<SubTaskState>? tasks, out AgentQuestion[] questions)
     {
-        tasks = null;
+        (tasks, questions) = (null, []);
         var start = answer.LastIndexOf(Fence, StringComparison.Ordinal);
         if (start < 0)
         {
@@ -43,13 +44,26 @@ internal static class PlanParser
             return problem;
         }
 
-        if (plan.Tasks is not { Length: > 0 and <= MaxTasks })
+        questions = ListQuestions(plan.Questions ?? []);
+        var items = plan.Tasks ?? [];
+        return questions.Length > 0 && items.Length == 0 ? string.Empty : CreateTasks(items, state, out tasks);
+    }
+
+    /// <summary>Creates the sub-tasks of a plan.</summary>
+    /// <param name="items">What the orchestrator wrote.</param>
+    /// <param name="state">The task.</param>
+    /// <param name="tasks">The sub-tasks, or <see langword="null"/>.</param>
+    /// <returns>What is wrong, or an empty string.</returns>
+    private static string CreateTasks(PlannedTask[] items, TaskState state, out List<SubTaskState>? tasks)
+    {
+        tasks = null;
+        if (items is not { Length: > 0 and <= MaxTasks })
         {
             return $"A plan needs 1 to {MaxTasks} tasks.";
         }
 
-        var found = new List<SubTaskState>(plan.Tasks.Length);
-        foreach (var item in plan.Tasks)
+        var found = new List<SubTaskState>(items.Length);
+        foreach (var item in items)
         {
             if (string.IsNullOrWhiteSpace(item.Prompt))
             {
@@ -82,6 +96,25 @@ internal static class PlanParser
             problem = $"The plan is not valid JSON: {exception.Message}";
             return false;
         }
+    }
+
+    /// <summary>Creates the cards for the user.</summary>
+    /// <param name="items">What the orchestrator wrote.</param>
+    /// <returns>The questions that can be shown.</returns>
+    private static AgentQuestion[] ListQuestions(PlannedQuestion[] items)
+    {
+        items = Array.FindAll(items, static item => !string.IsNullOrWhiteSpace(item.Question));
+        return Array.ConvertAll(items, static item => new AgentQuestion(item.Title ?? string.Empty, item.Question!, item.Multiple, ListOptions(item.Options ?? [])));
+    }
+
+    /// <summary>Lists the answers to choose from, with the recommended ones first.</summary>
+    /// <param name="items">What the orchestrator wrote.</param>
+    /// <returns>The answers.</returns>
+    private static QuestionOption[] ListOptions(PlannedOption[] items)
+    {
+        items = Array.FindAll(items, static item => !string.IsNullOrWhiteSpace(item.Label));
+        PlannedOption[] ordered = [.. Array.FindAll(items, static item => item.Recommended), .. Array.FindAll(items, static item => !item.Recommended)];
+        return Array.ConvertAll(ordered, static item => new QuestionOption(item.Label!, item.Recommended ? $"Recommended. {item.Description}".TrimEnd() : item.Description ?? string.Empty));
     }
 
     /// <summary>Creates a sub-task.</summary>

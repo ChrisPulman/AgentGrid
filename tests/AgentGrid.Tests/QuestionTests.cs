@@ -210,13 +210,12 @@ internal sealed class QuestionTests
             option.IsChosen = true;
         }
 
-        deck.Skip();
+        await Assert.That(deck.CanGoBack).IsTrue();
+        deck.Accept();
         deck.Current!.Own = " Rex ";
         deck.Accept();
         await Assert.That(deck.Current!.IsPermission).IsTrue();
-        deck.Accept();
         await Assert.That(sent).IsEmpty();
-        await Assert.That(ReferenceEquals(deck.Current, sizes)).IsTrue();
         await Assert.That(deck.NextText).IsEqualTo("Send");
         deck.Accept();
         await Assert.That(deck.HasQuestions).IsFalse();

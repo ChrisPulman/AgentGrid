@@ -9,11 +9,11 @@
     <Border Name="Box" Classes="box" Padding="6">
       <DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="2,2,2,2">
-          <Panel DockPanel.Dock="Right">
-            <Button Classes="primary" Content="Stop" Command="{Binding Stop}" IsVisible="{Binding Selected.IsActive, FallbackValue=False}" />
-            <Button Classes="primary" Content="Send" Command="{Binding SendAsync}" IsVisible="{Binding !Selected.IsActive, FallbackValue=True}"
-                    IsEnabled="{Binding !IsSending}" ToolTip.Tip="Ctrl+Enter" />
-          </Panel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+            <Button Content="Stop" Command="{Binding Stop}" IsVisible="{Binding Selected.IsActive, FallbackValue=False}" ToolTip.Tip="Stop this task" />
+            <Button Classes="primary" Content="Send" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}"
+                    ToolTip.Tip="Ctrl+Enter. While a task works, its orchestrator reads your message before its next step." />
+          </StackPanel>
           <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="2" Margin="0,0,10,0">
             <Button Classes="plain" Content="Attach" Name="AttachButton" ToolTip.Tip="You can also paste or drop files and images" />
             <Button Classes="plain" Content="Skills and MCP" Command="{Binding ShowTools}">

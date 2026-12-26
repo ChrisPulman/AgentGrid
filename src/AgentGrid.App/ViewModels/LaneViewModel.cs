@@ -212,6 +212,12 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     /// <param name="activity">The step.</param>
     private void ShowActivity(RunActivity activity)
     {
+        if (activity.Title == RunActivity.UserMessage)
+        {
+            _transcript.Add(ItemKind.Message, activity.Detail);
+            return;
+        }
+
         if (activity.Title is "New orchestrator" or "Skipped" or "Project")
         {
             _transcript.Add(ItemKind.Note, $"{activity.Title}: {activity.Detail}");

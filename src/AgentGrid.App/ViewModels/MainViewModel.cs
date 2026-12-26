@@ -22,6 +22,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     /// <summary>How long a host may take to accept a pairing code.</summary>
     private static readonly TimeSpan PairingTimeout = TimeSpan.FromSeconds(20);
 
+    /// <summary>How long a host may take to accept a message for a task.</summary>
+    private static readonly TimeSpan MessageTimeout = TimeSpan.FromSeconds(10);
+
     /// <summary>Keeps the settings.</summary>
     private readonly MasterStore _store;
 
@@ -48,6 +51,12 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
 
     /// <summary>Whether ranks are being changed.</summary>
     private bool _isRanking;
+
+    /// <summary>The message that is on its way to a task, or an empty string.</summary>
+    private string _told = string.Empty;
+
+    /// <summary>Ends when the host has that message.</summary>
+    private TaskCompletionSource? _arrival;
 
     /// <summary>Initializes a new instance of the <see cref="MainViewModel"/> class.</summary>
     /// <param name="store">Keeps the settings.</param>
@@ -472,8 +481,14 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     {
         var prompt = Composer.Prompt.Trim();
         var thread = FindContinued();
-        if (prompt.Length == 0 || IsSending || thread?.IsActive == true)
+        if (prompt.Length == 0 || IsSending)
         {
+            return;
+        }
+
+        if (thread is { IsActive: true })
+        {
+            await TellAsync(thread, prompt);
             return;
         }
 
@@ -560,6 +575,53 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     {
         var text = $"User: {thread.Prompt}\n\nAnswer: {thread.Main.GetAnswer()}";
         return text.Length > MaxHistory ? text[^MaxHistory..] : text;
+    }
+
+    /// <summary>Notes that a host has the message that was sent to it.</summary>
+    /// <param name="item">What has happened to a task.</param>
+    private void NoteArrival(in FeedEvent item)
+    {
+        if (item.Value is RunActivity { Title: RunActivity.UserMessage } message && message.Detail == _told)
+        {
+            _ = _arrival?.TrySetResult();
+        }
+    }
+
+    /// <summary>Sends a message to a task that works. The text stays in the box until the host has it.</summary>
+    /// <param name="thread">The conversation.</param>
+    /// <param name="text">The message.</param>
+    /// <returns>A task that ends when the host has the message, or does not take it.</returns>
+    private async Task TellAsync(ThreadViewModel thread, string text)
+    {
+        if (Composer.HasAttachments)
+        {
+            Error = "Files can be sent when the task is done, or in a new task.";
+            return;
+        }
+
+        if (FindHost(thread.HostId) is not { IsOnline: true } host)
+        {
+            Error = "The computer that leads this task cannot be reached. Send the message when it is back.";
+            return;
+        }
+
+        text = thread.Questions.AddAnswers(thread.Main, text);
+        (IsSending, Error, _told) = (true, string.Empty, text);
+        _arrival = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            host.Link.Tell(thread.TaskId, text);
+            await _arrival.Task.WaitAsync(MessageTimeout);
+            Composer.Clear();
+        }
+        catch (TimeoutException)
+        {
+            Error = $"{host.Name} did not take the message. The task has just ended, or its AgentGrid is older than 0.4.1.";
+        }
+        finally
+        {
+            (IsSending, _arrival, _told) = (false, null, string.Empty);
+        }
     }
 
     /// <summary>Shows a task from its start.</summary>
@@ -894,6 +956,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         {
             var before = (thread.IsActive, thread.Main.IsPaused);
             thread.Apply(item);
+            NoteArrival(item);
             Attention.Follow(thread, item, before, () => Selected == thread && !Settings.IsOpen);
             if (item.Kind == FeedKind.Phase && !thread.IsActive && item.Lane.Lane == 0)
             {

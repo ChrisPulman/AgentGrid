@@ -194,6 +194,66 @@ internal sealed class UiTests
         window.Close();
     });
 
+    /// <summary>Questions that an orchestrator writes as text get cards, and the user can write to a task that waits.</summary>
+    /// <returns>A task that ends with the test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task WrittenQuestionsAreCards() => HeadlessApp.RunAsync(async () =>
+    {
+        await using var node = new TestNode(Studio);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, CreateLocal(node, node.Endpoint), AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        node.Driver.Answers.Enqueue("**Questions for you:**\n\n1. **D2:** should the Arrow stream be in scope? I suggest yes, but optional.\n2. **D4:** is one database for each transaction enough?");
+        main.Composer.Prompt = "Plan it";
+        await main.SendAsync();
+        var thread = main.Threads[0];
+        await Wait.UntilAsync(() => thread.Questions.Count == 1 + 1);
+        await Assert.That(thread.Questions.Current!.Options[0].Label).IsEqualTo("As recommended");
+        await Pictures.SaveAsync(window, "written-questions-light");
+        thread.Questions.Current.Options[0].IsChosen = true;
+        thread.Questions.Accept();
+        await Pictures.SaveAsync(window, "written-questions-next-light");
+
+        const string Message = "Document it as a limit";
+        node.Driver.Answers.Enqueue("""
+            ## What **changed**
+
+            The *limit* is in `docs/limits.md`, see [the guide](https://example.com/guide). ~~Old text~~
+
+            - **D2:** the Arrow stream is optional, and this entry is long enough that it needs a second line, which starts below the first one and not below the bullet
+              1. first step
+              2. second step
+            - [x] checked
+
+            | Part | Tests | State |
+            |:-----|------:|:-----:|
+            | `core` | 120 | **done** |
+            | shell | 7 | later |
+
+            > A transaction writes to one database.
+
+            ---
+            Understood.
+            """);
+        main.Composer.Prompt = Message;
+        await main.SendAsync();
+        await Assert.That(main.Error).IsEmpty();
+        await Assert.That(main.Composer.Prompt).IsEmpty();
+        await Wait.UntilAsync(() => !thread.IsActive);
+        await Assert.That(thread.Questions.HasQuestions).IsFalse();
+        TranscriptItem[] items = [.. thread.Main.Items];
+        await Assert.That(Array.Exists(items, static item => item.IsRequest && item.Text.EndsWith(Message, StringComparison.Ordinal))).IsTrue();
+        RunRequest[] turns = [.. node.Driver.Requests];
+        await Assert.That(turns[^1].Prompt).Contains(Message);
+        await Assert.That(turns[^1].Prompt).Contains("My answer: As recommended");
+        await Pictures.SaveAsync(window, "written-questions-done-light");
+        window.Close();
+    });
+
     /// <summary>This computer goes on with the user's work while it is very busy and says so, and an agent without credits says that until it is used again.</summary>
     /// <returns>A task that ends with the test.</returns>
     [Test]

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using System.Text;
 
 namespace AgentGrid.App.ViewModels;
 
@@ -27,9 +28,6 @@ internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer) : 
 
     /// <summary>Gets a value indicating whether there is one before it.</summary>
     public bool CanGoBack => Place > 0;
-
-    /// <summary>Gets a value indicating whether there is one after it.</summary>
-    public bool CanGoOn => Place < _questions.Count - 1;
 
     /// <summary>Gets which of the questions is in view.</summary>
     public string Position => $"Question {Place + 1} of {_questions.Count}{(OpenCount < _questions.Count ? $", {OpenCount} still open" : string.Empty)}";
@@ -101,16 +99,22 @@ internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer) : 
         Show();
     }
 
-    /// <summary>Shows the question after.</summary>
-    internal void Skip()
+    /// <summary>Writes down the answers that are not sent yet. A message to the task replaces its cards, and these must not be lost.</summary>
+    /// <param name="lane">Who has asked.</param>
+    /// <param name="message">What the user writes.</param>
+    /// <returns>The message with the answers before it.</returns>
+    internal string AddAnswers(LaneViewModel lane, string message)
     {
-        if (!CanGoOn)
+        var text = new StringBuilder();
+        foreach (var question in _questions)
         {
-            return;
+            if (question.IsQuestion && question.IsAnswered && question.IsAllowed && question.Approval.Lane == lane)
+            {
+                _ = text.Append(question.HasSubject ? $"{question.Subject}: " : string.Empty).Append(question.Text).Append("\nMy answer: ").Append(question.GetText()).Append("\n\n");
+            }
         }
 
-        Current = _questions[Place + 1];
-        Show();
+        return text.Append(message).ToString();
     }
 
     /// <summary>Notes the decision and goes to the next question.</summary>
@@ -174,7 +178,6 @@ internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer) : 
         Raise(nameof(HasQuestions));
         Raise(nameof(IsStack));
         Raise(nameof(CanGoBack));
-        Raise(nameof(CanGoOn));
         Raise(nameof(Position));
         Raise(nameof(NextText));
     }

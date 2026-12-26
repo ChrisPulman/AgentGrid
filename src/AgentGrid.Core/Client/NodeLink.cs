@@ -184,6 +184,12 @@ internal sealed class NodeLink(
         },
         canWait: true);
 
+    /// <summary>Sends something that the user writes while a task works. It travels as an answer without a question, which older nodes ignore.</summary>
+    /// <param name="taskId">The task.</param>
+    /// <param name="text">The message.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Tell(Guid taskId, string text) => ResolveApproval(taskId, 0, new(IsAllowed: true, [text]));
+
     /// <summary>Changes the node's limits, which the node combines with its own.</summary>
     /// <param name="limits">The limits.</param>
     internal void SetLimits(NodeLimits limits) => _ = _outbox.Send(MessageKind.SetLimits, limits, WireCodec.WriteLimits, canWait: true);

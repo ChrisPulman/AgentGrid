@@ -27,12 +27,21 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
         ```
         AgentGrid runs these sub-tasks and sends you their results as the next message. You can then hand out more work.
 
+        When only the user can decide something, put "questions" into such a block, alone or next to "tasks":
+        ```agentgrid
+        {"questions":[{"title":"Color","question":"Which color should it have?","multiple":false,"options":[{"label":"Blue","description":"What it means","recommended":true},{"label":"Red"}]}]}
+        ```
+        AgentGrid shows the user one question at a time with your options and a box for an own answer. It sends you all answers as the next message.
+
         - Leave "node" out to let AgentGrid choose a node. Use "me" for work that needs your own files.
         - List ids in "after" when a sub-task needs the results of others. AgentGrid adds those results to its prompt.
         - A node knows nothing about this conversation. Its prompt must contain everything it needs, including what to answer.
         - Nodes differ in their skills and MCP servers. Name the ones a sub-task needs in "tools" and AgentGrid prefers a node that has them.
         - Do small tasks yourself, and do everything yourself when no node is ready.
         - If a node is lost or runs out of usage, AgentGrid gives its work to another node or to you.
+        - Never write a question to the user as text, because they cannot answer it there. Put each decision into a question of its own,
+          with 2 to 4 options if possible, and mark the one you recommend. Pass on the questions of nodes in the same way.
+        - Do not ask what you can find out or decide yourself, and do not go on with something you have asked about before you have the answer.
         - Check the results. When the whole task is complete, answer the user without such a block.
         """;
 
@@ -55,8 +64,8 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
     private const string GoalRules = $"""
         - The task is a goal. Work on it until it is reached, in as many messages as that takes. Check that it is really reached, for example with a build or tests.
         - Only when it is reached and you have checked it, end your answer with this line alone: {GoalReport.Reached}
-        - Only when you cannot go on without a decision of the user, end your answer with one line that starts with "{GoalReport.Blocked}" and asks the question.
-        - Without one of these lines, AgentGrid tells you to go on.
+        - Only when you cannot go on without a decision of the user, ask with a block of questions.
+        - Without this line or a block, AgentGrid tells you to go on.
         """;
 
     /// <summary>The note for a node that works on a copy of a project.</summary>

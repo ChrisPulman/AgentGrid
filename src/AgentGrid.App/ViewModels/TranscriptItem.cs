@@ -15,10 +15,13 @@ internal class TranscriptItem(ItemKind kind, string text) : ViewModel
         get;
         set
         {
-            if (Set(ref field, value))
+            if (!Set(ref field, value))
             {
-                Raise(nameof(IsHeading));
+                return;
             }
+
+            Raise(nameof(IsHeading));
+            Raise(nameof(IsFormatted));
         }
     } = kind;
 
@@ -28,8 +31,14 @@ internal class TranscriptItem(ItemKind kind, string text) : ViewModel
     /// <summary>Gets a value indicating whether this is a request.</summary>
     public bool IsPrompt => Kind == ItemKind.Prompt;
 
+    /// <summary>Gets a value indicating whether somebody asks the agent for something here.</summary>
+    public bool IsRequest => Kind is ItemKind.Prompt or ItemKind.Message;
+
     /// <summary>Gets a value indicating whether this is a heading.</summary>
     public bool IsHeading => Kind == ItemKind.Heading;
+
+    /// <summary>Gets a value indicating whether an agent has written this as Markdown.</summary>
+    public bool IsFormatted => Kind is ItemKind.Answer or ItemKind.Heading or ItemKind.Reasoning;
 
     /// <summary>Gets a value indicating whether this is code.</summary>
     public bool IsCode => Kind == ItemKind.Code;

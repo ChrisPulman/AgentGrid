@@ -7,4 +7,8 @@ namespace AgentGrid.Core.Contracts;
 /// <summary>Describes something an agent did or wants to do.</summary>
 /// <param name="Title">The tool or action.</param>
 /// <param name="Detail">The command, file or query involved.</param>
-internal readonly record struct RunActivity(string Title, string Detail);
+internal readonly record struct RunActivity(string Title, string Detail)
+{
+    /// <summary>The title of something that the user has written while a task works.</summary>
+    internal const string UserMessage = "Your message";
+}

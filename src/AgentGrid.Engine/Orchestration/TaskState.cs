@@ -50,7 +50,27 @@ internal sealed class TaskState
     /// <summary>Gets the sub-tasks in the order they were planned.</summary>
     public List<SubTaskState> SubTasks { get; init; } = [];
 
+    /// <summary>Gets the questions that the user has not answered yet.</summary>
+    public List<AgentQuestion> Questions
+    {
+        get;
+
+        // A task of an older version has none.
+        init => field = value ?? [];
+    } = [];
+
     /// <summary>Gets the node that leads the task.</summary>
+    [JsonIgnore]
+    public UserMessages Messages { get; } = new();
+
+    /// <summary>Gets the messages of the user that wait, so that they survive a restart.</summary>
+    public string[] WaitingMessages
+    {
+        get => Messages.Waiting;
+        init => Messages.Restore(value ?? []);
+    }
+
+    /// <summary>Gets the node that leads now.</summary>
     [JsonIgnore]
     public NodeProfile Leader => Request.Orchestrators[Active];
 

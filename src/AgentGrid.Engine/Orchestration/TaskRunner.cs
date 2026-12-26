@@ -42,6 +42,9 @@ internal sealed class TaskRunner(
     /// <summary>Writes the leader's messages.</summary>
     private readonly PromptWriter _writer = new(state, hosts);
 
+    /// <summary>The questions to the user.</summary>
+    private readonly QuestionBoard _questions = new(state, log, save);
+
     /// <summary>Whether the last turn failed and was tried again.</summary>
     private bool _isRetry;
 
@@ -65,6 +68,7 @@ internal sealed class TaskRunner(
             await hosts.SettleAsync(cancellationToken).ConfigureAwait(false);
             board.Adopt();
             save();
+            _questions.Resume();
             var end = await LeadAsync(board, cancellationToken).ConfigureAwait(false);
             Finish(end);
         }
@@ -134,11 +138,16 @@ internal sealed class TaskRunner(
         while (true)
         {
             await board.RunAsync(cancellationToken).ConfigureAwait(false);
+            if (!await ReadUserAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return new(RunPhase.Completed);
+            }
+
             var (end, answer) = await RunTurnAsync(cancellationToken).ConfigureAwait(false);
             if (end.Phase == RunPhase.Completed)
             {
                 _isRetry = false;
-                if (!ReadPlan(answer) && await CloseAsync(end, answer, cancellationToken).ConfigureAwait(false) is { } result)
+                if (!ReadPlan(answer) && Close(end, answer) is { } result)
                 {
                     return result;
                 }
@@ -150,18 +159,64 @@ internal sealed class TaskRunner(
         }
     }
 
-    /// <summary>Ends the task after an answer without a plan, unless it has a goal that is not reached.</summary>
+    /// <summary>Waits until the user has answered, and passes on what they have written.</summary>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    /// <returns>Whether the orchestrator has something to do. It has nothing when the user does not answer its last questions.</returns>
+    private async Task<bool> ReadUserAsync(CancellationToken cancellationToken)
+    {
+        var isAsked = _questions.HasQuestions;
+        var text = isAsked ? await _questions.ReadAsync(cancellationToken).ConfigureAwait(false) : string.Empty;
+        var messages = state.Messages.Take();
+        if (messages.Length > 0)
+        {
+            text = $"{text}\nThe user writes:\n{string.Join("\n\n", messages)}";
+        }
+
+        if (isAsked && text.Length == 0)
+        {
+            // Results that the orchestrator has not seen still need it.
+            if (state.SubTasks.TrueForAll(static task => task.IsReported))
+            {
+                return !state.Messages.TryClose();
+            }
+
+            text = "The user does not want to answer your questions. Decide yourself.";
+        }
+
+        if (text.Length > 0)
+        {
+            state.Note = $"{state.Note}\n{text}".Trim();
+            save();
+        }
+
+        _questions.StartTurn();
+        return true;
+    }
+
+    /// <summary>Checks an answer without a plan. It ends the task, unless the user has something to say or the goal is not reached.</summary>
     /// <param name="end">How the turn ended.</param>
     /// <param name="answer">The answer.</param>
-    /// <param name="cancellationToken">Stops the task.</param>
-    /// <returns>How the task ends, or <see langword="null"/> when it goes on.</returns>
-    private async Task<PhaseChange?> CloseAsync(PhaseChange end, string answer, CancellationToken cancellationToken)
+    /// <returns>The end of the task, or <see langword="null"/> to go on.</returns>
+    private PhaseChange? Close(PhaseChange end, string answer)
     {
         state.Result = answer;
         var question = string.Empty;
-        if (!state.Request.IsGoal || GoalReport.IsReached(answer, out question))
+        var isReached = !state.Request.IsGoal || GoalReport.IsReached(answer, out question);
+        if (question.Length > 0)
         {
-            return end;
+            _questions.Add([new("Goal", question, IsMultiple: false, [])]);
+        }
+
+        if (_questions.HasQuestions)
+        {
+            state.Turns++;
+            save();
+            return null;
+        }
+
+        if (isReached)
+        {
+            return state.Messages.TryClose() ? end : null;
         }
 
         if (state.Turns >= MaxTurns)
@@ -171,18 +226,6 @@ internal sealed class TaskRunner(
 
         state.Turns++;
         state.Note = "The goal is not reported as reached. Go on with what is left. If nothing is, check the result and report it as described.";
-        if (question.Length > 0)
-        {
-            var asked = new RunQuestion(new("Goal", question), [new("Goal", question, IsMultiple: false, [])]);
-            var reply = await log.AskAsync(0, asked, out _).WaitAsync(cancellationToken).ConfigureAwait(false);
-            if (!reply.IsAllowed)
-            {
-                return end;
-            }
-
-            state.Note = $"The user answers: {reply.GetText(0)}\nGo on until the goal is reached.";
-        }
-
         save();
         return null;
     }
@@ -218,7 +261,7 @@ internal sealed class TaskRunner(
             state.Session,
             state.Request.TaskId,
             state.Epoch) { Attachments = state.IsBriefed ? [] : state.Request.Attachments, MasterHostId = state.Request.MasterHostId, IsUltracode = leader.IsUltracode };
-        using var run = new RemoteRun(request, log, 0, timeProvider) { Before = state.Totals };
+        using var run = new RemoteRun(request, log, 0, timeProvider) { Before = state.Totals, PartWritten = part => _questions.Add(WrittenQuestions.Read(part)) };
         if (!host.Start(run))
         {
             return (new(RunPhase.Failed, RunFailure.HostCapacity, "This host does not answer itself."), string.Empty);
@@ -256,7 +299,8 @@ internal sealed class TaskRunner(
             task.IsReported |= task.IsClosed;
         }
 
-        var problem = PlanParser.Read(answer, state, out var tasks);
+        var problem = PlanParser.Read(answer, state, out var tasks, out var questions);
+        _questions.Add(questions.Length > 0 ? questions : WrittenQuestions.Read(answer));
         if (IsAtLimit() || (tasks is null && problem.Length == 0))
         {
             return false;

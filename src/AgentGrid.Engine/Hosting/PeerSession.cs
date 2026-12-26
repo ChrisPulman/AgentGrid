@@ -277,7 +277,15 @@ internal sealed class PeerSession(
 
             case MessageKind.ResolveApproval:
                 {
-                    log?.Resolve(message.ReadNumber(), WireCodec.ReadAnswer(ref message));
+                    var number = message.ReadNumber();
+                    var answer = WireCodec.ReadAnswer(ref message);
+                    if (number == 0)
+                    {
+                        node.Orchestrator.Tell(id, answer.GetText(0));
+                        break;
+                    }
+
+                    log?.Resolve(number, answer);
                     break;
                 }
 

@@ -151,6 +151,9 @@ agentgrid-node agent install claude
 - The task view shows a card for the leader and for each part of the work. Cards that need you or work come first, finished ones last. Point at a card to see its host, model, full state and request.
 - What an agent says is always shown. Its commands are folded into one line such as **12 steps**, which a click opens.
 - Questions of the agents are stacked, so you see one at a time. AgentGrid sends your answers together after the last one. Permission requests appear there as well, with **Allow** and **Deny**.
+- The orchestrator asks in the same way: each card shows its options with the recommended one first, and a box for your own answer. Questions and proposals that it writes as text, such as "Questions for you" or "unless you object", become cards too.
+- Answers are formatted: headings, lists, tables, quotations, code and links. Click a link to open it in your browser.
+- You can write to a task while it works. Its orchestrator reads your message before its next step. A message to a task that waits for you counts as your answer to the questions that are left.
 - **Grid** shows computers and nodes. **Manage** opens their settings. **Project** shows the selected project's files, branches and pull requests.
 - **Settings** opens with **Ctrl+,**. **Done** returns to the workspace. The three small buttons at the bottom choose the theme of the system, the light one or the dark one.
 

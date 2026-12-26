@@ -27,4 +27,7 @@ internal enum ItemKind
 
     /// <summary>A message of AgentGrid.</summary>
     Note = 6,
+
+    /// <summary>What the user has written while the task works.</summary>
+    Message = 7,
 }

@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
              xmlns:vm="using:AgentGrid.App.ViewModels"
              x:Class="AgentGrid.App.Views.QuestionView"
              x:ClassModifier="internal"
@@ -7,10 +8,7 @@
   <Border Classes="notice question">
     <StackPanel Spacing="8">
       <DockPanel IsVisible="{Binding IsStack}">
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
-          <Button Classes="small" Content="Back" Command="{Binding Back}" IsEnabled="{Binding CanGoBack}" />
-          <Button Classes="small" Content="Later" Command="{Binding Skip}" IsEnabled="{Binding CanGoOn}" ToolTip.Tip="Go to the next question and come back to this one" />
-        </StackPanel>
+        <Button DockPanel.Dock="Right" Classes="small" Content="Back" Command="{Binding Back}" IsVisible="{Binding CanGoBack}" ToolTip.Tip="Change your last answer" />
         <StackPanel VerticalAlignment="Center">
           <TextBlock Text="{Binding Position}" FontWeight="SemiBold" />
           <TextBlock Classes="quiet" Text="The answers are sent together when every question has one." />
@@ -28,7 +26,7 @@
               </ScrollViewer>
               <ScrollViewer MaxHeight="280" IsVisible="{Binding IsQuestion}">
                 <StackPanel Spacing="8">
-                  <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="14" />
+                  <v:MarkdownView Text="{Binding Text}" />
                   <TextBlock Classes="quiet" Text="Choose one or more." IsVisible="{Binding IsMultiple}" />
                   <ItemsControl ItemsSource="{Binding Options}">
                     <ItemsControl.ItemTemplate>

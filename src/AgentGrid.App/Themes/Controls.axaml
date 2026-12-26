@@ -338,6 +338,33 @@
     <Setter Property="TextWrapping" Value="Wrap" />
     <Setter Property="Margin" Value="20,2,0,6" />
   </Style>
+  <Style Selector="v|MarkdownView SelectableTextBlock">
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Border.question v|MarkdownView SelectableTextBlock">
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+  <Style Selector="v|MarkdownView SelectableTextBlock.heading">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="15" />
+  </Style>
+  <Style Selector="v|MarkdownView Border.quote">
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="3,0,0,0" />
+    <Setter Property="Padding" Value="10,0,0,0" />
+  </Style>
+  <Style Selector="v|MarkdownView Border.rule">
+    <Setter Property="Background" Value="{DynamicResource LineBrush}" />
+    <Setter Property="Height" Value="1" />
+  </Style>
+  <Style Selector="v|MarkdownView Border.cell">
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="0,5,20,5" />
+  </Style>
+  <Style Selector="v|MarkdownView Border.cell.head SelectableTextBlock">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
   <Style Selector="Border.item">
     <Setter Property="Padding" Value="0,3" />
     <Setter Property="CornerRadius" Value="6" />

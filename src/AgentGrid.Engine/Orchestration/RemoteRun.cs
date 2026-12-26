@@ -60,6 +60,9 @@ internal sealed class RemoteRun(
     /// <summary>Gets what earlier turns of the same agent have taken.</summary>
     public RunTotals Before { get; init; }
 
+    /// <summary>Gets the method that reads each part of the answer as soon as it is complete.</summary>
+    public Action<string>? PartWritten { get; init; }
+
     /// <summary>Gets what this turn and the earlier ones have taken.</summary>
     public RunTotals Totals { get; private set; }
 
@@ -158,9 +161,20 @@ internal sealed class RemoteRun(
     internal void OnActivity(RunActivity activity)
     {
         log.Activity(lane, activity);
+        var part = string.Empty;
         lock (_gate)
         {
+            if (PartWritten is not null && _segment < _text.Length)
+            {
+                part = Encoding.UTF8.GetString(_text.WrittenSpan[_segment..]);
+            }
+
             _segment = _text.Length;
+        }
+
+        if (part.Length > 0)
+        {
+            PartWritten?.Invoke(part);
         }
     }
 

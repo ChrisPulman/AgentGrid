@@ -70,9 +70,9 @@
             </StackPanel>
           </DataTemplate>
           <DataTemplate DataType="vm:TranscriptItem">
-            <Border Classes="item" Classes.prompt="{Binding IsPrompt}" Classes.code="{Binding IsCode}" Classes.quiet="{Binding IsQuiet}"
+            <Border Classes="item" Classes.prompt="{Binding IsRequest}" Classes.code="{Binding IsCode}" Classes.quiet="{Binding IsQuiet}"
                     Classes.heading="{Binding IsHeading}">
-              <SelectableTextBlock Text="{Binding Text}" />
+              <v:MarkdownView Text="{Binding Text}" IsFormatted="{Binding IsFormatted}" />
             </Border>
           </DataTemplate>
         </ItemsControl.DataTemplates>

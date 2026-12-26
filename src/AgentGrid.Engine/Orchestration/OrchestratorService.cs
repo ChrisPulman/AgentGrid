@@ -190,6 +190,18 @@ internal sealed class OrchestratorService : IAsyncDisposable
         }
     }
 
+    /// <summary>Passes a message of the user to a task that works. The orchestrator reads it before its next turn.</summary>
+    /// <param name="taskId">The task.</param>
+    /// <param name="text">The message.</param>
+    internal void Tell(Guid taskId, string text)
+    {
+        // The master keeps the text until it sees it among the events of the task.
+        if (text.Length > 0 && Find(taskId) is { IsDone: false } task && task.State.Messages.Add(text))
+        {
+            task.Log.Activity(0, new(RunActivity.UserMessage, text));
+        }
+    }
+
     /// <summary>Forgets a finished task.</summary>
     /// <param name="taskId">The task.</param>
     internal void Forget(Guid taskId)
