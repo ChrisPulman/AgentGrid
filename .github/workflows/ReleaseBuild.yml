@@ -1,5 +1,5 @@
 # Builds the native programs, signs the Windows programs, the installers and the list of files for updates with SafeSign, and publishes a release.
-# docs/release.md explains the secrets and how to publish the release with WinGet.
+# It also sends the release to WinGet. docs/release.md explains the secrets.
 name: ReleaseBuild
 
 on:
@@ -226,3 +226,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.check.outputs.version }}
         run: gh release create "v$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AgentGrid $VERSION" --generate-notes
+
+  # The token of the run cannot open pull requests in other repositories, so this needs a token of the owner.
+  winget:
+    name: Send to WinGet
+    needs: [check, publish]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+
+      - name: Download the WinGet files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: winget
+          path: artifacts/winget
+
+      - name: Open the pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::warning::The release is not sent to WinGet, because the secret WINGET_TOKEN is missing. See docs/release.md."
+            exit 0
+          fi
+          dotnet run build/submit-winget.cs "$VERSION"

@@ -1,6 +1,6 @@
 # Release
 
-The **ReleaseBuild** workflow builds and tests AgentGrid on every system, signs the Windows files and the list of files for updates with [SafeSign](https://github.com/glennawatson/SafeSign), packs everything and publishes a GitHub release.
+The **ReleaseBuild** workflow builds and tests AgentGrid on every system, signs the Windows files and the list of files for updates with [SafeSign](https://github.com/glennawatson/SafeSign), packs everything, publishes a GitHub release and sends it to WinGet.
 
 | File | For |
 | --- | --- |
@@ -49,14 +49,31 @@ Add `-f publish=false` to try it. The signed files are then only kept with the r
 
 ## WinGet
 
-WinGet installs the signed installer from the GitHub release. Each version needs a description in Microsoft's [winget-pkgs](https://github.com/microsoft/winget-pkgs) repository. The workflow writes it and keeps it with the run as `winget`.
+WinGet installs the signed installer from the GitHub release. Each version needs a description in Microsoft's [winget-pkgs](https://github.com/microsoft/winget-pkgs) repository. The workflow writes it, keeps it with the run as `winget`, and opens the pull request from your GitHub account after the release is public. A trial is never sent.
 
-1. Publish the release, because Microsoft's checks download the installer.
-2. Download the description: `gh run download <run> -n winget -D winget`
-3. Try it: `winget settings --enable LocalManifestFiles` in an administrator terminal, then `winget install --manifest winget/<version>`
-4. Send it: `winget install Microsoft.WingetCreate`, then `wingetcreate submit winget/<version>`. This opens a pull request from your GitHub account.
+### Set up WinGet once
 
-When Microsoft has merged it, everybody can install AgentGrid:
+The workflow needs a token, because its own one only works in this repository.
+
+1. Open [New personal access token (classic)](https://github.com/settings/tokens/new?scopes=public_repo&description=AgentGrid%20WinGet) on GitHub. Keep only the scope `public_repo` and choose an expiry date.
+2. Add the token to this repository as the secret `WINGET_TOKEN`, under **Settings**, **Secrets and variables**, **Actions**.
+
+The token can write to all your public repositories, so keep it only in the secrets. Without it, the release is still published, and the run shows a warning. After you have added or renewed the token, open the run and choose **Re-run job** at **Send to WinGet**.
+
+### Send a version by hand
+
+This uses the account that is signed in to `gh`. It does nothing when the version has already been sent.
+
+```text
+gh run download <run> -n winget -D artifacts/winget
+dotnet run build/submit-winget.cs <version>
+```
+
+To try the description before that, run `winget settings --enable LocalManifestFiles` in an administrator terminal, then `winget install --manifest artifacts/winget/<version>`.
+
+### Install it
+
+A moderator of Microsoft approves each version, which can take some days. When it is merged, everybody can install AgentGrid:
 
 ```text
 winget install ChrisPulman.AgentGrid
