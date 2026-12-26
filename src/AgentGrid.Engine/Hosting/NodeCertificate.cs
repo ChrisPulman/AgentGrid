@@ -15,6 +15,12 @@ internal static class NodeCertificate
     /// <summary>How long the certificate is valid. Masters pin it, so it outlives the installation.</summary>
     private const int ValidYears = 20;
 
+    /// <summary>How often a refused key store is asked. Windows refuses it for a moment when several programs use it at once.</summary>
+    private const int Attempts = 5;
+
+    /// <summary>The pause after the first refusal, in milliseconds. It grows with each one.</summary>
+    private const int PauseMilliseconds = 20;
+
     /// <summary>Loads the certificate and creates it on first use.</summary>
     /// <param name="store">The node's folder.</param>
     /// <returns>The certificate with its private key.</returns>
@@ -25,14 +31,21 @@ internal static class NodeCertificate
             _ = PrivateFile.TryCreate(store.CertificatePath, Create());
         }
 
-        try
+        var place = X509KeyStorageFlags.DefaultKeySet;
+        var attempt = 1;
+        while (true)
         {
-            return X509CertificateLoader.LoadPkcs12FromFile(store.CertificatePath, null);
-        }
-        catch (CryptographicException) when (OperatingSystem.IsWindows())
-        {
-            // Windows locks the user's own key store until the user has signed in. The key goes to the one of the computer then, where only this user can read it.
-            return X509CertificateLoader.LoadPkcs12FromFile(store.CertificatePath, null, X509KeyStorageFlags.MachineKeySet);
+            try
+            {
+                return X509CertificateLoader.LoadPkcs12FromFile(store.CertificatePath, null, place);
+            }
+            catch (CryptographicException) when (OperatingSystem.IsWindows() && attempt < Attempts)
+            {
+                // Windows locks the user's own key store until the user has signed in. The key goes to the one of the computer then, where only this user can read it.
+                place ^= X509KeyStorageFlags.MachineKeySet;
+                Thread.Sleep(PauseMilliseconds * attempt);
+                attempt++;
+            }
         }
     }
 
