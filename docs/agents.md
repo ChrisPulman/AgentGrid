@@ -59,7 +59,7 @@ The registry is only loaded when you ask for it. An agent that comes as a packag
 | --- | --- |
 | `ReadOnly` | They use their planning mode when they have one, and every request to change something is refused. |
 | `Supervised` | You are asked before each change and command. |
-| `AutoEdit` | Changes in the project are allowed. You are asked about everything else. |
+| `AutoEdit` | Changes and commands are allowed. Only the questions of the agent itself reach you. |
 | `Full` | Everything is allowed. |
 
 An agent that changes the project without asking, although it has to ask, is stopped.

@@ -10,7 +10,7 @@ using System.Text;
 
 const string Id = "ChrisPulman.AgentGrid";
 
-const string Schema = "1.10.0";
+const string Schema = "1.28.0";
 
 const string Project = "https://github.com/ChrisPulman/AgentGrid";
 

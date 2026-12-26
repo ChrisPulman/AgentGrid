@@ -143,10 +143,14 @@ agentgrid-node agent install claude
 ## Desktop guide
 
 - **New task** starts a separate conversation in the selected project.
-- **Tasks** on the left are grouped by their project, in the order of the project list. New tasks come first. Click a task to read its transcript and send a follow-up after it finishes. Its project opens as well, also when you had closed it. Click the name of a project to fold its tasks. A folded project still shows when one of its tasks runs or needs you.
+- **Tasks** on the left are grouped by their project, in the order of the project list. Tasks without a project come first, under **No project**. A prompt for another project than the one of the task on the screen, or for **No project**, starts a task of its own. New tasks come first. Click a task to read its transcript and send a follow-up after it finishes. Its project opens as well, also when you had closed it. Click the name of a project to fold its tasks. A folded project still shows when one of its tasks runs or needs you.
 - **Send** starts work with the selected project and orchestrator order. A prompt must contain text, even when attachments are present.
+- **Goal** next to the prompt lets the grid work until the goal is reached, see [Goals](#goals).
+- **Scheduled tasks** starts tasks at set times, see [Scheduled tasks](#scheduled-tasks).
 - **Stop** requests cancellation of the selected active task. Review the project afterward for changes already made.
-- The task view shows the leader, delegated work, progress and tool activity. Answer agent permission requests with **Allow** or **Deny**.
+- The task view shows a card for the leader and for each part of the work. Cards that need you or work come first, finished ones last. Point at a card to see its host, model, full state and request.
+- What an agent says is always shown. Its commands are folded into one line such as **12 steps**, which a click opens.
+- Questions of the agents are stacked, so you see one at a time. AgentGrid sends your answers together after the last one. Permission requests appear there as well, with **Allow** and **Deny**.
 - **Grid** shows computers and nodes. **Manage** opens their settings. **Project** shows the selected project's files, branches and pull requests.
 - **Settings** opens with **Ctrl+,**. **Done** returns to the workspace. The three small buttons at the bottom choose the theme of the system, the light one or the dark one.
 
@@ -156,7 +160,7 @@ agentgrid-node agent install claude
 
 ### General
 
-The theme, the version and the folder with AgentGrid's files. **Keep the other computers up to date** brings this version to every computer with an older one, see [Updates](#updates).
+The theme, the version and the folder with AgentGrid's files. **Look for new versions of AgentGrid** checks GitHub after the start and every six hours, and **Check now** does it at once. **Keep the other computers up to date** brings this version to every computer with an older one, see [Updates](#updates).
 
 ### Orchestrators
 
@@ -230,13 +234,25 @@ Your own work starts here even when the CPU or memory limit is reached. These se
 | **Create pairing code** | Lets one more master use this computer. | `pair` |
 | **Revoke** | Stops a master from using this computer at once. | `masters`, `revoke` |
 
+### Notifications
+
+![Two notifications: a question of an agent, and a computer with little disk space.](docs/images/notices.png)
+
+AgentGrid tells you when an agent has a question, when a task has failed or is paused, when a computer runs out of disk space, and when a task is done. It stays silent about the task on your screen while you use the window.
+
+| Setting | Meaning |
+| --- | --- |
+| **Show a notification on the screen** | A small window in the corner of the screen. A click opens the task. On Windows the taskbar button flashes too. A notification that waits for you stays until you close it. |
+| **Play a sound**, **Volume** | The volume belongs to this sound only and does not change the one of the computer. **Play** lets you hear it. On Linux this needs `pw-play`, `paplay` or `aplay`. |
+| **Also tell me when a task is done** | Turn it off to hear only about what needs you. |
+
 ### Access
 
 | Access | Intended behavior |
 | --- | --- |
 | `ReadOnly` | Read and plan without changing files. |
 | `Supervised` | Ask before editing files or running commands. |
-| `AutoEdit` | Edit the workspace freely and ask for wider access. |
+| `AutoEdit` | Edit the workspace and run commands. Only the questions of the agent itself reach you. |
 | `Full` | Run without asking for approval. |
 
 Choose access deliberately: a host runs agents with its user's filesystem and account access. AgentGrid maps these levels to the agent's supported permission controls.
@@ -249,6 +265,34 @@ Choose access deliberately: a host runs agents with its user's filesystem and ac
 4. The orchestrator gets the results and either plans more or answers you.
 
 The other orchestrators keep a copy of the state. When the first one is lost, the next one goes on from there.
+
+### Goals
+
+Turn on **Goal** next to the prompt, and describe what must be true at the end, for example "All tests pass and the README explains the new option". The orchestrator goes on by itself, turn after turn, until it has checked that the goal is reached. It asks you only for what it cannot decide, and goes on after your answer. **Stop** ends it at any time, and it ends by itself after 100 turns.
+
+A goal can use much of your accounts. The limits of the computers and the access of the nodes apply as always.
+
+### Scheduled tasks
+
+![Settings, Scheduled tasks: a new task, and one that runs from Monday to Friday.](docs/images/schedule.png)
+
+Choose **Scheduled tasks** on the left, then **New scheduled task**. A task runs once, every hour, every day, from Monday to Friday or every week, in a project or without one, and also as a goal.
+
+- AgentGrid must be open at that time. When it was closed, the task starts once as soon as you open it.
+- A task that is due waits while no orchestrator is ready.
+- A daily task keeps its time of day when the clocks change.
+- **Run now** starts it at once, and the switch turns it off without removing it.
+
+### When a disk is full
+
+Each host watches the drives that its agents write to.
+
+| State | Meaning |
+| --- | --- |
+| **Low disk space** | Less than 10 GB, or less than a tenth of a small drive, is free. You get a notification, and the work goes on. |
+| **No disk space** | Less than 2 GB, or less than 2 % of a small drive, is free. The host stops its agents. Their work goes to another host, and another orchestrator takes over when it was the leader. |
+
+When no other host is free, the task is paused and you get a notification. It goes on by itself when there is room again.
 
 ## Projects
 
@@ -266,7 +310,7 @@ The **Project** tab provides:
 
 - A branch selector and **New** menu to create branches or merge another branch into the current one.
 - **Fetch**, **Pull** and **Push** when a remote is configured.
-- Changed files: select a file to inspect its diff; tick the files to include, enter a commit message, then choose **Commit** or **Commit and push**.
+- Changed files: select a file to inspect its diff; tick the files to include, enter a commit message, then choose **Commit** or **Commit and push**. **Write message** lets an agent of that computer read the changes of the ticked files and write the message. It can only read. You can change the message before you commit.
 - **Discard → Discard changes** to undo the ticked files. The application keeps a recovery copy in the repository.
 - **Let the grid solve it** for merge conflicts, **Finish merge** once conflicts are resolved, or **Abort merge**.
 - **Pull requests → List** to load requests, **Check out** to work on one, and **Merge** to choose a merge method and merge on GitHub. **New → Open pull request** pushes the current branch and creates a request with your title and description.
@@ -287,7 +331,7 @@ For a plain folder without Git, agents on that computer share the folder directl
 
 Use **Attach**, paste or drag files and images into the prompt. Pasted text of 8,000 characters or more becomes a text attachment. Remove an attachment with its **×** button before sending. AgentGrid sends attachments to participating hosts and makes local paths available to their agents. Supported image handling depends on the agent; other files are supplied by path.
 
-**Skills and MCP** lists what the agents of the grid have. Work that needs a skill goes to a node that has it. If that node is busy, the work waits for it as long as a sub-task may wait on a node (60 seconds unless you change it). After that another node takes the work, skips the skill and says so.
+**Skills and MCP** lists what the agents of the grid have. A skill or server that several nodes have appears once, also when the agents call it differently, and each node uses its own. Work that needs a skill goes to a node that has it. If that node is busy, the work waits for it as long as a sub-task may wait on a node (60 seconds unless you change it). After that another node takes the work, skips the skill and says so.
 
 Open **Skills and MCP**, search and tick the capabilities you want the task to use. Install and configure skills or servers in the agent's own environment, then refresh discovery with **Look for agents**; this picker does not install them.
 
@@ -381,7 +425,7 @@ No program can stop a closed lid, the power button, a forced update or a power c
 
 ## Updates
 
-Update AgentGrid on the computer you work at. It sends the new version to every other computer of the grid, which installs it when no agent works there. A version that does not work is taken back, and **Settings → Computers** shows why.
+AgentGrid tells you at the top left when a new release is on GitHub. **Update** loads it, checks its signature and installs it when no agent works on this computer. Then it sends the new version to every other computer of the grid, which installs it when no agent works there. A version that does not work is taken back, and **Settings → Computers** shows why.
 
 - This needs a signed release on your computer. A build of your own or from CI does not update others.
 - A node from before this feature needs the new version by hand once: replace the programs in its folder and run `agentgrid-node install` again.
@@ -401,9 +445,9 @@ If you use a custom root with a background service, ensure that service's enviro
 | `node/` | Certificate, local token, trusted masters, pairing state and master-imposed limits. |
 | `node/tasks`, `node/projects`, `node/work` | Tasks that are not finished and the outcome of the last 40, transferred project snapshots and isolated workspaces. |
 | `node/files`, `node/attached` | Transferred prompt files and copies exposed to agents. |
-| `master/master.json` | Saved computers, projects, node choices and desktop preferences. |
+| `master/master.json` | Saved computers, projects, node choices, scheduled tasks and desktop preferences. |
 | `master/pasted` | Temporary pasted prompt material. |
-| `master/updates` | Files of this version for other systems. |
+| `master/updates`, `master/release` | Files of this version for other systems, and a new version that is being installed. |
 
 State contains credentials and project material. Keep it private and back it up securely if you need to preserve pairings and host identity. Removing a computer from the desktop grid and revoking a master's authorization on a host are separate operations; use **This computer → Masters → Revoke** or the `revoke` command to remove host-side authorization.
 
@@ -432,6 +476,8 @@ A paired master can run agents on the host with the rights of the user who insta
 | Tailscale stays disconnected | Open Tailscale itself and sign in there. On Linux run `sudo tailscale up`. Then choose **Check again**. |
 | No orchestrator is ready | Add a ready node in **Settings → Orchestrators**. For a project task, clone the project to its host through the **Project** tab. |
 | Work waits despite available agents | Check host and master concurrency limits, CPU load, free memory and node worker eligibility. An empty battery in front of an agent means that its account has no usage left, see [When a computer is busy](#when-a-computer-is-busy-or-an-agent-has-no-usage-left). |
+| A task is paused | The disk of its computer is full, see [When a disk is full](#when-a-disk-is-full). |
+| No notification appears | Look at **Settings → Notifications** and choose **Show an example**. The task on the screen has none while the window is in front. |
 | A model is missing | The installed version of the agent decides which models there are. **Settings → Nodes** shows a newer version of Claude Code, Codex or GitHub Copilot from npm or WinGet, with the command for it. Update other agents in the way you installed them. Then choose **Look for agents**. |
 | Tools are missing | Configure them in the agent's own installation/account and choose **Look for agents**. Check the node's displayed probe/error details. |
 | Git or pull request operations fail | Run Git or `gh auth status` as the user on the selected project host; check remote credentials, repository state and network access. |

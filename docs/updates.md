@@ -1,5 +1,13 @@
 # Updates
 
+AgentGrid looks for a new release on GitHub after its start and every six hours. A notice at the top left says when there is one:
+
+- **Update** loads the package for this computer from the release, checks that the publisher of AgentGrid has signed it, and gives it to the node of this computer. The node tries it and installs it when no agent works here. When the program folder belongs to an administrator, Windows asks for one.
+- **Open the page** shows the release on GitHub. Use it for a build of your own, or when the update does not work. `winget upgrade` and the package manager you installed AgentGrid with work as well.
+- **Later** hides the notice until the next start.
+
+**Settings → General** turns the search off, and **Check now** starts it by hand.
+
 You update AgentGrid on the computer you work at. It brings the new version to every other computer of the grid, and each of them installs it by itself. Nobody has to sign in there.
 
 **Once by hand:** a node from before this feature knows nothing about updates. Install the new version on each of those computers once. The master names them under **Settings → Computers**.
