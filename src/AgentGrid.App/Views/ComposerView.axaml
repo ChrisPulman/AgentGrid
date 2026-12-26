@@ -27,7 +27,7 @@
                     <ListBox ItemsSource="{Binding Composer.Tools}" AutomationProperties.Name="Skills and MCP servers">
                       <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:ToolViewModel">
-                          <CheckBox IsChecked="{Binding IsPicked}" MinHeight="0" Padding="8,0,0,0">
+                          <CheckBox IsChecked="{Binding IsPicked}" MinHeight="0" Padding="8,0,0,0" ToolTip.Tip="{Binding Tip}">
                             <StackPanel>
                               <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                               <TextBlock Classes="quiet" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
@@ -40,6 +40,8 @@
                 </Flyout>
               </Button.Flyout>
             </Button>
+            <ToggleButton Classes="plain" Content="Goal" IsChecked="{Binding Composer.IsGoal}"
+                          ToolTip.Tip="The grid works until the goal is reached and checked. It asks you only for what it cannot decide." />
           </StackPanel>
           <TextBlock Classes="quiet" Text="{Binding Team}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" ToolTip.Tip="{Binding Team}" />
         </DockPanel>
@@ -52,7 +54,7 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ToolViewModel">
-              <Border Classes="chip" ToolTip.Tip="{Binding Detail}">
+              <Border Classes="chip" ToolTip.Tip="{Binding Tip}">
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
                   <Button Classes="close" Content="✕" Command="{Binding Drop}" AutomationProperties.Name="Do not use it" />

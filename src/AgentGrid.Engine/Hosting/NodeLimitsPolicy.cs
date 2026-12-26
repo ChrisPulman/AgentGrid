@@ -9,9 +9,12 @@ using ReactiveUI.Primitives.Signals;
 
 namespace AgentGrid.Engine.Hosting;
 
-/// <summary>Combines the owner's limits with those a master chose. The stricter value always wins.</summary>
+/// <summary>Combines the owner's limits with those a master chose. The stricter value always wins, except that the owner can always choose again.</summary>
 internal sealed class NodeLimitsPolicy : IDisposable
 {
+    /// <summary>Lets one change happen at a time. Masters and the owner make them on different threads.</summary>
+    private readonly Lock _gate = new();
+
     /// <summary>The node's folder.</summary>
     private readonly NodeStore _store;
 
@@ -38,19 +41,37 @@ internal sealed class NodeLimitsPolicy : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Dispose() => _current.Dispose();
 
-    /// <summary>Applies a master's choice without touching the owner's settings.</summary>
+    /// <summary>Applies a master's choice. Only the owner's own master changes the owner's settings too.</summary>
     /// <param name="limits">The limits.</param>
-    internal void Apply(NodeLimits limits)
+    /// <param name="isOwner">Whether the owner of this host has chosen them.</param>
+    internal void Apply(NodeLimits limits, bool isOwner)
     {
-        _store.SaveMasterLimits(limits);
-        _current.Value = _owner.Tighten(limits);
+        lock (_gate)
+        {
+            if (isOwner)
+            {
+                _owner = limits;
+                _store.SaveSettings(_store.LoadSettings() with { Limits = limits });
+            }
+
+            _store.SaveMasterLimits(limits);
+            _current.Value = _owner.Tighten(limits);
+        }
     }
 
-    /// <summary>Applies limits the owner changed.</summary>
+    /// <summary>Applies limits the owner may have changed. The owner's new word replaces what a master chose before.</summary>
     /// <param name="limits">The owner's limits.</param>
     internal void SetOwner(NodeLimits limits)
     {
-        _owner = limits;
-        _current.Value = limits.Tighten(_store.LoadMasterLimits() ?? limits);
+        lock (_gate)
+        {
+            if (limits != _owner)
+            {
+                _owner = limits;
+                _store.SaveMasterLimits(limits);
+            }
+
+            _current.Value = limits.Tighten(_store.LoadMasterLimits() ?? limits);
+        }
     }
 }

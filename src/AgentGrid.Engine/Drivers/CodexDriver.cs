@@ -65,7 +65,7 @@ internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, A
         }
 
         await process.WriteAsync(settled, WriteThread, cancellationToken).ConfigureAwait(false);
-        var turn = new CodexTurn(process, sink, helperPatience ?? HelperPatience);
+        var turn = new CodexTurn(process, sink, request.Permission, helperPatience ?? HelperPatience);
         while (await process.ReadLineAsync(turn.Patience, cancellationToken).ConfigureAwait(false))
         {
             if (!process.IsMessage)

@@ -64,13 +64,13 @@ internal static class RunEventReader
 
             case MessageKind.RunApproval:
                 {
-                    observer.OnApproval(lane, reader.ReadNumber(), new(reader.ReadString(), reader.ReadString()));
+                    observer.OnApproval(lane, reader.ReadNumber(), new(new(reader.ReadString(), reader.ReadString()), WireCodec.ReadQuestions(ref reader)));
                     break;
                 }
 
             case MessageKind.RunApprovalResolved:
                 {
-                    observer.OnApprovalResolved(lane, reader.ReadNumber(), reader.ReadBoolean());
+                    observer.OnApprovalResolved(lane, reader.ReadNumber(), WireCodec.ReadAnswer(ref reader));
                     break;
                 }
 

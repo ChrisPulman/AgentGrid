@@ -40,17 +40,17 @@ internal interface IRunObserver
     /// <param name="activity">The activity.</param>
     void OnActivity(LaneKey lane, RunActivity activity);
 
-    /// <summary>Handles a request for approval.</summary>
+    /// <summary>Handles a question of an agent.</summary>
     /// <param name="lane">The lane.</param>
-    /// <param name="approvalId">The approval.</param>
-    /// <param name="activity">What the agent wants to do.</param>
-    void OnApproval(LaneKey lane, int approvalId, RunActivity activity);
+    /// <param name="approvalId">The number of the question.</param>
+    /// <param name="question">What the agent wants.</param>
+    void OnApproval(LaneKey lane, int approvalId, RunQuestion question);
 
     /// <summary>Handles an answered approval.</summary>
     /// <param name="lane">The lane.</param>
     /// <param name="approvalId">The approval.</param>
-    /// <param name="allowed">The answer.</param>
-    void OnApprovalResolved(LaneKey lane, int approvalId, bool allowed);
+    /// <param name="answer">The answer.</param>
+    void OnApprovalResolved(LaneKey lane, int approvalId, RunAnswer answer);
 
     /// <summary>Handles the conversation identifier.</summary>
     /// <param name="lane">The lane.</param>

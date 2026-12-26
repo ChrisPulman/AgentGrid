@@ -97,6 +97,7 @@ internal sealed class SubTaskBoard(
     internal async Task RunAsync(CancellationToken cancellationToken)
     {
         var shown = -1;
+        var isPaused = false;
         using var timer = new PeriodicTimer(Interval);
         while (true)
         {
@@ -108,10 +109,13 @@ internal sealed class SubTaskBoard(
                 return;
             }
 
-            if (open != shown)
+            var full = FindFull();
+            if (open != shown || isPaused != full.Length > 0)
             {
-                shown = open;
-                log.SetPhase(0, new(RunPhase.Running, RunFailure.None, $"Waiting for {open} sub-task{(open == 1 ? string.Empty : "s")}."));
+                (shown, isPaused) = (open, full.Length > 0);
+                log.SetPhase(0, isPaused
+                    ? new(RunPhase.Queued, RunFailure.DiskFull, $"{full} has no disk space left and no other node is ready. The task goes on when there is room again.")
+                    : new(RunPhase.Running, RunFailure.None, $"Waiting for {open} sub-task{(open == 1 ? string.Empty : "s")}."));
             }
 
             _ = await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
@@ -134,7 +138,7 @@ internal sealed class SubTaskBoard(
     private static void Retry(SubTaskState task, PhaseChange end)
     {
         task.Phase = SubTaskPhase.Pending;
-        if (end.Failure is RunFailure.UsageLimit or RunFailure.HostCapacity or RunFailure.Unreachable)
+        if (end.Failure is RunFailure.UsageLimit or RunFailure.HostCapacity or RunFailure.Unreachable or RunFailure.DiskFull)
         {
             // The node is fine and the sub-task is too. The node takes no work until it recovers.
             return;
@@ -161,12 +165,31 @@ internal sealed class SubTaskBoard(
     {
         var agent = host.FindAgent(worker.InstallationId);
         var count = 0;
-        foreach (var tool in task.Tools)
+        foreach (var tool in ToolFamily.Distinct(task.Tools))
         {
             count += agent?.Has(tool) == true ? 0 : 1;
         }
 
         return count;
+    }
+
+    /// <summary>Finds the host whose full disk keeps all work from going on.</summary>
+    /// <returns>Its name, or an empty string when something else can work.</returns>
+    private string FindFull()
+    {
+        var name = string.Empty;
+        foreach (var worker in _active.Count > 0 ? [] : state.ListWorkers())
+        {
+            var host = hosts.Find(worker.HostId);
+            if (host?.DescribeProblem(worker.InstallationId).Length == 0)
+            {
+                return string.Empty;
+            }
+
+            name = host is { IsOnline: true, IsFull: true } ? host.Member.Name : name;
+        }
+
+        return name;
     }
 
     /// <summary>Counts the sub-tasks that are not finished.</summary>
@@ -503,7 +526,7 @@ internal sealed class SubTaskBoard(
         task.Phase = SubTaskPhase.Running;
         task.Commit = string.Empty;
         var lane = OpenLane(task, worker);
-        foreach (var tool in task.Tools)
+        foreach (var tool in ToolFamily.Distinct(task.Tools))
         {
             if (host.FindAgent(worker.InstallationId)?.Has(tool) != true)
             {

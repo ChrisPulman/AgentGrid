@@ -14,6 +14,9 @@ internal sealed class WireTests
     /// <summary>The bytes that a catalog with one agent without models has more than in the last version: two empty texts.</summary>
     private const int NewCatalogBytes = 2;
 
+    /// <summary>The bytes for an unknown disk, which hosts before version 0.4 do not send.</summary>
+    private const int NewDiskBytes = 17;
+
     /// <summary>The bytes that a run without a leader and a project has more than in the last version: an empty text and an empty identifier.</summary>
     private const int NewRunBytes = 17;
 
@@ -96,7 +99,8 @@ internal sealed class WireTests
     internal async Task OlderMessagesAreUnderstood()
     {
         var status = Encode(_status with { MaxAgents = 0 }, static (buffer, value) => WireCodec.WriteStatus(buffer, value));
-        await Assert.That(WireCodec.ReadStatus(status.AsSpan(0, status.Length - 1))).IsEqualTo(_status with { MaxAgents = 0 });
+        await Assert.That(WireCodec.ReadStatus(status.AsSpan(0, status.Length - NewDiskBytes - 1))).IsEqualTo(_status with { MaxAgents = 0 });
+        await Assert.That(WireCodec.ReadStatus(status.AsSpan(0, status.Length - NewDiskBytes)).Disk).IsEqualTo(default);
         var catalog = Encode(new[] { new AgentInstallation("i", AgentKind.Codex, "Codex", "1", string.Empty, [], default) }, WireCodec.WriteCatalog);
         await Assert.That(WireCodec.ReadCatalog(catalog.AsSpan(0, catalog.Length - NewCatalogBytes - 1))[0].Account).IsEqualTo(AccountState.Unknown);
         await Assert.That(WireCodec.ReadCatalog(catalog.AsSpan(0, catalog.Length - NewCatalogBytes))[0].NewVersion).IsEmpty();

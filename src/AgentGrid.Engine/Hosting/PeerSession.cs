@@ -225,7 +225,7 @@ internal sealed class PeerSession(
 
             case MessageKind.SetLimits:
                 {
-                    node.Limits.Apply(WireCodec.ReadLimits(reader.Payload));
+                    node.Limits.Apply(WireCodec.ReadLimits(reader.Payload), access.IsOwn);
                     break;
                 }
 
@@ -277,7 +277,7 @@ internal sealed class PeerSession(
 
             case MessageKind.ResolveApproval:
                 {
-                    log?.Resolve(message.ReadNumber(), message.ReadBoolean());
+                    log?.Resolve(message.ReadNumber(), WireCodec.ReadAnswer(ref message));
                     break;
                 }
 

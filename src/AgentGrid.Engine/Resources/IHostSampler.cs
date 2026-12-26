@@ -10,4 +10,20 @@ internal interface IHostSampler
     /// <summary>Takes a reading.</summary>
     /// <returns>The reading.</returns>
     HostSample Read();
+
+    /// <summary>Reads how much room the drive of a folder has.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <returns>The size of the drive and what is free, or zeros when that cannot be read, as for a folder in the network.</returns>
+    (long Total, long Free) ReadDisk(string folder)
+    {
+        try
+        {
+            var drive = new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(folder)! : folder);
+            return (drive.TotalSize, drive.AvailableFreeSpace);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return default;
+        }
+    }
 }

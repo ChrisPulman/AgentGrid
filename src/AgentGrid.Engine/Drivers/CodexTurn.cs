@@ -12,8 +12,9 @@ namespace AgentGrid.Engine.Drivers;
 /// <summary>Follows one turn of Codex and of the helpers that it starts. They report through the same connection.</summary>
 /// <param name="process">The agent.</param>
 /// <param name="sink">Receives progress.</param>
+/// <param name="permission">What Codex may do without asking a person.</param>
 /// <param name="helperPatience">How long helpers may be silent after the end of the turn before they are stopped.</param>
-internal sealed class CodexTurn(AgentProcess process, IRunSink sink, TimeSpan helperPatience)
+internal sealed class CodexTurn(AgentProcess process, IRunSink sink, PermissionLevel permission, TimeSpan helperPatience)
 {
     /// <summary>The identifier of the request that opens a conversation.</summary>
     internal const int ThreadId = 2;
@@ -56,6 +57,9 @@ internal sealed class CodexTurn(AgentProcess process, IRunSink sink, TimeSpan he
 
     /// <summary>Gets the name of the member with the conversation of a message.</summary>
     private static ReadOnlySpan<byte> ThreadMember => "threadId"u8;
+
+    /// <summary>Gets the name of the member that says why Codex asks.</summary>
+    private static ReadOnlySpan<byte> Reason => "reason"u8;
 
     /// <summary>Gets the name of the member with new text.</summary>
     private static ReadOnlySpan<byte> TextMember => "delta"u8;
@@ -100,7 +104,7 @@ internal sealed class CodexTurn(AgentProcess process, IRunSink sink, TimeSpan he
     {
         var host = question["networkApprovalContext"u8]["host"u8].GetString();
         var text = $"{question["command"u8].GetString()}{(host.Length > 0 ? $"\nConnect to {host}" : string.Empty)}".Trim();
-        return text.Length > 0 ? text : question["reason"u8].GetString();
+        return text.Length > 0 ? text : question[Reason].GetString();
     }
 
     /// <summary>Reads how many tokens were used.</summary>
@@ -112,14 +116,14 @@ internal sealed class CodexTurn(AgentProcess process, IRunSink sink, TimeSpan he
     /// <summary>Writes an answer.</summary>
     /// <param name="writer">The writer.</param>
     /// <param name="state">The question and the decision.</param>
-    private static void WriteAnswer(Utf8JsonWriter writer, (byte[] Id, bool? Allowed) state)
+    private static void WriteAnswer(Utf8JsonWriter writer, (byte[] Id, Action<Utf8JsonWriter, RunAnswer>? Write, RunAnswer Answer) state)
     {
         writer.WritePropertyName(JsonNames.Id);
         writer.WriteRawValue(state.Id, skipInputValidation: true);
-        if (state.Allowed is { } allowed)
+        if (state.Write is { } write)
         {
             writer.WriteStartObject(JsonNames.Result);
-            writer.WriteString("decision", allowed ? "accept" : "decline");
+            write(writer, state.Answer);
         }
         else
         {
@@ -131,17 +135,24 @@ internal sealed class CodexTurn(AgentProcess process, IRunSink sink, TimeSpan he
         writer.WriteEndObject();
     }
 
+    /// <summary>Writes whether Codex may do something.</summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="answer">The answer.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WriteDecision(Utf8JsonWriter writer, RunAnswer answer) => writer.WriteString("decision", answer.IsAllowed ? "accept" : "decline");
+
     /// <summary>Sends an answer to the agent.</summary>
     /// <param name="id">The question.</param>
-    /// <param name="decision">The person's decision, or <see langword="null"/> when AgentGrid cannot answer.</param>
+    /// <param name="decision">The person's decision.</param>
+    /// <param name="write">Writes the answer, or is <see langword="null"/> when AgentGrid cannot answer.</param>
     /// <param name="cancellationToken">Stops the wait.</param>
     /// <returns>A task that ends when the answer is sent.</returns>
-    private async Task AnswerAsync(byte[] id, Task<bool>? decision, CancellationToken cancellationToken)
+    private async Task AnswerAsync(byte[] id, Task<RunAnswer> decision, Action<Utf8JsonWriter, RunAnswer>? write, CancellationToken cancellationToken)
     {
         try
         {
-            bool? allowed = decision is null ? null : await WaitAsync(decision).ConfigureAwait(false);
-            await process.WriteAsync((id, allowed), WriteAnswer, cancellationToken).ConfigureAwait(false);
+            var answer = await WaitAsync(decision).ConfigureAwait(false);
+            await process.WriteAsync((id, write, answer), WriteAnswer, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is OperationCanceledException or IOException or ObjectDisposedException)
         {
@@ -153,7 +164,7 @@ internal sealed class CodexTurn(AgentProcess process, IRunSink sink, TimeSpan he
     /// <summary>Waits for a person. A helper that has asked is silent until then, which must not end the run.</summary>
     /// <param name="decision">The person's decision.</param>
     /// <returns>The decision.</returns>
-    private async Task<bool> WaitAsync(Task<bool> decision)
+    private async Task<RunAnswer> WaitAsync(Task<RunAnswer> decision)
     {
         _ = Interlocked.Increment(ref _questions);
         try
@@ -356,17 +367,53 @@ internal sealed class CodexTurn(AgentProcess process, IRunSink sink, TimeSpan he
     {
         var id = root[JsonNames.Id].CopyRaw(line);
         var parameters = root[JsonNames.Params];
-        Task<bool>? decision = null;
-        if (root[JsonNames.Method].Is("item/commandExecution/requestApproval"u8))
+        var decision = Task.FromResult(new RunAnswer(IsAllowed: true, []));
+        Action<Utf8JsonWriter, RunAnswer>? write = null;
+        var method = root[JsonNames.Method];
+        if (method.Is("item/commandExecution/requestApproval"u8))
         {
-            decision = sink.ApproveAsync(new("Command", DescribeCommand(parameters)), cancellationToken);
+            write = WriteDecision;
+            decision = NeedsPerson(parameters) ? sink.AskAsync(new(new("Command", DescribeCommand(parameters)), []), cancellationToken) : decision;
         }
-        else if (root[JsonNames.Method].Is("item/fileChange/requestApproval"u8))
+        else if (method.Is("item/fileChange/requestApproval"u8))
         {
             var files = _edits.GetValueOrDefault(parameters["itemId"u8].GetString(), string.Empty);
-            decision = sink.ApproveAsync(new("Edit", $"{files}\n{parameters["reason"u8].GetString()}".Trim()), cancellationToken);
+            write = WriteDecision;
+            decision = NeedsPerson(parameters) ? sink.AskAsync(new(new("Edit", $"{files}\n{parameters[Reason].GetString()}".Trim()), []), cancellationToken) : decision;
+        }
+        else if (method.Is("item/permissions/requestApproval"u8))
+        {
+            var wanted = parameters["permissions"u8].CopyRaw(line);
+            write = (writer, answer) =>
+            {
+                writer.WritePropertyName("permissions"u8);
+                writer.WriteRawValue(answer.IsAllowed ? wanted : "{}"u8, skipInputValidation: true);
+            };
+            decision = sink.AskAsync(new(new("More access", $"{parameters[Reason].GetString()}\n{Encoding.UTF8.GetString(wanted)}".Trim()), []), cancellationToken);
+        }
+        else if (method.Is("item/tool/requestUserInput"u8) && QuestionList.Read(parameters["questions"u8]) is { Length: > 0 } questions)
+        {
+            var names = JsonLists.ReadStrings(parameters["questions"u8], JsonNames.Id);
+            write = (writer, answer) => QuestionList.WriteResult(writer, names, answer);
+            decision = sink.AskAsync(new(new("Question", questions[0].Text), questions), cancellationToken);
+        }
+        else if (method.Is("mcpServer/elicitation/request"u8))
+        {
+            var form = QuestionForm.Read(parameters["requestedSchema"u8]);
+            write = form.Write;
+            var detail = $"{parameters[JsonNames.Message].GetString()}\n{parameters["url"u8].GetString()}".Trim();
+            decision = sink.AskAsync(new(new(parameters["serverName"u8].GetString(), detail), form.Questions), cancellationToken);
         }
 
-        _ = AnswerAsync(id, decision, cancellationToken);
+        _ = AnswerAsync(id, decision, write, cancellationToken);
     }
+
+    /// <summary>Decides whether Codex's question goes to a person. Codex gives a reason when it wants more than its sandbox allows.</summary>
+    /// <param name="question">The question.</param>
+    /// <returns>Whether a person has to decide.</returns>
+    private bool NeedsPerson(JsonCursor question) =>
+        permission != PermissionLevel.AutoEdit
+        || question[Reason].GetString().Length > 0
+        || question["networkApprovalContext"u8].Exists
+        || question["additionalPermissions"u8].Exists;
 }

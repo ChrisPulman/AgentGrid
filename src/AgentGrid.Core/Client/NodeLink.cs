@@ -168,18 +168,19 @@ internal sealed class NodeLink(
             buffer.WriteVarint(state.afterSequence);
         });
 
-    /// <summary>Answers an approval, now or as soon as the node can be reached.</summary>
+    /// <summary>Answers a question, now or as soon as the node can be reached.</summary>
     /// <param name="runId">The run.</param>
-    /// <param name="approvalId">The approval.</param>
-    /// <param name="allowed">The answer.</param>
-    internal void ResolveApproval(Guid runId, int approvalId, bool allowed) => _ = _outbox.Send(
+    /// <param name="approvalId">The number of the question.</param>
+    /// <param name="answer">The answer.</param>
+    internal void ResolveApproval(Guid runId, int approvalId, RunAnswer answer) => _ = _outbox.Send(
         MessageKind.ResolveApproval,
-        (runId, approvalId, allowed),
+        (runId, approvalId, answer),
         static (buffer, state) =>
         {
             buffer.WriteGuid(state.runId);
             buffer.WriteCount(state.approvalId);
-            buffer.WriteBoolean(state.allowed);
+            buffer.WriteBoolean(state.answer.IsAllowed);
+            WireCodec.WriteStrings(buffer, state.answer.Texts);
         },
         canWait: true);
 

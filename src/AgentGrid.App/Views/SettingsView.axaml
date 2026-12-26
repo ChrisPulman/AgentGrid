@@ -20,6 +20,13 @@
             <TextBlock Classes="title" Text="Appearance" />
             <v:ThemePicker HorizontalAlignment="Left" />
             <TextBlock Classes="title" Text="Updates" Margin="0,18,0,0" />
+            <CheckBox IsChecked="{Binding FindsUpdates}" Content="Look for new versions of AgentGrid" />
+            <StackPanel Orientation="Horizontal" Spacing="8" DataContext="{Binding Release}">
+              <Button Content="Check now" Command="{Binding CheckAsync}" IsEnabled="{Binding !IsBusy}" />
+              <Button Classes="primary" Content="Update" Command="{Binding UpdateAsync}" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding IsNewer}" />
+              <TextBlock Text="{Binding Title}" IsVisible="{Binding IsNewer}" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Classes="quiet" Text="{Binding Release.Text}" TextWrapping="Wrap" IsVisible="{Binding Release.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <CheckBox IsChecked="{Binding UpdatesHosts}" Content="Keep the other computers up to date" />
             <TextBlock Classes="quiet" Text="{Binding UpdatesText}" TextWrapping="Wrap" />
             <TextBlock Classes="title" Text="About" Margin="0,18,0,0" />
@@ -131,6 +138,30 @@
           <ScrollViewer>
             <v:LocalNodeView DataContext="{Binding Settings}" Width="720" HorizontalAlignment="Left" Margin="0,0,0,24" />
           </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="Scheduled tasks">
+          <ScrollViewer>
+            <v:ScheduleView DataContext="{Binding Schedule}" Width="620" HorizontalAlignment="Left" Margin="0,0,0,24" />
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="Notifications">
+          <StackPanel Spacing="10" Width="560" HorizontalAlignment="Left" DataContext="{Binding Attention}">
+            <TextBlock Classes="title" Text="Notifications" />
+            <TextBlock Classes="quiet" TextWrapping="Wrap"
+                       Text="AgentGrid tells you when an agent has a question, a task has failed or is paused, or a computer runs out of disk space. It stays silent about a task you are looking at." />
+            <CheckBox IsChecked="{Binding IsVisible}" Content="Show a notification on the screen" />
+            <CheckBox IsChecked="{Binding IsAudible}" Content="Play a sound" />
+            <StackPanel Orientation="Horizontal" Spacing="12" IsEnabled="{Binding IsAudible}" Margin="28,0,0,0">
+              <TextBlock Text="Volume" VerticalAlignment="Center" />
+              <Slider Minimum="0" Maximum="100" Width="240" Value="{Binding Volume}" SmallChange="5" LargeChange="20" AutomationProperties.Name="Volume" />
+              <TextBlock Text="{Binding VolumeText}" Width="44" VerticalAlignment="Center" />
+              <Button Content="Play" Command="{Binding TestSound}" />
+            </StackPanel>
+            <CheckBox IsChecked="{Binding IncludesDone}" Content="Also tell me when a task is done" />
+            <Button Content="Show an example" Command="{Binding Test}" />
+          </StackPanel>
         </TabItem>
       </TabControl>
     </DockPanel>

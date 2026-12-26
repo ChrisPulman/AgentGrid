@@ -21,14 +21,14 @@ internal sealed class ThreadViewModel : ViewModel
     /// <summary>The parts of the current and earlier tasks.</summary>
     private readonly Dictionary<LaneKey, LaneViewModel> _lanes = [];
 
-    /// <summary>Sends an answer to an agent.</summary>
-    private readonly Action<ThreadViewModel, ApprovalViewModel, bool> _answer;
+    /// <summary>Sends answers to an agent.</summary>
+    private readonly Action<ThreadViewModel, ApprovalViewModel> _answer;
 
     /// <summary>Initializes a new instance of the <see cref="ThreadViewModel"/> class.</summary>
     /// <param name="summary">The first task.</param>
     /// <param name="hostId">The host that leads it.</param>
     /// <param name="answer">Sends an answer to an agent.</param>
-    public ThreadViewModel(RunSummary summary, Guid hostId, Action<ThreadViewModel, ApprovalViewModel, bool> answer)
+    public ThreadViewModel(RunSummary summary, Guid hostId, Action<ThreadViewModel, ApprovalViewModel> answer)
     {
         _answer = answer;
         var line = summary.Prompt.AsSpan().Trim();
@@ -55,8 +55,21 @@ internal sealed class ThreadViewModel : ViewModel
     /// <summary>Gets the open questions.</summary>
     public ObservableCollection<ApprovalViewModel> Approvals { get; } = [];
 
-    /// <summary>Gets or sets the part that is shown.</summary>
-    public LaneViewModel? SelectedLane { get; set => Set(ref field, value); }
+    /// <summary>Gets the open questions as the user sees them.</summary>
+    public QuestionDeckViewModel Questions => field ??= new(approval => _answer(this, approval));
+
+    /// <summary>Gets or sets the part that is shown. A list that changes its order has none for a moment, which is not the user's choice.</summary>
+    public LaneViewModel? SelectedLane
+    {
+        get;
+        set
+        {
+            if (value is not null)
+            {
+                _ = Set(ref field, value);
+            }
+        }
+    }
 
     /// <summary>Gets the color of its state. A question of any agent comes before everything else.</summary>
     public Tone Tone => Approvals.Count > 0 ? Tone.Warning : Main.Tone;
@@ -99,6 +112,9 @@ internal sealed class ThreadViewModel : ViewModel
 
     /// <summary>Gets or sets the node that was asked to lead.</summary>
     public NodeProfile? Leader { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the task had ended before this program saw it.</summary>
+    public bool IsHistory { get; set; }
 
     /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
     /// <returns>The words to read.</returns>
@@ -147,7 +163,7 @@ internal sealed class ThreadViewModel : ViewModel
     /// <param name="hostId">The host that leads it.</param>
     internal void Restart(RunSummary summary, Guid hostId)
     {
-        Approvals.Clear();
+        ClearApprovals();
         Main.Rewind();
         SelectedLane = Main;
         for (var index = Lanes.Count - 1; index > 0; index--)
@@ -171,7 +187,7 @@ internal sealed class ThreadViewModel : ViewModel
     /// <summary>Tells the views that the task may have ended.</summary>
     internal void Refresh()
     {
-        Approvals.Clear();
+        ClearApprovals();
         Raise(nameof(IsActive));
     }
 
@@ -247,7 +263,42 @@ internal sealed class ThreadViewModel : ViewModel
         lane.Begin(key, info.Prompt);
         _lanes[key] = lane;
         Lanes.Add(lane);
+        Place(lane);
         Raise(nameof(HasSubTasks));
+    }
+
+    /// <summary>Puts the card of a sub-task behind the others of its group. The orchestrator stays first.</summary>
+    /// <param name="lane">The sub-task.</param>
+    private void Place(LaneViewModel lane)
+    {
+        var place = Lanes.IndexOf(lane);
+        if (place <= 0 || IsInOrder(place))
+        {
+            return;
+        }
+
+        var target = 1;
+        foreach (var other in Lanes)
+        {
+            target += other != Main && other != lane && other.Group <= lane.Group ? 1 : 0;
+        }
+
+        Lanes.Move(place, target);
+        Raise(nameof(SelectedLane));
+    }
+
+    /// <summary>Checks whether a card stands between the right ones.</summary>
+    /// <param name="place">Its place.</param>
+    /// <returns>Whether it does.</returns>
+    private bool IsInOrder(int place) =>
+        (place == 1 || Lanes[place - 1].Group <= Lanes[place].Group)
+        && (place == Lanes.Count - 1 || Lanes[place + 1].Group >= Lanes[place].Group);
+
+    /// <summary>Forgets every open question.</summary>
+    private void ClearApprovals()
+    {
+        Approvals.Clear();
+        Questions.Clear();
     }
 
     /// <summary>Follows what concerns the whole task.</summary>
@@ -260,6 +311,7 @@ internal sealed class ThreadViewModel : ViewModel
             case FeedKind.Phase:
                 {
                     Raise(nameof(IsActive));
+                    Place(lane);
                     if (lane.Phase.IsFinished)
                     {
                         RemoveApprovals(lane, 0);
@@ -283,7 +335,9 @@ internal sealed class ThreadViewModel : ViewModel
 
             case FeedKind.Approval:
                 {
-                    Approvals.Add(new(lane, item.Number, (RunActivity)item.Value!, (approval, isAllowed) => _answer(this, approval, isAllowed)));
+                    var approval = new ApprovalViewModel(lane, item.Number, (RunQuestion)item.Value!);
+                    Approvals.Add(approval);
+                    Questions.Add(approval);
                     break;
                 }
 
@@ -306,10 +360,13 @@ internal sealed class ThreadViewModel : ViewModel
         for (var index = Approvals.Count - 1; index >= 0; index--)
         {
             var approval = Approvals[index];
-            if (approval.Lane == lane && (number == 0 || approval.Number == number))
+            if (approval.Lane != lane || (number != 0 && approval.Number != number))
             {
-                Approvals.RemoveAt(index);
+                continue;
             }
+
+            Approvals.RemoveAt(index);
+            Questions.Remove(approval);
         }
     }
 }

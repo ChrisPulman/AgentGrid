@@ -21,4 +21,8 @@ internal readonly record struct NodeStatus(
     int Queued,
     int Capacity,
     HostPressure Pressure,
-    int MaxAgents);
+    int MaxAgents)
+{
+    /// <summary>Gets the drive with the least room.</summary>
+    public DiskSpace Disk { get; init; }
+}

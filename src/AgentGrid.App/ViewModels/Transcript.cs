@@ -4,6 +4,7 @@
 
 using System.Collections.ObjectModel;
 using System.Text;
+using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.App.ViewModels;
 
@@ -60,6 +61,22 @@ internal sealed class Transcript
         _kind = kind;
         _isPlan = false;
         Items.Add(new(kind, text));
+    }
+
+    /// <summary>Adds something the agent does. What it does in one go shares an entry, so that the answers stay in view.</summary>
+    /// <param name="activity">The step.</param>
+    internal void Add(RunActivity activity)
+    {
+        Close();
+        _kind = ItemKind.Activity;
+        _isPlan = false;
+        if (Items.Count == 0 || Items[^1] is not StepsItem steps)
+        {
+            steps = new();
+            Items.Add(steps);
+        }
+
+        steps.Add(activity);
     }
 
     /// <summary>Adds text that arrives in pieces.</summary>

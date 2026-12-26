@@ -199,7 +199,7 @@ internal sealed class LiveAgentTests
         {
             if (thread.Approvals.Count > 0)
             {
-                thread.Approvals[0].Allow();
+                thread.Questions.Accept();
             }
 
             await Task.Delay(_interval);
@@ -240,7 +240,7 @@ internal sealed class LiveAgentTests
         {
             if (master.Observer.Approval > 0)
             {
-                master.Link.ResolveApproval(request.RunId, master.Observer.Approval, allowed: true);
+                master.Link.ResolveApproval(request.RunId, master.Observer.Approval, new(IsAllowed: true, []));
             }
 
             _ = await timer.WaitForNextTickAsync(deadline.Token);

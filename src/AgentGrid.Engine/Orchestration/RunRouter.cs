@@ -12,7 +12,7 @@ namespace AgentGrid.Engine.Orchestration;
 /// <summary>Passes the events of one host to the runs they belong to.</summary>
 /// <param name="onRuns">Handles the host's list of runs and tasks.</param>
 /// <param name="onQuestion">Handles a question of an agent.</param>
-internal sealed class RunRouter(Action<RunSummary[]> onRuns, Action<RemoteRun, int, RunActivity> onQuestion) : IRunObserver
+internal sealed class RunRouter(Action<RunSummary[]> onRuns, Action<RemoteRun, int, RunQuestion> onQuestion) : IRunObserver
 {
     /// <summary>The runs an orchestrator waits for.</summary>
     private readonly ConcurrentDictionary<Guid, RemoteRun> _runs = [];
@@ -46,17 +46,17 @@ internal sealed class RunRouter(Action<RunSummary[]> onRuns, Action<RemoteRun, i
     public void OnActivity(LaneKey lane, RunActivity activity) => Find(lane)?.OnActivity(activity);
 
     /// <inheritdoc/>
-    public void OnApproval(LaneKey lane, int approvalId, RunActivity activity)
+    public void OnApproval(LaneKey lane, int approvalId, RunQuestion question)
     {
         if (Find(lane) is { } run)
         {
-            onQuestion(run, approvalId, activity);
+            onQuestion(run, approvalId, question);
         }
     }
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void OnApprovalResolved(LaneKey lane, int approvalId, bool allowed) => Find(lane)?.OnApprovalResolved(approvalId, allowed);
+    public void OnApprovalResolved(LaneKey lane, int approvalId, RunAnswer answer) => Find(lane)?.OnApprovalResolved(approvalId, answer);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

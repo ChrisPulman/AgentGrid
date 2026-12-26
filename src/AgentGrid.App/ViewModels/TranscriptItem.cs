@@ -7,7 +7,7 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Is one entry of a transcript.</summary>
 /// <param name="kind">The kind of entry.</param>
 /// <param name="text">The text to start with.</param>
-internal sealed class TranscriptItem(ItemKind kind, string text) : ViewModel
+internal class TranscriptItem(ItemKind kind, string text) : ViewModel
 {
     /// <summary>Gets or sets the kind of entry.</summary>
     public ItemKind Kind

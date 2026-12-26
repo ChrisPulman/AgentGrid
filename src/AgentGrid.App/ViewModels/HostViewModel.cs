@@ -30,6 +30,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>The used memory below which it no longer does. Memory changes more slowly than the load.</summary>
     private const double RelaxedMemory = 85;
 
+    /// <summary>The bytes below which a tenth of a gigabyte matters.</summary>
+    private const double Few = 100 * Gigabyte;
+
     /// <summary>The value of a full bar.</summary>
     private const double Full = 100;
 
@@ -53,6 +56,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
     /// <summary>The most access that is in force. The user may be choosing another one.</summary>
     private PermissionLevel _permission = PermissionLevel.Full;
+
+    /// <summary>The access the user has chosen here last, or <see langword="null"/> before that.</summary>
+    private PermissionLevel? _requested;
 
     /// <summary>Initializes a new instance of the <see cref="HostViewModel"/> class.</summary>
     /// <param name="saved">The host.</param>
@@ -144,6 +150,35 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>Gets a value indicating whether the memory is nearly used up.</summary>
     public bool IsMemoryStrained { get; private set => Set(ref field, value); }
 
+    /// <summary>Gets whether the computer has room for the files of agents.</summary>
+    public DiskState Disk
+    {
+        get;
+        private set
+        {
+            if (!Set(ref field, value))
+            {
+                return;
+            }
+
+            Raise(nameof(IsDiskLow));
+            Raise(nameof(DiskTag));
+            _owner.OnDiskChanged(this);
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the disk space runs out.</summary>
+    public bool IsDiskLow => Disk != DiskState.Fine;
+
+    /// <summary>Gets the warning about the disk in few words.</summary>
+    public string DiskTag => Disk == DiskState.Full ? "No disk space" : "Low disk space";
+
+    /// <summary>Gets the free disk space in words, or an empty string when the computer does not say.</summary>
+    public string DiskText { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets what the low disk space means, or an empty string.</summary>
+    public string DiskWarning { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] private set => Set(ref field, value); } = string.Empty;
+
     /// <summary>Gets a value indicating whether the computer is so busy that everything on it takes longer.</summary>
     public bool IsStrained { get; private set => Set(ref field, value); }
 
@@ -158,6 +193,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
     /// <summary>Gets or sets the most access.</summary>
     public PermissionLevel MaxPermission { get; set => Set(ref field, value); }
+
+    /// <summary>Gets why the computer does not allow what the user has chosen, or an empty string.</summary>
+    public string LimitNote { get; private set => Set(ref field, value); } = string.Empty;
 
     /// <summary>Gets a value indicating whether the host looks for agents.</summary>
     public bool IsSearching { get; private set => Set(ref field, value); }
@@ -187,6 +225,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     internal void ApplyLimits()
     {
         const decimal DefaultLoad = 90;
+        _requested = MaxPermission;
         _link.SetLimits(new((int)(MaxAgents ?? 1), (int)(MaxProcessor ?? DefaultLoad), (int)(ReserveMemory ?? 0), AgentMemory, MaxPermission));
     }
 
@@ -317,6 +356,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         }
 
         AgentMemory = limits.AgentMemoryMegabytes;
+        LimitNote = _requested > _permission
+            ? $"The owner of {Name} allows at most {_permission}. Choose more under This computer in the settings of AgentGrid on {Name}, or run \"agentgrid-node allow {_requested}\" there."
+            : string.Empty;
     }
 
     /// <summary>Follows the list of the host's agents. It takes the newest list, because a search may have shown that one already.</summary>
@@ -393,10 +435,8 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         Processor = status.CpuPercent;
         Memory = Full - (Full * status.AvailableMemory / status.TotalMemory);
         (ProcessorText, MemoryText) = ($"CPU {Processor:0}%", $"Memory {Memory:0}%");
-        LoadText = $"{ProcessorText}, {MemoryText}";
-        IsProcessorStrained = Processor >= (IsProcessorStrained ? RelaxedProcessor : Strained);
-        IsMemoryStrained = Memory >= (IsMemoryStrained ? RelaxedMemory : Strained);
-        IsStrained = IsProcessorStrained || IsMemoryStrained || status.Pressure == HostPressure.Critical;
+        ShowDisk(status.Disk);
+        ShowStrain(status.Pressure);
         var free = $"{(status.AvailableMemory / Gigabyte).ToString("0.0", CultureInfo.CurrentCulture)} GB free";
         var waiting = status.Queued > 0 ? $", {status.Queued} waiting" : string.Empty;
 
@@ -404,6 +444,37 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         (Summary, Tone) = IsLocal && status.MaxAgents > 0
             ? DescribeOwn(status, $"{status.Running} of {Math.Max(status.Capacity, status.MaxAgents)} agents{waiting}, {free}")
             : Describe(status.Pressure, $"{status.Running} of {status.Capacity} agents{waiting}, {free}", free);
+        Tone = Disk switch
+        {
+            DiskState.Full => Tone.Bad,
+            DiskState.Low => Tone.Warning,
+            _ => Tone,
+        };
+    }
+
+    /// <summary>Shows whether the computer is very busy.</summary>
+    /// <param name="pressure">What the host says about it.</param>
+    private void ShowStrain(HostPressure pressure)
+    {
+        IsProcessorStrained = Processor >= (IsProcessorStrained ? RelaxedProcessor : Strained);
+        IsMemoryStrained = Memory >= (IsMemoryStrained ? RelaxedMemory : Strained);
+        IsStrained = IsProcessorStrained || IsMemoryStrained || pressure == HostPressure.Critical;
+    }
+
+    /// <summary>Shows the free disk space and the load in one line.</summary>
+    /// <param name="disk">The drive with the least room.</param>
+    private void ShowDisk(DiskSpace disk)
+    {
+        var free = $"{(disk.Free / Gigabyte).ToString(disk.Free < Few ? "0.0" : "0", CultureInfo.CurrentCulture)} GB";
+        DiskText = disk.Total > 0 ? $"Disk {free} free" : string.Empty;
+        LoadText = disk.Total > 0 ? $"{ProcessorText}, {MemoryText}, {DiskText}" : $"{ProcessorText}, {MemoryText}";
+        DiskWarning = disk.State switch
+        {
+            DiskState.Full => $"Only {free} of disk space are left, so no agent works on {Name}. Its work goes to another computer, or waits until there is room.",
+            DiskState.Low => $"Only {free} of disk space are left on {Name}. Make room before its agents have to stop.",
+            _ => string.Empty,
+        };
+        Disk = disk.State;
     }
 
     /// <summary>Describes this computer. The work of its user never waits for it to calm down, so its load is only news.</summary>

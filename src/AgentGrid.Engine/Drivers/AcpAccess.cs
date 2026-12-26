@@ -29,7 +29,9 @@ internal sealed class AcpAccess(PermissionLevel level, string folder)
 
         // An agent only asks to read when it is something unusual, such as a file elsewhere.
         PermissionLevel.ReadOnly when tool.Kind != AcpToolKind.Read => false,
-        PermissionLevel.AutoEdit when tool is { Kind: AcpToolKind.Edit, IsInside: true } => true,
+
+        // These agents ask about every command. Only a change elsewhere is worth a question.
+        PermissionLevel.AutoEdit when tool.Kind != AcpToolKind.Edit || tool.IsInside => true,
         _ => null,
     };
 

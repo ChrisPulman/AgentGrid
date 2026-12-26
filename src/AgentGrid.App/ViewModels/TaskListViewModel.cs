@@ -22,7 +22,7 @@ internal sealed class TaskListViewModel(ProjectListViewModel projects, Action<Th
     /// <summary>Gets all tasks, newest first.</summary>
     public ObservableCollection<ThreadViewModel> Threads { get; } = [];
 
-    /// <summary>Gets the groups in the order of the projects. Tasks without a project come last.</summary>
+    /// <summary>Gets the groups in the order of the projects. Tasks without a project come first.</summary>
     public ObservableCollection<TaskGroupViewModel> Groups { get; } = [];
 
     /// <summary>Gets a value indicating whether there is no task yet.</summary>
@@ -166,16 +166,11 @@ internal sealed class TaskListViewModel(ProjectListViewModel projects, Action<Th
         }
     }
 
-    /// <summary>Gets the place of a group: the user's projects, then projects that are not on the list, then tasks without one.</summary>
+    /// <summary>Gets the place of a group: tasks without a project, then the user's projects, then projects that are not on the list.</summary>
     /// <param name="group">The group.</param>
     /// <returns>The place.</returns>
     private int GetRank(TaskGroupViewModel group)
     {
-        if (group.ProjectId == Guid.Empty)
-        {
-            return int.MaxValue;
-        }
-
         for (var index = 0; index < projects.Items.Count; index++)
         {
             if (projects.Items[index].Info.Id == group.ProjectId)

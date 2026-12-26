@@ -15,9 +15,11 @@
       <StackPanel Spacing="2">
         <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsOnline}">
           <Border Classes="tag strained" Margin="0" IsVisible="{Binding IsStrained}"><TextBlock Text="Very busy" /></Border>
+          <Border Classes="tag strained" Margin="0" IsVisible="{Binding IsDiskLow}"><TextBlock Text="{Binding DiskTag}" /></Border>
           <TextBlock Classes="quiet" Text="{Binding LoadText}" VerticalAlignment="Center" />
         </StackPanel>
         <TextBlock Classes="quiet" Text="{Binding Summary}" TextWrapping="Wrap" />
+        <TextBlock Classes="error" Text="{Binding DiskWarning}" TextWrapping="Wrap" IsVisible="{Binding IsDiskLow}" />
         <TextBlock Classes="quiet" Text="{Binding Place}" TextWrapping="Wrap" />
       </StackPanel>
       <StackPanel DataContext="{Binding Update}" Spacing="8" IsVisible="{Binding Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
@@ -50,6 +52,7 @@
       </Grid>
       <TextBlock Classes="quiet" IsVisible="{Binding IsLocal}" TextWrapping="Wrap"
                  Text="Your own work starts here even when this computer is busy, up to the agents at a time. The limits for CPU and memory hold back the work of others." />
+      <SelectableTextBlock Text="{Binding LimitNote}" TextWrapping="Wrap" IsVisible="{Binding LimitNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <StackPanel Orientation="Horizontal" Spacing="8">
         <Button Classes="primary" Content="Apply limits" Command="{Binding ApplyLimits}" IsEnabled="{Binding IsOnline}" />
         <Button Content="Look for agents" Command="{Binding RefreshAsync}" IsEnabled="{Binding IsOnline}" />

@@ -71,12 +71,12 @@ internal sealed class GuideTests
         main.Composer.Prompt = GuideDriver.Prompt;
         await main.SendAsync();
         var thread = main.Threads[0];
-        await Wait.UntilAsync(() => thread.Approvals.Count == 1 && thread.Lanes.Count == Lanes && thread.Lanes[1].Phase == RunPhase.Completed);
+        await Wait.UntilAsync(() => thread.Approvals.Count == 1 && thread.Lanes.Count == Lanes && thread.Lanes[^1].Phase == RunPhase.Completed);
         await Assert.That(thread.Main.Place).IsEqualTo("Claude Code on Studio PC");
         await Assert.That(thread.Approvals[0].Title).IsEqualTo($"{thread.Approvals[0].Lane.Place} asks: Run a command");
         await Pictures.SaveAsync(window, "guide-task");
 
-        thread.Approvals[0].Allow();
+        thread.Questions.Accept();
         grid.Release();
         await Wait.UntilAsync(() => !thread.IsActive);
         await Assert.That(thread.Main.GetAnswer()).Contains("Nothing is committed yet");

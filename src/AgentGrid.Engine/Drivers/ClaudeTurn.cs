@@ -11,7 +11,8 @@ namespace AgentGrid.Engine.Drivers;
 /// <summary>Follows one run of Claude Code. Claude can give an answer while helpers still work, and a better one when they are done.</summary>
 /// <param name="process">The agent.</param>
 /// <param name="sink">Receives progress.</param>
-internal sealed class ClaudeTurn(AgentProcess process, IRunSink sink)
+/// <param name="permission">What Claude may do without asking a person.</param>
+internal sealed class ClaudeTurn(AgentProcess process, IRunSink sink, PermissionLevel permission)
 {
     /// <summary>The name of the mode in which Claude runs a whole workflow.</summary>
     private const string Ultracode = "Ultracode";
@@ -191,22 +192,29 @@ internal sealed class ClaudeTurn(AgentProcess process, IRunSink sink)
     /// <summary>Writes an answer.</summary>
     /// <param name="writer">The writer.</param>
     /// <param name="state">The question, the tool's input and the decision.</param>
-    private static void WriteAnswer(Utf8JsonWriter writer, (string RequestId, byte[] Input, bool Allowed) state)
+    private static void WriteAnswer(Utf8JsonWriter writer, (string RequestId, byte[] Input, bool HasQuestions, RunAnswer Answer) state)
     {
         writer.WriteString(JsonNames.Type, JsonNames.ControlResponse);
         writer.WriteStartObject(JsonNames.Response);
         writer.WriteString(JsonNames.Subtype, "success");
         writer.WriteString(JsonNames.RequestId, state.RequestId);
         writer.WriteStartObject(JsonNames.Response);
-        writer.WriteString("behavior", state.Allowed ? "allow" : "deny");
-        if (state.Allowed)
+        writer.WriteString("behavior", state.Answer.IsAllowed ? "allow" : "deny");
+        if (!state.Answer.IsAllowed)
         {
-            writer.WritePropertyName("updatedInput");
-            writer.WriteRawValue(state.Input, skipInputValidation: true);
+            writer.WriteString(JsonNames.Message, state.HasQuestions ? "The user does not want to answer. Go on without it." : "The user declined this action.");
         }
         else
         {
-            writer.WriteString(JsonNames.Message, "The user declined this action.");
+            writer.WritePropertyName("updatedInput");
+            if (state.HasQuestions)
+            {
+                QuestionList.WriteInput(writer, state.Input, state.Answer);
+            }
+            else
+            {
+                writer.WriteRawValue(state.Input, skipInputValidation: true);
+            }
         }
 
         writer.WriteEndObject();
@@ -431,6 +439,21 @@ internal sealed class ClaudeTurn(AgentProcess process, IRunSink sink)
         return isError ? RunOutcome.Failure(response[JsonNames.Error].GetString()) : null;
     }
 
+    /// <summary>Decides whether Claude's question goes to a person. With AutoEdit Claude only asks because no rule of its settings allows the tool, and that is not worth an answer.</summary>
+    /// <param name="request">The question.</param>
+    /// <returns>Whether a person has to decide.</returns>
+    private bool NeedsPerson(JsonCursor request)
+    {
+        if (permission != PermissionLevel.AutoEdit || request["requires_user_interaction"u8].Token == JsonTokenType.True || request["blocked_path"u8].GetString().Length > 0)
+        {
+            return true;
+        }
+
+        // These are reasons of Claude's own: a rule or a hook of the user, a check of what is dangerous, and a file outside the project.
+        return request["tool_name"u8].Is("ExitPlanMode"u8)
+            || request["decision_reason_type"u8].GetString() is "rule" or "hook" or "safetyCheck" or "classifier" or "workingDir";
+    }
+
     /// <summary>Asks a person and sends the answer back while the agent keeps working.</summary>
     /// <param name="root">The request.</param>
     /// <param name="line">The whole line.</param>
@@ -447,23 +470,30 @@ internal sealed class ClaudeTurn(AgentProcess process, IRunSink sink)
         }
 
         var input = request[JsonNames.Input];
-        var activity = new RunActivity(request["tool_name"u8].GetString(), ToolDetail.Describe(input, line));
-        _ = AnswerAsync(requestId, input.CopyRaw(line), sink.ApproveAsync(activity, cancellationToken), cancellationToken);
+        var tool = request["tool_name"u8];
+        var questions = tool.Is("AskUserQuestion"u8) ? QuestionList.Read(input["questions"u8]) : [];
+        var activity = questions.Length > 0 ? new RunActivity("Question", questions[0].Text) : new(tool.GetString(), ToolDetail.Describe(input, line));
+        var answer = questions.Length > 0 || NeedsPerson(request)
+            ? sink.AskAsync(new(activity, questions), cancellationToken)
+            : Task.FromResult(new RunAnswer(IsAllowed: true, []));
+
+        _ = AnswerAsync(requestId, input.CopyRaw(line), questions.Length > 0, answer, cancellationToken);
     }
 
     /// <summary>Sends the decision of a person to the agent.</summary>
     /// <param name="requestId">The question.</param>
-    /// <param name="input">The tool's input, which is handed back unchanged.</param>
+    /// <param name="input">The tool's input, which is handed back.</param>
+    /// <param name="hasQuestions">Whether Claude wants to know something.</param>
     /// <param name="decision">The person's decision.</param>
     /// <param name="cancellationToken">Stops the wait.</param>
     /// <returns>A task that ends when the answer is sent.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private async Task AnswerAsync(string requestId, byte[] input, Task<bool> decision, CancellationToken cancellationToken)
+    private async Task AnswerAsync(string requestId, byte[] input, bool hasQuestions, Task<RunAnswer> decision, CancellationToken cancellationToken)
     {
         try
         {
-            var allowed = await decision.ConfigureAwait(false);
-            await SendAsync((requestId, input, allowed), WriteAnswer, cancellationToken).ConfigureAwait(false);
+            var answer = await decision.ConfigureAwait(false);
+            await SendAsync((requestId, input, hasQuestions, answer), WriteAnswer, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException exception)
         {

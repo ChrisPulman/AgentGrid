@@ -69,6 +69,10 @@ internal sealed class HeldSink : IRunSink
         return _answer.Task.WaitAsync(cancellationToken);
     }
 
+    /// <inheritdoc/>
+    public async Task<RunAnswer> AskAsync(RunQuestion question, CancellationToken cancellationToken) =>
+        new(await ApproveAsync(question.Activity, cancellationToken).ConfigureAwait(false), []);
+
     /// <summary>Answers the question.</summary>
     /// <param name="isAllowed">The answer.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

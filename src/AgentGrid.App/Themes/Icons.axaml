@@ -7,4 +7,6 @@
   <StreamGeometry x:Key="EmptyIcon">M3 6h15a2 2 0 0 1 2 2v2h2v4h-2v2a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM3 8v8h15V8zM5 9.5h2v5H5z</StreamGeometry>
   <StreamGeometry x:Key="OpenIcon">M9.4 5l7 7l-7 7L8 17.6l5.6-5.6L8 6.4z</StreamGeometry>
   <StreamGeometry x:Key="UpIcon">M12 6l7 7l-1.4 1.4L12 8.8l-5.6 5.6L5 13z</StreamGeometry>
+  <StreamGeometry x:Key="WriteIcon">M3 17.2V21h3.8L17.8 10l-3.8-3.8zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8L19 8.9z</StreamGeometry>
+  <StreamGeometry x:Key="ClockIcon">M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16zM11 7h2v4.6l3.3 3.3l-1.4 1.4L11 12.4z</StreamGeometry>
 </ResourceDictionary>

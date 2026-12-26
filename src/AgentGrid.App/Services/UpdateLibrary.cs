@@ -5,6 +5,7 @@
 using System.Buffers;
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using AgentGrid.Core.Security;
@@ -62,6 +63,44 @@ internal sealed class UpdateLibrary(UpdatePackage package, string programs, stri
         }
     }
 
+    /// <summary>Finds the package of a release.</summary>
+    /// <param name="version">The version.</param>
+    /// <param name="platform">The platform.</param>
+    /// <returns>Its address.</returns>
+    internal static Uri GetAddress(string version, string platform) =>
+        new($"https://github.com/ChrisPulman/AgentGrid/releases/download/v{version}/agentgrid-{version}-{platform}{(IsZip(platform) ? ".zip" : ".tar.gz")}");
+
+    /// <summary>Copies content that has a known limit.</summary>
+    /// <param name="source">The content.</param>
+    /// <param name="target">Receives it.</param>
+    /// <param name="limit">The most bytes to accept.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>A task that ends when everything is copied.</returns>
+    /// <exception cref="IOException">There is more than expected.</exception>
+    internal static async Task CopyAsync(Stream source, FileStream target, long limit, CancellationToken cancellationToken)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+        try
+        {
+            var size = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            while (size > 0)
+            {
+                limit -= size;
+                if (limit < 0)
+                {
+                    throw new IOException("The release on GitHub is larger than it may be.");
+                }
+
+                await target.WriteAsync(buffer.AsMemory(0, size), cancellationToken).ConfigureAwait(false);
+                size = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
     /// <summary>Opens a file of the version.</summary>
     /// <param name="file">The file.</param>
     /// <param name="cancellationToken">Stops the work.</param>
@@ -82,6 +121,12 @@ internal sealed class UpdateLibrary(UpdatePackage package, string programs, stri
         return await TryOpenAsync(kept, file, cancellationToken).ConfigureAwait(false)
             ?? throw new IOException($"The release {Version} on GitHub has another {file.Name} for {file.Platform} than its signed list.");
     }
+
+    /// <summary>Checks which kind of package a platform has.</summary>
+    /// <param name="platform">The platform.</param>
+    /// <returns>Whether it is a zip file.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsZip(string platform) => platform.StartsWith("win-", StringComparison.Ordinal);
 
     /// <summary>Deletes the files of other versions.</summary>
     /// <param name="package">The list of this version.</param>
@@ -148,37 +193,6 @@ internal sealed class UpdateLibrary(UpdatePackage package, string programs, stri
     private static async Task<string> HashAsync(FileStream content, CancellationToken cancellationToken) =>
         Convert.ToHexStringLower(await SHA256.HashDataAsync(content, cancellationToken).ConfigureAwait(false));
 
-    /// <summary>Copies content that has a known limit.</summary>
-    /// <param name="source">The content.</param>
-    /// <param name="target">Receives it.</param>
-    /// <param name="limit">The most bytes to accept.</param>
-    /// <param name="cancellationToken">Stops the work.</param>
-    /// <returns>A task that ends when everything is copied.</returns>
-    /// <exception cref="IOException">There is more than expected.</exception>
-    private static async Task CopyAsync(Stream source, FileStream target, long limit, CancellationToken cancellationToken)
-    {
-        var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
-        try
-        {
-            var size = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            while (size > 0)
-            {
-                limit -= size;
-                if (limit < 0)
-                {
-                    throw new IOException("The release on GitHub is larger than its signed list says.");
-                }
-
-                await target.WriteAsync(buffer.AsMemory(0, size), cancellationToken).ConfigureAwait(false);
-                size = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-    }
-
     /// <summary>Loads the archive for a platform from the release and keeps its files.</summary>
     /// <param name="platform">The platform.</param>
     /// <param name="cancellationToken">Stops the work.</param>
@@ -186,8 +200,8 @@ internal sealed class UpdateLibrary(UpdatePackage package, string programs, stri
     /// <exception cref="IOException">The archive cannot be loaded.</exception>
     private async Task FetchAsync(string platform, CancellationToken cancellationToken)
     {
-        var isZip = platform.StartsWith("win-", StringComparison.Ordinal);
-        var address = new Uri($"https://github.com/ChrisPulman/AgentGrid/releases/download/v{Version}/agentgrid-{Version}-{platform}{(isZip ? ".zip" : ".tar.gz")}");
+        var isZip = IsZip(platform);
+        var address = GetAddress(Version, platform);
         var files = package.FindFiles(platform, hasApp: true);
         var limit = Tolerance;
         foreach (var file in files)

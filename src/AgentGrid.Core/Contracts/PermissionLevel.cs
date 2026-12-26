@@ -13,7 +13,7 @@ internal enum PermissionLevel
     /// <summary>The agent asks before it edits files or runs commands.</summary>
     Supervised = 1,
 
-    /// <summary>The agent edits the workspace freely and asks for anything wider.</summary>
+    /// <summary>The agent works in the workspace without asking. Only what the agent itself wants a person to decide is passed on.</summary>
     AutoEdit = 2,
 
     /// <summary>The agent never asks.</summary>

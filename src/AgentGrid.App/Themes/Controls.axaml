@@ -132,6 +132,11 @@
     <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="8,6" />
   </Style>
+  <Style Selector="ToggleButton.plain">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="10,6" />
+  </Style>
   <Style Selector="ToggleButton.group">
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -155,6 +160,20 @@
     <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+  </Style>
+
+  <Style Selector="ToggleButton.option">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="12,8" />
+    <Style Selector="^:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
     </Style>
   </Style>
 
@@ -311,6 +330,14 @@
     </Style>
   </Style>
 
+  <Style Selector="StackPanel.steps SelectableTextBlock">
+    <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" />
+    <Setter Property="Foreground" Value="{DynamicResource QuietBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LineHeight" Value="18" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="Margin" Value="20,2,0,6" />
+  </Style>
   <Style Selector="Border.item">
     <Setter Property="Padding" Value="0,3" />
     <Setter Property="CornerRadius" Value="6" />

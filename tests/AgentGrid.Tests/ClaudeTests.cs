@@ -295,7 +295,7 @@ internal sealed class ClaudeTests
     internal async Task WaitIsLimited(bool hasLimit, string[] lines)
     {
         await using var process = CreateProcess(lines);
-        var turn = new ClaudeTurn(process, new RecordingSink(true));
+        var turn = new ClaudeTurn(process, new RecordingSink(true), PermissionLevel.Full);
         while (await process.ReadLineAsync(CancellationToken.None))
         {
             await Assert.That(turn.Handle(CancellationToken.None)).IsNull();
@@ -315,7 +315,7 @@ internal sealed class ClaudeTests
         using var deadline = new CancellationTokenSource(Wait.Patience);
         await using var process = new ScriptedAgent(Script(Running, Start, FirstText, Server, FirstEnd, state)).Start(_agent, string.Empty, []);
         await process.WriteAsync(Prompt, static (writer, kind) => writer.WriteString(Kind, kind), deadline.Token);
-        var turn = new ClaudeTurn(process, new RecordingSink(true)) { CommandPatience = _patience };
+        var turn = new ClaudeTurn(process, new RecordingSink(true), PermissionLevel.Full) { CommandPatience = _patience };
         while (await process.ReadLineAsync(turn.Patience, deadline.Token))
         {
             await Assert.That(turn.Handle(deadline.Token)).IsNull();

@@ -18,8 +18,8 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
     /// <summary>The length from which pasted text becomes a file, so that the prompt stays readable.</summary>
     private const int LongText = 8000;
 
-    /// <summary>Every skill and server of the grid.</summary>
-    private readonly SortedDictionary<string, ToolViewModel> _tools = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Every skill and server of the grid, under the key of its family.</summary>
+    private readonly SortedDictionary<string, ToolViewModel> _tools = new(StringComparer.Ordinal);
 
     /// <summary>Gets or sets the text of the task.</summary>
     public string Prompt
@@ -28,6 +28,14 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         set => Set(ref field, value ?? string.Empty);
     } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether the grid goes on until the task is complete.</summary>
+    public bool IsGoal
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        set => Set(ref field, value);
+    }
 
     /// <summary>Gets the files of the task.</summary>
     public ObservableCollection<AttachmentViewModel> Attachments { get; } = [];
@@ -121,7 +129,7 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
         PickedTools.Clear();
         foreach (var name in picked)
         {
-            if (_tools.TryGetValue(name, out var tool))
+            if (_tools.TryGetValue(ToolFamily.GetKey(name), out var tool))
             {
                 tool.IsPicked = true;
             }
@@ -131,17 +139,17 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
         OnPicked();
     }
 
-    /// <summary>Lists the names of the skills and servers the user asks for.</summary>
+    /// <summary>Lists the skills and servers the user asks for, with every name that nodes have for them.</summary>
     /// <returns>The names.</returns>
     internal string[] ListPicked()
     {
-        var names = new string[PickedTools.Count];
-        for (var index = 0; index < names.Length; index++)
+        var names = new List<string>();
+        foreach (var tool in PickedTools)
         {
-            names[index] = PickedTools[index].Name;
+            names.AddRange(tool.Names);
         }
 
-        return names;
+        return [.. names];
     }
 
     /// <summary>Sends the files to hosts.</summary>
@@ -162,6 +170,7 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
     internal void Clear()
     {
         Prompt = string.Empty;
+        IsGoal = false;
         foreach (var attachment in Attachments)
         {
             attachment.Dispose();
@@ -205,13 +214,14 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
     /// <param name="node">The node and its computer.</param>
     private void AddTool(string name, bool isServer, string node)
     {
-        if (!_tools.TryGetValue(name, out var tool))
+        var key = ToolFamily.GetKey(name);
+        if (!_tools.TryGetValue(key, out var tool))
         {
-            tool = new(name, isServer, OnPicked);
-            _tools.Add(name, tool);
+            tool = new(OnPicked);
+            _tools.Add(key, tool);
         }
 
-        tool.Nodes.Add(node);
+        tool.Add(name, ToolFamily.GetShortName(name), isServer, node);
     }
 
     /// <summary>Applies the search.</summary>
@@ -220,7 +230,7 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
         var found = new List<ToolViewModel>();
         foreach (var tool in _tools.Values)
         {
-            if (tool.Name.Contains(Search, StringComparison.OrdinalIgnoreCase))
+            if (tool.Matches(Search))
             {
                 found.Add(tool);
             }

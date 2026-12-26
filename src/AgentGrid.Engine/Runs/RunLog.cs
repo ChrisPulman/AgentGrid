@@ -32,7 +32,7 @@ internal sealed class RunLog(Guid runId) : IDisposable
     private readonly List<FrameSender> _followers = [];
 
     /// <summary>The questions nobody has answered yet.</summary>
-    private readonly Dictionary<int, (int Lane, TaskCompletionSource<bool> Answer)> _questions = [];
+    private readonly Dictionary<int, (int Lane, TaskCompletionSource<RunAnswer> Answer)> _questions = [];
 
     /// <summary>The number of the last event.</summary>
     private uint _sequence;
@@ -171,14 +171,14 @@ internal sealed class RunLog(Guid runId) : IDisposable
         }
     }
 
-    /// <summary>Asks a person for approval.</summary>
+    /// <summary>Asks the user something.</summary>
     /// <param name="lane">The lane.</param>
-    /// <param name="activity">What the agent wants to do.</param>
+    /// <param name="question">What the agent wants.</param>
     /// <param name="questionId">The number that <see cref="Resolve"/> expects.</param>
     /// <returns>The answer. A question that is withdrawn counts as declined.</returns>
-    internal Task<bool> AskAsync(int lane, RunActivity activity, out int questionId)
+    internal Task<RunAnswer> AskAsync(int lane, RunQuestion question, out int questionId)
     {
-        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<RunAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
             do
@@ -190,8 +190,9 @@ internal sealed class RunLog(Guid runId) : IDisposable
 
             var start = Begin(MessageKind.RunApproval, lane);
             _log.WriteCount(questionId);
-            _log.WriteString(activity.Title);
-            _log.WriteString(activity.Detail);
+            _log.WriteString(question.Activity.Title);
+            _log.WriteString(question.Activity.Detail);
+            WireCodec.WriteQuestions(_log, question.Questions);
             Commit(start);
             WritePhase(lane, new(RunPhase.AwaitingApproval));
         }
@@ -201,8 +202,8 @@ internal sealed class RunLog(Guid runId) : IDisposable
 
     /// <summary>Answers a question. An unknown or answered question changes nothing.</summary>
     /// <param name="questionId">The question.</param>
-    /// <param name="allowed">The answer.</param>
-    internal void Resolve(int questionId, bool allowed)
+    /// <param name="answer">The answer.</param>
+    internal void Resolve(int questionId, RunAnswer answer)
     {
         lock (_gate)
         {
@@ -211,7 +212,7 @@ internal sealed class RunLog(Guid runId) : IDisposable
                 return;
             }
 
-            Close(questionId, question.Lane, question.Answer, allowed);
+            Close(questionId, question.Lane, question.Answer, answer);
             if (!HasQuestions(question.Lane))
             {
                 WritePhase(question.Lane, new(RunPhase.Running));
@@ -262,7 +263,7 @@ internal sealed class RunLog(Guid runId) : IDisposable
         {
             if (lane == 0 || question.Lane == lane)
             {
-                Close(id, question.Lane, question.Answer, allowed: false);
+                Close(id, question.Lane, question.Answer, RunAnswer.Declined);
             }
         }
     }
@@ -286,16 +287,17 @@ internal sealed class RunLog(Guid runId) : IDisposable
     /// <summary>Records an answer and passes it on.</summary>
     /// <param name="questionId">The question.</param>
     /// <param name="lane">The lane.</param>
-    /// <param name="answer">Receives the answer.</param>
-    /// <param name="allowed">The answer.</param>
-    private void Close(int questionId, int lane, TaskCompletionSource<bool> answer, bool allowed)
+    /// <param name="target">Receives the answer.</param>
+    /// <param name="answer">The answer.</param>
+    private void Close(int questionId, int lane, TaskCompletionSource<RunAnswer> target, RunAnswer answer)
     {
         _ = _questions.Remove(questionId);
         var start = Begin(MessageKind.RunApprovalResolved, lane);
         _log.WriteCount(questionId);
-        _log.WriteBoolean(allowed);
+        _log.WriteBoolean(answer.IsAllowed);
+        WireCodec.WriteStrings(_log, answer.Texts);
         Commit(start);
-        _ = answer.TrySetResult(allowed);
+        _ = target.TrySetResult(answer);
     }
 
     /// <summary>Records a phase.</summary>

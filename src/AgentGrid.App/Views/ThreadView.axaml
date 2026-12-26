@@ -16,12 +16,24 @@
              AutomationProperties.Name="Orchestrator and sub-tasks">
       <ListBox.ItemsPanel>
         <ItemsPanelTemplate>
-          <StackPanel Orientation="Horizontal" />
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,14" />
         </ItemsPanelTemplate>
       </ListBox.ItemsPanel>
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:LaneViewModel">
-          <StackPanel Width="190" Spacing="2">
+          <StackPanel Width="190" Spacing="2" Background="Transparent" ToolTip.ShowDelay="300">
+            <ToolTip.Tip>
+              <StackPanel Spacing="6" MaxWidth="460" Margin="2">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Place}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Model, StringFormat='Model: {0}'}" TextWrapping="Wrap" IsVisible="{Binding HasRequest}" />
+                <TextBlock Text="{Binding PhaseText, StringFormat='State: {0}'}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Footer}" IsVisible="{Binding Footer, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Text="{Binding Latest, StringFormat='Last step: {0}'}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                           IsVisible="{Binding Latest, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Classes="quiet" Text="{Binding Request}" TextWrapping="Wrap" MaxLines="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasRequest}" />
+              </StackPanel>
+            </ToolTip.Tip>
             <DockPanel>
               <v:StatusDot Tone="{Binding Tone}" Margin="0,0,8,0" />
               <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
@@ -36,27 +48,7 @@
       </ListBox.ItemTemplate>
     </ListBox>
 
-    <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Approvals}" Margin="20,0">
-      <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="vm:ApprovalViewModel">
-          <Border Classes="box" BorderBrush="{DynamicResource WarningBrush}" Padding="12,10" Margin="0,4">
-            <DockPanel>
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
-                <Button Content="Deny" Command="{Binding Deny}" />
-                <Button Classes="primary" Content="Allow" Command="{Binding Allow}" />
-              </StackPanel>
-              <StackPanel Spacing="2">
-                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                <ScrollViewer MaxHeight="110">
-                  <SelectableTextBlock Text="{Binding Detail}" TextWrapping="Wrap" FontSize="12"
-                                       FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" />
-                </ScrollViewer>
-              </StackPanel>
-            </DockPanel>
-          </Border>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <v:QuestionView DockPanel.Dock="Bottom" Margin="20,4" DataContext="{Binding Questions}" IsVisible="{Binding HasQuestions}" />
 
     <ScrollViewer Name="Scroller" Padding="20,0,20,8">
       <ItemsControl ItemsSource="{Binding SelectedLane.Items}" MaxWidth="860" HorizontalAlignment="Stretch">
@@ -65,14 +57,25 @@
             <VirtualizingStackPanel />
           </ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:TranscriptItem">
+        <ItemsControl.DataTemplates>
+          <DataTemplate DataType="vm:StepsItem">
+            <StackPanel Classes="steps">
+              <ToggleButton Classes="group" IsChecked="{Binding IsExpanded}" ToolTip.Tip="Show or hide what the agent did">
+                <DockPanel>
+                  <PathIcon Data="{StaticResource OpenIcon}" />
+                  <TextBlock Classes="quiet" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+              </ToggleButton>
+              <SelectableTextBlock Text="{Binding Details}" IsVisible="{Binding IsExpanded}" />
+            </StackPanel>
+          </DataTemplate>
+          <DataTemplate DataType="vm:TranscriptItem">
             <Border Classes="item" Classes.prompt="{Binding IsPrompt}" Classes.code="{Binding IsCode}" Classes.quiet="{Binding IsQuiet}"
                     Classes.heading="{Binding IsHeading}">
               <SelectableTextBlock Text="{Binding Text}" />
             </Border>
           </DataTemplate>
-        </ItemsControl.ItemTemplate>
+        </ItemsControl.DataTemplates>
       </ItemsControl>
     </ScrollViewer>
   </DockPanel>

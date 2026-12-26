@@ -37,6 +37,9 @@ internal sealed class RecordingObserver : IRunObserver
     /// <summary>Gets the number of approvals so far.</summary>
     public int Approvals => _approvals;
 
+    /// <summary>Gets the last question of an agent.</summary>
+    public RunQuestion? Question { get; private set; }
+
     /// <summary>Gets the last conversation.</summary>
     public string Session { get; private set; } = string.Empty;
 
@@ -75,14 +78,15 @@ internal sealed class RecordingObserver : IRunObserver
     public void OnActivity(LaneKey lane, RunActivity activity) => _texts[lane] = $"{_texts.GetValueOrDefault(lane)}[{activity.Title}]";
 
     /// <inheritdoc/>
-    public void OnApproval(LaneKey lane, int approvalId, RunActivity activity)
+    public void OnApproval(LaneKey lane, int approvalId, RunQuestion question)
     {
+        Question = question;
         _ = Interlocked.Increment(ref _approvals);
         _approval = approvalId;
     }
 
     /// <inheritdoc/>
-    public void OnApprovalResolved(LaneKey lane, int approvalId, bool allowed) => _approval = 0;
+    public void OnApprovalResolved(LaneKey lane, int approvalId, RunAnswer answer) => _approval = 0;
 
     /// <inheritdoc/>
     public void OnSession(LaneKey lane, string sessionId) => Session = sessionId;

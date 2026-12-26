@@ -88,8 +88,9 @@ internal sealed class UiTests
 
         await Assert.That(thread.Main.Phase).IsEqualTo(RunPhase.Completed);
         await Assert.That(thread.Lanes.Count).IsEqualTo(main.Hosts.Count + 1);
-        await Assert.That(thread.Lanes[1].Place).Contains(Server);
-        await Assert.That(thread.Lanes[1].GetAnswer()).Contains("GET /health");
+        LaneViewModel[] lanes = [.. thread.Lanes];
+        await Assert.That(Array.Exists(lanes, static lane => lane.Place.Contains(Server, StringComparison.Ordinal))).IsTrue();
+        await Assert.That(Array.Exists(lanes, static lane => lane.GetAnswer().Contains("GET /health", StringComparison.Ordinal))).IsTrue();
         await Pictures.SaveAsync(window, "task-light");
 
         var isDark = false;
@@ -136,11 +137,60 @@ internal sealed class UiTests
         var thread = main.Threads[0];
         await Wait.UntilAsync(() => thread.Approvals.Count == 1);
         await Pictures.SaveAsync(window, "approval-dark");
-        thread.Approvals[0].Allow();
+        thread.Questions.Accept();
         await Wait.UntilAsync(() => !thread.IsActive);
 
         await Assert.That(thread.Lanes[1].GetAnswer()).IsEqualTo("allowed");
         await Assert.That(thread.Approvals).IsEmpty();
+        window.Close();
+    });
+
+    /// <summary>The questions of an agent are one stack that is sent at once, and the commands of an agent are folded until the user opens them.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task QuestionsAreStacked() => HeadlessApp.RunAsync(async () =>
+    {
+        await using var node = new TestNode(Studio);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, CreateLocal(node, node.Endpoint), AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        const string Know = $"\"prompt\":\"{FakeDriver.KnowPrompt}\"";
+        main.Composer.Prompt = $"Paint it.\n{FakeDriver.PlanMark}{{\"tasks\":[{{\"id\":\"a\",\"title\":\"Paint the door\",{Know}}}]}}\n";
+        await main.SendAsync();
+        var thread = main.Threads[0];
+        await Wait.UntilAsync(() => thread.Approvals.Count == 1);
+        thread.SelectedLane = thread.Lanes[1];
+        thread.SelectedLane.Apply(new(thread.HostId, FeedKind.Activity, thread.SelectedLane.Key, 0, null, new RunActivity("Read", "Program.cs")));
+        thread.SelectedLane.Apply(new(thread.HostId, FeedKind.Activity, thread.SelectedLane.Key, 0, null, new RunActivity("Bash", "dotnet build\ndotnet test")));
+        await Pictures.SaveAsync(window, "questions-light");
+
+        var steps = (StepsItem)thread.SelectedLane.Items[^1];
+        await Assert.That(steps.Text).StartsWith("2 steps");
+        steps.IsExpanded = true;
+        main.Theme = ThemeChoice.Dark;
+        for (var left = thread.Questions.Count; left > 0; left--)
+        {
+            await Assert.That(thread.Approvals.Count).IsEqualTo(1);
+            var question = thread.Questions.Current!;
+            if (question.Options.Length > 0)
+            {
+                question.Options[0].IsChosen = true;
+            }
+            else
+            {
+                question.Own = "Door";
+                await Pictures.SaveAsync(window, "questions-dark");
+            }
+
+            thread.Questions.Accept();
+        }
+
+        await Wait.UntilAsync(() => !thread.IsActive);
+        await Assert.That(thread.Lanes[1].GetAnswer()).IsEqualTo("Red;Small;Door");
         window.Close();
     });
 

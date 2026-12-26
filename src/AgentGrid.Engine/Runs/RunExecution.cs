@@ -84,10 +84,14 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     public void Server(string name, bool isAvailable) => Servers[name] = isAvailable;
 
     /// <inheritdoc/>
-    public Task<bool> ApproveAsync(RunActivity activity, CancellationToken cancellationToken)
+    public async Task<bool> ApproveAsync(RunActivity activity, CancellationToken cancellationToken) =>
+        (await AskAsync(new(activity, []), cancellationToken).ConfigureAwait(false)).IsAllowed;
+
+    /// <inheritdoc/>
+    public Task<RunAnswer> AskAsync(RunQuestion question, CancellationToken cancellationToken)
     {
         _restedAt = timeProvider.GetTimestamp();
-        return Log.AskAsync(0, activity, out _).WaitAsync(cancellationToken);
+        return Log.AskAsync(0, question, out _).WaitAsync(cancellationToken);
     }
 
     /// <inheritdoc/>

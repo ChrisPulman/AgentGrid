@@ -196,6 +196,22 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
         set => Set(ref field, value ?? string.Empty);
     } = string.Empty;
 
+    /// <summary>Gets a value indicating whether an agent writes the message.</summary>
+    public bool IsWriting
+    {
+        get;
+        private set
+        {
+            if (Set(ref field, value))
+            {
+                Raise(nameof(WriteText));
+            }
+        }
+    }
+
+    /// <summary>Gets the text of the button that writes the message.</summary>
+    public string WriteText => IsWriting ? "Writing…" : "Write message";
+
     /// <summary>Gets the open pull requests.</summary>
     public PullRequestViewModel[] PullRequests
     {
@@ -369,6 +385,56 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
         Solve every conflict so that the intent of both sides is kept, and remove the conflict markers.
         Build and test the project if it has a build. Do not commit. Tell me what you decided for each file.
         """);
+
+    /// <summary>Lists the files for the next commit.</summary>
+    /// <returns>The files.</returns>
+    internal List<ChangeViewModel> ListChosenChanges()
+    {
+        var files = new List<ChangeViewModel>(Changes.Count);
+        foreach (var change in Changes)
+        {
+            if (change.IsChosen)
+            {
+                files.Add(change);
+            }
+        }
+
+        return files;
+    }
+
+    /// <summary>Writes the message for the next commit from the chosen files and their changes.</summary>
+    /// <returns>A task that ends when the message is there.</returns>
+    internal async Task WriteMessageAsync()
+    {
+        var files = ListChosenChanges();
+        if (IsWriting || Place is not { } place || owner.FindHost(place.HostId) is not { } host)
+        {
+            return;
+        }
+
+        if (files.Count == 0)
+        {
+            Problem = "Tick the files for the commit first.";
+            return;
+        }
+
+        (IsWriting, Problem, Note) = (true, string.Empty, string.Empty);
+        var before = Message;
+        try
+        {
+            var (answer, _) = await CallAsync(host, new(ProjectAction.ShowChanges, place.Path) { Paths = [.. files.ConvertAll(static file => file.Path)] });
+            var text = CommitDraft.Read(await owner.AskAgentAsync(place.HostId, place.Path, CommitDraft.Ask(files, answer?.Text ?? string.Empty)));
+            Note = text.Length > 0 ? string.Empty : $"No agent of {host.Name} could write a message now, so this one only names the files.";
+
+            // What the user wrote in the meantime counts more.
+            text = text.Length > 0 ? text : CommitDraft.Write(files);
+            Message = Message == before ? text : Message;
+        }
+        finally
+        {
+            IsWriting = false;
+        }
+    }
 
     /// <summary>Commits the chosen files.</summary>
     /// <returns>Whether it worked.</returns>

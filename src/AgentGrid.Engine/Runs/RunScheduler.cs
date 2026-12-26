@@ -293,6 +293,22 @@ internal sealed class RunScheduler(
         Pump();
     }
 
+    /// <summary>Lists the folders of the runs the node remembers. The one of a run that was stopped stays, so that its full drive is still seen.</summary>
+    /// <returns>The folders.</returns>
+    internal HashSet<string> ListFolders()
+    {
+        var folders = new HashSet<string>();
+        lock (_gate)
+        {
+            foreach (var run in _runs.Values)
+            {
+                _ = folders.Add(run.Request.WorkingDirectory);
+            }
+        }
+
+        return folders;
+    }
+
     /// <summary>Tells the followers of each running agent that it is still at work.</summary>
     internal void ReportProgress()
     {
@@ -324,6 +340,22 @@ internal sealed class RunScheduler(
         }
 
         return RunValidator.FindProblem(request, _limits);
+    }
+
+    /// <summary>Stops every agent when the disk is full, also those of the host's own user, because none can go on without losing work.</summary>
+    private void StopForDisk()
+    {
+        var end = new PhaseChange(RunPhase.Failed, RunFailure.DiskFull, "The computer has run out of disk space.");
+        foreach (var run in _waiting)
+        {
+            run.Log.SetPhase(0, end);
+        }
+
+        _waiting.Clear();
+        foreach (var run in _running)
+        {
+            run.Stop(end);
+        }
     }
 
     /// <summary>Stops the newest agent when memory stays critically short, but never one of the host's own user.</summary>
@@ -362,6 +394,11 @@ internal sealed class RunScheduler(
                 return;
             }
 
+            if (load.Disk.State == DiskState.Full)
+            {
+                StopForDisk();
+            }
+
             var plan = Plan(load);
             while (!_isHeld && FindNext(plan.Capacity) is { } next)
             {
@@ -379,7 +416,7 @@ internal sealed class RunScheduler(
                 _waiting.Count,
                 _isClosing ? _running.Count : plan.Capacity,
                 plan.Pressure,
-                _isClosing ? _running.Count : _limits.MaxAgents);
+                _isClosing ? _running.Count : _limits.MaxAgents) { Disk = load.Disk };
         }
 
         _status.Value = status;

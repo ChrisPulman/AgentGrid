@@ -71,7 +71,7 @@ internal sealed class NodeTests
 
         var run = master.Start(FakeDriver.AskPrompt);
         await master.ReachAsync(run, RunPhase.AwaitingApproval);
-        master.Link.ResolveApproval(run, master.Observer.Approval, allow);
+        master.Link.ResolveApproval(run, master.Observer.Approval, new(allow, []));
         await master.ReachAsync(run, RunPhase.Completed);
 
         await Assert.That(master.Observer.GetText(run)).IsEqualTo(expected);
@@ -100,7 +100,9 @@ internal sealed class NodeTests
     {
         await using var node = new TestNode();
         var before = await File.ReadAllTextAsync(node.Store.SettingsPath);
-        await using var master = new TestMaster(node.Endpoint);
+        var token = Secrets.CreateToken();
+        node.Store.SaveMasters([new("Other", Secrets.Hash(token), DateTimeOffset.UnixEpoch)]);
+        await using var master = new TestMaster(node.Endpoint with { Token = token });
         await Wait.UntilAsync(() => master.Limits is not null);
 
         master.Link.SetLimits(_requested);
@@ -109,6 +111,29 @@ internal sealed class NodeTests
         await Assert.That(master.Limits!.MaxAgents).IsEqualTo(AllowedAgents);
         await Assert.That(master.Limits!.MaxPermission).IsEqualTo(PermissionLevel.AutoEdit);
         await Assert.That(await File.ReadAllTextAsync(node.Store.SettingsPath)).IsEqualTo(before);
+    }
+
+    /// <summary>The owner's own master can allow more, also after another master has allowed less, and the choice outlives a restart.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task OwnerLoosensLimits()
+    {
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => master.Limits is not null);
+        master.Link.SetLimits(_requested with { MaxPermission = PermissionLevel.ReadOnly });
+        await Wait.UntilAsync(() => master.Limits?.MaxPermission == PermissionLevel.ReadOnly);
+
+        master.Link.SetLimits(_requested);
+        await Wait.UntilAsync(() => master.Limits == _requested);
+        await Assert.That(node.Store.LoadSettings().Limits).IsEqualTo(_requested);
+
+        await node.RestartAsync();
+        await using var next = new TestMaster(node.Endpoint);
+        await next.ReadyAsync();
+        var run = next.Start("hello", PermissionLevel.Full);
+        await next.ReachAsync(run, RunPhase.Completed);
+        await Assert.That(next.Limits).IsEqualTo(_requested);
     }
 
     /// <summary>Extra runs wait, cancelled runs stop, and room is reused.</summary>

@@ -326,6 +326,16 @@ internal sealed class NodeViewModel : ViewModel
         return new(HostId, _agent.Id, _agent.Name, _model, effort, permission, WorkingDirectory, Instructions) { IsUltracode = IsUltracode && HasUltracode };
     }
 
+    /// <summary>Creates the profile for a short question. The agent only reads, and does not think longer than it has to.</summary>
+    /// <param name="folder">The folder to work in.</param>
+    /// <returns>The profile.</returns>
+    internal NodeProfile ToReader(string folder)
+    {
+        const string Quick = "low";
+        var model = NodeChoices.Find(_agent.Models, _model);
+        return new(HostId, _agent.Id, _agent.Name, _model, model?.Efforts.Contains(Quick) == true ? Quick : string.Empty, PermissionLevel.ReadOnly, folder, string.Empty);
+    }
+
     /// <summary>Creates what the master remembers.</summary>
     /// <returns>How the grid uses the node.</returns>
     internal NodeSetup ToSetup() =>

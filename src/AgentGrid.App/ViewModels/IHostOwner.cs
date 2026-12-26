@@ -22,6 +22,10 @@ internal interface IHostOwner
     /// <summary>Handles a host that was connected.</summary>
     void OnHostOnline();
 
+    /// <summary>Handles a host whose disk space runs out, or is there again.</summary>
+    /// <param name="host">The host.</param>
+    void OnDiskChanged(HostViewModel host);
+
     /// <summary>Compares the version of a host that was connected with the one of this program.</summary>
     /// <param name="host">The host.</param>
     /// <param name="version">Its version.</param>

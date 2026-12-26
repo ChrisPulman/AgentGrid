@@ -51,6 +51,14 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
         - Nodes on the same computer share its files. Never let two of them change the same files at the same time.
         """;
 
+    /// <summary>The instructions for a goal.</summary>
+    private const string GoalRules = $"""
+        - The task is a goal. Work on it until it is reached, in as many messages as that takes. Check that it is really reached, for example with a build or tests.
+        - Only when it is reached and you have checked it, end your answer with this line alone: {GoalReport.Reached}
+        - Only when you cannot go on without a decision of the user, end your answer with one line that starts with "{GoalReport.Blocked}" and asks the question.
+        - Without one of these lines, AgentGrid tells you to go on.
+        """;
+
     /// <summary>The note for a node that works on a copy of a project.</summary>
     private const string CopyNote = """
         You work on your own copy of the project in the current folder. AgentGrid collects the files you change when you are done.
@@ -65,6 +73,7 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
     internal string WriteInstructions()
     {
         var text = new StringBuilder(Rules).AppendLine().AppendLine(HasCopies ? ProjectRules : FolderRules);
+        _ = state.Request.IsGoal ? text.AppendLine(GoalRules) : text;
         return state.Leader.Instructions.Length > 0 ? text.AppendLine().Append(state.Leader.Instructions).ToString() : text.ToString();
     }
 
@@ -137,7 +146,7 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
     private void WriteTools(StringBuilder text)
     {
         var start = text.Length;
-        foreach (var tool in state.Request.Tools)
+        foreach (var tool in ToolFamily.Distinct(state.Request.Tools))
         {
             var owners = new List<string>();
             foreach (var (label, node) in ListNodes())

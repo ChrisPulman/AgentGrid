@@ -166,23 +166,23 @@ internal sealed class RemoteRun(
 
     /// <summary>Passes a question to the user.</summary>
     /// <param name="approvalId">The host's number of the question.</param>
-    /// <param name="activity">What the agent wants to do.</param>
+    /// <param name="question">What the agent wants.</param>
     /// <returns>The answer.</returns>
-    internal Task<bool> AskAsync(int approvalId, RunActivity activity)
+    internal Task<RunAnswer> AskAsync(int approvalId, RunQuestion question)
     {
-        var answer = log.AskAsync(lane, activity, out var question);
-        _questions[approvalId] = question;
+        var answer = log.AskAsync(lane, question, out var number);
+        _questions[approvalId] = number;
         return answer;
     }
 
     /// <summary>Handles an answered question.</summary>
     /// <param name="approvalId">The host's number of the question.</param>
-    /// <param name="allowed">The answer.</param>
-    internal void OnApprovalResolved(int approvalId, bool allowed)
+    /// <param name="answer">The answer.</param>
+    internal void OnApprovalResolved(int approvalId, RunAnswer answer)
     {
         if (_questions.TryRemove(approvalId, out var question))
         {
-            log.Resolve(question, allowed);
+            log.Resolve(question, answer);
         }
     }
 

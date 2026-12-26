@@ -14,7 +14,7 @@ using ReactiveUI.Primitives.Concurrency;
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Is the master: it knows the hosts, starts tasks and follows them.</summary>
-internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsyncDisposable
+internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IScheduleOwner, IAsyncDisposable
 {
     /// <summary>The most characters of an earlier conversation to send to a new leader.</summary>
     private const int MaxHistory = 40_000;
@@ -39,6 +39,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
 
     /// <summary>The conversations by task.</summary>
     private readonly Dictionary<Guid, ThreadViewModel> _threads = [];
+
+    /// <summary>The short questions to single agents.</summary>
+    private readonly QuickRuns _quick = new();
 
     /// <summary>The settings.</summary>
     private MasterSettings _settings;
@@ -88,6 +91,8 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
 
         var update = Hosts is [{ IsLocal: true } first, ..] ? first.Update : null;
         OwnUpdate = new(update, local, restart ?? new(static () => false, static () => false));
+        Attention = new(settings.Notices, SaveNotices, Open);
+        Release = new(update, Attention.Tell) { IsAutomatic = settings.FindsUpdates };
         if (update is not null)
         {
             update.PropertyChanged += (_, args) => RefreshOwnUpdate(args.PropertyName);
@@ -95,7 +100,11 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
 
         Projects = CreateProjects();
         Tasks = new(Projects, Open);
+        Schedule = CreateSchedule();
     }
+
+    /// <summary>Gets the name of the program with its version.</summary>
+    public static string Title { get; } = $"AgentGrid - V{ProgramVersion.Shorten(ProgramVersion.Current).Split('-')[0]}";
 
     /// <summary>Gets the hosts.</summary>
     public ObservableCollection<HostViewModel> Hosts { get; } = [];
@@ -140,6 +149,28 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
 
     /// <summary>Gets another version of this program that is ready.</summary>
     public OwnUpdateViewModel OwnUpdate { get; }
+
+    /// <summary>Gets the newest version of this program on GitHub.</summary>
+    public ReleaseViewModel Release { get; }
+
+    /// <summary>Gets what tells the user that the grid needs them.</summary>
+    public AttentionViewModel Attention { get; }
+
+    /// <summary>Gets the tasks that start at set times.</summary>
+    public ScheduleViewModel Schedule { get; }
+
+    /// <summary>Gets or sets a value indicating whether to look for new versions of this program.</summary>
+    public bool FindsUpdates
+    {
+        get => _settings.FindsUpdates;
+        set
+        {
+            _settings = _settings with { FindsUpdates = value };
+            _store.Save(_settings);
+            Release.IsAutomatic = value;
+            Raise(nameof(FindsUpdates));
+        }
+    }
 
     /// <summary>Gets or sets a value indicating whether hosts with an older version get the one of this program.</summary>
     public bool UpdatesHosts
@@ -231,6 +262,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     public async ValueTask DisposeAsync()
     {
         Composer.Dispose();
+        Release.Dispose();
         _updates.Dispose();
         foreach (var host in Hosts)
         {
@@ -263,6 +295,15 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         ShareGrid();
         ShowTeam();
         _ = Projects.Selected.OpenAsync();
+    }
+
+    /// <inheritdoc/>
+    public void OnDiskChanged(HostViewModel host)
+    {
+        if (host.IsDiskLow)
+        {
+            Attention.Tell(new($"{host.DiskTag} on {host.Name}", host.DiskWarning, Settings.ShowHosts, IsUrgent: true));
+        }
     }
 
     /// <inheritdoc/>
@@ -321,6 +362,47 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         _store.Save(_settings);
         Tasks.Arrange();
         ShowTeam();
+    }
+
+    /// <inheritdoc/>
+    public string Run(ScheduledTask task)
+    {
+        var project = Projects.Find(task.ProjectId);
+        if (project.Info.Id != task.ProjectId)
+        {
+            return "Its project is not on the list any more. Change the task to choose another one.";
+        }
+
+        var line = ListOrchestrators(project);
+        if (line.Length == 0)
+        {
+            return "Waits until an orchestrator is ready.";
+        }
+
+        var host = FindHost(line[0].HostId)!;
+        var request = CreateRequest(task.Prompt, line, null, project, out var summary) with { IsGoal = task.IsGoal };
+        if (!host.Link.StartTask(request))
+        {
+            return $"Waits until {host.Name} can be reached.";
+        }
+
+        Follow(summary, host.Saved.Id, null).Leader = line[0];
+        return string.Empty;
+    }
+
+    /// <inheritdoc/>
+    public void SaveSchedule(ScheduledTask[] tasks)
+    {
+        _settings = _settings with { Schedule = tasks };
+        _store.Save(_settings);
+    }
+
+    /// <inheritdoc/>
+    public Task<string> AskAgentAsync(Guid hostId, string folder, string prompt)
+    {
+        var host = FindHost(hostId);
+        var node = FindReader(host);
+        return host is null || node is null ? Task.FromResult(string.Empty) : _quick.AskAsync(host.Link, node.ToReader(folder), prompt, FindLocalId());
     }
 
     /// <inheritdoc/>
@@ -389,12 +471,13 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     internal async Task SendAsync()
     {
         var prompt = Composer.Prompt.Trim();
-        if (prompt.Length == 0 || IsSending || Selected?.IsActive == true)
+        var thread = FindContinued();
+        if (prompt.Length == 0 || IsSending || thread?.IsActive == true)
         {
             return;
         }
 
-        var line = ListOrchestrators();
+        var line = ListOrchestrators(Projects.Selected);
         if (line.Length == 0)
         {
             Error = Projects.Selected.IsNone
@@ -407,7 +490,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         try
         {
             var files = await Composer.SendFilesAsync(FindLinks(line));
-            Start(prompt, line, files);
+            Start(prompt, line, files, thread);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
@@ -516,6 +599,10 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         {
             OwnUpdate.Refresh();
         }
+        else if (property == nameof(HostUpdateViewModel.Text))
+        {
+            Release.Refresh();
+        }
     }
 
     /// <summary>Shows whether this program can update hosts.</summary>
@@ -525,21 +612,67 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         ? $"A computer with an older version gets AgentGrid {files.Version} from here. It installs it when no agent works on it, and goes back to its old version when the new one does not work."
         : "This AgentGrid does not come from a release, so it has no signed files for other computers.";
 
+    /// <summary>Finds the conversation that a new prompt continues. A prompt for another project, or for none, starts a task of its own.</summary>
+    /// <returns>The conversation, or <see langword="null"/>.</returns>
+    private ThreadViewModel? FindContinued()
+    {
+        if (Selected is not { IsProjectKnown: true } thread)
+        {
+            return Selected;
+        }
+
+        var project = thread.Project is { } known ? Projects.FindSame(known) : Projects.Items[0];
+        return project == Projects.Selected ? thread : null;
+    }
+
+    /// <summary>Finds an agent of a host that can answer a short question. The ones that lead are preferred.</summary>
+    /// <param name="host">The host.</param>
+    /// <returns>The agent, or <see langword="null"/>.</returns>
+    private NodeViewModel? FindReader(HostViewModel? host)
+    {
+        foreach (var node in Orchestrators)
+        {
+            if (node.IsReady && node.HostId == host?.Saved.Id)
+            {
+                return node;
+            }
+        }
+
+        foreach (var node in host?.Nodes ?? [])
+        {
+            if (node.IsReady)
+            {
+                return node;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Remembers how the user hears that the grid needs them.</summary>
+    /// <param name="notices">What the user wants.</param>
+    private void SaveNotices(NoticeSettings notices)
+    {
+        _settings = _settings with { Notices = notices };
+        _store.Save(_settings);
+    }
+
     /// <summary>Starts a task.</summary>
     /// <param name="prompt">What to do.</param>
     /// <param name="line">The orchestrators.</param>
     /// <param name="files">The files.</param>
-    private void Start(string prompt, NodeProfile[] line, Attachment[] files)
+    /// <param name="shown">The conversation it continues, or <see langword="null"/>.</param>
+    private void Start(string prompt, NodeProfile[] line, Attachment[] files, ThreadViewModel? shown)
     {
         var host = FindHost(line[0].HostId)!;
-        var request = CreateRequest(prompt, line, Selected, out var summary) with { Attachments = files };
+        var request = CreateRequest(prompt, line, shown, Projects.Selected, out var summary) with { Attachments = files, IsGoal = Composer.IsGoal, Tools = Composer.ListPicked() };
         if (!host.Link.StartTask(request))
         {
             Error = $"{host.Name} was disconnected.";
             return;
         }
 
-        var thread = Follow(summary, host.Saved.Id, Selected);
+        var thread = Follow(summary, host.Saved.Id, shown);
         thread.Leader = line[0];
         Selected = thread;
         Projects.Selected.CloseComparison();
@@ -568,17 +701,18 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     /// <param name="prompt">What the user asks for.</param>
     /// <param name="line">The orchestrators.</param>
     /// <param name="thread">The conversation it continues, or <see langword="null"/>.</param>
+    /// <param name="place">The project.</param>
     /// <param name="summary">Describes the task before its host does.</param>
     /// <returns>The request.</returns>
-    private TaskRequest CreateRequest(string prompt, NodeProfile[] line, ThreadViewModel? thread, out RunSummary summary)
+    private TaskRequest CreateRequest(string prompt, NodeProfile[] line, ThreadViewModel? thread, ProjectViewModel place, out RunSummary summary)
     {
         // Only the same agent can continue its own conversation. Another one gets the text of it.
         var isSameLeader = thread?.Leader?.IsSameNode(line[0]) == true;
         var session = isSameLeader ? thread!.Session : string.Empty;
         var history = thread is null || isSameLeader ? string.Empty : CreateHistory(thread);
-        var project = Projects.Selected.IsNone ? null : Projects.Selected.Info;
+        var project = place.IsNone ? null : place.Info;
         summary = new(Guid.NewGuid(), IsTask: true, Guid.Empty, 0, RunPhase.Queued, prompt) { Project = project, Leader = $"{line[0].Name} on {FindHost(line[0].HostId)?.Name}" };
-        return new(summary.RunId, prompt, line, ListWorkers(), session, history) { MasterHostId = FindLocalId(), Project = project, Tools = Composer.ListPicked() };
+        return new(summary.RunId, prompt, line, ListWorkers(), session, history) { MasterHostId = FindLocalId(), Project = project };
     }
 
     /// <summary>Finds the node of this computer.</summary>
@@ -600,6 +734,11 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     /// <returns>The list.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ProjectListViewModel CreateProjects() => new(this, _settings.Projects, _settings.ProjectId);
+
+    /// <summary>Creates the list of scheduled tasks.</summary>
+    /// <returns>The list.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ScheduleViewModel CreateSchedule() => new(this, Projects, _settings.Schedule, TimeProvider.System);
 
     /// <summary>Creates a host.</summary>
     /// <param name="saved">What the master remembers of it.</param>
@@ -636,15 +775,16 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
     }
 
     /// <summary>Lists the orchestrators for a new task. The ones that are ready come first.</summary>
+    /// <param name="project">The project of the task.</param>
     /// <returns>The orchestrators, or none when no one is ready.</returns>
-    private NodeProfile[] ListOrchestrators()
+    private NodeProfile[] ListOrchestrators(ProjectViewModel project)
     {
         var ready = new List<NodeProfile>();
         var others = new List<NodeProfile>();
         foreach (var node in Orchestrators)
         {
             // An orchestrator works in the project folder of its own host.
-            if (Projects.Selected.IsNone || Projects.Selected.Info.FindFolder(node.HostId).Length > 0)
+            if (project.IsNone || project.Info.FindFolder(node.HostId).Length > 0)
             {
                 (node.IsReady ? ready : others).Add(node.ToProfile());
             }
@@ -752,11 +892,17 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         }
         else if (_threads.TryGetValue(item.Lane.RunId, out var thread) && thread.HostId == item.HostId)
         {
+            var before = (thread.IsActive, thread.Main.IsPaused);
             thread.Apply(item);
+            Attention.Follow(thread, item, before, () => Selected == thread && !Settings.IsOpen);
             if (item.Kind == FeedKind.Phase && !thread.IsActive && item.Lane.Lane == 0)
             {
                 _ = Projects.Selected.RefreshAsync();
             }
+        }
+        else
+        {
+            _quick.Apply(item, FindHost(item.HostId)?.Link);
         }
     }
 
@@ -789,6 +935,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         if (!_threads.TryGetValue(run.RunId, out var thread))
         {
             thread = Follow(run, host.Saved.Id, null);
+            thread.IsHistory = run.Phase.IsFinished;
         }
         else if (thread.MustRestart(run, host.Saved.Id))
         {
@@ -839,6 +986,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         else
         {
             thread.Begin(summary, hostId);
+            thread.IsHistory = false;
             Tasks.Arrange();
         }
 
@@ -846,11 +994,10 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IAsy
         return thread;
     }
 
-    /// <summary>Sends the user's decision to the agent.</summary>
+    /// <summary>Sends the user's answers to the agent.</summary>
     /// <param name="thread">The conversation.</param>
-    /// <param name="approval">The question.</param>
-    /// <param name="isAllowed">The decision.</param>
+    /// <param name="approval">The questions with their answers.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Answer(ThreadViewModel thread, ApprovalViewModel approval, bool isAllowed) =>
-        FindHost(thread.HostId)?.Link.ResolveApproval(approval.Lane.Key.RunId, approval.Number, isAllowed);
+    private void Answer(ThreadViewModel thread, ApprovalViewModel approval) =>
+        FindHost(thread.HostId)?.Link.ResolveApproval(approval.Lane.Key.RunId, approval.Number, approval.GetAnswer());
 }

@@ -28,6 +28,9 @@ internal sealed record TaskRequest(
     /// <summary>Gets the files that belong to the prompt.</summary>
     public Attachment[] Attachments { get; init; } = [];
 
+    /// <summary>Gets a value indicating whether the prompt is a goal: the orchestrator goes on until it is reached.</summary>
+    public bool IsGoal { get; init; }
+
     /// <summary>Gets the skills and MCP servers the user wants to be used where they exist.</summary>
     public string[] Tools { get; init; } = [];
 }

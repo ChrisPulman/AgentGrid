@@ -41,6 +41,10 @@ internal sealed class TextCounter : IRunSink, IRunObserver
     public Task<bool> ApproveAsync(RunActivity activity, CancellationToken cancellationToken) => Task.FromResult(false);
 
     /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Task<RunAnswer> AskAsync(RunQuestion question, CancellationToken cancellationToken) => Task.FromResult(RunAnswer.Declined);
+
+    /// <inheritdoc/>
     public void OnRuns(RunSummary[] runs) => Bytes++;
 
     /// <inheritdoc/>
@@ -60,10 +64,10 @@ internal sealed class TextCounter : IRunSink, IRunObserver
     public void OnActivity(LaneKey lane, RunActivity activity) => Bytes++;
 
     /// <inheritdoc/>
-    public void OnApproval(LaneKey lane, int approvalId, RunActivity activity) => Bytes++;
+    public void OnApproval(LaneKey lane, int approvalId, RunQuestion question) => Bytes++;
 
     /// <inheritdoc/>
-    public void OnApprovalResolved(LaneKey lane, int approvalId, bool allowed) => Bytes++;
+    public void OnApprovalResolved(LaneKey lane, int approvalId, RunAnswer answer) => Bytes++;
 
     /// <inheritdoc/>
     public void OnSession(LaneKey lane, string sessionId) => Bytes++;

@@ -38,6 +38,9 @@ internal sealed class TaskState
     /// <summary>Gets or sets how often work was handed out.</summary>
     public int Rounds { get; set; }
 
+    /// <summary>Gets or sets how often the leader was told to go on with a goal.</summary>
+    public int Turns { get; set; }
+
     /// <summary>Gets or sets something the leader must know next, or an empty string.</summary>
     public string Note { get; set; } = string.Empty;
 

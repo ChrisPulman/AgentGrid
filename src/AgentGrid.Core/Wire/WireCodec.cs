@@ -209,6 +209,9 @@ internal static class WireCodec
         buffer.WriteCount(value.Capacity);
         buffer.WriteCount((int)value.Pressure);
         buffer.WriteCount(value.MaxAgents);
+        buffer.WriteInt64(value.Disk.Total);
+        buffer.WriteInt64(value.Disk.Free);
+        buffer.WriteCount((int)value.Disk.State);
     }
 
     /// <summary>Reads a node's load.</summary>
@@ -225,7 +228,7 @@ internal static class WireCodec
             reader.ReadNumber(),
             reader.ReadNumber(),
             (HostPressure)reader.ReadNumber(),
-            reader.HasMore ? reader.ReadNumber() : 0);
+            reader.HasMore ? reader.ReadNumber() : 0) { Disk = reader.HasMore ? new(reader.ReadInt64(), reader.ReadInt64(), (DiskState)reader.ReadNumber()) : default };
     }
 
     /// <summary>Writes limits.</summary>
@@ -349,6 +352,78 @@ internal static class WireCodec
 
         return items;
     }
+
+    /// <summary>Writes a list of texts.</summary>
+    /// <param name="buffer">The buffer.</param>
+    /// <param name="values">The texts.</param>
+    internal static void WriteStrings(FrameBuffer buffer, string[] values)
+    {
+        buffer.WriteCount(values.Length);
+        foreach (var value in values)
+        {
+            buffer.WriteString(value);
+        }
+    }
+
+    /// <summary>Reads a list of texts.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <returns>The texts.</returns>
+    internal static string[] ReadStrings(ref WireReader reader)
+    {
+        var values = new string[reader.ReadCount()];
+        for (var index = 0; index < values.Length; index++)
+        {
+            values[index] = reader.ReadString();
+        }
+
+        return values;
+    }
+
+    /// <summary>Writes what an agent wants to know. Older versions do not read it.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="questions">The questions.</param>
+    internal static void WriteQuestions(FrameBuffer buffer, AgentQuestion[] questions)
+    {
+        buffer.WriteCount(questions.Length);
+        foreach (var question in questions)
+        {
+            buffer.WriteString(question.Title);
+            buffer.WriteString(question.Text);
+            buffer.WriteBoolean(question.IsMultiple);
+            buffer.WriteCount(question.Options.Length);
+            foreach (var option in question.Options)
+            {
+                buffer.WriteString(option.Label);
+                buffer.WriteString(option.Description);
+            }
+        }
+    }
+
+    /// <summary>Reads what an agent wants to know.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <returns>The questions, or none when an older version sent the message.</returns>
+    internal static AgentQuestion[] ReadQuestions(ref WireReader reader)
+    {
+        var questions = new AgentQuestion[reader.HasMore ? reader.ReadCount() : 0];
+        for (var index = 0; index < questions.Length; index++)
+        {
+            var (title, text, isMultiple) = (reader.ReadString(), reader.ReadString(), reader.ReadBoolean());
+            var options = new QuestionOption[reader.ReadCount()];
+            for (var option = 0; option < options.Length; option++)
+            {
+                options[option] = new(reader.ReadString(), reader.ReadString());
+            }
+
+            questions[index] = new(title, text, isMultiple, options);
+        }
+
+        return questions;
+    }
+
+    /// <summary>Reads the user's answer to a question.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <returns>The answer.</returns>
+    internal static RunAnswer ReadAnswer(ref WireReader reader) => new(reader.ReadBoolean(), reader.HasMore ? ReadStrings(ref reader) : []);
 
     /// <summary>Writes a project.</summary>
     /// <param name="buffer">The target.</param>
@@ -484,32 +559,6 @@ internal static class WireCodec
         var name = reader.ReadString();
         var description = reader.ReadString();
         return new(id, name, description, reader.ReadBoolean(), ReadStrings(ref reader));
-    }
-
-    /// <summary>Writes a list of texts.</summary>
-    /// <param name="buffer">The buffer.</param>
-    /// <param name="values">The texts.</param>
-    private static void WriteStrings(FrameBuffer buffer, string[] values)
-    {
-        buffer.WriteCount(values.Length);
-        foreach (var value in values)
-        {
-            buffer.WriteString(value);
-        }
-    }
-
-    /// <summary>Reads a list of texts.</summary>
-    /// <param name="reader">The reader.</param>
-    /// <returns>The texts.</returns>
-    private static string[] ReadStrings(ref WireReader reader)
-    {
-        var values = new string[reader.ReadCount()];
-        for (var index = 0; index < values.Length; index++)
-        {
-            values[index] = reader.ReadString();
-        }
-
-        return values;
     }
 
     /// <summary>Reads a time.</summary>

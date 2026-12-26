@@ -1,0 +1,74 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.ScheduleView"
+             x:ClassModifier="internal"
+             x:DataType="vm:ScheduleViewModel">
+  <StackPanel Spacing="10">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Classes="primary" Content="New scheduled task" Command="{Binding Add}" IsVisible="{Binding !IsEditing}" />
+      <TextBlock Classes="title" Text="Scheduled tasks" VerticalAlignment="Center" />
+    </DockPanel>
+    <TextBlock Classes="quiet" TextWrapping="Wrap"
+               Text="These tasks start while AgentGrid is open. When it was closed at the time, the task starts once as soon as you open it." />
+
+    <Border Classes="box" Padding="16,14" IsVisible="{Binding IsEditing}">
+      <StackPanel Spacing="10">
+        <TextBox Text="{Binding Prompt}" PlaceholderText="What should the grid do?" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" MaxHeight="240"
+                 AutomationProperties.Name="Task" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+          <TextBlock Text="Project" VerticalAlignment="Center" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding Projects.Items}" SelectedItem="{Binding Project}" HorizontalAlignment="Stretch" AutomationProperties.Name="Project">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ProjectViewModel">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Grid.Row="1" Text="Runs" VerticalAlignment="Center" />
+          <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{x:Static vm:ScheduleViewModel.Repeats}" SelectedIndex="{Binding Repeat}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Runs" />
+          <TextBlock Grid.Row="2" Text="First day" VerticalAlignment="Center" />
+          <CalendarDatePicker Grid.Row="2" Grid.Column="1" SelectedDate="{Binding Day}" HorizontalAlignment="Stretch" AutomationProperties.Name="First day" />
+          <TextBlock Grid.Row="3" Text="Time" VerticalAlignment="Center" />
+          <TimePicker Grid.Row="3" Grid.Column="1" SelectedTime="{Binding Time}" ClockIdentifier="24HourClock" HorizontalAlignment="Stretch" AutomationProperties.Name="Time">
+            <TimePicker.Resources>
+              <x:Double x:Key="TimePickerThemeMaxWidth">800</x:Double>
+            </TimePicker.Resources>
+          </TimePicker>
+        </Grid>
+        <CheckBox IsChecked="{Binding IsGoal}" Content="Goal: go on until it is reached" />
+        <TextBlock Classes="error" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Classes="primary" Content="Save" Command="{Binding Save}" />
+          <Button Content="Cancel" Command="{Binding Cancel}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <TextBlock Classes="quiet" Text="No scheduled task yet." IsVisible="{Binding IsEmpty}" />
+    <ItemsControl ItemsSource="{Binding Items}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:ScheduledTaskViewModel">
+          <Border Classes="box" Padding="14,10" Margin="0,0,0,8">
+            <DockPanel>
+              <ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding IsEnabled}" OnContent="" OffContent="" VerticalAlignment="Top" AutomationProperties.Name="Starts by itself" />
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Task.Prompt}" />
+                <TextBlock Classes="quiet" Text="{Binding Detail}" TextWrapping="Wrap" />
+                <TextBlock Classes="quiet" Text="{Binding Times}" TextWrapping="Wrap" />
+                <TextBlock Classes="error" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <StackPanel Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0">
+                  <Button Classes="plain" Content="Run now" Command="{Binding $parent[v:ScheduleView].((vm:ScheduleViewModel)DataContext).RunNow}" CommandParameter="{Binding}" />
+                  <Button Classes="plain" Content="Change" Command="{Binding $parent[v:ScheduleView].((vm:ScheduleViewModel)DataContext).Change}" CommandParameter="{Binding}" />
+                  <Button Classes="plain" Content="Remove" Command="{Binding $parent[v:ScheduleView].((vm:ScheduleViewModel)DataContext).Remove}" CommandParameter="{Binding}" />
+                </StackPanel>
+              </StackPanel>
+            </DockPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

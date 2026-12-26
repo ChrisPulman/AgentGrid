@@ -266,6 +266,10 @@ internal sealed class App : Application, IDisposable
         };
         desktop.Exit += (_, _) => Finish();
         window.Show();
+        main.Attention.Notifier = new DesktopNotifier(window, new(store.Folder));
+        _ = main.Schedule.WatchAsync(_ending.Token);
+        main.Release.Source = ReleaseSource.Create(store.ReleasePath);
+        _ = main.Release.WatchAsync(TimeProvider.System);
         _ = WatchAsync(desktop, main, local, presence, restart);
         if (Began == ProgramStart.Trial)
         {

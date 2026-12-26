@@ -73,7 +73,7 @@ internal sealed class ClaudeDriver(Func<AgentSpec, string, IEnumerable<string>, 
 
         // Claude can wait until somebody reads its first messages, and would not read a large task before that.
         _ = SendTaskAsync(process, request, images, cancellationToken);
-        var turn = new ClaudeTurn(process, sink);
+        var turn = new ClaudeTurn(process, sink, request.Permission);
         while (await process.ReadLineAsync(turn.Patience, cancellationToken).ConfigureAwait(false))
         {
             if (turn.Handle(cancellationToken) is { } outcome)

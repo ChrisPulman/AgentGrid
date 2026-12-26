@@ -82,6 +82,9 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <summary>Reads the host's load.</summary>
     private readonly IHostSampler _sampler;
 
+    /// <summary>The node's folder.</summary>
+    private readonly string _folder;
+
     /// <summary>Keeps the host awake.</summary>
     private readonly IHostGuard _guard = HostGuard.Create();
 
@@ -114,7 +117,7 @@ internal sealed class NodeHost : IAsyncDisposable
         UpdateSetup? setup,
         string folder)
     {
-        (_lock, _sampler) = (processLock, sampler);
+        (_lock, _sampler, _folder) = (processLock, sampler, folder);
         var owner = new OwnerSettings(store);
         var settings = owner.Current;
         _certificate = NodeCertificate.Load(store);
@@ -391,17 +394,23 @@ internal sealed class NodeHost : IAsyncDisposable
         }
     }
 
+    /// <summary>Lists the folders that agents write to. Most use the folder for temporary files as well.</summary>
+    /// <returns>The folders.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private HashSet<string> ListFolders() => [_folder, Path.GetTempPath(), _services.Settings.Current.DefaultFolder, .. _services.Scheduler.ListFolders()];
+
     /// <summary>Reads the host's load once a second.</summary>
     /// <returns>A task that ends with the node.</returns>
     private async Task MeasureAsync()
     {
         var meter = new LoadMeter();
+        var disks = new DiskMeter(_sampler);
         _ = meter.Add(_sampler.Read());
         var seconds = 0;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         while (await timer.WaitForNextTickAsync(_stop.Token).ConfigureAwait(false))
         {
-            _services.Scheduler.SetLoad(meter.Add(_sampler.Read()));
+            _services.Scheduler.SetLoad(meter.Add(_sampler.Read()) with { Disk = disks.Read(ListFolders()) });
             _guard.Hold(HostGuard.Choose(_services.Settings.Current.Awake, !IsIdle || _services.Orchestrator.HasWork));
             _services.Catalog.ReleaseLimits();
             if (_services.Settings.Reload())

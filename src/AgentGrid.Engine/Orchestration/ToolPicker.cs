@@ -54,12 +54,13 @@ internal static class ToolPicker
     /// <param name="tools">The names.</param>
     internal static void Request(StringBuilder text, AgentInstallation? agent, string[] tools)
     {
-        foreach (var tool in tools)
+        foreach (var tool in ToolFamily.Distinct(tools))
         {
-            if (agent?.Has(tool) == true)
-            {
-                _ = text.Append("Use ").Append(tool).Append(agent.Servers.Contains(tool, StringComparer.OrdinalIgnoreCase) ? " (an MCP server)" : " (a skill)").AppendLine(" where it helps.");
-            }
+            // The agent gets the names that it knows, not the ones of another node.
+            var skills = Array.ConvertAll(Array.FindAll(agent?.Skills ?? [], skill => ToolFamily.IsSame(skill.Name, tool)), static skill => $"{skill.Name} (a skill)");
+            var servers = Array.ConvertAll(Array.FindAll(agent?.Servers ?? [], server => ToolFamily.IsSame(server, tool)), static server => $"{server} (an MCP server)");
+            string[] names = [.. skills, .. servers];
+            _ = names.Length > 0 ? text.Append("Use ").AppendJoin(" and ", names).AppendLine(" where it helps.") : text;
         }
     }
 

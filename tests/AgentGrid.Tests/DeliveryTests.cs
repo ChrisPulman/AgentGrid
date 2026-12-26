@@ -39,7 +39,7 @@ internal sealed class DeliveryTests
 
         node.Relay.Cut();
         await Wait.UntilAsync(() => master.State.State == LinkState.Offline);
-        master.Link.ResolveApproval(run, master.Observer.Approval, allowed: true);
+        master.Link.ResolveApproval(run, master.Observer.Approval, new(IsAllowed: true, []));
         node.Relay.Restore();
         await Wait.UntilAsync(() => master.State.State == LinkState.Online);
         _ = master.Link.AttachRun(run, 0);

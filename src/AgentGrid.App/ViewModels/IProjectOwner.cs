@@ -26,4 +26,11 @@ internal interface IProjectOwner
     /// <summary>Gives the grid a task in the open project.</summary>
     /// <param name="prompt">The task.</param>
     void Ask(string prompt);
+
+    /// <summary>Asks an agent of a host for a short text. The agent can only read.</summary>
+    /// <param name="hostId">The host.</param>
+    /// <param name="folder">The folder to work in.</param>
+    /// <param name="prompt">The question.</param>
+    /// <returns>The answer, or an empty string when no agent is ready or has one.</returns>
+    Task<string> AskAgentAsync(Guid hostId, string folder, string prompt);
 }

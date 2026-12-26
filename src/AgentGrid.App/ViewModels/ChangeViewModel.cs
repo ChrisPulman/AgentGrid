@@ -21,6 +21,9 @@ internal sealed class ChangeViewModel(ChangedFile file, bool isChosen) : ViewMod
     /// <summary>Gets the folder of the file.</summary>
     public string Folder { get; } = System.IO.Path.GetDirectoryName(file.Path) ?? string.Empty;
 
+    /// <summary>Gets the kind of change.</summary>
+    public ChangeKind Kind => file.Kind;
+
     /// <summary>Gets the kind of change in one word.</summary>
     public string KindText => file.Kind switch
     {

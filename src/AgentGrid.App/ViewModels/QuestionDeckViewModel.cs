@@ -1,0 +1,181 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+
+namespace AgentGrid.App.ViewModels;
+
+/// <summary>Stacks the open questions of a task. One of them is in view, and the answers go out together when none is open any more.</summary>
+/// <param name="answer">Sends the answers to one message of an agent.</param>
+internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer) : ViewModel
+{
+    /// <summary>The questions that have not been sent back.</summary>
+    private readonly List<QuestionViewModel> _questions = [];
+
+    /// <summary>Gets the question in view.</summary>
+    public QuestionViewModel? Current { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets a value indicating whether there is a question.</summary>
+    public bool HasQuestions => _questions.Count > 0;
+
+    /// <summary>Gets the number of questions.</summary>
+    public int Count => _questions.Count;
+
+    /// <summary>Gets a value indicating whether there is more than one.</summary>
+    public bool IsStack => _questions.Count > 1;
+
+    /// <summary>Gets a value indicating whether there is one before it.</summary>
+    public bool CanGoBack => Place > 0;
+
+    /// <summary>Gets a value indicating whether there is one after it.</summary>
+    public bool CanGoOn => Place < _questions.Count - 1;
+
+    /// <summary>Gets which of the questions is in view.</summary>
+    public string Position => $"Question {Place + 1} of {_questions.Count}{(OpenCount < _questions.Count ? $", {OpenCount} still open" : string.Empty)}";
+
+    /// <summary>Gets what the button for an answer says. The last answer sends all of them.</summary>
+    public string NextText => HasOthers ? "Next" : "Send";
+
+    /// <summary>Gets the place of the question in view.</summary>
+    private int Place => Current is null ? 0 : _questions.IndexOf(Current);
+
+    /// <summary>Gets the number of questions without an answer.</summary>
+    private int OpenCount => _questions.FindAll(static question => !question.IsAnswered).Count;
+
+    /// <summary>Gets a value indicating whether another question than the one in view has no answer.</summary>
+    private bool HasOthers => _questions.Exists(question => question != Current && !question.IsAnswered);
+
+    /// <summary>Adds the questions of a message.</summary>
+    /// <param name="approval">The message.</param>
+    internal void Add(ApprovalViewModel approval)
+    {
+        _questions.AddRange(approval.Questions);
+        Current ??= _questions[0];
+        Show();
+    }
+
+    /// <summary>Removes the questions of a message that needs no answer any more.</summary>
+    /// <param name="approval">The message.</param>
+    internal void Remove(ApprovalViewModel approval)
+    {
+        if (_questions.RemoveAll(question => question.Approval == approval) == 0)
+        {
+            return;
+        }
+
+        if (Current?.Approval == approval)
+        {
+            Current = FindOpen(0) ?? (_questions.Count > 0 ? _questions[0] : null);
+        }
+
+        Show();
+        SendWhenDone();
+    }
+
+    /// <summary>Removes every question.</summary>
+    internal void Clear()
+    {
+        _questions.Clear();
+        Current = null;
+        Show();
+    }
+
+    /// <summary>Allows it, or gives the answer.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Accept() => Decide(isAllowed: true);
+
+    /// <summary>Refuses it, or does not answer.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Refuse() => Decide(isAllowed: false);
+
+    /// <summary>Shows the question before.</summary>
+    internal void Back()
+    {
+        if (!CanGoBack)
+        {
+            return;
+        }
+
+        Current = _questions[Place - 1];
+        Show();
+    }
+
+    /// <summary>Shows the question after.</summary>
+    internal void Skip()
+    {
+        if (!CanGoOn)
+        {
+            return;
+        }
+
+        Current = _questions[Place + 1];
+        Show();
+    }
+
+    /// <summary>Notes the decision and goes to the next question.</summary>
+    /// <param name="isAllowed">The decision.</param>
+    private void Decide(bool isAllowed)
+    {
+        if (Current is not { } question)
+        {
+            return;
+        }
+
+        question.Decide(isAllowed);
+        Current = FindOpen(Place) ?? question;
+        Show();
+        SendWhenDone();
+    }
+
+    /// <summary>Finds the next question without an answer. The ones before come last.</summary>
+    /// <param name="start">Where to begin.</param>
+    /// <returns>The question, or <see langword="null"/> when each has its answer.</returns>
+    private QuestionViewModel? FindOpen(int start)
+    {
+        for (var step = 0; step < _questions.Count; step++)
+        {
+            var question = _questions[(start + step) % _questions.Count];
+            if (!question.IsAnswered)
+            {
+                return question;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Sends all answers when no question is open.</summary>
+    private void SendWhenDone()
+    {
+        if (_questions.Count == 0 || OpenCount > 0)
+        {
+            return;
+        }
+
+        var approvals = _questions.ConvertAll(static question => question.Approval);
+        Clear();
+        foreach (var approval in approvals)
+        {
+            // A message with more than one question is here more than once.
+            if (approval.IsSent)
+            {
+                continue;
+            }
+
+            approval.IsSent = true;
+            answer(approval);
+        }
+    }
+
+    /// <summary>Tells the views what is in view.</summary>
+    private void Show()
+    {
+        Raise(nameof(HasQuestions));
+        Raise(nameof(IsStack));
+        Raise(nameof(CanGoBack));
+        Raise(nameof(CanGoOn));
+        Raise(nameof(Position));
+        Raise(nameof(NextText));
+    }
+}

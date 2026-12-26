@@ -11,7 +11,8 @@ namespace AgentGrid.Tests.Fakes;
 
 /// <summary>Keeps what a driver reports.</summary>
 /// <param name="isAllowed">The answer to every question.</param>
-internal sealed class RecordingSink(bool isAllowed) : IRunSink
+/// <param name="texts">The answers to what the agent wants to know.</param>
+internal sealed class RecordingSink(bool isAllowed, params string[] texts) : IRunSink
 {
     /// <summary>Gets the answer of the agent.</summary>
     public StringBuilder Answer { get; } = new();
@@ -24,6 +25,9 @@ internal sealed class RecordingSink(bool isAllowed) : IRunSink
 
     /// <summary>Gets the questions of the agent.</summary>
     public List<RunActivity> Questions { get; } = [];
+
+    /// <summary>Gets what the agent wanted to know.</summary>
+    public List<AgentQuestion> Wanted { get; } = [];
 
     /// <summary>Gets how often the agent showed that it is at work without saying what it does.</summary>
     public int Signs { get; private set; }
@@ -68,5 +72,13 @@ internal sealed class RecordingSink(bool isAllowed) : IRunSink
     {
         Questions.Add(activity);
         return Task.FromResult(isAllowed);
+    }
+
+    /// <inheritdoc/>
+    public Task<RunAnswer> AskAsync(RunQuestion question, CancellationToken cancellationToken)
+    {
+        Questions.Add(question.Activity);
+        Wanted.AddRange(question.Questions);
+        return Task.FromResult(new RunAnswer(isAllowed, texts));
     }
 }

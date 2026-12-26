@@ -42,4 +42,10 @@ internal interface IRunSink
     /// <param name="cancellationToken">Withdraws the question.</param>
     /// <returns>Whether it is allowed.</returns>
     Task<bool> ApproveAsync(RunActivity activity, CancellationToken cancellationToken);
+
+    /// <summary>Asks a person something that the agent wants to know.</summary>
+    /// <param name="question">The questions.</param>
+    /// <param name="cancellationToken">Withdraws them.</param>
+    /// <returns>The answers.</returns>
+    Task<RunAnswer> AskAsync(RunQuestion question, CancellationToken cancellationToken);
 }

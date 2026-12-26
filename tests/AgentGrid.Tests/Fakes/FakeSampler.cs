@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using AgentGrid.Engine.Resources;
 
 namespace AgentGrid.Tests.Fakes;
@@ -20,11 +21,21 @@ internal sealed class FakeSampler(int freeGigabytes = 16, int load = 0) : IHostS
     /// <summary>The time between two readings.</summary>
     private const int Step = 100;
 
+    /// <summary>The size of the disk in gigabytes.</summary>
+    private const int DiskSize = 1000;
+
     /// <summary>The number of readings.</summary>
     private int _readings;
 
     /// <summary>Gets a computer that has next to no memory and no processor time left.</summary>
     public static FakeSampler Exhausted => new(0, Step);
+
+    /// <summary>Gets or sets the free disk space in gigabytes.</summary>
+    public int FreeDisk { get; set; } = DiskSize - Step;
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public (long Total, long Free) ReadDisk(string folder) => (DiskSize * Gigabyte, FreeDisk * Gigabyte);
 
     /// <inheritdoc/>
     public HostSample Read()

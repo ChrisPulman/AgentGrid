@@ -30,4 +30,13 @@ internal sealed record MasterSettings
 
     /// <summary>Gets the project that is open.</summary>
     public Guid ProjectId { get; init; }
+
+    /// <summary>Gets how the user hears that the grid needs them.</summary>
+    public NoticeSettings Notices { get; init; } = new();
+
+    /// <summary>Gets a value indicating whether to look for new versions of this program.</summary>
+    public bool FindsUpdates { get; init; } = true;
+
+    /// <summary>Gets the tasks that start at set times.</summary>
+    public ScheduledTask[] Schedule { get; init; } = [];
 }

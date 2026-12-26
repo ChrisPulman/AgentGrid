@@ -5,7 +5,7 @@
         x:Class="AgentGrid.App.Views.MainWindow"
         x:ClassModifier="internal"
         x:DataType="vm:MainViewModel"
-        Title="AgentGrid"
+        Title="{x:Static vm:MainViewModel.Title}"
         Icon="avares://AgentGrid/Assets/AgentGrid.ico"
         Width="1340" Height="860" MinWidth="900" MinHeight="520"
         WindowStartupLocation="CenterScreen">
@@ -15,6 +15,22 @@
       <!-- Tasks -->
       <Border Classes="panel" BorderThickness="0,0,1,0">
         <DockPanel Margin="12">
+          <TextBlock DockPanel.Dock="Top" Classes="title" Text="{x:Static vm:MainViewModel.Title}" Margin="4,0,0,10" />
+          <Border DockPanel.Dock="Top" Classes="notice" Margin="0,0,0,10" DataContext="{Binding Release}"
+                  IsVisible="{Binding IsShown}">
+            <StackPanel Spacing="8">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="plain" Content="Later" Command="{Binding Postpone}" VerticalAlignment="Top" Margin="6,-5,-6,-5" />
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </DockPanel>
+              <TextBlock Classes="quiet" Text="{Binding Text}" TextWrapping="Wrap" IsVisible="{Binding Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <WrapPanel ItemSpacing="6" LineSpacing="6">
+                <Button Classes="primary" Content="Update" Command="{Binding UpdateAsync}" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding !IsByHand}"
+                        ToolTip.Tip="Loads the signed version from GitHub. It is installed when no agent works on this computer." />
+                <HyperlinkButton Classes="small" NavigateUri="{x:Static vm:ReleaseViewModel.Page}" Content="Open the page" VerticalAlignment="Center" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
           <Button DockPanel.Dock="Top" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                   Content="New task" Command="{Binding StartNew}" />
           <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
@@ -32,6 +48,12 @@
               <Button Content="{Binding Action}" Command="{Binding ContinueAsync}" IsEnabled="{Binding IsReady}" ToolTip.Tip="Agents that work on this computer stop" />
             </StackPanel>
           </Border>
+          <Button DockPanel.Dock="Bottom" Classes="plain" Command="{Binding Settings.ShowSchedule}" Margin="0,8,0,0" ToolTip.Tip="Tasks that start at set times">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource ClockIcon}" Width="15" Height="15" />
+              <TextBlock Text="Scheduled tasks" />
+            </StackPanel>
+          </Button>
           <DockPanel DockPanel.Dock="Top" Margin="4,16,0,6">
             <Button Name="OpenProject" DockPanel.Dock="Right" Classes="plain" Content="Open" Command="{Binding Projects.Finder.Open}" ToolTip.Tip="Open a folder or clone a repository">
               <Button.Flyout>

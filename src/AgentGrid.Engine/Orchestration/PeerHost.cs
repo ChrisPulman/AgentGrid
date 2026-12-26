@@ -67,6 +67,9 @@ internal sealed class PeerHost : IAsyncDisposable
     /// <summary>Gets a value indicating whether the host can be reached.</summary>
     public bool IsOnline => _view.Link.State == LinkState.Online;
 
+    /// <summary>Gets a value indicating whether the host has no disk space left.</summary>
+    public bool IsFull => _view.Status.Disk.State == DiskState.Full;
+
     /// <summary>Gets a value indicating whether the first attempt to reach the host is over.</summary>
     public bool HasSettled { get; private set; }
 
@@ -175,6 +178,7 @@ internal sealed class PeerHost : IAsyncDisposable
 
         return FindAgent(installationId) switch
         {
+            _ when IsFull => $"{Member.Name} has no disk space left",
             null => "not attached to its host",
             { IsUsable: false } agent => agent.Problem,
             { } agent when agent.IsAvailable(_timeProvider.GetUtcNow()) => string.Empty,
@@ -249,18 +253,18 @@ internal sealed class PeerHost : IAsyncDisposable
     /// <summary>Handles a question of an agent.</summary>
     /// <param name="run">The run.</param>
     /// <param name="approvalId">The host's number of the question.</param>
-    /// <param name="activity">What the agent wants to do.</param>
+    /// <param name="question">What the agent wants.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Ask(RemoteRun run, int approvalId, RunActivity activity) => _ = AskAsync(run, approvalId, activity);
+    private void Ask(RemoteRun run, int approvalId, RunQuestion question) => _ = AskAsync(run, approvalId, question);
 
     /// <summary>Passes a question to the user and the answer back.</summary>
     /// <param name="run">The run.</param>
     /// <param name="approvalId">The host's number of the question.</param>
-    /// <param name="activity">What the agent wants to do.</param>
+    /// <param name="question">What the agent wants.</param>
     /// <returns>A task that ends when the answer is sent.</returns>
-    private async Task AskAsync(RemoteRun run, int approvalId, RunActivity activity)
+    private async Task AskAsync(RemoteRun run, int approvalId, RunQuestion question)
     {
-        var allowed = await run.AskAsync(approvalId, activity).ConfigureAwait(false);
-        _link.ResolveApproval(run.Request.RunId, approvalId, allowed);
+        var answer = await run.AskAsync(approvalId, question).ConfigureAwait(false);
+        _link.ResolveApproval(run.Request.RunId, approvalId, answer);
     }
 }

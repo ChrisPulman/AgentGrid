@@ -21,6 +21,12 @@ internal sealed class SettingsViewModel : ViewModel
     /// <summary>The page with the nodes.</summary>
     private const int NodesPage = 3;
 
+    /// <summary>The page with this computer.</summary>
+    private const int LocalPage = 4;
+
+    /// <summary>The page with the scheduled tasks.</summary>
+    private const int SchedulePage = 5;
+
     /// <summary>Initializes a new instance of the <see cref="SettingsViewModel"/> class.</summary>
     /// <param name="local">This computer's node, or <see langword="null"/> when it has none.</param>
     public SettingsViewModel(LocalNode? local)
@@ -108,10 +114,19 @@ internal sealed class SettingsViewModel : ViewModel
         get;
         set
         {
-            // The folder of a node may have changed on the page of this computer.
-            if (Set(ref field, value) && value == NodesPage)
+            if (!Set(ref field, value))
+            {
+                return;
+            }
+
+            // The folder of a node may have changed on the page of this computer, and its limits in the list of computers.
+            if (value == NodesPage)
             {
                 LoadFolder();
+            }
+            else if (value == LocalPage)
+            {
+                Local?.LoadLimits();
             }
         }
     }
@@ -151,6 +166,13 @@ internal sealed class SettingsViewModel : ViewModel
     internal void ShowHosts()
     {
         Page = HostsPage;
+        Open();
+    }
+
+    /// <summary>Shows the scheduled tasks.</summary>
+    internal void ShowSchedule()
+    {
+        Page = SchedulePage;
         Open();
     }
 

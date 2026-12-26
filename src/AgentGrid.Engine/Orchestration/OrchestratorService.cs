@@ -427,7 +427,15 @@ internal sealed class OrchestratorService : IAsyncDisposable
         var content = JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState);
         task.Keep(content);
         state.Result = result;
-        _store.SaveTask(state.Request.TaskId, result.Length == 0 ? content : JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState));
+        try
+        {
+            _store.SaveTask(state.Request.TaskId, result.Length == 0 ? content : JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState));
+        }
+        catch (IOException exception)
+        {
+            // A full disk must not end the task. It only would not survive a restart now.
+            System.Diagnostics.Debug.WriteLine(exception.Message);
+        }
 
         foreach (var orchestrator in state.Request.Orchestrators)
         {

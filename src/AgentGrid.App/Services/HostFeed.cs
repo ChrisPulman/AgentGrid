@@ -52,11 +52,11 @@ internal sealed class HostFeed(Guid hostId, Inbox inbox) : IRunObserver
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void OnApproval(LaneKey lane, int approvalId, RunActivity activity) => inbox.Add(new(hostId, FeedKind.Approval, lane, approvalId, null, activity));
+    public void OnApproval(LaneKey lane, int approvalId, RunQuestion question) => inbox.Add(new(hostId, FeedKind.Approval, lane, approvalId, null, question));
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void OnApprovalResolved(LaneKey lane, int approvalId, bool allowed) => inbox.Add(new(hostId, FeedKind.Resolved, lane, approvalId, null, allowed));
+    public void OnApprovalResolved(LaneKey lane, int approvalId, RunAnswer answer) => inbox.Add(new(hostId, FeedKind.Resolved, lane, approvalId, null, answer));
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

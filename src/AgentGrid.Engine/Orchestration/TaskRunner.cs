@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.Runs;
@@ -26,6 +27,9 @@ internal sealed class TaskRunner(
     TimeProvider timeProvider,
     Action save)
 {
+    /// <summary>The most times the leader is told to go on with a goal. It keeps an agent that never gets there from using up an account.</summary>
+    private const int MaxTurns = 100;
+
     /// <summary>How long to wait before a turn is tried again.</summary>
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
 
@@ -87,6 +91,11 @@ internal sealed class TaskRunner(
             return RunFailure.HostCapacity;
         }
 
+        if (host is { IsOnline: true, IsFull: true })
+        {
+            return RunFailure.DiskFull;
+        }
+
         return host.IsOnline && host.FindAgent(leader.InstallationId) is { IsUsable: true } ? RunFailure.UsageLimit : RunFailure.Agent;
     }
 
@@ -129,10 +138,9 @@ internal sealed class TaskRunner(
             if (end.Phase == RunPhase.Completed)
             {
                 _isRetry = false;
-                if (!ReadPlan(answer))
+                if (!ReadPlan(answer) && await CloseAsync(end, answer, cancellationToken).ConfigureAwait(false) is { } result)
                 {
-                    state.Result = answer;
-                    return end;
+                    return result;
                 }
             }
             else if (await RecoverAsync(end, cancellationToken).ConfigureAwait(false) is { } failure)
@@ -140,6 +148,43 @@ internal sealed class TaskRunner(
                 return failure;
             }
         }
+    }
+
+    /// <summary>Ends the task after an answer without a plan, unless it has a goal that is not reached.</summary>
+    /// <param name="end">How the turn ended.</param>
+    /// <param name="answer">The answer.</param>
+    /// <param name="cancellationToken">Stops the task.</param>
+    /// <returns>How the task ends, or <see langword="null"/> when it goes on.</returns>
+    private async Task<PhaseChange?> CloseAsync(PhaseChange end, string answer, CancellationToken cancellationToken)
+    {
+        state.Result = answer;
+        var question = string.Empty;
+        if (!state.Request.IsGoal || GoalReport.IsReached(answer, out question))
+        {
+            return end;
+        }
+
+        if (state.Turns >= MaxTurns)
+        {
+            return new(RunPhase.Failed, RunFailure.Agent, $"The goal was not reached after {MaxTurns} turns. Send another message to go on.");
+        }
+
+        state.Turns++;
+        state.Note = "The goal is not reported as reached. Go on with what is left. If nothing is, check the result and report it as described.";
+        if (question.Length > 0)
+        {
+            var asked = new RunQuestion(new("Goal", question), [new("Goal", question, IsMultiple: false, [])]);
+            var reply = await log.AskAsync(0, asked, out _).WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (!reply.IsAllowed)
+            {
+                return end;
+            }
+
+            state.Note = $"The user answers: {reply.GetText(0)}\nGo on until the goal is reached.";
+        }
+
+        save();
+        return null;
     }
 
     /// <summary>Runs one turn of the leader.</summary>
@@ -194,6 +239,11 @@ internal sealed class TaskRunner(
         }
     }
 
+    /// <summary>Checks whether the leader has handed out work as often as it may. A goal can take longer.</summary>
+    /// <returns>Whether it has.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsAtLimit() => state.Request.IsGoal ? state.Turns >= MaxTurns : state.Rounds >= options.MaxRounds;
+
     /// <summary>Takes the plan from the leader's answer.</summary>
     /// <param name="answer">The answer.</param>
     /// <returns>Whether there is more to do.</returns>
@@ -207,15 +257,16 @@ internal sealed class TaskRunner(
         }
 
         var problem = PlanParser.Read(answer, state, out var tasks);
-        if (state.Rounds >= options.MaxRounds || (tasks is null && problem.Length == 0))
+        if (IsAtLimit() || (tasks is null && problem.Length == 0))
         {
             return false;
         }
 
         state.Rounds++;
+        state.Turns++;
         state.Note = problem.Length > 0 ? $"{problem} Send the corrected block." : string.Empty;
         state.SubTasks.AddRange(tasks ?? []);
-        if (state.Rounds == options.MaxRounds)
+        if (!state.Request.IsGoal && IsAtLimit())
         {
             state.Note = "This was the last time you could hand out work. Complete the task yourself now and answer the user.";
         }
@@ -224,13 +275,23 @@ internal sealed class TaskRunner(
         return true;
     }
 
+    /// <summary>Checks whether the same orchestrator tries a turn again.</summary>
+    /// <param name="failure">Why it failed.</param>
+    /// <returns>Whether it does.</returns>
+    private bool MayRepeat(RunFailure failure) => failure switch
+    {
+        RunFailure.HostCapacity => true,
+        RunFailure.UsageLimit or RunFailure.Refused or RunFailure.DiskFull => false,
+        _ => !_isRetry,
+    };
+
     /// <summary>Continues after a failed turn, with this or another orchestrator.</summary>
     /// <param name="end">How the turn ended.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>How the task ends when no orchestrator is left, or <see langword="null"/> to go on.</returns>
     private async Task<PhaseChange?> RecoverAsync(PhaseChange end, CancellationToken cancellationToken)
     {
-        if (end.Failure == RunFailure.HostCapacity || (end.Failure is not (RunFailure.UsageLimit or RunFailure.Refused) && !_isRetry))
+        if (MayRepeat(end.Failure))
         {
             // A busy host gets better, and an agent that crashed gets one more chance.
             _isRetry = end.Failure != RunFailure.HostCapacity;
@@ -240,7 +301,7 @@ internal sealed class TaskRunner(
         }
 
         _isRetry = false;
-        if (end.Failure != RunFailure.UsageLimit)
+        if (end.Failure is not (RunFailure.UsageLimit or RunFailure.DiskFull))
         {
             _ = _failed.Add(state.Active);
         }
@@ -258,9 +319,19 @@ internal sealed class TaskRunner(
             return end;
         }
 
-        log.SetPhase(0, new(RunPhase.Queued, end.Failure, $"{end.Message} No other orchestrator is ready, so the task waits."));
-        await Task.Delay(RetryDelay, timeProvider, cancellationToken).ConfigureAwait(false);
+        await RestAsync(end, cancellationToken).ConfigureAwait(false);
         return null;
+    }
+
+    /// <summary>Waits a moment because no orchestrator is ready.</summary>
+    /// <param name="end">Why the last one stopped.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>A task that ends when it is time to look again.</returns>
+    private Task RestAsync(PhaseChange end, CancellationToken cancellationToken)
+    {
+        var fate = end.Failure == RunFailure.DiskFull ? "is paused until there is room again" : "waits";
+        log.SetPhase(0, new(RunPhase.Queued, end.Failure, $"{end.Message} No other orchestrator is ready, so the task {fate}."));
+        return Task.Delay(RetryDelay, timeProvider, cancellationToken);
     }
 
     /// <summary>Finds the next orchestrator that is ready.</summary>

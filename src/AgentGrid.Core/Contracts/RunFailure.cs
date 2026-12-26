@@ -24,4 +24,7 @@ internal enum RunFailure
 
     /// <summary>The node does not allow the run.</summary>
     Refused = 5,
+
+    /// <summary>The host has no disk space left.</summary>
+    DiskFull = 6,
 }

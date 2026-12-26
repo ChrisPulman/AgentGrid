@@ -49,6 +49,9 @@ internal sealed class UpdatableNode : IAsyncDisposable
     /// <summary>Gets the programs.</summary>
     public TestPrograms Programs { get; } = new();
 
+    /// <summary>Gets who may publish versions for the host.</summary>
+    public UpdateTrust Trust => _publisher.Trust;
+
     /// <summary>Gets the agent.</summary>
     public FakeDriver Driver { get; } = new();
 

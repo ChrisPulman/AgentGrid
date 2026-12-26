@@ -16,6 +16,9 @@ internal sealed class FakeDriver : IAgentDriver
     /// <summary>The prompt that makes the agent ask for approval.</summary>
     public const string AskPrompt = "ask";
 
+    /// <summary>The prompt that makes the agent want to know something.</summary>
+    public const string KnowPrompt = "know";
+
     /// <summary>The prompt that makes the agent work until it is stopped.</summary>
     public const string WaitPrompt = "wait";
 
@@ -31,6 +34,14 @@ internal sealed class FakeDriver : IAgentDriver
     /// <summary>The start of a prompt that makes the agent answer with a file.</summary>
     public const string ReadMark = "READ ";
 
+    /// <summary>Gets what the agent wants to know.</summary>
+    public static AgentQuestion[] Questions { get; } =
+    [
+        new("Color", "Which color?", IsMultiple: false, [new("Red", "It is warm."), new("Blue", string.Empty)]),
+        new("Sizes", "Which sizes?", IsMultiple: true, [new("Small", string.Empty), new("Large", string.Empty)]),
+        new(string.Empty, "What is its name?", IsMultiple: false, []),
+    ];
+
     /// <inheritdoc/>
     public AgentKind Kind => AgentKind.Claude;
 
@@ -42,6 +53,9 @@ internal sealed class FakeDriver : IAgentDriver
 
     /// <summary>Gets or sets a value indicating whether every turn hangs until it is stopped.</summary>
     public bool IsStuck { get; set; }
+
+    /// <summary>Gets the answers of the next turns. Without any, the prompt decides.</summary>
+    public ConcurrentQueue<string> Answers { get; } = [];
 
     /// <summary>Gets the skills to publish.</summary>
     public List<SkillInfo> Skills { get; } = [];
@@ -79,10 +93,23 @@ internal sealed class FakeDriver : IAgentDriver
             await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
         }
 
+        if (Answers.TryDequeue(out var next))
+        {
+            sink.Text(OutputChannel.Answer, Encoding.UTF8.GetBytes(next));
+            return RunOutcome.Success;
+        }
+
         if (request.Prompt == AskPrompt)
         {
             var allowed = await sink.ApproveAsync(new("Write", "file.txt"), cancellationToken).ConfigureAwait(false);
             sink.Text(OutputChannel.Answer, allowed ? "allowed"u8 : "denied"u8);
+            return RunOutcome.Success;
+        }
+
+        if (request.Prompt == KnowPrompt)
+        {
+            var answer = await sink.AskAsync(new(new("Question", "Which color?"), Questions), cancellationToken).ConfigureAwait(false);
+            sink.Text(OutputChannel.Answer, Encoding.UTF8.GetBytes(answer.IsAllowed ? string.Join(';', answer.Texts) : "no answer"));
             return RunOutcome.Success;
         }
 

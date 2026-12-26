@@ -87,7 +87,15 @@ internal sealed class Workspaces(string projectsFolder, string workFolder, FileS
     {
         foreach (var file in folder.EnumerateFiles("*", _own))
         {
-            file.Attributes = FileAttributes.Normal;
+            try
+            {
+                file.Attributes = FileAttributes.Normal;
+            }
+            catch (FileNotFoundException)
+            {
+                // Git tidies up in the background and may have deleted one of its files since they were listed.
+                continue;
+            }
         }
 
         folder.Delete(recursive: true);

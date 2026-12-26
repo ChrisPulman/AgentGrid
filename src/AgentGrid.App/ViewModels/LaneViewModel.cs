@@ -18,6 +18,9 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     /// <summary>The text of the entries.</summary>
     private readonly Transcript _transcript = new();
 
+    /// <summary>The open questions, so that the answers can be shown with them.</summary>
+    private readonly Dictionary<int, RunQuestion> _questions = [];
+
     /// <summary>Gets the part of the task.</summary>
     public LaneKey Key { get; private set; } = key;
 
@@ -30,11 +33,43 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     /// <summary>Gets the node and its host.</summary>
     public string Place => info.Host.Length > 0 ? $"{Node} on {info.Host}" : Node;
 
+    /// <summary>Gets what the agent does now or did last.</summary>
+    public string Latest { get; private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets the model.</summary>
+    public string Model => info.Model.Length > 0 ? info.Model : "The agent's own model";
+
+    /// <summary>Gets what the agent was asked, shortened for a tool tip.</summary>
+    public string Request
+    {
+        get
+        {
+            const int MaxLength = 600;
+            var text = info.Prompt.Trim();
+            return text.Length > MaxLength ? $"{text[..MaxLength]}…" : text;
+        }
+    }
+
+    /// <summary>Gets a value indicating whether there is something about it that a card does not show.</summary>
+    public bool HasRequest => info.Prompt.Length > 0;
+
+    /// <summary>Gets the group in which its card belongs.</summary>
+    public LaneGroup Group => Phase switch
+    {
+        RunPhase.AwaitingApproval => LaneGroup.Asking,
+        RunPhase.Starting or RunPhase.Running => LaneGroup.Working,
+        RunPhase.Queued => LaneGroup.Waiting,
+        _ => LaneGroup.Finished,
+    };
+
     /// <summary>Gets the entries.</summary>
     public ObservableCollection<TranscriptItem> Items => _transcript.Items;
 
     /// <summary>Gets the phase.</summary>
     public RunPhase Phase { get; private set; }
+
+    /// <summary>Gets a value indicating whether the work is held back until a computer has disk space again.</summary>
+    public bool IsPaused { get; private set; }
 
     /// <summary>Gets the color of the phase.</summary>
     public Tone Tone { get; private set => Set(ref field, value); }
@@ -128,7 +163,19 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
 
             case { Kind: FeedKind.Activity, Value: RunActivity activity }:
                 {
-                    _transcript.Add(ItemKind.Activity, activity.Detail.Length > 0 ? $"{activity.Title}: {activity.Detail}" : activity.Title);
+                    ShowActivity(activity);
+                    break;
+                }
+
+            case { Kind: FeedKind.Approval, Value: RunQuestion question }:
+                {
+                    _questions[item.Number] = question;
+                    break;
+                }
+
+            case { Kind: FeedKind.Resolved, Value: RunAnswer answer }:
+                {
+                    ShowAnswer(item.Number, answer);
                     break;
                 }
 
@@ -155,19 +202,60 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     {
         RunFailure.UsageLimit => "No usage left",
         RunFailure.HostCapacity => "Host too busy",
+        RunFailure.DiskFull => "No disk space left",
         RunFailure.Unreachable => "Lost",
         RunFailure.Refused => "Refused",
         _ => "Failed",
     };
+
+    /// <summary>Shows what the agent does. What AgentGrid itself has to say about the work is not part of the agent's steps.</summary>
+    /// <param name="activity">The step.</param>
+    private void ShowActivity(RunActivity activity)
+    {
+        if (activity.Title is "New orchestrator" or "Skipped" or "Project")
+        {
+            _transcript.Add(ItemKind.Note, $"{activity.Title}: {activity.Detail}");
+            return;
+        }
+
+        _transcript.Add(activity);
+        Latest = _transcript.Items[^1].Text;
+    }
+
+    /// <summary>Shows a question of the agent together with the answer.</summary>
+    /// <param name="number">The number of the question.</param>
+    /// <param name="answer">The answer.</param>
+    private void ShowAnswer(int number, RunAnswer answer)
+    {
+        if (!_questions.Remove(number, out var asked))
+        {
+            return;
+        }
+
+        if (asked.Questions.Length == 0 || !answer.IsAllowed)
+        {
+            var refusal = asked.Questions.Length == 0 ? "Not allowed" : "Not answered";
+            _transcript.Add(ItemKind.Note, $"{(answer.IsAllowed ? "Allowed" : refusal)}: {asked.Activity.Title}, {asked.Activity.Detail}");
+            return;
+        }
+
+        for (var index = 0; index < asked.Questions.Length; index++)
+        {
+            _transcript.Add(ItemKind.Note, $"{asked.Questions[index].Text}\nYour answer: {answer.GetText(index)}");
+        }
+    }
 
     /// <summary>Shows the phase.</summary>
     /// <param name="change">The phase and its reason.</param>
     private void SetPhase(in PhaseChange change)
     {
         _transcript.Complete();
+        var wasPaused = IsPaused;
         Phase = change.Phase;
+        IsPaused = change is { Phase: RunPhase.Queued, Failure: RunFailure.DiskFull };
         (PhaseText, Tone) = change.Phase switch
         {
+            RunPhase.Queued when change.Failure == RunFailure.DiskFull => ("Paused", Tone.Warning),
             RunPhase.Queued => ("Waiting", Tone.Idle),
             RunPhase.Starting => ("Starting", Tone.Busy),
             RunPhase.Running => ("Working", Tone.Busy),
@@ -181,13 +269,14 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
             return;
         }
 
-        if (change.Phase.IsFinished)
+        if (change.Phase.IsFinished || (IsPaused && !wasPaused))
         {
             _transcript.Add(ItemKind.Note, change.Message);
         }
-        else
+
+        if (!change.Phase.IsFinished)
         {
-            PhaseText = change.Message;
+            PhaseText = IsPaused ? $"Paused: {change.Message}" : change.Message;
         }
     }
 

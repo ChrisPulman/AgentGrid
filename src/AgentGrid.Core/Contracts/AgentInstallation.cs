@@ -50,9 +50,9 @@ internal sealed record AgentInstallation(
     /// <returns>Whether it can.</returns>
     internal bool IsAvailable(DateTimeOffset now) => IsUsable && LimitedUntil <= now;
 
-    /// <summary>Checks whether the agent has a skill or an MCP server.</summary>
+    /// <summary>Checks whether the agent has a skill or an MCP server, under this name or another one of its family.</summary>
     /// <param name="tool">The name of the skill or server.</param>
     /// <returns>Whether it has one.</returns>
     internal bool Has(string tool) =>
-        Array.Exists(Skills, skill => string.Equals(skill.Name, tool, StringComparison.OrdinalIgnoreCase)) || Servers.Contains(tool, StringComparer.OrdinalIgnoreCase);
+        Array.Exists(Skills, skill => ToolFamily.IsSame(skill.Name, tool)) || Array.Exists(Servers, server => ToolFamily.IsSame(server, tool));
 }

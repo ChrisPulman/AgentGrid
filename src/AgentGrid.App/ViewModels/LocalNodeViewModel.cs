@@ -80,10 +80,7 @@ internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : View
         Folder = settings.DefaultFolder;
         IsShared = settings.IsShared;
         Port = settings.Port;
-        MaxAgents = settings.Limits.MaxAgents;
-        MaxProcessor = settings.Limits.MaxCpuPercent;
-        ReserveMemory = settings.Limits.ReserveMemoryMegabytes;
-        MaxPermission = settings.Limits.MaxPermission;
+        ShowLimits(settings.Limits);
         Awake = (int)settings.Awake;
         AllowsInstalls = settings.AllowsInstalls;
         Updates = (int)settings.Updates;
@@ -94,6 +91,10 @@ internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : View
         Takeover = settings.Orchestrator.TakeoverSeconds;
         Message = string.Empty;
     }
+
+    /// <summary>Reads the limits again, because they can also be changed in the list of computers.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void LoadLimits() => ShowLimits(store.LoadSettings().Limits);
 
     /// <summary>Saves the settings. The node reads them within a second.</summary>
     internal void Save()
@@ -122,6 +123,16 @@ internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : View
         var needsRestart = (old.Name, old.Port) != (settings.Name, settings.Port);
         Message = needsRestart ? "Saved. The name and the port change when AgentGrid or its service starts again." : "Saved.";
         onSaved();
+    }
+
+    /// <summary>Shows the limits.</summary>
+    /// <param name="limits">The limits.</param>
+    private void ShowLimits(NodeLimits limits)
+    {
+        MaxAgents = limits.MaxAgents;
+        MaxProcessor = limits.MaxCpuPercent;
+        ReserveMemory = limits.ReserveMemoryMegabytes;
+        MaxPermission = limits.MaxPermission;
     }
 
     /// <summary>Reads the limits. An empty box keeps its old value.</summary>

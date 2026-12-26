@@ -10,15 +10,18 @@
       <v:StatusDot Tone="{Binding Tone}" Margin="0,0,9,0" />
       <Border Classes="tag" DockPanel.Dock="Right" IsVisible="{Binding IsLocal}"><TextBlock Text="This computer" /></Border>
       <Border Classes="tag strained" DockPanel.Dock="Right" IsVisible="{Binding IsStrained}"><TextBlock Text="Very busy" /></Border>
+      <Border Classes="tag strained" DockPanel.Dock="Right" IsVisible="{Binding IsDiskLow}"><TextBlock Text="{Binding DiskTag}" /></Border>
       <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </DockPanel>
     <TextBlock Classes="quiet" Text="{Binding Summary}" TextWrapping="Wrap" />
+    <TextBlock Classes="error" Text="{Binding DiskWarning}" TextWrapping="Wrap" IsVisible="{Binding IsDiskLow}" />
     <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8" IsVisible="{Binding IsOnline}">
       <TextBlock Classes="quiet" Text="{Binding ProcessorText}" />
       <ProgressBar Grid.Column="1" Classes="load" Classes.strained="{Binding IsProcessorStrained}" Value="{Binding Processor}" Maximum="100" AutomationProperties.Name="Processor load" />
       <TextBlock Grid.Column="2" Classes="quiet" Text="{Binding MemoryText}" />
       <ProgressBar Grid.Column="3" Classes="load" Classes.strained="{Binding IsMemoryStrained}" Value="{Binding Memory}" Maximum="100" AutomationProperties.Name="Used memory" />
     </Grid>
+    <TextBlock Classes="quiet" Text="{Binding DiskText}" IsVisible="{Binding DiskText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     <ItemsControl ItemsSource="{Binding Nodes}">
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:NodeViewModel">

@@ -59,16 +59,16 @@ internal sealed class TaskListTests
         var site = await StartAsync(main, "of the site");
         main.Projects.Open(first.Project);
         var second = await StartAsync(main, "second of the shop");
-        await Assert.That(Describe(main)).IsEqualTo($"{Shop}: second of the shop, first of the shop; {Site}: of the site; {ProjectViewModel.NoneName}: no project at all");
+        await Assert.That(Describe(main)).IsEqualTo($"{ProjectViewModel.NoneName}: no project at all; {Shop}: second of the shop, first of the shop; {Site}: of the site");
         await Pictures.SaveAsync(window, "tasks-light");
 
         await ClickAsync(window, site);
         await Assert.That(main.Selected).IsEqualTo(site);
         await Assert.That(main.Projects.Selected.Name).IsEqualTo(Site);
-        await Assert.That(main.Tasks.Groups[0].Selected).IsNull();
+        await Assert.That(main.Tasks.Groups[1].Selected).IsNull();
         await ClickAsync(window, first);
         await Assert.That(main.Projects.Selected.Name).IsEqualTo(Shop);
-        await Assert.That(main.Tasks.Groups[1].Selected).IsNull();
+        await Assert.That(main.Tasks.Groups[^1].Selected).IsNull();
         await ClickAsync(window, loose);
         await Assert.That(main.Projects.Selected.IsNone).IsTrue();
 
@@ -86,13 +86,13 @@ internal sealed class TaskListTests
 
         // This would take the mark away from a task that is still shown.
         await ClickAsync(window, loose, RawInputModifiers.Control);
-        await Assert.That(main.Tasks.Groups[^1].Selected).IsEqualTo(loose);
+        await Assert.That(main.Tasks.Groups[0].Selected).IsEqualTo(loose);
 
         // A project that was taken off the list comes back with its task.
         await ClickAsync(window, second);
         main.Projects.Remove();
         await Assert.That(main.Projects.FindSame(second.Project!)).IsNull();
-        await Assert.That(Describe(main)).IsEqualTo($"{Site}: of the site; {Shop}: second of the shop, first of the shop; {ProjectViewModel.NoneName}: no project at all");
+        await Assert.That(Describe(main)).IsEqualTo($"{ProjectViewModel.NoneName}: no project at all; {Site}: of the site; {Shop}: second of the shop, first of the shop");
         await ClickAsync(window, first);
         await Assert.That(main.Projects.Selected.Name).IsEqualTo(Shop);
         window.Close();
@@ -141,7 +141,7 @@ internal sealed class TaskListTests
         foreach (var title in (string[])["one", "two"])
         {
             var project = new ProjectInfo(Guid.NewGuid(), Shop, string.Empty, place);
-            main.Tasks.Add(new(_older with { RunId = Guid.NewGuid(), Prompt = title, Project = project, Leader = Leader }, Guid.Empty, static (_, _, _) => { }));
+            main.Tasks.Add(new(_older with { RunId = Guid.NewGuid(), Prompt = title, Project = project, Leader = Leader }, Guid.Empty, static (_, _) => { }));
         }
 
         await Assert.That(Describe(main)).IsEqualTo($"{Shop}: two, one");
@@ -188,14 +188,14 @@ internal sealed class TaskListTests
         await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
         await OpenAsync(main, folder, Shop);
         var open = main.Projects.Selected;
-        var known = new ThreadViewModel(_older with { Project = open.Info, Leader = Leader }, Guid.Empty, static (_, _, _) => { });
+        var known = new ThreadViewModel(_older with { Project = open.Info, Leader = Leader }, Guid.Empty, static (_, _) => { });
         known.Restart(_older, Guid.Empty);
         await Assert.That(known.Project).IsEqualTo(open.Info);
 
-        var unknown = new ThreadViewModel(_older, Guid.Empty, static (_, _, _) => { });
+        var unknown = new ThreadViewModel(_older, Guid.Empty, static (_, _) => { });
         main.Open(unknown);
         await Assert.That(main.Projects.Selected).IsEqualTo(open);
-        main.Open(new(_older with { Leader = Leader }, Guid.Empty, static (_, _, _) => { }));
+        main.Open(new(_older with { Leader = Leader }, Guid.Empty, static (_, _) => { }));
         await Assert.That(main.Projects.Selected.IsNone).IsTrue();
 
         // After its update, the host tells it.
@@ -229,7 +229,7 @@ internal sealed class TaskListTests
         await Assert.That(group.ToString()).IsEqualTo("No project, needs you");
         await Pictures.SaveAsync(window, "tasks-closed-dark");
 
-        thread.Approvals[0].Allow();
+        thread.Questions.Accept();
         await Wait.UntilAsync(() => !thread.IsActive);
         await Assert.That((group.Summary, group.Tone)).IsEqualTo(("1 task", Tone.Idle));
 

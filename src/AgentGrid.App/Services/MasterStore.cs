@@ -22,6 +22,8 @@ internal sealed class MasterStore
         _path = Path.Combine(folder, "master.json");
         PastedPath = Path.Combine(folder, "pasted");
         UpdatesPath = Path.Combine(folder, "updates");
+        ReleasePath = Path.Combine(folder, "release");
+        Folder = folder;
     }
 
     /// <summary>Gets the folder for what the user pastes into a prompt.</summary>
@@ -29,6 +31,12 @@ internal sealed class MasterStore
 
     /// <summary>Gets the folder for the files that hosts with another system need for their update.</summary>
     public string UpdatesPath { get; }
+
+    /// <summary>Gets the folder for a new version of this program.</summary>
+    public string ReleasePath { get; }
+
+    /// <summary>Gets the master's folder.</summary>
+    public string Folder { get; }
 
     /// <summary>Loads the settings.</summary>
     /// <returns>The settings, or new ones on the first start.</returns>

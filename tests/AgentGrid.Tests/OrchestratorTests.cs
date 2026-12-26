@@ -163,7 +163,7 @@ internal sealed class OrchestratorTests
         await master.ReachAsync(other, RunPhase.Completed);
         await Assert.That(observer.GetLane(other, 1)!.Host).IsEqualTo(South);
 
-        master.Link.ResolveApproval(task, observer.Approval, allowed: true);
+        master.Link.ResolveApproval(task, observer.Approval, new(IsAllowed: true, []));
         await master.ReachAsync(task, RunPhase.Completed);
         await Assert.That(observer.GetText(task, 1)).IsEqualTo("allowed");
         await Assert.That(observer.GetLane(task, SecondLane)).IsNull();
@@ -232,7 +232,7 @@ internal sealed class OrchestratorTests
         await Assert.That(FindLeader(node.Master, task)).IsEqualTo("One on North");
 
         isLimited = true;
-        node.Master.Link.ResolveApproval(task, node.Master.Observer.Approval, allowed: true);
+        node.Master.Link.ResolveApproval(task, node.Master.Observer.Approval, new(IsAllowed: true, []));
         await node.Master.ReachAsync(task, RunPhase.Completed);
         await Assert.That(FindLeader(node.Master, task)).IsEqualTo("Two on North");
         await Assert.That(node.Master.Observer.GetText(task)).Contains("[New orchestrator]").And.Contains("# Result of a: a (by One on North)");

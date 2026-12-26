@@ -60,6 +60,9 @@ internal sealed class TestNode : IAsyncDisposable
     /// <summary>Gets the host's settings.</summary>
     public NodeSettings Settings { get; }
 
+    /// <summary>Gets what reads the load of the host.</summary>
+    public FakeSampler Sampler => _sampler;
+
     /// <summary>Gets the fake agent.</summary>
     public FakeDriver Driver { get; } = new();
 

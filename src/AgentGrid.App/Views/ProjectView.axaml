@@ -89,6 +89,12 @@
           <StackPanel IsVisible="{Binding CanCommit}" Spacing="8">
             <TextBox Text="{Binding Message}" PlaceholderText="What changed?" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="140"
                      AutomationProperties.Name="Commit message" />
+            <Button Command="{Binding WriteMessageAsync}" IsEnabled="{Binding !IsWriting}" ToolTip.Tip="An agent of this computer reads the changes of the ticked files and writes the message. You can change it before you commit.">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource WriteIcon}" Width="13" Height="13" />
+                <TextBlock Text="{Binding WriteText}" />
+              </StackPanel>
+            </Button>
             <StackPanel Orientation="Horizontal" Spacing="6">
               <Button Classes="primary" Content="Commit" Command="{Binding CommitAsync}" />
               <Button Content="Commit and push" Command="{Binding CommitAndPushAsync}" IsVisible="{Binding HasRemote}" />
