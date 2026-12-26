@@ -18,6 +18,9 @@ const string Project = "https://github.com/ChrisPulman/AgentGrid";
 
 const string Send = "--method";
 
+// WinGet accepts the files and has a remark. Older versions, such as the one of the build server, do that for the address of a newer schema.
+const int Remark = unchecked((int)0x8A150028);
+
 if (args is not [{ Length: > 0 } version])
 {
     await Console.Error.WriteLineAsync("Write dotnet run build/submit-winget.cs <version>.");
@@ -61,7 +64,7 @@ var entries = new List<string>();
 foreach (var file in Directory.GetFiles(folder, "*.yaml"))
 {
     entries.AddRange(["-f", $"tree[][path]={Manifests}/{version}/{Path.GetFileName(file)}", "-f", "tree[][mode]=100644"]);
-    entries.AddRange(["-f", "tree[][type]=blob", "-F", $"tree[][content]=@{file}"]);
+    entries.AddRange(["-f", "tree[][type]=blob", "-f", $"tree[][content]={await File.ReadAllTextAsync(file)}"]);
 }
 
 var tree = await ReadAsync(["api", Send, "POST", $"repos/{fork}/git/trees", "--jq", ".sha", "-f", $"base_tree={parentTree}", .. entries]);
@@ -113,7 +116,7 @@ static async Task<bool> ValidateAsync(string folder)
     try
     {
         var status = await Process.RunAsync("winget", ["validate", "--manifest", folder, "--disable-interactivity"]);
-        return status.ExitCode == 0 ? true : throw new InvalidOperationException("WinGet does not accept the files.");
+        return status.ExitCode is 0 or Remark ? true : throw new InvalidOperationException("WinGet does not accept the files.");
     }
     catch (Win32Exception)
     {
