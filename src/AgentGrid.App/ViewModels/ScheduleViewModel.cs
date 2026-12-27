@@ -42,6 +42,9 @@ internal sealed class ScheduleViewModel : ViewModel
     /// <summary>Gets how often a task can run.</summary>
     public static string[] Repeats { get; } = ["Once", "Every hour", "Every day", "Monday to Friday", "Every week"];
 
+    /// <summary>Gets the limits for the task being written.</summary>
+    public TaskBudgetViewModel Budget { get; } = new();
+
     /// <summary>Gets the projects.</summary>
     public ProjectListViewModel Projects { get; }
 
@@ -93,7 +96,17 @@ internal sealed class ScheduleViewModel : ViewModel
     /// <summary>Keeps the task that is being written.</summary>
     internal void Save()
     {
-        var task = Read();
+        ScheduledTask task;
+        try
+        {
+            task = Read();
+        }
+        catch (InvalidOperationException exception)
+        {
+            Problem = exception.Message;
+            return;
+        }
+
         Problem = task switch
         {
             { Prompt.Length: 0 } => "Say what the grid should do.",
@@ -291,6 +304,7 @@ internal sealed class ScheduleViewModel : ViewModel
         {
             ProjectId = Project?.Info.Id ?? Guid.Empty,
             IsGoal = IsGoal,
+            Budget = Budget.Read(),
             Last = known?.Last,
         };
         return task with { Next = SchedulePlan.FindNext(task, _timeProvider.GetUtcNow(), _timeProvider.LocalTimeZone) };
@@ -302,6 +316,7 @@ internal sealed class ScheduleViewModel : ViewModel
     private void Edit(ScheduledTaskViewModel? item, ScheduledTask task)
     {
         _edited = item;
+        Budget.Show(task.Budget);
         (Prompt, Repeat, IsGoal, Problem) = (task.Prompt, (int)task.Repeat, task.IsGoal, string.Empty);
         (Day, Time, Project) = (DateOnly.FromDateTime(task.Start).ToDateTime(default), TimeOnly.FromDateTime(task.Start).ToTimeSpan(), Projects.Find(task.ProjectId));
         IsEditing = true;

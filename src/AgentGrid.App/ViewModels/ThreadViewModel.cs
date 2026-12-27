@@ -354,6 +354,12 @@ internal sealed class ThreadViewModel : ViewModel
             _ = _entries.RemoveAll(entry => entry.Summary is null && entry.Kind == kind && entry.Lane == key);
         }
 
+        if (item.Value is RunActivity { Title: RunActivity.TaskUsage })
+        {
+            var key = item.Lane;
+            _ = _entries.RemoveAll(entry => entry.Summary is null && entry.Lane == key && entry.Activity is { Title: RunActivity.TaskUsage });
+        }
+
         _entries.Add(SavedConversationEntry.From(item));
         IsConfirmed = true;
         if (item is { Kind: FeedKind.Lane, Value: LaneInfo info })

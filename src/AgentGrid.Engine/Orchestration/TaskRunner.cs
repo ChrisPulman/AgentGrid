@@ -276,6 +276,8 @@ internal sealed class TaskRunner(
             MasterHostId = state.Request.MasterHostId,
             IsUltracode = leader.IsUltracode,
         };
+        _ = TaskUsage.Record(state.Usage, request.RunId, leader, timeProvider.GetUtcNow());
+        save();
         using var run = new RemoteRun(request, log, 0, timeProvider) { Before = state.Totals, PartWritten = part => _questions.Add(WrittenQuestions.Read(part)) };
         if (!host.Start(run))
         {
@@ -285,6 +287,8 @@ internal sealed class TaskRunner(
         try
         {
             var end = await WaitAsync(run, host, board, cancellationToken).ConfigureAwait(false);
+            _ = TaskUsage.Record(state.Usage, request.RunId, leader, timeProvider.GetUtcNow(), run.ReportedUsage, finished: true);
+            save();
             host.Forget(request.RunId);
             state.Totals = new(Math.Max(state.Totals.Seconds, run.Totals.Seconds), run.Totals.Usage == default ? state.Totals.Usage : run.Totals.Usage);
             state.Session = run.Session.Length > 0 ? run.Session : state.Session;

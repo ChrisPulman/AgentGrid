@@ -8,6 +8,7 @@
   <DockPanel>
     <StackPanel DockPanel.Dock="Top" Margin="20,14,20,8" Spacing="2">
       <TextBlock Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+      <v:TaskUsageView DataContext="{Binding Main}" />
       <TextBlock Classes="quiet" Text="{Binding Main.Node, StringFormat='Led by {0}'}" />
     </StackPanel>
 

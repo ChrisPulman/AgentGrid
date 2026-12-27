@@ -13,6 +13,9 @@ namespace AgentGrid.Core.Contracts;
 /// <param name="Start">The first time, as the clock of the user shows it. Later runs keep its time of day.</param>
 internal sealed record ScheduledTask(Guid Id, string Prompt, ScheduleRepeat Repeat, DateTime Start)
 {
+    /// <summary>Gets the per-occurrence limits, enforced even while the Master is offline.</summary>
+    public TaskBudget? Budget { get; init; }
+
     /// <summary>Gets the project, or an empty identifier for a task without one.</summary>
     public Guid ProjectId { get; init; }
 

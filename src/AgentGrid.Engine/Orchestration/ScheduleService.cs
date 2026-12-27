@@ -161,7 +161,7 @@ internal sealed class ScheduleService(
         // This host always begins. When its first agent cannot lead now, it gives the task to the next host.
         var others = Array.FindAll(line, node => node.HostId != selfId);
         var request = new TaskRequest(Guid.NewGuid(), task.Prompt, [.. own, .. others], agenda.Workers, string.Empty, string.Empty);
-        start(request with { MasterHostId = agenda.MasterHostId, Project = project, IsGoal = task.IsGoal, OrderId = task.Id });
+        start(request with { MasterHostId = agenda.MasterHostId, Project = project, IsGoal = task.IsGoal, OrderId = task.Id, Budget = task.Budget });
         return task with { Last = now, Next = SchedulePlan.FindNext(task, now, agenda.ReadZone()), Problem = string.Empty };
     }
 

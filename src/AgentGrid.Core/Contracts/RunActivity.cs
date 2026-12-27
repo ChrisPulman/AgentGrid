@@ -9,6 +9,9 @@ namespace AgentGrid.Core.Contracts;
 /// <param name="Detail">The command, file or query involved.</param>
 internal readonly record struct RunActivity(string Title, string Detail)
 {
+    /// <summary>The title of a cumulative attributed task usage snapshot.</summary>
+    internal const string TaskUsage = "Task usage";
+
     /// <summary>The title of something that the user has written while a task works.</summary>
     internal const string UserMessage = "Your message";
 }

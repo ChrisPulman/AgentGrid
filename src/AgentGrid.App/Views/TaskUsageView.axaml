@@ -1,0 +1,10 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.TaskUsageView"
+             x:ClassModifier="internal"
+             x:DataType="vm:LaneViewModel">
+  <Expander Name="Details" Header="Task usage and estimated cost" HorizontalAlignment="Stretch">
+    <TextBlock Name="Summary" Text="{Binding TaskUsageSummary}" TextWrapping="Wrap" AutomationProperties.Name="{Binding TaskUsageSummary}" AutomationProperties.LiveSetting="Polite" />
+  </Expander>
+</UserControl>

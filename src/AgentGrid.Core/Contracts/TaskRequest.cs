@@ -19,6 +19,9 @@ internal sealed record TaskRequest(
     string SessionId,
     string History)
 {
+    /// <summary>Gets the limits for all work belonging to this task.</summary>
+    public TaskBudget? Budget { get; init; }
+
     /// <summary>Gets the host at which the user sits, or an empty identifier when that is not known.</summary>
     public Guid MasterHostId { get; init; }
 

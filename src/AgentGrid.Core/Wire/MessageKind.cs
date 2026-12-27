@@ -129,4 +129,7 @@ internal enum MessageKind
 
     /// <summary>Host to follower: a run is still alive. It is not numbered and not replayed.</summary>
     RunProgress = 48,
+
+    /// <summary>Master to node applies reviewed limits to a paused task and resumes it.</summary>
+    SetTaskBudget = 160,
 }

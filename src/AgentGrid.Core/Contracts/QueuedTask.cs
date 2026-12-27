@@ -9,6 +9,9 @@ namespace AgentGrid.Core.Contracts;
 /// <param name="Prompt">What the user asks for.</param>
 internal sealed record QueuedTask(Guid TaskId, string Prompt)
 {
+    /// <summary>Gets the limits for the next task.</summary>
+    public TaskBudget? Budget { get; init; }
+
     /// <summary>Gets its identity, which the task that carries it out names as its order.</summary>
     public Guid Id { get; init; } = Guid.NewGuid();
 

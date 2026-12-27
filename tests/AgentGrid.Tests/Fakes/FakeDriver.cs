@@ -51,6 +51,9 @@ internal sealed class FakeDriver : IAgentDriver
     /// <summary>Gets the requests the agent received.</summary>
     public ConcurrentQueue<RunRequest> Requests { get; } = [];
 
+    /// <summary>Gets or sets an optional cumulative provider usage report for each attempt.</summary>
+    public RunUsage? UsageReport { get; set; }
+
     /// <summary>Gets or sets a value indicating whether every turn hangs until it is stopped.</summary>
     public bool IsStuck { get; set; }
 
@@ -83,6 +86,7 @@ internal sealed class FakeDriver : IAgentDriver
         Requests.Enqueue(request);
         sink.Started();
         sink.Session("session-1");
+        ReportUsage(sink);
         if (Failure != RunFailure.None)
         {
             return new(Failure, "It failed.", 0) { Account = Account };
@@ -149,5 +153,17 @@ internal sealed class FakeDriver : IAgentDriver
 
         var plan = prompt.IndexOf(PlanMark, StringComparison.Ordinal);
         return plan < 0 ? prompt : $"I will share this.\n```agentgrid\n{prompt[(plan + PlanMark.Length)..prompt.IndexOf('\n', plan)]}\n```";
+    }
+
+    /// <summary>Emits an optional provider report for this physical attempt.</summary>
+    /// <param name="sink">The run events.</param>
+    private void ReportUsage(IRunSink sink)
+    {
+        if (UsageReport is not { } usage)
+        {
+            return;
+        }
+
+        sink.Usage(usage);
     }
 }
