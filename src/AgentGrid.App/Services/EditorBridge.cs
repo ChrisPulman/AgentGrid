@@ -200,6 +200,14 @@ internal sealed class EditorBridge : IAsyncDisposable
     {
         if (context.Request.ContentLength64 is < 1 or > MaxBody || context.Request.ContentType?.StartsWith("application/json", StringComparison.Ordinal) != true)
         {
+            // Closing while a local editor is still uploading can reset the socket before it receives 413.
+            // Discard only bounded, known-length data under the existing per-request deadline.
+            const int DrainLimit = MaxBody * 2;
+            if (context.Request.ContentLength64 is > 0 and <= DrainLimit)
+            {
+                await context.Request.InputStream.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
+            }
+
             context.Response.StatusCode = (int)HttpStatusCode.RequestEntityTooLarge;
             return;
         }
