@@ -51,11 +51,30 @@ internal static class BranchWorktrees
             throw new InvalidOperationException("The target already exists. Choose a new folder.");
         }
 
-        var relative = Path.GetRelativePath(root, target);
+        var relative = Path.GetRelativePath(PhysicalPath(root), PhysicalPath(target));
         if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
         {
             throw new InvalidOperationException("Choose a target outside the source checkout so its files stay independent.");
         }
+    }
+
+    /// <summary>Matches Git's physical checkout path even beneath aliases such as /var on macOS.</summary>
+    /// <param name="path">An absolute path whose last components may not exist yet.</param>
+    /// <returns>The resolved existing prefix followed by the requested new folders.</returns>
+    private static string PhysicalPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var current = Path.GetPathRoot(full)!;
+        foreach (var part in full[current.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, part);
+            if (Directory.Exists(current))
+            {
+                current = Directory.ResolveLinkTarget(current, returnFinalTarget: true)?.FullName ?? current;
+            }
+        }
+
+        return current;
     }
 
     /// <summary>Checks identity and files before asking Git to remove a worktree without force.</summary>

@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
@@ -280,6 +281,37 @@ internal sealed class ConversationBranchTests
         var main = await repository.Service.RunAsync(command with { Action = ProjectAction.RemoveWorktree, Target = repository.Root }, PermissionLevel.AutoEdit, CancellationToken.None);
         await Assert.That(main.Problem).Contains("files were kept");
         await Assert.That(File.Exists(Path.Combine(repository.Root, TestRepository.FileName))).IsTrue();
+    }
+
+    /// <summary>Aliases to the source must not admit a nested experimental checkout.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task NestedWorktreeThroughAliasIsRefused()
+    {
+        using var repository = await TestRepository.CreateAsync();
+        var alias = $"{repository.Remote}.link";
+        if (OperatingSystem.IsWindows())
+        {
+            var start = new ProcessStartInfo("cmd.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                ArgumentList = { "/d", "/c", "mklink", "/J", alias, repository.Root },
+            };
+            var result = await ToolProcess.RunAsync(start, CancellationToken.None);
+            await Assert.That(result.Code).IsEqualTo(0);
+        }
+        else
+        {
+            _ = Directory.CreateSymbolicLink(alias, repository.Root);
+        }
+
+        var command = CreateWorktree(repository) with { Target = Path.Combine(alias, "missing", ExperimentFolder) };
+        var nested = await repository.Service.RunAsync(command, PermissionLevel.AutoEdit, CancellationToken.None);
+        await Assert.That(nested.Problem).Contains("outside the source");
+        await Assert.That(Directory.Exists(command.Target)).IsFalse();
     }
 
     /// <summary>Cleanup cannot cross repository boundaries or bypass Git locks and read-only host policy.</summary>
