@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.ReviewCommentsView"
+             x:ClassModifier="internal"
+             x:DataType="vm:ReviewCommentsViewModel">
+    <ScrollViewer MaxHeight="440" Margin="20,0,20,8">
+      <StackPanel Spacing="6" IsEnabled="{Binding !IsSending}">
+        <TextBlock Text="Review comments · displayed diff row numbers start at 1" />
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBox x:Name="ReviewFirst" Width="85" Text="{Binding First}" PlaceholderText="First row" AutomationProperties.Name="First diff row" />
+          <TextBox x:Name="ReviewLast" Width="85" Text="{Binding Last}" PlaceholderText="Last row" AutomationProperties.Name="Last diff row" />
+          <Button x:Name="ReviewAdd" Content="Add comment" Command="{Binding Add}" AutomationProperties.Name="Add review comment" />
+          <Button x:Name="ReviewPrepare" Content="Review request" Command="{Binding Prepare}" />
+        </StackPanel>
+        <TextBox x:Name="ReviewDraft" Text="{Binding Draft}" PlaceholderText="Feedback for these diff rows" AcceptsReturn="True" MaxHeight="85" AutomationProperties.Name="Review feedback" />
+        <ItemsControl ItemsSource="{Binding Comments}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ReviewCommentViewModel">
+              <Border Classes="code" Padding="8" Margin="0,3">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                  <Expander Header="Anchor and quoted lines">
+                    <TextBox Text="{Binding Context}" IsReadOnly="True" AcceptsReturn="True" MaxHeight="100" AutomationProperties.Name="Comment anchor and quoted lines" />
+                  </Expander>
+                  <TextBlock Text="Outdated · refresh this file and add a current comment before sending" IsVisible="{Binding IsOutdated}" />
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <CheckBox Content="Include in request" IsChecked="{Binding IsSelected}" />
+                    <CheckBox Content="Resolved · uncheck to reopen" IsChecked="{Binding IsResolved}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+        <TextBox Text="{Binding Preview}" IsReadOnly="True" AcceptsReturn="True" MaxHeight="80" AutomationProperties.Name="Revision request preview" />
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button x:Name="ReviewConfirm" Content="Confirm revision request" Command="{Binding ConfirmAsync}" />
+          <Button Content="Cancel request" Command="{Binding CancelRequest}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+</UserControl>

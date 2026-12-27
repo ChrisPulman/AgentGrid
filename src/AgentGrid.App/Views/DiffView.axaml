@@ -21,6 +21,7 @@
         <TextBlock Classes="quiet" Text="{Binding Change.Folder}" TextTrimming="CharacterEllipsis" />
       </StackPanel>
     </DockPanel>
+    <v:ReviewCommentsView DockPanel.Dock="Bottom" DataContext="{Binding Review}" />
     <Border Classes="code" Margin="20,0,20,8">
       <Panel>
       <TextBlock Classes="quiet" Text="{Binding ComparisonText}" TextWrapping="Wrap" Margin="14,12" IsVisible="{Binding ComparisonText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -29,7 +30,7 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:DiffLine">
             <Border Classes="line" Classes.added="{Binding IsAdded}" Classes.removed="{Binding IsRemoved}" Classes.header="{Binding IsHeader}">
-              <TextBlock Text="{Binding Text}" />
+              <StackPanel Orientation="Horizontal" Spacing="10"><TextBlock Text="{Binding Row}" MinWidth="36" Classes="quiet" /><TextBlock Text="{Binding Text}" /></StackPanel>
             </Border>
           </DataTemplate>
         </ListBox.ItemTemplate>
