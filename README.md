@@ -19,7 +19,11 @@ Ask for a health check, tests and a README update in one prompt. In this sample 
 
 *View the sample task at full size in [light mode](docs/images/guide-task.png) or [dark mode](docs/images/guide-task-dark.png).*
 
-> These screenshots show the [main branch](https://github.com/ChrisPulman/AgentGrid/tree/main). To try features added since [release 0.5.0](https://github.com/ChrisPulman/AgentGrid/releases/tag/v0.5.0), [build from source](#build).
+## What's new in [AgentGrid 0.6.0](https://github.com/ChrisPulman/AgentGrid/releases/tag/v0.6.0)
+
+Dictate a prompt, pause a team across computers and pick up the conversation after a restart. Review changes line by line, branch a conversation to try another approach or restore selected files from a checkpoint. [Read the release notes and download 0.6.0](https://github.com/ChrisPulman/AgentGrid/releases/tag/v0.6.0).
+
+> **Upgrading from 0.5.0?** Update the Master first, then bring every participating node to 0.6.0 before starting new work. This release uses protocol 4. [Follow the upgrade guide](https://github.com/ChrisPulman/AgentGrid/wiki/Updates).
 
 ## Get started
 
