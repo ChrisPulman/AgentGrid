@@ -277,7 +277,7 @@ internal sealed class BrowserCompanionTests
         main.Composer.Prompt = $"{FakeDriver.PlanMark}{{\"tasks\":[{{\"id\":\"work\",\"title\":\"Browser work\",\"prompt\":\"{workerPrompt}\"}}]}}\n.";
         await main.SendAsync();
         var thread = main.Selected!;
-        await Wait.UntilAsync(() => action is AllowAction or "deny" or AnswerAction ? thread.Approvals.Count == 1 : node.Driver.Requests.Count >= WorkerStarted);
+        await Wait.UntilAsync(() => action is AllowAction or "deny" or AnswerAction ? thread.Approvals.Count == 1 : IsWaitingForWorker(node.Driver, thread));
         GrantAll(main.Browser);
         main.Browser.Enable();
         await Assert.That(main.Browser.IsEnabled).IsTrue();
@@ -396,6 +396,13 @@ internal sealed class BrowserCompanionTests
         await Assert.That(revision.Value).IsGreaterThan(0);
         await Assert.That(grant.Consume(grant.Secret, ticket, $"{revision.Value}")).IsFalse();
     }
+
+    /// <summary>Waits for the desktop to reflect worker startup before issuing a state-bound ticket.</summary>
+    /// <param name="driver">The simulated provider.</param>
+    /// <param name="thread">The shared task.</param>
+    /// <returns>Whether both sides now see the worker.</returns>
+    private static bool IsWaitingForWorker(FakeDriver driver, ThreadViewModel thread) =>
+        driver.Requests.Count >= WorkerStarted && thread.Main.PhaseText == "Waiting for 1 sub-task.";
 
     /// <summary>Verifies steering reached a real provider turn before ending the deliberately endless worker.</summary>
     /// <param name="main">The test controller.</param>
