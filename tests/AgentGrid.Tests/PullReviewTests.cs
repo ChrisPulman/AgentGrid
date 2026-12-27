@@ -3,8 +3,11 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Net;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Review;
+using AgentGrid.Tests.Fakes;
 
 namespace AgentGrid.Tests;
 
@@ -22,6 +25,27 @@ internal sealed class PullReviewTests
 
     /// <summary>The expected delivery.</summary>
     private static readonly ReviewTarget Target = new(Repo, 1, Sha, false);
+
+    /// <summary>Exercises the real CLI over a paired test host with a simulated agent.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task UsesIsolatedClient()
+    {
+        const int DeadlineSeconds = 60;
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await master.ReadyAsync();
+        node.Driver.Answers.Enqueue(Findings);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(DeadlineSeconds));
+        var pairing = Path.Combine(node.Folder, "review-pairing.json");
+        await File.WriteAllTextAsync(pairing, JsonSerializer.Serialize(node.Endpoint, JsonSerializerOptions.Web), stop.Token);
+        var binary = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "agentgrid-node.exe" : "agentgrid-node");
+        var client = new GridReview(binary, master.Catalog[0].Id, node.Folder, pairing);
+        var answer = await client.AskAsync("Review this change", stop.Token);
+        await Assert.That(answer).IsEqualTo(Findings);
+        await Assert.That(node.Driver.Requests).HasSingleItem();
+        await Assert.That(node.Driver.Requests.ToArray()[0].Permission).IsEqualTo(PermissionLevel.ReadOnly);
+    }
 
     /// <summary>Rejects a fork before contacting the task host.</summary>
     /// <returns>The test.</returns>

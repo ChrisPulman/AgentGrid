@@ -71,6 +71,11 @@ internal sealed class GridReview(string program, string installation, string fol
         };
         start.Environment.Clear();
         start.Environment["AGENTGRID_TASK_CONFIG"] = config;
+        if (Environment.GetEnvironmentVariable("DOTNET_ROOT") is { } runtime && Path.IsPathFullyQualified(runtime))
+        {
+            start.Environment["DOTNET_ROOT"] = runtime;
+        }
+
         if (OperatingSystem.IsWindows())
         {
             start.Environment["SystemRoot"] = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd(Path.DirectorySeparatorChar);
