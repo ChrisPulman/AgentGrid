@@ -118,6 +118,21 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
 
+        <StackPanel DockPanel.Dock="Bottom" Name="VoicePanel" IsVisible="False" Margin="6,4" Spacing="6">
+          <DockPanel>
+            <Ellipse Name="RecordingDot" DockPanel.Dock="Left" Width="9" Height="9" Margin="0,0,7,0" Fill="{DynamicResource BadBrush}" IsVisible="False" />
+            <TextBlock Name="VoiceStatus" Classes="quiet" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          </DockPanel>
+          <WrapPanel>
+            <Button Name="VoiceAction" Classes="small" Content="Start recording" Margin="0,0,6,0" />
+            <Button Name="VoiceCancel" Classes="plain" Content="Cancel" ToolTip.Tip="Cancel dictation (Esc)" />
+            <HyperlinkButton Name="VoiceHelp" Content="Dictate setup" NavigateUri="https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#dictate" />
+          </WrapPanel>
+        </StackPanel>
+        <Button DockPanel.Dock="Right" Name="Dictate" Classes="plain" VerticalAlignment="Top" AutomationProperties.Name="Dictate"
+                ToolTip.Tip="Dictate (Ctrl+Shift+D or ⌘+Shift+D)">
+          <PathIcon Width="17" Height="17" Data="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM5 11h2v1a5 5 0 0 0 10 0v-1h2v1a7 7 0 0 1-6 6.93V21h3v2H8v-2h3v-2.07A7 7 0 0 1 5 12Z" />
+        </Button>
         <TextBox Name="PromptBox" Classes="bare" Text="{Binding Composer.Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="220"
                  PlaceholderText="{Binding Selected.IsActive, Converter={x:Static v:ComposerView.Hint}, FallbackValue='Describe the task. Paste or drop images and files here.'}" AutomationProperties.Name="Task" />
       </DockPanel>

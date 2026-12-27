@@ -26,6 +26,14 @@ internal sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Closing += (_, _) => Composer.DismissVoice();
+        Side.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == IsVisibleProperty && !Side.IsVisible)
+            {
+                Composer.DismissVoice();
+            }
+        };
         ActualThemeVariantChanged += (_, _) => UpdateIcon();
         UpdateIcon();
 

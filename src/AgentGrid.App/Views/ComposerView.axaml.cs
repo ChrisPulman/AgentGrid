@@ -22,6 +22,7 @@ internal sealed partial class ComposerView : UserControl
     public ComposerView()
     {
         InitializeComponent();
+        InitializeDictation();
         PromptBox.AddHandler(KeyDownEvent, OnPromptKeyDown, RoutingStrategies.Tunnel);
         PromptBox.PastingFromClipboard += OnPasting;
         AttachButton.Click += OnAttachClick;
