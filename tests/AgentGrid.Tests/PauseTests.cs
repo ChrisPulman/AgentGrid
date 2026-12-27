@@ -92,7 +92,8 @@ internal sealed class PauseTests
         await node.RestartAsync();
         await using var reconnected = new TestMaster(node.Endpoint);
         await reconnected.ReadyAsync();
-        _ = reconnected.Link.AttachRun(run, 0);
+        await Assert.That(reconnected.Observer.FirstList ?? []).Contains(item => item.IsTask && item.RunId == run);
+        await Assert.That(reconnected.Link.AttachRun(run, 0)).IsTrue();
         await reconnected.ReachAsync(run, RunPhase.Paused);
         node.Driver.IsStuck = false;
         await Task.Delay(_settle);

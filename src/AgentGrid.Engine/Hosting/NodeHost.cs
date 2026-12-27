@@ -364,13 +364,16 @@ internal sealed class NodeHost : IAsyncDisposable
         _server.Start();
         NetworkChange.NetworkAddressChanged += OnNetworkChanged;
         _endpoint = _endpoint with { Port = _server.Port };
+
+        // Register saved tasks before the server can publish its first run list or handle AttachRun.
+        var orchestration = _services.Orchestrator.RunAsync(_stop.Token);
         _work = Task.WhenAll(
+            orchestration,
             Task.Run(() => _server.RunAsync(_stop.Token)),
             Task.Run(MeasureAsync),
             Task.Run(CleanUpAsync),
             Task.Run(() => _services.Updates.RunAsync(_stop.Token)),
             Task.Run(WatchAgentsAsync),
-            Task.Run(() => _services.Orchestrator.RunAsync(_stop.Token)),
             Task.Run(() => _services.Schedule.RunAsync(_stop.Token)));
     }
 
