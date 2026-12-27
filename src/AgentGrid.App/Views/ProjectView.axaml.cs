@@ -10,5 +10,9 @@ namespace AgentGrid.App.Views;
 internal sealed partial class ProjectView : UserControl
 {
     /// <summary>Initializes a new instance of the <see cref="ProjectView"/> class.</summary>
-    public ProjectView() => InitializeComponent();
+    public ProjectView()
+    {
+        InitializeComponent();
+        PreviewPage.Click += OnPreview;
+    }
 }

@@ -11,6 +11,8 @@
     <ScrollViewer IsVisible="{Binding !IsNone}">
       <StackPanel Spacing="10" Margin="0,0,0,12" IsEnabled="{Binding !IsBusy}">
 
+        <Button Name="PreviewPage" Content="Preview local web page" AutomationProperties.Name="Preview local web page" />
+
         <ComboBox ItemsSource="{Binding Places}" SelectedItem="{Binding Place}" HorizontalAlignment="Stretch" AutomationProperties.Name="Folder of the project">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="vm:PlaceViewModel">
