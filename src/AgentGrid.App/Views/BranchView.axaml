@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.BranchView"
+             x:ClassModifier="internal"
+             x:DataType="vm:BranchViewModel">
+  <StackPanel Spacing="6">
+    <WrapPanel>
+      <Button Name="BranchConversation" Content="Branch conversation" AutomationProperties.Name="Branch conversation" />
+      <Button Name="VisitSource" Content="{Binding OriginText}" IsVisible="{Binding HasOrigin}" AutomationProperties.Name="Open original conversation" />
+    </WrapPanel>
+    <SelectableTextBlock Text="{Binding Folder}" IsVisible="{Binding HasWorktree}" TextWrapping="Wrap" />
+    <Button Name="CleanupWorktree" Content="Clean up worktree" IsVisible="{Binding HasWorktree}" IsEnabled="{Binding !IsBusy}"
+            AutomationProperties.Name="Clean up unchanged experimental worktree"
+            ToolTip.Tip="Stop all experiment tasks first. Changed, untracked and ignored files prevent cleanup. The Git branch stays." />
+    <Border Classes="item" IsVisible="{Binding IsOpen}" Padding="10">
+      <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+        <TextBlock Text="Start an independent task" FontWeight="SemiBold" />
+        <ComboBox Name="SourceTurn" ItemsSource="{Binding Turns}" SelectedItem="{Binding Turn}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Source conversation turn" />
+        <TextBox Name="BranchPrompt" Text="{Binding Prompt}" PlaceholderText="Explore another solution" AcceptsReturn="True" MinHeight="65"
+                 TextWrapping="Wrap" AutomationProperties.Name="Independent branch prompt" />
+        <CheckBox Name="SeparateWorktree" Content="Use a separate Git worktree" IsChecked="{Binding UsesWorktree}"
+                  IsEnabled="{Binding HasProject}" AutomationProperties.Name="Use a separate Git worktree" />
+        <TextBox Name="TargetFolder" Text="{Binding Target}" IsVisible="{Binding UsesWorktree}" PlaceholderText="Absolute new folder on the leading host"
+                 AutomationProperties.Name="Experimental worktree target folder" />
+        <TextBlock Text="{Binding WorktreeHost}" IsVisible="{Binding UsesWorktree}" TextWrapping="Wrap" />
+        <TextBlock Classes="quiet" Text="Worktrees start at current committed HEAD. Source edits and earlier file versions are not copied. Without a worktree, files are shared."
+                   TextWrapping="Wrap" />
+        <WrapPanel>
+          <Button Name="StartBranch" Content="Start branch" AutomationProperties.Name="Start independent branch task" />
+          <Button Name="CancelBranch" Content="Cancel" AutomationProperties.Name="Cancel conversation branch" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+               AutomationProperties.LiveSetting="Polite" />
+  </StackPanel>
+</UserControl>

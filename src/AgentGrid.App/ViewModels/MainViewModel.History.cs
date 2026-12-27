@@ -191,6 +191,7 @@ internal sealed partial class MainViewModel
                 thread.Rename(title);
             }
 
+            ConnectBranching(thread);
             Tasks.Add(thread);
             Claim(thread);
         }
@@ -206,6 +207,7 @@ internal sealed partial class MainViewModel
             }
         }
 
+        ConnectBranching(thread);
         _threads[summary.RunId] = thread;
         SaveConversations();
         return thread;
@@ -262,6 +264,7 @@ internal sealed partial class MainViewModel
                 _ = _restored.Add(taskId);
             }
 
+            ConnectBranching(thread);
             Tasks.Add(thread);
             Claim(thread);
         }
