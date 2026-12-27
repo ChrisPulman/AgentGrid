@@ -6,6 +6,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using AgentGrid.Engine.Network;
 using AgentGrid.Engine.Settings;
 
 namespace AgentGrid.Engine.Hosting;
@@ -68,6 +69,32 @@ internal static class HostAddresses
         {
             return false;
         }
+    }
+
+    /// <summary>Finds the address that a chosen one stands for now. A router can give this machine another one in the same network.</summary>
+    /// <param name="chosen">The address that the owner has chosen.</param>
+    /// <returns>The chosen address, or the new one when the machine has lost it and is still in that network.</returns>
+    internal static string Locate(string chosen)
+    {
+        var isLost = IPAddress.TryParse(chosen, out var address) && !address.Equals(IPAddress.Any) && !IPAddress.IsLoopback(address) && !IsHere(address);
+        return isLost ? FindSuccessor(address!, LocalNetwork.ListRanges()) ?? chosen : chosen;
+    }
+
+    /// <summary>Finds the address that a machine has instead of a lost one.</summary>
+    /// <param name="lost">The lost address.</param>
+    /// <param name="ranges">The networks of the machine.</param>
+    /// <returns>The address, or <see langword="null"/> when the machine is in other networks now.</returns>
+    internal static string? FindSuccessor(IPAddress lost, List<LocalRange> ranges)
+    {
+        foreach (var range in ranges)
+        {
+            if (range.Contains(lost))
+            {
+                return range.OwnAddress.ToString();
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Finds the address of this machine in the network of Tailscale. It stays the same.</summary>
@@ -163,7 +190,7 @@ internal static class HostAddresses
         var address = IPAddress.Parse(listening);
         return address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) || address.Equals(IPAddress.Loopback)
             ? [NodeSettings.LoopbackAddress]
-            : [listening, NodeSettings.LoopbackAddress];
+            : [Locate(listening), NodeSettings.LoopbackAddress];
     }
 
     /// <summary>Says how likely other machines reach an address. A network without a way out often only leads to the virtual machines on this one.</summary>

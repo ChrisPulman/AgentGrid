@@ -22,6 +22,9 @@ internal sealed class GridDirectory(NodeStore store)
     /// <summary>The hosts by the master that introduced them.</summary>
     private readonly Dictionary<string, GridMember[]> _grids = store.LoadGrids();
 
+    /// <summary>Gets what finds a host again when a router has given it another address, or <see langword="null"/>.</summary>
+    public INodeSearch? Search { get; init; }
+
     /// <summary>Replaces the hosts of one master.</summary>
     /// <param name="master">The hash that identifies the master.</param>
     /// <param name="members">The hosts.</param>

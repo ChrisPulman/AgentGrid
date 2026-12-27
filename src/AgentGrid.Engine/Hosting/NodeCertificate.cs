@@ -4,6 +4,7 @@
 
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using AgentGrid.Core.Client;
 using AgentGrid.Core.Security;
 using AgentGrid.Engine.Settings;
 
@@ -54,7 +55,7 @@ internal static class NodeCertificate
     private static byte[] Create()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest("CN=AgentGrid Node", key, HashAlgorithmName.SHA256);
+        var request = new CertificateRequest(NodeProbe.Subject, key, HashAlgorithmName.SHA256);
         var now = TimeProvider.System.GetUtcNow();
         using var certificate = request.CreateSelfSigned(now.AddDays(-1), now.AddYears(ValidYears));
         return certificate.Export(X509ContentType.Pkcs12);

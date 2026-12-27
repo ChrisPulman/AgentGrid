@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.Sockets;
 using AgentGrid.App.ViewModels;
 using AgentGrid.Core.Client;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
 using AgentGrid.Engine.Hosting;
 using AgentGrid.Engine.Network;
@@ -178,13 +179,13 @@ internal sealed class NetworkTests
         await steps.NextAsync();
         await steps.NextAsync();
         await Assert.That(steps.IsTailscale).IsTrue();
-        await Assert.That(steps.CanInstall).IsTrue();
+        await Assert.That(steps.Network.CanInstall).IsTrue();
         await Assert.That(steps.CanGoOn).IsFalse();
-        await steps.InstallAsync();
-        await Assert.That(steps.CanSignIn).IsTrue();
-        await steps.SignInAsync();
+        await steps.Network.InstallAsync();
+        await Assert.That(steps.Network.CanSignIn).IsTrue();
+        await steps.Network.SignInAsync();
         await Assert.That(steps.CanGoOn).IsTrue();
-        await Assert.That(steps.Message).Contains(FakeTailnet.Name);
+        await Assert.That(steps.Network.Message).Contains(FakeTailnet.Name);
 
         await steps.NextAsync();
         await Assert.That(PairingTicket.TryParse(steps.Code, out var ticket)).IsTrue();

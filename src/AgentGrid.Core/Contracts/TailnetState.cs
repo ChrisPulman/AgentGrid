@@ -2,7 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-namespace AgentGrid.Engine.Network;
+namespace AgentGrid.Core.Contracts;
 
 /// <summary>Says how far the private network on this computer is.</summary>
 internal enum TailnetState

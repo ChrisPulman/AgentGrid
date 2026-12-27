@@ -9,7 +9,6 @@ using AgentGrid.Core;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
-using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.Updates;
 
@@ -20,7 +19,7 @@ namespace AgentGrid.Engine.Hosting;
 /// <param name="files">The files that belong to prompts.</param>
 /// <param name="workspaces">The copies of projects.</param>
 /// <param name="projects">The project folders of this host.</param>
-/// <param name="updater">Updates installed agents and installs missing ones.</param>
+/// <param name="setup">Installs and sets up what masters may change.</param>
 /// <param name="updates">Updates this host.</param>
 /// <param name="findAgents">Looks for agents again.</param>
 internal sealed class CallService(
@@ -28,7 +27,7 @@ internal sealed class CallService(
     FileStore files,
     Workspaces workspaces,
     ProjectService projects,
-    AgentUpdater updater,
+    HostSetup setup,
     UpdateService updates,
     Func<CancellationToken, Task> findAgents) : IAsyncDisposable
 {
@@ -128,6 +127,12 @@ internal sealed class CallService(
     /// <returns>Whether it can.</returns>
     private static bool IsRepeatable(HostCall call) =>
         call is HostCall.FindFile or HostCall.PutFile or HostCall.GetFile or HostCall.OfferUpdate or HostCall.FindAgents;
+
+    /// <summary>Checks whether a call is about what is installed and set up here.</summary>
+    /// <param name="call">The call.</param>
+    /// <returns>Whether it is.</returns>
+    private static bool IsSetup(HostCall call) =>
+        call is HostCall.ListOffers or HostCall.InstallAgent or HostCall.UpdateAgent or HostCall.FindAgents or HostCall.Tailnet;
 
     /// <summary>Sends a reply.</summary>
     /// <param name="sender">The connection of the caller.</param>
@@ -242,6 +247,11 @@ internal sealed class CallService(
     private async Task<byte[]> AnswerAsync(PeerAccess access, HostCall call, byte[] body, CancellationToken cancellationToken)
     {
         var role = access.Role;
+        if (role == PeerRole.Master && IsSetup(call))
+        {
+            return await AnswerSetupAsync(call, body, cancellationToken).ConfigureAwait(false);
+        }
+
         switch (call)
         {
             case HostCall.Project when role == PeerRole.Master:
@@ -249,29 +259,6 @@ internal sealed class CallService(
                     var command = Read(body, ControlJsonContext.Default.ProjectCommand);
                     var answer = await projects.RunAsync(command, limits.Current.Value.MaxPermission, cancellationToken).ConfigureAwait(false);
                     return Write(answer, ControlJsonContext.Default.ProjectAnswer);
-                }
-
-            case HostCall.ListOffers when role == PeerRole.Master:
-                {
-                    return Write(updater.Installer.ListForMasters(), ControlJsonContext.Default.AgentOfferArray);
-                }
-
-            case HostCall.InstallAgent when role == PeerRole.Master:
-                {
-                    var kind = (AgentKind)new WireReader(body).ReadVarint();
-                    return Encoding.UTF8.GetBytes(await updater.Installer.InstallForMasterAsync(kind, cancellationToken).ConfigureAwait(false));
-                }
-
-            case HostCall.UpdateAgent when role == PeerRole.Master:
-                {
-                    var id = new WireReader(body).ReadString();
-                    return Encoding.UTF8.GetBytes(await updater.UpdateForMasterAsync(id, cancellationToken).ConfigureAwait(false));
-                }
-
-            case HostCall.FindAgents when role == PeerRole.Master:
-                {
-                    await findAgents(cancellationToken).ConfigureAwait(false);
-                    return [];
                 }
 
             case HostCall.FindFile or HostCall.PutFile or HostCall.GetFile:
@@ -303,6 +290,29 @@ internal sealed class CallService(
                     throw new InvalidDataException(HostCalls.UnknownCall);
                 }
         }
+    }
+
+    /// <summary>Answers a call about what is installed and set up here.</summary>
+    /// <param name="call">What is asked for.</param>
+    /// <param name="body">The question.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The answer.</returns>
+    private async Task<byte[]> AnswerSetupAsync(HostCall call, byte[] body, CancellationToken cancellationToken)
+    {
+        if (call == HostCall.FindAgents)
+        {
+            await findAgents(cancellationToken).ConfigureAwait(false);
+            return [];
+        }
+
+        var updater = setup.Updater;
+        return call switch
+        {
+            HostCall.ListOffers => Write(updater.Installer.ListForMasters(), ControlJsonContext.Default.AgentOfferArray),
+            HostCall.InstallAgent => Encoding.UTF8.GetBytes(await updater.Installer.InstallForMasterAsync((AgentKind)new WireReader(body).ReadVarint(), cancellationToken).ConfigureAwait(false)),
+            HostCall.UpdateAgent => Encoding.UTF8.GetBytes(await updater.UpdateForMasterAsync(new WireReader(body).ReadString(), cancellationToken).ConfigureAwait(false)),
+            _ => Write(await setup.Tailnet.AnswerAsync((TailnetWish)new WireReader(body).ReadVarint(), cancellationToken).ConfigureAwait(false), ControlJsonContext.Default.TailnetReport),
+        };
     }
 
     /// <summary>Answers a call about a file.</summary>

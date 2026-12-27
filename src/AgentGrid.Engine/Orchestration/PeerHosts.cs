@@ -129,7 +129,7 @@ internal sealed class PeerHosts(
             return;
         }
 
-        _ = _hosts.TryAdd(member.HostId, new(member, onRuns, timeProvider));
+        _ = _hosts.TryAdd(member.HostId, new(member, onRuns, timeProvider, grid.Search));
     }
 
     /// <summary>Checks whether each host has answered or cannot be reached.</summary>

@@ -9,6 +9,7 @@ using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 
 namespace AgentGrid.Engine.Hosting;
@@ -151,7 +152,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     /// <summary>Tells the peers when this machine has other addresses than before. One that is missing at the moment stays on the list.</summary>
     internal void UpdateAddresses()
     {
-        var chosen = node.Settings.Current.Address;
+        var chosen = HostAddresses.Locate(node.Settings.Current.Address);
         var listening = (_closed ?? (IPEndPoint)_listener.LocalEndpoint).Address;
         var isMissing = !IsAtChosenAddress && IPAddress.IsLoopback(listening) && IPAddress.TryParse(chosen, out var wanted) && !HostAddresses.IsHere(wanted);
         var address = isMissing ? chosen : listening.ToString();
@@ -180,6 +181,15 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsFromHere(Socket socket) =>
         socket is { RemoteEndPoint: IPEndPoint caller, LocalEndPoint: IPEndPoint called } && caller.Address.Equals(called.Address);
+
+    /// <summary>Writes what everybody in the network may know.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="identity">Who this node is.</param>
+    private static void WriteAbout(FrameBuffer buffer, NodeIdentity identity)
+    {
+        buffer.WriteString(identity.Name);
+        buffer.WriteString(identity.Platform);
+    }
 
     /// <summary>Opens a port and closes the one before.</summary>
     /// <param name="endpoint">The address and the port.</param>
@@ -271,13 +281,20 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     private async Task<(PeerAccess Access, Guid LinkId)?> IdentifyAsync(SslStream stream, CancellationToken cancellationToken)
     {
         var (kind, payload) = await Handshake.ReadAsync(stream, cancellationToken).ConfigureAwait(false);
+        if (kind == MessageKind.Who)
+        {
+            // Somebody in the network looks for computers to pair with. They still need the code.
+            await Handshake.SendAsync(stream, MessageKind.About, node.Identity, WriteAbout, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+
         if (kind != MessageKind.Hello)
         {
             return null;
         }
 
         var greeting = WireCodec.ReadGreeting(payload);
-        var problem = authority.Check(greeting, out var token, out var access);
+        var problem = authority.Check(greeting, out var grant, out var access);
         if (problem.Length > 0)
         {
             await Handshake.SendAsync(stream, MessageKind.Refused, problem, static (buffer, reason) => buffer.WriteString(reason), cancellationToken).ConfigureAwait(false);
@@ -287,7 +304,8 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         // The addresses may have changed since the start, or the network was not there yet.
         UpdateAddresses();
         var identity = node.Identity with { Addresses = node.Addresses.Value };
-        await Handshake.SendAsync(stream, MessageKind.Welcome, new Acceptance(identity, token, ProtocolLimits.Version), WireCodec.WriteAcceptance, cancellationToken).ConfigureAwait(false);
+        var acceptance = new Acceptance(identity, grant.Token, ProtocolLimits.Version) { Proof = grant.Proof };
+        await Handshake.SendAsync(stream, MessageKind.Welcome, acceptance, WireCodec.WriteAcceptance, cancellationToken).ConfigureAwait(false);
         return (access, greeting.LinkId);
     }
 

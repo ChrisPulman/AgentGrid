@@ -3,14 +3,22 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.App.Services;
+using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Updates;
+using AgentGrid.Engine.Network;
 
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Handles what happens to hosts.</summary>
 internal interface IHostOwner
 {
+    /// <summary>Gets the private network of this computer.</summary>
+    ITailnet Tailnet { get; }
+
+    /// <summary>Gets what finds a host again when its address has changed, or <see langword="null"/>.</summary>
+    INodeSearch? Search { get; }
+
     /// <summary>Finds what the master remembers about a node.</summary>
     /// <param name="hostId">The host.</param>
     /// <param name="installationId">The agent on the host.</param>

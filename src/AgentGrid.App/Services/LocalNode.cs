@@ -46,6 +46,9 @@ internal sealed class LocalNode(NodeHost? host, string folder, Guid id, string n
     /// <summary>Gets the private network between computers in different places.</summary>
     public ITailnet Tailnet { get; init; } = new Tailscale();
 
+    /// <summary>Gets what looks for other computers in the local network, or <see langword="null"/>.</summary>
+    public INodeSearch? Search { get; init; }
+
     /// <summary>Gets what knows whether other computers can reach the node.</summary>
     public INetworkAccess Access { get; init; } = new SystemNetworkAccess();
 
@@ -62,6 +65,6 @@ internal sealed class LocalNode(NodeHost? host, string folder, Guid id, string n
     {
         var host = NodeHost.TryStart(AgentGridPaths.Node, setup: setup);
         var settings = new NodeStore(AgentGridPaths.Node).LoadSettings();
-        return new(host, AgentGridPaths.Node, settings.Id, settings.Name, host?.Endpoint ?? NodeHost.ReadEndpoint(AgentGridPaths.Node));
+        return new(host, AgentGridPaths.Node, settings.Id, settings.Name, host?.Endpoint ?? NodeHost.ReadEndpoint(AgentGridPaths.Node)) { Search = LocalNetwork.Shared };
     }
 }

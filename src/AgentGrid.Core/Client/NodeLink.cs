@@ -17,11 +17,16 @@ namespace AgentGrid.Core.Client;
 /// <param name="endpoint">The node.</param>
 /// <param name="observer">Receives run events.</param>
 /// <param name="timeProvider">The clock used between attempts.</param>
+/// <param name="search">Finds the node again when the router has given it another address, or <see langword="null"/>.</param>
 internal sealed class NodeLink(
     NodeEndpoint endpoint,
     IRunObserver observer,
-    TimeProvider timeProvider) : IAsyncDisposable
+    TimeProvider timeProvider,
+    INodeSearch? search = null) : IAsyncDisposable
 {
+    /// <summary>How much longer the wait before each search is than the one before.</summary>
+    private const int SearchGrowth = 4;
+
     /// <summary>The longest wait after a refusal, in seconds.</summary>
     private const int MaxRefusedDelaySeconds = 5;
 
@@ -30,6 +35,12 @@ internal sealed class NodeLink(
 
     /// <summary>How much longer each wait is than the one before.</summary>
     private const int DelayGrowth = 2;
+
+    /// <summary>How long a node is away before it is looked for. A node that only starts again is back by then.</summary>
+    private static readonly TimeSpan FirstSearch = TimeSpan.FromSeconds(10);
+
+    /// <summary>The longest time between two searches. A computer that is off is not there however often one looks.</summary>
+    private static readonly TimeSpan LastSearch = TimeSpan.FromMinutes(15);
 
     /// <summary>How long a call waits for a host that went away.</summary>
     private static readonly TimeSpan CallPatience = TimeSpan.FromMinutes(1);
@@ -42,6 +53,9 @@ internal sealed class NodeLink(
 
     /// <summary>The calls that wait for a reply.</summary>
     private readonly CallTable _calls = new();
+
+    /// <summary>Guards what ends the connection.</summary>
+    private readonly Lock _endingGate = new();
 
     /// <summary>The commands that must arrive.</summary>
     private readonly Outbox _outbox = new();
@@ -85,8 +99,14 @@ internal sealed class NodeLink(
     /// <summary>Ends the wait before the next attempt.</summary>
     private volatile TaskCompletionSource _wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>Ends the current connection.</summary>
+    private CancellationTokenSource? _ending;
+
     /// <summary>When the last connection was lost.</summary>
     private long _lostAt;
+
+    /// <summary>How long the node has to be away before the next search.</summary>
+    private TimeSpan _searchAfter = FirstSearch;
 
     /// <summary>The loop that keeps the link alive.</summary>
     private Task _loop = Task.CompletedTask;
@@ -157,6 +177,15 @@ internal sealed class NodeLink(
     {
         _endpoint = next;
         _ = _wake.TrySetResult();
+    }
+
+    /// <summary>Connects again, so that a change of the addresses counts at once. The runs go on, and calls are answered over the next connection.</summary>
+    internal void Reconnect()
+    {
+        lock (_endingGate)
+        {
+            _ = _ending?.CancelAsync();
+        }
     }
 
     /// <summary>Starts a run.</summary>
@@ -361,7 +390,46 @@ internal sealed class NodeLink(
                 _calls.Abandon();
             }
 
-            delay = await WaitAsync(delay).ConfigureAwait(false);
+            delay = await FollowAsync().ConfigureAwait(false) ? 1 : await WaitAsync(delay).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Looks for the node in the local network when it has been away for a while.</summary>
+    /// <returns>Whether it has another address now.</returns>
+    private async Task<bool> FollowAsync()
+    {
+        var away = timeProvider.GetElapsedTime(_lostAt);
+        if (search is null || away < _searchAfter)
+        {
+            return false;
+        }
+
+        _searchAfter = away + TimeSpan.FromTicks(Math.Min(_searchAfter.Ticks * SearchGrowth, LastSearch.Ticks));
+        var known = _endpoint.With(_addresses);
+        try
+        {
+            var address = await search.FindAsync(known, _stop.Token).ConfigureAwait(false);
+            if (address.Length == 0 || known.Hosts.Contains(address))
+            {
+                return false;
+            }
+
+            _endpoint = _endpoint with { Hosts = [address, .. _endpoint.Hosts] };
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Remembers what ends the current connection.</summary>
+    /// <param name="ending">What ends it, or <see langword="null"/> when there is none.</param>
+    private void SetEnding(CancellationTokenSource? ending)
+    {
+        lock (_endingGate)
+        {
+            _ending = ending;
         }
     }
 
@@ -395,6 +463,8 @@ internal sealed class NodeLink(
             var isOutdated = link.Acceptance.Protocol < ProtocolLimits.Version;
             _sender = isOutdated ? null : link.Sender;
             Host = link.Host;
+            _searchAfter = FirstSearch;
+            SetEnding(link.Ending);
             _addresses = link.Acceptance.Node.Addresses;
             _identity.Value = link.Acceptance.Node;
             _update.Value = UpdateStatus.None;
@@ -419,6 +489,7 @@ internal sealed class NodeLink(
         }
         finally
         {
+            SetEnding(null);
             _sender = null;
             _outbox.Close();
             _calls.Close();

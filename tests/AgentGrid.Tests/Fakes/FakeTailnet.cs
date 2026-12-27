@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Network;
 
 namespace AgentGrid.Tests.Fakes;
@@ -21,6 +22,12 @@ internal sealed class FakeTailnet : ITailnet
     /// <summary>Gets the sign-in page.</summary>
     public static Uri Link { get; } = new("https://login.example.org/a/1");
 
+    /// <summary>Gets the name of this computer in the network.</summary>
+    public string OwnName { get; init; } = Name;
+
+    /// <summary>Gets the address of this computer in the network.</summary>
+    public string OwnAddress { get; init; } = Address;
+
     /// <inheritdoc/>
     public bool CanInstall => true;
 
@@ -31,7 +38,7 @@ internal sealed class FakeTailnet : ITailnet
     public Task<TailnetStatus> ReadAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(new TailnetStatus(_state, Name, Address, default));
+        return Task.FromResult(new TailnetStatus(_state, OwnName, OwnAddress, default));
     }
 
     /// <inheritdoc/>

@@ -16,6 +16,9 @@ namespace AgentGrid.Engine.Hosting;
 /// <param name="timeProvider">The clock.</param>
 internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimeProvider timeProvider)
 {
+    /// <summary>What a caller with a wrong code hears.</summary>
+    private const string WrongCode = "The pairing code is wrong or has expired. Create a new one on the host.";
+
     /// <summary>How long a pairing code works.</summary>
     private static readonly TimeSpan OfferLifetime = TimeSpan.FromMinutes(10);
 
@@ -28,19 +31,21 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
     /// <summary>Accepts a pairing code for a while. An older code stops working.</summary>
     /// <param name="store">The node's folder.</param>
     /// <param name="timeProvider">The clock.</param>
-    /// <param name="code">The code.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void Offer(NodeStore store, TimeProvider timeProvider, string code) =>
-        store.SaveOffer(new(Secrets.Hash(code), timeProvider.GetUtcNow() + OfferLifetime));
+    /// <param name="ticket">The code and its short form.</param>
+    internal static void Offer(NodeStore store, TimeProvider timeProvider, PairingTicket ticket)
+    {
+        var (master, host) = ShortCode.Prove(ticket.ShortCode, ticket.Fingerprint);
+        store.SaveOffer(new(Secrets.Hash(ticket.Code), timeProvider.GetUtcNow() + OfferLifetime) { ShortHash = Secrets.Hash(master), Proof = host });
+    }
 
     /// <summary>Checks who is calling.</summary>
     /// <param name="greeting">What the caller presents.</param>
-    /// <param name="token">The new secret of a caller that was just paired, or an empty string.</param>
+    /// <param name="grant">What a caller gets that was just paired.</param>
     /// <param name="access">What the caller may do.</param>
     /// <returns>Why the caller is refused, or an empty string.</returns>
-    internal string Check(Greeting greeting, out string token, out PeerAccess access)
+    internal string Check(Greeting greeting, out Grant grant, out PeerAccess access)
     {
-        token = string.Empty;
+        grant = Grant.None;
         access = default;
         if (greeting.Version < ProtocolLimits.Version)
         {
@@ -54,7 +59,7 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
             // The files are read each time, so that revoking a master takes effect at once.
             access = greeting.IsPairing ? default : Identify(hash);
             problem = access.Role == PeerRole.None ? "This master is not paired with the host." : string.Empty;
-            problem = greeting.IsPairing ? Pair(hash, greeting.MasterName, out token, out access) : problem;
+            problem = greeting.IsPairing ? Pair(hash, greeting.MasterName, out grant, out access) : problem;
         }
 
         if (problem.Length > 0 || greeting.Version == ProtocolLimits.Version)
@@ -108,22 +113,28 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
     /// <summary>Pairs a master.</summary>
     /// <param name="codeHash">The hash of the code it presents.</param>
     /// <param name="masterName">The master's name.</param>
-    /// <param name="token">The master's new secret.</param>
+    /// <param name="grant">What the master gets.</param>
     /// <param name="access">What the master may do.</param>
     /// <returns>Why the master is refused, or an empty string.</returns>
-    private string Pair(string codeHash, string masterName, out string token, out PeerAccess access)
+    private string Pair(string codeHash, string masterName, out Grant grant, out PeerAccess access)
     {
-        token = string.Empty;
+        grant = Grant.None;
         access = default;
         var now = timeProvider.GetUtcNow();
-        if (store.LoadOffer() is not { } offer || offer.ExpiresAt < now || !Secrets.AreEqual(offer.CodeHash, codeHash))
+        if (store.LoadOffer() is not { } offer || offer.ExpiresAt < now)
         {
-            return "The pairing code is wrong or has expired. Create a new one on the host.";
+            return WrongCode;
+        }
+
+        var isShort = Secrets.AreEqual(offer.ShortHash, codeHash);
+        if (!isShort && !Secrets.AreEqual(offer.CodeHash, codeHash))
+        {
+            return WrongCode;
         }
 
         store.DeleteOffer();
-        token = Secrets.CreateToken();
-        access = new(PeerRole.Master, Secrets.Hash(token), IsOwn: false);
+        grant = new(Secrets.CreateToken(), isShort ? offer.Proof : string.Empty);
+        access = new(PeerRole.Master, Secrets.Hash(grant.Token), IsOwn: false);
         store.SaveMasters([.. store.LoadMasters(), new(masterName, access.Hash, now)]);
         return string.Empty;
     }

@@ -37,6 +37,9 @@ internal sealed record PairingTicket(
     /// <summary>Gets all addresses and names of the node's computer. The most likely one comes first.</summary>
     public string[] Hosts => [Host, .. Array.ConvertAll(Code.Split(HostSeparator)[1..], static host => host.Replace(HiddenDot, SecretSeparator))];
 
+    /// <summary>Gets the short form of the code, for a master in the same network that has found the node by itself.</summary>
+    public string ShortCode => Security.ShortCode.From(Code);
+
     /// <summary>Writes the ticket as one line.</summary>
     /// <returns>The line to copy.</returns>
     public override string ToString() => string.Create(

@@ -81,7 +81,8 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         Name = saved.Name;
         _owner = owner;
         Feed = new(saved.Id, inbox);
-        _link = new(saved.ToEndpoint(), Feed, TimeProvider.System);
+        _link = new(saved.ToEndpoint(), Feed, TimeProvider.System, isLocal ? null : owner.Search);
+        Network = new(_link, owner.Tailnet, () => Saved, Prefer);
         Missing = new(_link);
         _folders = new(_link);
         Update = new(_link, owner.Update);
@@ -113,6 +114,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
     /// <summary>Gets the agents the host does not have.</summary>
     public MissingAgentsViewModel Missing { get; }
+
+    /// <summary>Gets how this computer reaches the host.</summary>
+    public HostNetworkViewModel Network { get; }
 
     /// <summary>Gets the update of the host.</summary>
     public HostUpdateViewModel Update { get; }
@@ -271,6 +275,19 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         }
     }
 
+    /// <summary>Uses the address at which the host was found.</summary>
+    /// <param name="address">The address.</param>
+    /// <returns>What to say about it in a list of found computers, or <see langword="null"/> for this computer.</returns>
+    internal string? Follow(string address)
+    {
+        if (!IsOnline && !IsLocal)
+        {
+            Reach(Saved with { LastAddress = address });
+        }
+
+        return IsLocal ? null : "In your grid";
+    }
+
     /// <summary>Removes the host from the grid.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Remove() => _owner.Remove(this);
@@ -334,6 +351,25 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         LinkState.Outdated => ("Works with this version of AgentGrid again after its update.", Tone.Warning),
         _ => (string.IsNullOrEmpty(link.Reason) ? "Offline" : $"Offline: {link.Reason}", Tone.Idle),
     };
+
+    /// <summary>Tries an address before the others from now on.</summary>
+    /// <param name="address">The address, or an empty string for the one that worked last.</param>
+    private void Prefer(string address)
+    {
+        // Without a wish, the local network comes first again.
+        var local = address.Length > 0 ? string.Empty : Array.Find(Saved.Addresses, static item => !HostNetworkViewModel.IsPrivate(item)) ?? string.Empty;
+        Reach(Saved with { Preferred = address, LastAddress = local.Length > 0 ? local : Saved.LastAddress });
+        _link.Reconnect();
+    }
+
+    /// <summary>Remembers how to reach the host and uses it from the next attempt on.</summary>
+    /// <param name="saved">What to remember.</param>
+    private void Reach(SavedHost saved)
+    {
+        Saved = saved;
+        _owner.Save(saved);
+        _link.Move(saved.ToEndpoint());
+    }
 
     /// <summary>Shows who the host is.</summary>
     /// <param name="identity">The host's identity.</param>
@@ -539,6 +575,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         IsOnline = link.State == LinkState.Online;
         (IsProcessorStrained, IsMemoryStrained, IsStrained) = (IsProcessorStrained && IsOnline, IsMemoryStrained && IsOnline, IsStrained && IsOnline);
         (Summary, Tone) = Describe(link);
+        Network.Show(_link.Host, IsOnline);
         foreach (var node in Nodes)
         {
             node.ShowState(IsOnline);

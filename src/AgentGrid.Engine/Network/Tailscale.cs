@@ -5,6 +5,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Projects;
 

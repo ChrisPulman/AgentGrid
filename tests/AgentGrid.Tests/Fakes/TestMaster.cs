@@ -19,9 +19,10 @@ internal sealed class TestMaster : IAsyncDisposable
 
     /// <summary>Initializes a new instance of the <see cref="TestMaster"/> class.</summary>
     /// <param name="endpoint">The node.</param>
-    public TestMaster(NodeEndpoint endpoint)
+    /// <param name="search">Finds the node again, or <see langword="null"/>.</param>
+    public TestMaster(NodeEndpoint endpoint, INodeSearch? search = null)
     {
-        Link = new(endpoint, Observer, TimeProvider.System);
+        Link = new(endpoint, Observer, TimeProvider.System, search);
         _subscriptions = new(
             Link.Link.Subscribe(value => State = value),
             Link.Catalog.Subscribe(value => Catalog = value),

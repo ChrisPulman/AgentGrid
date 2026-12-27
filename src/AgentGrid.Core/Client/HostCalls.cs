@@ -65,6 +65,17 @@ internal static class HostCalls
         return Encoding.UTF8.GetString(reply);
     }
 
+    /// <summary>Asks how far the private network of a host is, or lets the host set it up.</summary>
+    /// <param name="link">The host.</param>
+    /// <param name="wish">What to do.</param>
+    /// <param name="cancellationToken">Stops the wait, but not an installation.</param>
+    /// <returns>How far it is then.</returns>
+    internal static async Task<TailnetReport> AskTailnetAsync(NodeLink link, TailnetWish wish, CancellationToken cancellationToken)
+    {
+        var reply = await link.CallAsync(HostCall.Tailnet, wish, static (buffer, value) => buffer.WriteVarint((uint)value), cancellationToken).ConfigureAwait(false);
+        return JsonSerializer.Deserialize(reply, ControlJsonContext.Default.TailnetReport) ?? new(TailnetState.Stopped, string.Empty, string.Empty, default);
+    }
+
     /// <summary>Lets a host look for agents again and ask each for its models.</summary>
     /// <param name="link">The host.</param>
     /// <param name="cancellationToken">Stops the wait, but not the search.</param>

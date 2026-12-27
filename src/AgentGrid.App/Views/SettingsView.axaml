@@ -121,6 +121,7 @@
                          Text="The steps connect this computer with another one, wherever it is, and install what is missing." />
               <v:ConnectView />
               <StackPanel Spacing="8" IsVisible="{Binding !Settings.Connect.IsOpen}">
+                <v:NearbyView DataContext="{Binding Nearby}" Margin="0,6,0,0" />
                 <TextBlock Classes="section" Text="I have a pairing code" Margin="0,6,0,0" />
                 <DockPanel>
                   <Button DockPanel.Dock="Right" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />

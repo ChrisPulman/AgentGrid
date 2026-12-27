@@ -44,13 +44,14 @@ internal sealed class PeerHost : IAsyncDisposable
     /// <param name="member">The host.</param>
     /// <param name="onRuns">Handles the host's list of tasks, and whether it is the first of a connection.</param>
     /// <param name="timeProvider">The clock.</param>
-    public PeerHost(GridMember member, Action<PeerHost, RunSummary[], bool> onRuns, TimeProvider timeProvider)
+    /// <param name="search">Finds the host again when its address has changed, or <see langword="null"/>.</param>
+    public PeerHost(GridMember member, Action<PeerHost, RunSummary[], bool> onRuns, TimeProvider timeProvider, INodeSearch? search)
     {
         Member = member;
         _onRuns = onRuns;
         _timeProvider = timeProvider;
         _router = new(OnRuns, Ask);
-        _link = new(CreateEndpoint(member), _router, timeProvider);
+        _link = new(CreateEndpoint(member), _router, timeProvider, search);
         _subscriptions = new(
             _link.Link.Subscribe(OnLink),
             _link.Catalog.Subscribe(agents => _view = _view with { Agents = agents }),

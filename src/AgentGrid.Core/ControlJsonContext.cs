@@ -18,4 +18,5 @@ namespace AgentGrid.Core;
 [JsonSerializable(typeof(Agenda))]
 [JsonSerializable(typeof(ScheduledTask[]))]
 [JsonSerializable(typeof(TaskQueue))]
+[JsonSerializable(typeof(TailnetReport))]
 internal sealed partial class ControlJsonContext : JsonSerializerContext;

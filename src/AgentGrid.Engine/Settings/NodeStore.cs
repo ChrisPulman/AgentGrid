@@ -15,6 +15,9 @@ namespace AgentGrid.Engine.Settings;
 /// <param name="folder">The folder.</param>
 internal sealed class NodeStore(string folder)
 {
+    /// <summary>Gets the folder.</summary>
+    public string Folder => folder;
+
     /// <summary>Gets the owner's settings file.</summary>
     public string SettingsPath { get; } = Path.Combine(folder, "node.json");
 

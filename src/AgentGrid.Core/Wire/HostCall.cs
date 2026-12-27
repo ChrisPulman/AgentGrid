@@ -45,4 +45,7 @@ internal enum HostCall
 
     /// <summary>Installs the newest version of an agent that the host has.</summary>
     UpdateAgent = 12,
+
+    /// <summary>Reads or sets up the private network of the host.</summary>
+    Tailnet = 13,
 }

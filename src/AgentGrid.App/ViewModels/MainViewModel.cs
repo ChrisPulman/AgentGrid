@@ -9,6 +9,7 @@ using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
 using AgentGrid.Core.Updates;
+using AgentGrid.Engine.Network;
 using ReactiveUI.Primitives.Concurrency;
 
 namespace AgentGrid.App.ViewModels;
@@ -16,9 +17,6 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Is the master: it knows the hosts, starts tasks and follows them.</summary>
 internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IScheduleOwner, IQueueOwner, IAsyncDisposable
 {
-    /// <summary>How long a host may take to accept a pairing code.</summary>
-    private static readonly TimeSpan PairingTimeout = TimeSpan.FromSeconds(20);
-
     /// <summary>How long a host may take to accept a message for a task.</summary>
     private static readonly TimeSpan MessageTimeout = TimeSpan.FromSeconds(10);
 
@@ -87,7 +85,10 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         _sequencer = sequencer;
         _inbox = new(sequencer, OnEvent);
         Composer = new(store.PastedPath);
-        Settings = new(local);
+        (Tailnet, Search) = (local?.Tailnet ?? new Tailscale(), local?.Search);
+        Settings = new(local, Tailnet);
+        Nearby = new(Search, Describe, (neighbor, code) => Pairing.AddAsync(neighbor, code, Add));
+        Settings.Connect.OnNearby = () => _ = Nearby.SearchAsync();
         library ??= Task.FromResult<UpdateLibrary?>(null);
         _updates = new(library, TimeProvider.System) { IsAutomatic = settings.UpdatesHosts };
         _ = ShowLibraryAsync(library);
@@ -127,6 +128,15 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
 
     /// <summary>Gets the hosts.</summary>
     public ObservableCollection<HostViewModel> Hosts { get; } = [];
+
+    /// <inheritdoc/>
+    public ITailnet Tailnet { get; }
+
+    /// <inheritdoc/>
+    public INodeSearch? Search { get; }
+
+    /// <summary>Gets the computers in the local network.</summary>
+    public NearbyViewModel Nearby { get; }
 
     /// <summary>Gets the question before something is deleted.</summary>
     public ConfirmViewModel Confirm { get; } = new();
@@ -750,27 +760,25 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         }
 
         (IsPairing, PairingMessage) = (true, "Pairing…");
-        try
+        var (message, isDone) = await Pairing.AddAsync(ticket, Add);
+        Ticket = isDone ? string.Empty : Ticket;
+        (IsPairing, PairingMessage) = (false, message);
+    }
+
+    /// <summary>Says what is known about a computer in the local network. One that has got another address is used at the new one.</summary>
+    /// <param name="neighbor">The computer.</param>
+    /// <returns>The words, an empty string when it is new, or <see langword="null"/> for this computer.</returns>
+    private string? Describe(Neighbor neighbor)
+    {
+        foreach (var host in Hosts)
         {
-            using var deadline = new CancellationTokenSource(PairingTimeout);
-            var (acceptance, address) = await NodeConnector.PairAsync(ticket, deadline.Token);
-            var node = acceptance.Node;
-            Add(new(node.Id, node.Name, address, ticket.Port, ticket.Fingerprint, acceptance.Token) { Addresses = node.Addresses });
-            Ticket = string.Empty;
-            PairingMessage = $"{node.Name} was added.";
+            if (host.Saved.Fingerprint == neighbor.Fingerprint)
+            {
+                return host.Follow(neighbor.Address);
+            }
         }
-        catch (OperationCanceledException)
-        {
-            PairingMessage = "The other computer did not answer in time. Check that AgentGrid runs there and that its firewall lets AgentGrid in.";
-        }
-        catch (Exception exception) when (exception is IOException or System.Net.Sockets.SocketException or System.Security.Authentication.AuthenticationException or InvalidDataException)
-        {
-            PairingMessage = exception.Message;
-        }
-        finally
-        {
-            IsPairing = false;
-        }
+
+        return string.Empty;
     }
 
     /// <summary>Creates the list of tasks.</summary>

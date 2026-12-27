@@ -597,9 +597,9 @@ internal sealed class UiTests
         await steps.NextAsync();
         await Pictures.SaveAsync(window, "connect-network-light");
         await steps.NextAsync();
-        await steps.InstallAsync();
+        await steps.Network.InstallAsync();
         await Pictures.SaveAsync(window, "connect-tailscale-light");
-        await steps.SignInAsync();
+        await steps.Network.SignInAsync();
 
         // This is another way to write the address of this machine for itself, so the test never opens a port to the network.
         node.Store.SaveSettings(node.Settings with { Address = "127.1" });

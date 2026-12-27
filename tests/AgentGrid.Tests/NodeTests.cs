@@ -187,7 +187,7 @@ internal sealed class NodeTests
     {
         await using var node = new TestNode();
         var ticket = PairingTicket.Create(["no-such-computer.invalid", "::1", .. node.Endpoint.Hosts], node.Endpoint.Port, node.Endpoint.Fingerprint);
-        NodeAuthority.Offer(node.Store, TimeProvider.System, ticket.Code);
+        NodeAuthority.Offer(node.Store, TimeProvider.System, ticket);
 
         var (acceptance, host) = await NodeConnector.PairAsync(ticket, CancellationToken.None);
         await Assert.That(host).IsEqualTo(node.Endpoint.Hosts[0]);
@@ -205,7 +205,7 @@ internal sealed class NodeTests
     {
         await using var node = new TestNode(FakeSampler.Exhausted, "Busy");
         var ticket = PairingTicket.Create(node.Endpoint.Hosts, node.Endpoint.Port, node.Endpoint.Fingerprint);
-        NodeAuthority.Offer(node.Store, TimeProvider.System, ticket.Code);
+        NodeAuthority.Offer(node.Store, TimeProvider.System, ticket);
         var (acceptance, _) = await NodeConnector.PairAsync(ticket, CancellationToken.None);
         await using var owner = new TestMaster(node.Endpoint) { MasterHostId = node.Settings.Id };
         await using var guest = new TestMaster(node.Endpoint with { Token = acceptance.Token }) { MasterHostId = node.Settings.Id };

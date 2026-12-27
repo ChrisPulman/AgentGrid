@@ -166,6 +166,7 @@ internal static class NodeCommands
         var ticket = NodeHost.CreateTicket(AgentGridPaths.Node, address);
         await output.WriteLineAsync("Paste this line into Settings, Computers on the master. It works once, for 10 minutes:").ConfigureAwait(false);
         await output.WriteLineAsync(ticket.ToString()).ConfigureAwait(false);
+        await output.WriteLineAsync($"A master in the same network finds this computer by itself and only needs the short code: {ticket.ShortCode}").ConfigureAwait(false);
         var settings = FirewallCommand.LoadSettings();
         if (!settings.IsShared)
         {

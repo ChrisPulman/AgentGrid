@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.NearbyView"
+             x:ClassModifier="internal"
+             x:DataType="vm:NearbyViewModel">
+  <StackPanel Spacing="8" IsVisible="{Binding CanSearch}">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Look for computers" Command="{Binding SearchAsync}" IsEnabled="{Binding !IsSearching}" />
+      <TextBlock Classes="section" Text="Computers in this network" VerticalAlignment="Center" />
+    </DockPanel>
+    <ProgressBar Classes="load" IsIndeterminate="{Binding IsSearching}" IsVisible="{Binding IsSearching}" AutomationProperties.Name="Looking for computers" />
+    <ItemsControl ItemsSource="{Binding Items}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:NeighborViewModel">
+          <Border Classes="box" Padding="12,8" Margin="0,0,0,6">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Add…" IsVisible="{Binding CanAdd}" VerticalAlignment="Center"
+                      Command="{Binding $parent[v:NearbyView].((vm:NearbyViewModel)DataContext).Choose}" CommandParameter="{Binding}" />
+              <Border DockPanel.Dock="Right" Classes="tag" IsVisible="{Binding !CanAdd}"><TextBlock Text="{Binding State}" /></Border>
+              <StackPanel>
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="quiet" Text="{Binding Place}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <StackPanel Spacing="8" IsVisible="{Binding HasChosen}">
+      <TextBlock Text="{Binding Request}" TextWrapping="Wrap" />
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="primary" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />
+        <TextBox Text="{Binding Code}" PlaceholderText="XXXX-XXXX" AutomationProperties.Name="Short code of the other computer" />
+      </DockPanel>
+    </StackPanel>
+    <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+  </StackPanel>
+</UserControl>

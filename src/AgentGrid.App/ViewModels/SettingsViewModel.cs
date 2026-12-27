@@ -29,9 +29,10 @@ internal sealed class SettingsViewModel : ViewModel
 
     /// <summary>Initializes a new instance of the <see cref="SettingsViewModel"/> class.</summary>
     /// <param name="local">This computer's node, or <see langword="null"/> when it has none.</param>
-    public SettingsViewModel(LocalNode? local)
+    /// <param name="tailnet">The private network of this computer.</param>
+    public SettingsViewModel(LocalNode? local, ITailnet tailnet)
     {
-        Connect = new(local?.Tailnet ?? new Tailscale(), local?.Folder ?? string.Empty, OnShared);
+        Connect = new(tailnet, local?.Folder ?? string.Empty, OnShared);
         if (local is null)
         {
             return;

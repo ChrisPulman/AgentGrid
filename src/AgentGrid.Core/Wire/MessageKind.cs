@@ -22,6 +22,12 @@ internal enum MessageKind
     /// <summary>Either way: keeps an idle link open.</summary>
     Ping = 4,
 
+    /// <summary>Stranger to node: asks who is there. Older nodes close the connection.</summary>
+    Who = 5,
+
+    /// <summary>Node to stranger: its name and its platform.</summary>
+    About = 6,
+
     /// <summary>Node to master: the installed agents and their models.</summary>
     Catalog = 10,
 

@@ -28,6 +28,14 @@ internal sealed class LocalMastersViewModel(string folder, AccessViewModel acces
         private set => Set(ref field, value);
     } = string.Empty;
 
+    /// <summary>Gets the short form of the code.</summary>
+    public string ShortCode
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    } = string.Empty;
+
     /// <summary>Gets how the code can be used.</summary>
     public string Message
     {
@@ -45,14 +53,15 @@ internal sealed class LocalMastersViewModel(string folder, AccessViewModel acces
             Items.Add(new(master, this));
         }
 
-        (Code, Message) = (string.Empty, string.Empty);
+        (Code, ShortCode, Message) = (string.Empty, string.Empty, string.Empty);
     }
 
     /// <summary>Creates a pairing code.</summary>
     /// <returns>A task that ends when it is known whether the code can be used.</returns>
     internal async Task CreateCodeAsync()
     {
-        Code = NodeHost.CreateTicket(folder, string.Empty).ToString();
+        var ticket = NodeHost.CreateTicket(folder, string.Empty);
+        (Code, ShortCode) = (ticket.ToString(), ticket.ShortCode);
         if (!_store.LoadSettings().IsShared)
         {
             Message = "Only this computer can connect now. Turn on \"Other computers may connect\" and save.";

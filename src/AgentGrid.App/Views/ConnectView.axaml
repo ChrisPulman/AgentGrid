@@ -25,17 +25,11 @@
         </StackPanel>
 
         <StackPanel Spacing="10" IsVisible="{Binding Settings.Connect.IsTailscale}">
-          <TextBlock Text="{Binding Settings.Connect.Message}" TextWrapping="Wrap" />
-          <ProgressBar Classes="load" IsIndeterminate="{Binding !Settings.Connect.IsReady}" IsVisible="{Binding !Settings.Connect.IsReady}" AutomationProperties.Name="Working" />
-          <v:AdviceView Text="{Binding Settings.Connect.Help}" IsVisible="{Binding Settings.Connect.HasHelp}" />
-          <HyperlinkButton NavigateUri="{Binding Settings.Connect.Link}" Content="Open the sign-in page" IsVisible="{Binding Settings.Connect.HasLink}" />
-          <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding Settings.Connect.IsReady}">
-            <Button Content="Install Tailscale" Command="{Binding Settings.Connect.InstallAsync}" IsVisible="{Binding Settings.Connect.CanInstall}" />
-            <Button Content="Sign in" Command="{Binding Settings.Connect.SignInAsync}" IsVisible="{Binding Settings.Connect.CanSignIn}" />
-            <Button Content="Check again" Command="{Binding Settings.Connect.CheckAsync}" />
-          </StackPanel>
+          <v:TailnetView DataContext="{Binding Settings.Connect.Network}" />
           <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Sign in with the same Tailscale account on both computers. An existing Tailscale keeps its account and its settings." />
         </StackPanel>
+
+        <v:NearbyView DataContext="{Binding Nearby}" IsVisible="{Binding $parent[v:ConnectView].((vm:MainViewModel)DataContext).Settings.Connect.IsNearby}" />
 
         <StackPanel Spacing="8" IsVisible="{Binding Settings.Connect.IsMasterCode}">
           <TextBlock TextWrapping="Wrap" Text="Paste the pairing code that the other computer shows in this step. Without a desktop, run agentgrid-node setup there." />
@@ -47,6 +41,11 @@
         </StackPanel>
 
         <StackPanel Spacing="8" IsVisible="{Binding Settings.Connect.IsHelperCode}">
+          <StackPanel Spacing="4" IsVisible="{Binding Settings.Connect.ShortCode, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock TextWrapping="Wrap" Text="The other computer finds this one in the same step. Choose it there and type this short code:" />
+            <SelectableTextBlock Classes="title" Text="{Binding Settings.Connect.ShortCode}" AutomationProperties.Name="Short code of this computer" />
+            <TextBlock Classes="quiet" TextWrapping="Wrap" Text="If it is not in the list there, use the long code instead:" />
+          </StackPanel>
           <TextBlock TextWrapping="Wrap" Text="Paste this code into the same step on the other computer. It works once, for 10 minutes." />
           <TextBox Text="{Binding Settings.Connect.Code, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Pairing code of this computer" />
           <v:AccessView DataContext="{Binding Settings.Access}" />

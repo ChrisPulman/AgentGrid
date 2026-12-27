@@ -10,4 +10,8 @@ namespace AgentGrid.Core.Wire;
 /// <param name="Node">The node's identity.</param>
 /// <param name="Token">The token issued by pairing, or an empty string.</param>
 /// <param name="Protocol">The protocol version the node speaks. When it is lower than the master's, the link only serves to update the node.</param>
-internal sealed record Acceptance(NodeIdentity Node, string Token, int Protocol);
+internal sealed record Acceptance(NodeIdentity Node, string Token, int Protocol)
+{
+    /// <summary>Gets what proves that the node knows the short code it was paired with, or an empty string.</summary>
+    public string Proof { get; init; } = string.Empty;
+}

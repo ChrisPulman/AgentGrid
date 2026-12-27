@@ -28,6 +28,22 @@ internal static class NodeConnector
         return (link.Acceptance, link.Host);
     }
 
+    /// <summary>Pairs a host that was found in the local network. Both sides prove that they know the short code, so nobody between them can take part.</summary>
+    /// <param name="neighbor">The host.</param>
+    /// <param name="shortCode">The code that the host shows.</param>
+    /// <param name="cancellationToken">Stops the attempt.</param>
+    /// <returns>The node's answer, which holds the token.</returns>
+    /// <exception cref="AuthenticationException">The host does not know the code.</exception>
+    internal static async Task<Acceptance> PairAsync(Neighbor neighbor, string shortCode, CancellationToken cancellationToken)
+    {
+        var (master, host) = await Task.Run(() => ShortCode.Prove(shortCode, neighbor.Fingerprint), cancellationToken).ConfigureAwait(false);
+        var greeting = new Greeting(ProtocolLimits.Version, IsPairing: true, master, Environment.MachineName, Guid.Empty);
+        await using var link = await OpenAsync(new([neighbor.Address], neighbor.Port, neighbor.Fingerprint, string.Empty), greeting, cancellationToken).ConfigureAwait(false);
+        return Secrets.AreEqual(link.Acceptance.Proof, host)
+            ? link.Acceptance
+            : throw new AuthenticationException($"{neighbor.Address} did not prove that it knows the code. It may be another computer than you think, so it was not added.");
+    }
+
     /// <summary>Opens a link with a token.</summary>
     /// <param name="endpoint">The host.</param>
     /// <param name="linkId">What stays the same when the caller connects again.</param>

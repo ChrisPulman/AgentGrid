@@ -28,9 +28,15 @@ internal sealed record SavedHost(
     /// <summary>Gets the address that worked last, or an empty string. The one of the pairing stays, because it may be the only one that works from elsewhere.</summary>
     public string LastAddress { get; init; } = string.Empty;
 
+    /// <summary>Gets the address that the user wants to be tried first, such as the one of Tailscale, or an empty string.</summary>
+    public string Preferred { get; init; } = string.Empty;
+
+    /// <summary>Gets the address that worked last, or else the one of the pairing.</summary>
+    private string Usual => LastAddress.Length > 0 ? LastAddress : Address;
+
     /// <summary>Describes how to reach the host.</summary>
-    /// <returns>The endpoint. The address that worked last is tried first.</returns>
+    /// <returns>The endpoint. The address that the user wants or that worked last is tried first.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal NodeEndpoint ToEndpoint() =>
-        new NodeEndpoint([LastAddress.Length > 0 ? LastAddress : Address], Port, Fingerprint, Token).With([Address, .. Addresses]);
+        new NodeEndpoint([Preferred.Length > 0 ? Preferred : Usual], Port, Fingerprint, Token).With([Usual, Address, .. Addresses]);
 }

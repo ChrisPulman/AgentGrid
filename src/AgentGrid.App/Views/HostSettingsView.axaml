@@ -57,6 +57,7 @@
         <Button Classes="primary" Content="Apply limits" Command="{Binding ApplyLimits}" IsEnabled="{Binding IsOnline}" />
         <Button Content="Look for agents" Command="{Binding RefreshAsync}" IsEnabled="{Binding IsOnline}" />
         <Button Content="Install agents…" Command="{Binding Missing.ToggleAsync}" IsEnabled="{Binding IsOnline}" ToolTip.Tip="Lists the agents that this computer does not have" />
+        <Button Content="Connection…" Command="{Binding Network.ToggleAsync}" IsVisible="{Binding CanRemove}" ToolTip.Tip="Shows how this computer is reached, and switches it to Tailscale" />
         <Button Content="Remove" IsVisible="{Binding CanRemove}">
           <Button.Flyout>
             <Flyout>
@@ -72,6 +73,7 @@
         <TextBlock Classes="quiet" Text="{Binding SearchText}" TextWrapping="Wrap" />
         <ProgressBar Classes="load" IsIndeterminate="{Binding IsSearching}" IsVisible="{Binding IsSearching}" AutomationProperties.Name="Looking for agents" />
       </StackPanel>
+      <v:HostNetworkView DataContext="{Binding Network}" IsVisible="{Binding IsOpen}" />
       <v:MissingAgentsView DataContext="{Binding Missing}" IsEnabled="{Binding $parent[v:HostSettingsView].((vm:HostViewModel)DataContext).IsOnline}" />
     </StackPanel>
   </Border>

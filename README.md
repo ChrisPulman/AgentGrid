@@ -64,17 +64,36 @@ Install AgentGrid on both computers. Start with the one that **helps**, because 
 
    ![Step 2: anywhere with Tailscale, or in the same local network.](docs/images/connect-2.png)
 
-3. For **Anywhere**, set up Tailscale. On Windows, **Install Tailscale** installs it. On a Mac, AgentGrid names the page to download it from. On Linux, run `agentgrid-node network` in a terminal, which asks for your password. Then choose **Sign in**, open the page and use the same account on both computers. A Tailscale that is already there keeps its account and its settings.
+3. For **Anywhere**, set up Tailscale. On Windows, **Set up Tailscale** installs it, opens the sign-in page and waits for you. On a Mac, AgentGrid names the page to download it from. On Linux, run `agentgrid-node network` in a terminal, which asks for your password. Use the same account on both computers. A Tailscale that is already there keeps its account and its settings.
 
    ![Step 3: Tailscale is connected.](docs/images/connect-3.png)
 
-4. The computer that helps shows a pairing code. Paste it into the same step on the computer you work at and choose **Add**. The code works once, for ten minutes. Turn on **Run the node on start-up**, so that the computer helps without AgentGrid being open. When its firewall is in the way, the same step says so. On Windows it offers **Open the firewall…**, elsewhere it shows what to do.
+4. The computer that helps shows a pairing code. **In the same local network**, the computer you work at finds the other one by itself: choose it there and type its short code, such as `K7QP-4M2X`. For **Anywhere**, paste the long code into the same step and choose **Add**. A code works once, for ten minutes. Turn on **Run the node on start-up**, so that the computer helps without AgentGrid being open. When its firewall is in the way, the same step says so. On Windows it offers **Open the firewall…**, elsewhere it shows what to do.
 
    ![Step 4: the pairing code.](docs/images/connect-4.png)
 
 Afterwards the **Grid** tab shows the computer and its agents. Add remote leaders under **Settings → Orchestrators**. For repository tasks, use **Project → Clone to …**, so that every host that might lead has its own folder of the project.
 
 Tailscale asks each computer to sign in again after 180 days. For a host, turn that off: open the **Machines** page of Tailscale, choose the computer's menu and **Disable key expiry**.
+
+### Find computers in the local network
+
+**Settings → Computers → Look for computers** lists every computer in your network that runs AgentGrid and lets others connect. Choose **Add…** and type the short code that the other computer shows under **Settings → This computer → Create pairing code**, or with `agentgrid-node pair`.
+
+![Settings, Computers: a computer in the network is added with its short code.](docs/images/nearby.png)
+
+AgentGrid asks the computers on TCP port 47821, the port that masters use anyway, so nothing else has to be opened. A computer only tells its name and its operating system. Both sides prove that they know the short code, so no other computer can pose as the one you chose. In a network with more than 1,024 addresses, only the 254 closest to your own are asked. Computers with AgentGrid 0.4 or older are listed by their address and need the long code.
+
+### Change a computer to Tailscale
+
+A computer that was added in the local network can move to Tailscale later, for example before you travel:
+
+1. While both are connected, open **Settings → Computers** and choose **Connection…** on the other computer.
+2. Choose **Switch to Tailscale**. AgentGrid installs Tailscale on both computers where it is missing, opens the sign-in page for each and then switches. Use the same account twice. An installation can ask for permission on the screen of the other computer.
+
+![Connection… shows how the computer is reached and what Tailscale needs on both.](docs/images/switch.png)
+
+AgentGrid first checks that the other computer answers over Tailscale with its own certificate, and keeps the old way when it does not. **Use the local network first** goes back. The same place takes another address or name for a computer that is offline. A Mac or Linux computer without Tailscale shows what to do there instead.
 
 ### Without a desktop
 
@@ -104,7 +123,7 @@ agentgrid-node pair
 
 The firewall of the host must let TCP port **47821** in. `agentgrid-node firewall` tells you whether it does. On Windows, `agentgrid-node install` and `agentgrid-node firewall open` add the rule, and Windows asks you before that. See [Firewall](docs/agents.md#firewall) for networks that Windows treats as public, for Linux and for macOS.
 
-A code contains the name and all addresses of the host, and AgentGrid tries them side by side. It keeps the one from the code for good and starts with the one that worked last. When the host gets another address, a master that is connected learns it. If the computers only reach each other in another way, put that name or address into the code, for example `agentgrid-node pair 192.168.1.20`.
+A code contains the name and all addresses of the host, and AgentGrid tries them side by side. It keeps the one from the code for good and starts with the one that worked last. When the router gives the host another address, a master that is connected learns it, and one that is not finds the host again, see [After a lost connection](#after-a-lost-connection-a-restart-or-a-power-cut). If the computers only reach each other in another way, put that name or address into the code, for example `agentgrid-node pair 192.168.1.20`.
 
 ### When a computer is busy or an agent has no usage left
 
@@ -214,6 +233,8 @@ The computer of the first leader also starts [scheduled tasks](#scheduled-tasks)
 | Setting | Meaning |
 | --- | --- |
 | **Connect two computers…** | The steps in [Connect another computer](#connect-another-computer). |
+| **Look for computers** | [Finds computers in the local network](#find-computers-in-the-local-network) and adds them with a short code. |
+| **Connection…** | Shows how the computer is reached, and [changes it to Tailscale](#change-a-computer-to-tailscale) or another address. |
 | **I have a pairing code** | Adds a computer whose code you have. |
 | **Agents at a time**, **Highest CPU load**, **Memory to keep free**, **Most access** | Your limits for this computer. **Apply limits** sends them. The stricter of your value and the owner's value counts. |
 | **Look for agents** | Asks the computer again for its agents, models, skills and MCP servers, for example after you signed in to one, and shows what it found. The computer also notices by itself within ten minutes when an agent was installed, updated or removed. |
@@ -469,7 +490,7 @@ When your tasks need these rights, turn on **Let agents work as administrator** 
 
 ### After a lost connection, a restart or a power cut
 
-- A master and the hosts look for each other again by themselves, at least every 30 seconds. A host that got another address from the router is found by its other addresses or its name.
+- A master and the hosts look for each other again by themselves, at least every 30 seconds. A host that got another address from the router is found by its other addresses or its name. When that does not help for ten seconds, AgentGrid looks for its certificate in the local network where it was before, and again later, at most 15 minutes apart. No other network is searched.
 - Work on a host goes on while the master is away, and the master gets what it missed, even when the host was restarted in between. An orchestrator continues its task after a restart. A sub-task that a restarted host lost goes to a node again.
 - What you do while a host is away, such as **Stop**, **Allow** or **Deny**, reaches it later. A commit, merge or file transfer that loses its connection goes on over the next one and is done once. Without a connection for a minute it is reported as failed.
 - A connection that is dead without saying so is noticed after 20 seconds.
@@ -546,6 +567,7 @@ A paired master can run agents on the host with the rights of the user who insta
 | Pairing fails or a host stays offline | Check that the node is running, remote listening is enabled, and the code is fresh. Run `agentgrid-node firewall` on the host, or look for a notice under **Settings → This computer**; see [Firewall](docs/agents.md#firewall). The message in the app says which addresses were tried and what happened. With **Only over Tailscale**, the master has to be connected to the same Tailscale network. |
 | A computer is outdated or keeps its old version | **Settings → Computers** shows how far its update is and what is wrong. A version without updates needs the new programs by hand once, see [Updates](docs/updates.md). |
 | The node does not start with Windows | Open the Windows event viewer, **Application**, source `AgentGridNode`. It says what the problem was. |
+| **Look for computers** finds nothing | On the other computer, turn on **Other computers may connect** and check its [firewall](docs/agents.md#firewall). Both must be in the same network. Guest Wi-Fi often keeps computers apart. |
 | Tailscale stays disconnected | Open Tailscale itself and sign in there. On Linux run `sudo tailscale up`. Then choose **Check again**. |
 | A task waits while Windows asks for administrator rights | See [Questions of Windows for administrator rights](#questions-of-windows-for-administrator-rights). |
 | No word is marked in the prompt | Press the right mouse button in it and turn the spell check on. Without that entry, the computer has no dictionary. **Settings → General** says how to install one on Linux, see [Spelling](#spelling). |

@@ -133,6 +133,8 @@ internal sealed class GuideTests
         await ConnectAsync(grid);
         var server = grid.Main.Hosts[1];
         await Wait.UntilAsync(() => server.Memory > 0 && grid.Main.Hosts[0].Memory > 0);
+        window.Height = TallWindow;
+        await SwitchAsync(grid);
         await server.Missing.ToggleAsync();
         await Assert.That(server.Missing.IsOpen).IsTrue();
         window.Height = TallWindow;
@@ -218,6 +220,45 @@ internal sealed class GuideTests
         node.ShowState(isOnline: true);
     }
 
+    /// <summary>Finds a computer in the network, and changes one of the grid to Tailscale.</summary>
+    /// <param name="grid">The sample.</param>
+    /// <returns>A task that ends after the pictures.</returns>
+    private static async Task SwitchAsync(GuideGrid grid)
+    {
+        grid.Neighbors.Neighbors.Add(new("192.168.1.24", 1, "CC", "Laptop", "win-x64"));
+        grid.Neighbors.Neighbors.Add(new("192.168.1.31", 1, grid.Main.Hosts[1].Saved.Fingerprint, "Build server", "linux-x64"));
+        grid.Main.Settings.ShowHosts();
+        var nearby = grid.Main.Nearby;
+        await nearby.SearchAsync();
+        await Assert.That(nearby.Items.Count).IsEqualTo(grid.Neighbors.Neighbors.Count);
+        await Assert.That(nearby.Items[0].CanAdd).IsFalse();
+        nearby.Choose(nearby.Items[1]);
+        nearby.Code = "K7QP-4M2X";
+        await Pictures.SaveAsync(grid.Window, "guide-nearby");
+
+        var network = grid.Main.Hosts[1].Network;
+        await network.ToggleAsync();
+        await Assert.That(network.CanSwitch).IsTrue();
+        await Assert.That(network.There.CanSetUp).IsTrue();
+        foreach (var item in grid.Window.GetVisualDescendants())
+        {
+            if (item is HostNetworkView { IsVisible: true } view)
+            {
+                view.BringIntoView();
+            }
+        }
+
+        await Pictures.SaveAsync(grid.Window, "guide-switch");
+        await network.SwitchAsync();
+        await Assert.That(network.There.IsConnected).IsTrue();
+        await Assert.That(network.IsFixed).IsTrue();
+        await Assert.That(grid.Main.Hosts[1].Saved.Preferred).IsEqualTo("127.0.0.1");
+        await Wait.UntilAsync(() => network.IsOnline);
+        network.Release();
+        await Assert.That(network.IsFixed).IsFalse();
+        await network.ToggleAsync();
+    }
+
     /// <summary>Goes through the steps that connect two computers.</summary>
     /// <param name="grid">The sample.</param>
     /// <returns>A task that ends after the last step.</returns>
@@ -232,8 +273,8 @@ internal sealed class GuideTests
         await steps.NextAsync();
         await Pictures.SaveAsync(grid.Window, "guide-connect-2");
         await steps.NextAsync();
-        await steps.InstallAsync();
-        await steps.SignInAsync();
+        await steps.Network.InstallAsync();
+        await steps.Network.SignInAsync();
         await Pictures.SaveAsync(grid.Window, "guide-connect-3");
 
         // The code names the usual port.

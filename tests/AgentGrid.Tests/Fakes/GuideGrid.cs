@@ -19,6 +19,9 @@ namespace AgentGrid.Tests.Fakes;
 /// <summary>Runs the application with the two sample computers of the guide. The computers are real, only their agents are played.</summary>
 internal sealed class GuideGrid : IAsyncDisposable
 {
+    /// <summary>The address of this computer for itself.</summary>
+    private const string Loopback = "127.0.0.1";
+
     /// <summary>The number of agents on both computers.</summary>
     private const int Agents = 4;
 
@@ -53,12 +56,13 @@ internal sealed class GuideGrid : IAsyncDisposable
         var settings = Store.LoadSettings();
         var remote = _server.Endpoint;
         var server = new NodeStore(Create("server")).LoadSettings();
-        var saved = new MasterSettings { Hosts = [new(server.Id, server.Name, "127.0.0.1", remote.Port, remote.Fingerprint, remote.Token)] };
-        var local = new LocalNode(null, Create(StudioFolder), settings.Id, settings.Name, _studio.Endpoint with { Hosts = ["127.0.0.1"] })
+        var saved = new MasterSettings { Hosts = [new(server.Id, server.Name, Loopback, remote.Port, remote.Fingerprint, remote.Token)] };
+        var local = new LocalNode(null, Create(StudioFolder), settings.Id, settings.Name, _studio.Endpoint with { Hosts = [Loopback] })
         {
             LoadRegistry = RegistrySample.LoadAsync,
             Startup = new FakeStartup(),
             Tailnet = new FakeTailnet(),
+            Search = Neighbors,
             Access = new FakeAccess(),
         };
         Main = new(new(Create("master")), saved, _themes, local, AvaloniaScheduler.Instance);
@@ -68,6 +72,9 @@ internal sealed class GuideGrid : IAsyncDisposable
 
     /// <summary>Gets the files of the computer the user works at.</summary>
     public NodeStore Store { get; }
+
+    /// <summary>Gets the computers that the application finds in the local network.</summary>
+    public FakeSearch Neighbors { get; } = new();
 
     /// <summary>Gets the application.</summary>
     public MainViewModel Main { get; }
@@ -177,6 +184,6 @@ internal sealed class GuideGrid : IAsyncDisposable
             Agents = Array.ConvertAll(agents, static agent => new LocalAgent { Kind = agent.Kind, Name = agent.Name, Path = $"/home/sam/.local/bin/{agent.Program}" }),
         });
         var drivers = Array.ConvertAll<(AgentKind Kind, string Name, string Program), IAgentDriver>(agents, agent => new GuideDriver(agent.Kind, _release.Task));
-        return NodeHost.TryStart(path, drivers, sampler: sampler)!;
+        return NodeHost.TryStart(path, drivers, sampler: sampler, tailnet: new FakeTailnet { OwnName = "build.example.ts.net", OwnAddress = Loopback })!;
     }
 }
