@@ -1,0 +1,77 @@
+# Copy to .github/workflows only after following the isolation instructions.
+name: AgentGrid review
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      number:
+        type: string
+        description: Same-repository pull request number for a proposed fix
+        required: true
+      sha:
+        type: string
+        description: Full reviewed head SHA to propose a fix for
+        required: true
+
+permissions: {}
+
+jobs:
+  review:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      vars.AGENTGRID_REPOSITORY == github.repository &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      !github.event.pull_request.draft &&
+      github.actor != 'dependabot[bot]'
+    environment: agentgrid-review
+    concurrency:
+      group: agentgrid-review-${{ github.repository_id }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      pull-requests: write
+    runs-on: [self-hosted, agentgrid-review]
+    timeout-minutes: 15
+    steps:
+      # Never check out the head or run anything supplied by the pull request.
+      - name: Review added lines
+        shell: bash
+        run: /opt/agentgrid/agentgrid-review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REVIEW_REPOSITORY: ${{ vars.AGENTGRID_REPOSITORY }}
+          REVIEW_SOURCE: ${{ github.event.pull_request.head.repo.full_name }}
+          REVIEW_NUMBER: ${{ github.event.pull_request.number }}
+          REVIEW_SHA: ${{ github.event.pull_request.head.sha }}
+          REVIEW_CLIENT: /opt/agentgrid/agentgrid-node
+          REVIEW_AGENT: ${{ vars.AGENTGRID_REVIEW_AGENT }}
+          REVIEW_FOLDER: ${{ vars.AGENTGRID_REVIEW_FOLDER }}
+          AGENTGRID_TASK_CONFIG: /etc/agentgrid/review-pairing.json
+
+  propose-fix:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      vars.AGENTGRID_REPOSITORY == github.repository &&
+      github.ref_name == github.event.repository.default_branch &&
+      github.ref_type == 'branch'
+    environment: agentgrid-fix
+    permissions:
+      pull-requests: read
+    runs-on: [self-hosted, agentgrid-review]
+    timeout-minutes: 15
+    steps:
+      - name: Prepare an unapplied patch for the reviewer
+        shell: bash
+        run: /opt/agentgrid/agentgrid-review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REVIEW_REPOSITORY: ${{ vars.AGENTGRID_REPOSITORY }}
+          REVIEW_SOURCE: ${{ github.repository }}
+          REVIEW_NUMBER: ${{ inputs.number }}
+          REVIEW_SHA: ${{ inputs.sha }}
+          REVIEW_CLIENT: /opt/agentgrid/agentgrid-node
+          REVIEW_AGENT: ${{ vars.AGENTGRID_REVIEW_AGENT }}
+          REVIEW_FOLDER: ${{ vars.AGENTGRID_REVIEW_FOLDER }}
+          AGENTGRID_TASK_CONFIG: /etc/agentgrid/review-pairing.json

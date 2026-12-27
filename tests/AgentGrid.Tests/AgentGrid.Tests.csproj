@@ -10,5 +10,6 @@
     <PackageReference Include="TUnit" />
     <ProjectReference Include="../../src/AgentGrid.App/AgentGrid.App.csproj" />
     <ProjectReference Include="../../src/AgentGrid.Node/AgentGrid.Node.csproj" />
+    <ProjectReference Include="../../tools/AgentGrid.Review/AgentGrid.Review.csproj" />
   </ItemGroup>
 </Project>
