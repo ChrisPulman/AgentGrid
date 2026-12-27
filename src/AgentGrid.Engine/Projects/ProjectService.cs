@@ -56,7 +56,8 @@ internal sealed class ProjectService(Func<string> defaultFolder)
     /// <param name="action">The action.</param>
     /// <returns>Whether it does.</returns>
     private static bool IsReading(ProjectAction action) =>
-        action is ProjectAction.Read or ProjectAction.Browse or ProjectAction.ShowChanges or ProjectAction.ListPullRequests;
+        action is ProjectAction.Read or ProjectAction.Browse or ProjectAction.ShowChanges or ProjectAction.ListPullRequests
+            or ProjectAction.SearchReferences or ProjectAction.ReadReference;
 
     /// <summary>Carries out a command that is allowed.</summary>
     /// <param name="folder">The folder.</param>
@@ -66,6 +67,8 @@ internal sealed class ProjectService(Func<string> defaultFolder)
     private static async Task<ProjectAnswer> RunAsync(string folder, ProjectCommand command, CancellationToken cancellationToken) => command.Action switch
     {
         ProjectAction.Browse => Browse(folder),
+        ProjectAction.SearchReferences => await ReferenceFiles.SearchAsync(folder, command.Text, cancellationToken).ConfigureAwait(false),
+        ProjectAction.ReadReference => await ReferenceFiles.ReadAsync(folder, command.Name, cancellationToken).ConfigureAwait(false),
         ProjectAction.Clone => await CloneAsync(folder, command, cancellationToken).ConfigureAwait(false),
         ProjectAction.Create => await CreateAsync(folder, cancellationToken).ConfigureAwait(false),
         _ => await RunInRepositoryAsync(folder, command, cancellationToken).ConfigureAwait(false),

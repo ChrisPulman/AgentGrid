@@ -4,6 +4,8 @@
 
 using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
+using System.Text;
+using AgentGrid.App.Services;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
@@ -44,7 +46,10 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
     public bool HasAttachments => Attachments.Count > 0;
 
     /// <summary>Gets a value indicating whether the user has begun something that is not sent yet.</summary>
-    public bool HasDraft => Prompt.Length > 0 || HasAttachments;
+    public bool HasDraft => Prompt.Length > 0 || HasAttachments || References.Count > 0;
+
+    /// <summary>Gets the reviewed source excerpts in the draft.</summary>
+    public ObservableCollection<ProjectReference> References { get; } = [];
 
     /// <summary>Gets the skills and servers that match the search.</summary>
     public ToolViewModel[] Tools
@@ -82,6 +87,22 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
     internal string GetPrompt()
     {
         var text = Prompt.Trim();
+        if (References.Count > 0)
+        {
+            var prompt = new StringBuilder(text);
+            foreach (var reference in References)
+            {
+                if (prompt.Length > 0)
+                {
+                    _ = prompt.Append("\n\n");
+                }
+
+                _ = prompt.Append(reference.Preview);
+            }
+
+            return prompt.ToString();
+        }
+
         return text.Length == 0 && HasAttachments ? "Review the attached files and describe what you find." : text;
     }
 
@@ -178,6 +199,7 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
     internal void Clear()
     {
         Prompt = string.Empty;
+        References.Clear();
         IsGoal = false;
         foreach (var attachment in Attachments)
         {

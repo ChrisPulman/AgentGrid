@@ -320,6 +320,48 @@ internal sealed class UiTests
         await Assert.That(thread.Main.Items[1].IsPrompt).IsFalse();
     });
 
+    /// <summary>Rejects stale drafts, then freezes the reviewed lines for the host queue.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task QueueKeepsReviewedLines() => HeadlessApp.RunAsync(static async () =>
+    {
+        const string file = "review.txt";
+        const string text = "outside\r\nselected text\r\nprivate line";
+        const int line = 2;
+        using var repository = await TestRepository.CreateAsync();
+        await using var node = new TestNode(Studio);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        var store = new MasterStore(folder.Path);
+        await using var main = new MainViewModel(store, new(), themes, CreateLocal(node, node.Endpoint), AvaloniaScheduler.Instance);
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        await OpenAsync(main, repository);
+        repository.Write(file, text);
+        var source = ProjectReference.Create(main.Projects.Selected.Place!, file, text, line, line);
+        main.Composer.References.Add(source);
+        repository.Write(file, "changed");
+        await main.SendAsync();
+        await Assert.That(main.Error).Contains("changed");
+        await Assert.That(main.Composer.HasDraft).IsTrue();
+        await Assert.That(node.Driver.Requests).IsEmpty();
+        main.Composer.Clear();
+        node.Driver.IsStuck = true;
+        main.Composer.Prompt = "Start a review";
+        await main.SendAsync();
+        await Wait.UntilAsync(() => node.Driver.Requests.Count == 1);
+        repository.Write(file, text);
+        main.Composer.References.Add(source);
+        await main.QueueAsync();
+        await Assert.That(main.Composer.HasDraft).IsFalse();
+        repository.Write(file, "changed again");
+        var queued = store.Load().Queue;
+        await Assert.That(queued).HasSingleItem();
+        await Assert.That(queued[0].Prompt).IsEqualTo("[Source: review.txt#L2-L2]\nselected text\n[End of source]");
+        main.Stop();
+        await Wait.UntilAsync(() => !main.Threads[0].IsActive);
+    });
+
     /// <summary>A project is opened, compared, committed and merged, and the grid gets its conflicts.</summary>
     /// <returns>A task that ends with the test.</returns>
     [Test]
