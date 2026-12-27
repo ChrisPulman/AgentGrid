@@ -69,7 +69,7 @@ internal static class TurnCheckpoints
         var record = new CheckpointRecord
         {
             Turn = new() { Id = Guid.NewGuid(), TaskId = taskId, Created = (clock ?? TimeProvider.System).GetUtcNow(), History = history },
-            Root = Path.GetFullPath(root),
+            Root = SystemPaths.Normalize(root),
             HostId = hostId,
             Machine = Environment.MachineName,
             Before = await ReadFilesAsync(root, token).ConfigureAwait(false),
@@ -311,7 +311,7 @@ internal static class TurnCheckpoints
     /// <param name="hostId">The node.</param>
     /// <returns>Whether the owner matches.</returns>
     private static bool IsOwner(CheckpointRecord record, string root, Guid hostId) =>
-        record.HostId == hostId && string.Equals(record.Root, Path.GetFullPath(root), StringComparison.Ordinal)
+        record.HostId == hostId && string.Equals(record.Root, SystemPaths.Normalize(root), StringComparison.Ordinal)
         && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(record.Machine), Encoding.UTF8.GetBytes(Environment.MachineName));
 
     /// <summary>Checks that a path cannot traverse a link or leave the repository.</summary>
