@@ -26,7 +26,7 @@ agentgrid-node agent install
 agentgrid-node agent install codex
 ```
 
-AgentGrid runs the installer that the maker publishes. On Windows, Claude Code, Codex and GitHub Copilot come from WinGet, and the others from their maker's script. OpenCode, fx and Kiro have no installer for Windows. Installing means that you accept the maker's terms. An agent that is already there is not changed, and you sign in yourself. [Update agents](../README.md#update-agents) explains how to get newer versions.
+AgentGrid runs the installer that the maker publishes. On Windows, Claude Code, Codex and GitHub Copilot come from WinGet, and the others from their maker's script. OpenCode, fx and Kiro have no installer for Windows. Installing means that you accept the maker's terms. An agent that is already there is not changed, and you sign in yourself. [Update agents](https://github.com/ChrisPulman/AgentGrid/wiki/Agents#update-agents) explains how to get newer versions.
 
 ## Add an agent
 
@@ -89,7 +89,7 @@ AgentGrid never has a list of its own. It asks the installed agent, without send
 
 ## Connect hosts
 
-[Connect another computer](../README.md#connect-another-computer) explains the steps. With Tailscale no port has to be opened.
+[Connect another computer](https://github.com/ChrisPulman/AgentGrid/wiki/Connecting-computers) explains the steps. With Tailscale no port has to be opened.
 
 ### Firewall
 
