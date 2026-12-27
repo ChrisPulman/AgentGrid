@@ -337,6 +337,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         SaveConversations();
+        if (_browser is not null)
+        {
+            await _browser.DisposeAsync();
+        }
+
         Composer.Dispose();
         Release.Dispose();
         _updates.Dispose();
