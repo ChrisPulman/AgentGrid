@@ -40,6 +40,9 @@ internal sealed record MasterSettings
     /// <summary>Gets a value indicating whether the program goes on when the user closes its window.</summary>
     public bool StaysOpen { get; init; } = true;
 
+    /// <summary>Gets a value indicating whether Enter queues a prompt while a task runs.</summary>
+    public bool QueuesByDefault { get; init; }
+
     /// <summary>Gets a value indicating whether the user has been told that the program goes on without its window.</summary>
     public bool KnowsTray { get; init; }
 
@@ -54,6 +57,9 @@ internal sealed record MasterSettings
 
     /// <summary>Gets the tasks that the user has deleted.</summary>
     public Guid[] Deleted { get; init; } = [];
+
+    /// <summary>Gets conversations retained locally, including every request and lane.</summary>
+    public SavedConversation[] Conversations { get; init; } = [];
 
     /// <summary>Gets a value indicating whether the panel with the tasks stays open.</summary>
     public bool IsPanelPinned { get; init; } = true;

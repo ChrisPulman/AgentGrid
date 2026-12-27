@@ -34,7 +34,9 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
 
         try
         {
-            var request = await PrepareAsync(run).ConfigureAwait(false);
+            run.IsCloud = driver.IsCloud;
+            var request = await ContinueAsync(run).ConfigureAwait(false);
+            run.Stopping.ThrowIfCancellationRequested();
             var outcome = await driver.RunAsync(agent, request, run, run.Stopping).ConfigureAwait(false);
 
             // The limit is published before the run ends, so an orchestrator never picks the same node again by mistake.
@@ -44,19 +46,21 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
                 catalog.SetLimited(id, outcome.Account, outcome.ResetsAt);
             }
 
-            var phase = outcome.Reason == RunFailure.None ? RunPhase.Completed : RunPhase.Failed;
-            run.Log.SetPhase(0, new(phase, outcome.Reason, outcome.Message));
+            Complete(run, new(outcome.Reason == RunFailure.None ? RunPhase.Completed : RunPhase.Failed, outcome.Reason, outcome.Message));
         }
         catch (OperationCanceledException)
         {
-            run.Log.SetPhase(0, run.StopReason);
+            if (run.IsStopped || !run.WasInterrupted)
+            {
+                run.Log.SetPhase(0, run.StopReason);
+            }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException)
+        catch (Exception exception) when (IsLaunchFailure(exception))
         {
-            run.Log.SetPhase(0, new(RunPhase.Failed, RunFailure.Agent, exception.Message));
+            Complete(run, new(RunPhase.Failed, RunFailure.Agent, exception.Message));
         }
 
-        if (run.Log.Phase != RunPhase.Completed)
+        if (run.Log.Phase.IsFinished && run.Log.Phase != RunPhase.Completed)
         {
             // Nobody asks for the changes of a run that did not finish.
             Release(run.Request);
@@ -67,6 +71,55 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
     /// <param name="request">The run.</param>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal void Release(RunRequest request) => workspaces.Release(request);
+
+    /// <summary>Recognizes failures reported by agent protocols and workspace preparation.</summary>
+    /// <param name="exception">The failure.</param>
+    /// <returns>Whether the failure can be reported to the run.</returns>
+    private static bool IsLaunchFailure(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException;
+
+    /// <summary>Records an outcome or keeps it until an external job is resumed.</summary>
+    /// <param name="run">The run.</param>
+    /// <param name="completion">The outcome.</param>
+    private static void Complete(RunExecution run, PhaseChange completion)
+    {
+        if (run.IsStopped)
+        {
+            run.Log.SetPhase(0, run.StopReason);
+            return;
+        }
+
+        if (!run.PauseRequested && !run.WasInterrupted)
+        {
+            run.Log.SetPhase(0, completion);
+            return;
+        }
+
+        if (run.IsCloud)
+        {
+            run.DeferredCompletion = completion;
+        }
+    }
+
+    /// <summary>Reuses a prepared workspace and resumes its conversation.</summary>
+    /// <param name="run">The run.</param>
+    /// <returns>The prepared request.</returns>
+    private async Task<RunRequest> ContinueAsync(RunExecution run)
+    {
+        if (run.PreparedRequest is not { } prepared)
+        {
+            run.PreparedRequest = await PrepareAsync(run).ConfigureAwait(false);
+            return run.PreparedRequest;
+        }
+
+        const string continuation = "Continue the task from where you stopped when it was paused. "
+            + "Preserve and inspect the existing work before making further changes.";
+        return prepared with
+        {
+            SessionId = run.SessionId,
+            Instructions = $"{prepared.Instructions}\n\n{continuation}",
+        };
+    }
 
     /// <summary>Gives a run its files and its own copy of the project.</summary>
     /// <param name="run">The run.</param>

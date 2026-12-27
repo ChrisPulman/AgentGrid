@@ -10,6 +10,9 @@ using AgentGrid.App.Views;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using ReactiveUI.Primitives.Concurrency;
 
 namespace AgentGrid.Tests;
@@ -40,6 +43,59 @@ internal sealed class SteerTests
 
     /// <summary>The nodes that help.</summary>
     private static readonly int[] _second = [1];
+
+    /// <summary>Enter starts a task and follows the preference while Shift+Enter keeps editing.</summary>
+    /// <param name="queues">Whether Enter queues during a running task.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task EnterFollowsDefault(bool queues) => HeadlessApp.RunAsync(async () =>
+    {
+        await using var node = new TestNode(Host);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = new MainViewModel(new(folder.Path), new() { QueuesByDefault = queues }, themes, CreateLocal(node), AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        var box = window.FindControl<ComposerView>("Composer")!.FindControl<TextBox>("PromptBox")!;
+        _ = box.Focus();
+        window.KeyTextInput("First line");
+        PressEnter(window, RawInputModifiers.Shift);
+        window.KeyTextInput("Second line");
+        await Assert.That(main.Composer.Prompt).Contains(Environment.NewLine);
+        await Assert.That(node.Driver.Requests.Count).IsEqualTo(0);
+        node.Driver.IsStuck = true;
+        PressEnter(window, RawInputModifiers.None);
+        await Wait.UntilAsync(() => node.Driver.Requests.Count == 1 && main.Threads.Count == 1);
+        var thread = main.Threads[0];
+        await Assert.That(main.Composer.Prompt).IsEmpty();
+        var attachment = Path.Combine(folder.Path, "steering.txt");
+        await File.WriteAllTextAsync(attachment, "Use these attached instructions.");
+        main.Composer.AddFile(attachment);
+        window.KeyTextInput(Message);
+        PressEnter(window, RawInputModifiers.None);
+        if (queues)
+        {
+            await Wait.UntilAsync(() => thread.Queue.Items.Count == 1);
+            await Assert.That(node.Driver.Requests.Count).IsEqualTo(1);
+            await Assert.That(thread.Queue.Items[0].CanSteer).IsTrue();
+            thread.Queue.Items[0].Steer();
+        }
+
+        await Wait.UntilAsync(() => node.Driver.Requests.Count == 2 && !main.IsSending);
+        await Assert.That(thread.Queue.HasItems).IsFalse();
+        await Assert.That(node.Driver.Requests.ToArray()[1].Prompt).Contains(Message);
+        await Assert.That(node.Driver.Requests.ToArray()[1].Attachments).HasSingleItem();
+        await Assert.That(node.Driver.Requests.ToArray()[1].Files).HasSingleItem();
+        await Assert.That(main.Composer.HasAttachments).IsFalse();
+        await Assert.That(main.Composer.Prompt).IsEmpty();
+        main.Stop();
+        await Wait.UntilAsync(() => !thread.IsActive);
+        window.Close();
+    });
 
     /// <summary>A message ends the turn that runs, and the same conversation goes on with it.</summary>
     /// <returns>The test.</returns>
@@ -177,6 +233,15 @@ internal sealed class SteerTests
         var saved = new List<QueuedTask>();
         thread.Queue.Save(saved);
         await Assert.That(saved[0].TaskId).IsEqualTo(run);
+    }
+
+    /// <summary>Presses and releases Enter through the same input route as the keyboard.</summary>
+    /// <param name="window">The application window.</param>
+    /// <param name="modifiers">The pressed modifiers.</param>
+    private static void PressEnter(Window window, RawInputModifiers modifiers)
+    {
+        window.KeyPress(Key.Enter, modifiers, PhysicalKey.None, null);
+        window.KeyRelease(Key.Enter, modifiers, PhysicalKey.None, null);
     }
 
     /// <summary>Checks whether a queue waits for the user. The list may grow on another thread in the meantime.</summary>

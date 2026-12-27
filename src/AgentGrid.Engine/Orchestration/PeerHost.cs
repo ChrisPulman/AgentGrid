@@ -140,6 +140,12 @@ internal sealed class PeerHost : IAsyncDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Interrupt(Guid runId) => _link.CancelRun(runId);
 
+    /// <summary>Pauses or resumes the named agent turn on this host.</summary>
+    /// <param name="runId">The turn.</param>
+    /// <param name="paused">Whether to pause the agent.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SetPaused(Guid runId, bool paused) => _link.SetPaused(runId, paused);
+
     /// <summary>Stops a run, now or as soon as the host can be reached.</summary>
     /// <param name="runId">The run.</param>
     internal void Abandon(Guid runId)

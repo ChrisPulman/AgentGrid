@@ -7,6 +7,6 @@ using System.Text.Json.Serialization;
 namespace AgentGrid.App.Services;
 
 /// <summary>Reads and writes the master's settings without reflection.</summary>
-[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(MasterSettings))]
 internal sealed partial class MasterJsonContext : JsonSerializerContext;

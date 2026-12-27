@@ -58,6 +58,30 @@ internal sealed class SubTaskJob(
         _stop.Dispose();
     }
 
+    /// <summary>Requests a pause or resume once the worker is attached.</summary>
+    /// <param name="paused">Whether to hold this run.</param>
+    /// <returns>Whether the worker is paused or no longer working.</returns>
+    internal bool SetPaused(bool paused)
+    {
+        if (Completion.IsCompleted)
+        {
+            return true;
+        }
+
+        if (_run is not { } run || run.Completion.IsCompleted)
+        {
+            // Wait until the project has finished transferring in either direction.
+            return false;
+        }
+
+        if (!paused || (host.IsOnline && run.Phase is not (RunPhase.Paused or RunPhase.Pausing)))
+        {
+            host.SetPaused(task.RunId, paused);
+        }
+
+        return run.Phase == RunPhase.Paused;
+    }
+
     /// <summary>Starts the sub-task on the node.</summary>
     /// <param name="request">The run.</param>
     /// <param name="files">The files of this host.</param>

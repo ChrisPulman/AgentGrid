@@ -16,6 +16,9 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     /// <summary>Stops the agent.</summary>
     private readonly CancellationTokenSource _stop = new();
 
+    /// <summary>Stops the current local attempt without ending the run.</summary>
+    private CancellationTokenSource _attempt = new();
+
     /// <summary>When the agent started, as a timestamp.</summary>
     private long _startedAt;
 
@@ -35,7 +38,7 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     public RunLog Log { get; } = new(request.RunId);
 
     /// <summary>Gets the token that stops the agent.</summary>
-    public CancellationToken Stopping => _stop.Token;
+    public CancellationToken Stopping => _attempt.Token;
 
     /// <summary>Gets how the run ends when it is stopped.</summary>
     public PhaseChange StopReason { get; private set; } = new(RunPhase.Cancelled);
@@ -49,9 +52,36 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     /// <summary>Gets which MCP servers work.</summary>
     public Dictionary<string, bool> Servers { get; } = [];
 
+    /// <summary>Gets whether the run has been permanently stopped.</summary>
+    internal bool IsStopped => _stop.IsCancellationRequested;
+
+    /// <summary>Gets or sets whether the user wants this run suspended.</summary>
+    internal bool PauseRequested { get; set; }
+
+    /// <summary>Gets whether this attempt was interrupted for suspension.</summary>
+    internal bool WasInterrupted { get; private set; }
+
+    /// <summary>Gets or sets whether the driver owns an external job that must finish.</summary>
+    internal bool IsCloud { get; set; }
+
+    /// <summary>Gets or sets the prepared request retained across attempts.</summary>
+    internal RunRequest? PreparedRequest { get; set; }
+
+    /// <summary>Gets or sets a completed external job waiting for resume.</summary>
+    internal PhaseChange? DeferredCompletion { get; set; }
+
+    /// <summary>Gets the latest conversation identifier.</summary>
+    internal string SessionId { get; private set; } = request.SessionId;
+
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Started() => Log.SetPhase(0, new(RunPhase.Running));
+    public void Started()
+    {
+        if (!PauseRequested)
+        {
+            Log.SetPhase(0, new(RunPhase.Running));
+        }
+    }
 
     /// <inheritdoc/>
     public void Text(OutputChannel channel, ReadOnlySpan<byte> utf8)
@@ -73,7 +103,11 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Session(string sessionId) => Log.Session(0, sessionId);
+    public void Session(string sessionId)
+    {
+        SessionId = sessionId;
+        Log.Session(0, sessionId);
+    }
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -98,12 +132,16 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     public void Dispose()
     {
         Log.Dispose();
+        _attempt.Dispose();
         _stop.Dispose();
     }
 
     /// <summary>Notes that the agent starts now.</summary>
     internal void Begin()
     {
+        _attempt.Dispose();
+        _attempt = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        WasInterrupted = false;
         _startedAt = timeProvider.GetTimestamp();
         _heardAt = _startedAt;
         Log.SetPhase(0, new(RunPhase.Starting));
@@ -124,6 +162,19 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
 
         StopReason = reason;
         _ = _stop.CancelAsync();
+        _ = _attempt.CancelAsync();
+    }
+
+    /// <summary>Interrupts a local attempt and keeps its work for continuation.</summary>
+    internal void Interrupt()
+    {
+        if (IsCloud || IsStopped)
+        {
+            return;
+        }
+
+        WasInterrupted = true;
+        _ = _attempt.CancelAsync();
     }
 
     /// <summary>Tells the followers that the agent is still at work.</summary>

@@ -35,7 +35,10 @@ internal sealed class PromptFiles(string folder, FileStore files, TimeProvider t
         for (var index = 0; index < paths.Length; index++)
         {
             var attachment = request.Attachments[index];
-            paths[index] = Path.Combine(target, CreateName(attachment.Name, paths.AsSpan(0, index)));
+            _ = files.GetPath(attachment.Hash);
+            var contentFolder = Path.Combine(target, attachment.Hash);
+            PrivateFile.CreateFolder(contentFolder);
+            paths[index] = Path.Combine(contentFolder, CreateName(attachment.Name, paths.AsSpan(0, index)));
             Copy(attachment.Hash, paths[index]);
             _ = prompt.Append("- ").AppendLine(paths[index]);
         }

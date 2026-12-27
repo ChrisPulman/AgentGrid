@@ -32,6 +32,9 @@
                   </StackPanel>
                 </Border>
               </StackPanel>
+              <TextBlock Classes="title" Text="Prompt" Margin="0,18,0,0" />
+              <CheckBox IsChecked="{Binding QueuesByDefault}" Content="Enter queues a prompt while a task is running"
+                        ToolTip.Tip="When off, Enter steers the running task. Shift+Enter always adds a new line." />
               <TextBlock Classes="title" Text="Updates" Margin="0,18,0,0" />
               <CheckBox IsChecked="{Binding FindsUpdates}" Content="Look for new versions of AgentGrid" />
               <StackPanel Orientation="Horizontal" Spacing="8" DataContext="{Binding Release}">

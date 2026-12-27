@@ -12,7 +12,8 @@ namespace AgentGrid.App.Services;
 /// <summary>Collects the events of all hosts and hands them to the user interface at most once per frame.</summary>
 /// <param name="sequencer">Runs work on the user interface's thread.</param>
 /// <param name="handle">Handles one event.</param>
-internal sealed class Inbox(ISequencer sequencer, Action<FeedEvent> handle) : IWorkItem
+/// <param name="drained">Flushes durable state after the complete frame is applied.</param>
+internal sealed class Inbox(ISequencer sequencer, Action<FeedEvent> handle, Action? drained = null) : IWorkItem
 {
     /// <summary>The characters that are converted without a rented buffer.</summary>
     private const int StackSize = 512;
@@ -43,6 +44,7 @@ internal sealed class Inbox(ISequencer sequencer, Action<FeedEvent> handle) : IW
         }
 
         _handling.Clear();
+        drained?.Invoke();
     }
 
     /// <summary>Adds an event.</summary>
@@ -69,15 +71,16 @@ internal sealed class Inbox(ISequencer sequencer, Action<FeedEvent> handle) : IW
     /// <param name="kind">The kind of text.</param>
     /// <param name="lane">The part of the task.</param>
     /// <param name="utf8">The text.</param>
-    internal void AddText(Guid hostId, FeedKind kind, LaneKey lane, ReadOnlySpan<byte> utf8)
+    /// <param name="sequence">The last host event represented by the text.</param>
+    internal void AddText(Guid hostId, FeedKind kind, LaneKey lane, ReadOnlySpan<byte> utf8, uint sequence = 0)
     {
         char[]? rented = null;
         var length = Encoding.UTF8.GetMaxCharCount(utf8.Length);
         var characters = length <= StackSize ? stackalloc char[StackSize] : rented = ArrayPool<char>.Shared.Rent(length);
         var text = characters[..Encoding.UTF8.GetChars(utf8, characters)];
-        if (!TryJoin(hostId, kind, lane, text))
+        if (!TryJoin(hostId, kind, lane, text, sequence))
         {
-            Add(new(hostId, kind, lane, 0, new StringBuilder().Append(text), null));
+            Add(new(hostId, kind, lane, 0, new StringBuilder().Append(text), null) { Sequence = sequence });
         }
 
         if (rented is not null)
@@ -91,8 +94,9 @@ internal sealed class Inbox(ISequencer sequencer, Action<FeedEvent> handle) : IW
     /// <param name="kind">The kind of text.</param>
     /// <param name="lane">The part of the task.</param>
     /// <param name="text">The text.</param>
+    /// <param name="sequence">The last host event represented by the text.</param>
     /// <returns>Whether the last event is text of the same kind and place.</returns>
-    private bool TryJoin(Guid hostId, FeedKind kind, LaneKey lane, ReadOnlySpan<char> text)
+    private bool TryJoin(Guid hostId, FeedKind kind, LaneKey lane, ReadOnlySpan<char> text, uint sequence)
     {
         lock (_gate)
         {
@@ -102,6 +106,7 @@ internal sealed class Inbox(ISequencer sequencer, Action<FeedEvent> handle) : IW
             }
 
             _ = builder.Append(text);
+            _waiting[^1] = last with { Sequence = sequence };
             return true;
         }
     }

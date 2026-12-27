@@ -12,6 +12,6 @@ internal static class RunPhaseExtensions
     extension(RunPhase phase)
     {
         /// <summary>Gets a value indicating whether the run can no longer change.</summary>
-        public bool IsFinished => phase >= RunPhase.Completed;
+        public bool IsFinished => phase is RunPhase.Completed or RunPhase.Failed or RunPhase.Cancelled;
     }
 }

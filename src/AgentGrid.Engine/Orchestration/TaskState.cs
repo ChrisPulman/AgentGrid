@@ -17,6 +17,9 @@ internal sealed class TaskState
     /// <summary>What the user wants done after this task.</summary>
     private QueuedTask[] _queue = [];
 
+    /// <summary>The files received while working.</summary>
+    private Attachment[] _steeringAttachments = [];
+
     /// <summary>Gets or sets the task.</summary>
     public required TaskRequest Request { get; set; }
 
@@ -28,6 +31,17 @@ internal sealed class TaskState
 
     /// <summary>Gets or sets a value indicating whether the task has ended.</summary>
     public bool IsFinished { get; set; }
+
+    /// <summary>Gets the pause and resume signals for the current leader.</summary>
+    [JsonIgnore]
+    public TaskPause Pause { get; } = new();
+
+    /// <summary>Gets whether the user put the task on hold, including after a restart or handover.</summary>
+    public bool IsPaused
+    {
+        get => Pause.Requested.IsCompleted;
+        init => Pause.Set(value);
+    }
 
     /// <summary>Gets or sets how the task ended.</summary>
     public PhaseChange End { get; set; }
@@ -79,6 +93,13 @@ internal sealed class TaskState
     [JsonIgnore]
     public UserMessages Messages { get; } = new();
 
+    /// <summary>Gets the files received while working, kept for later turns and restarts.</summary>
+    public Attachment[] SteeringAttachments
+    {
+        get => _steeringAttachments;
+        init => _steeringAttachments = value ?? [];
+    }
+
     /// <summary>Gets the messages of the user that wait, so that they survive a restart.</summary>
     public string[] WaitingMessages
     {
@@ -98,6 +119,11 @@ internal sealed class TaskState
     /// <param name="queue">The queued tasks.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void SetQueue(QueuedTask[] queue) => _queue = queue;
+
+    /// <summary>Keeps the files of a steering message for the next turn and after a restart.</summary>
+    /// <param name="files">The files.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void AddSteeringFiles(Attachment[] files) => _steeringAttachments = [.. _steeringAttachments, .. files];
 
     /// <summary>Creates the task that is next in the queue. It goes on with the conversation of this one.</summary>
     /// <returns>The task, or <see langword="null"/> when this one was not completed, is followed already or nothing waits.</returns>

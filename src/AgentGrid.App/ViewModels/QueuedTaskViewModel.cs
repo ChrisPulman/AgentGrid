@@ -30,8 +30,8 @@ internal sealed class QueuedTaskViewModel(QueuedTask task, TaskQueueViewModel qu
     /// <summary>Gets a value indicating whether something else belongs to the task.</summary>
     public bool HasDetail => Detail.Length > 0;
 
-    /// <summary>Gets a value indicating whether the text can go to the running task. Files cannot.</summary>
-    public bool CanSteer => task.Files.Length == 0;
+    /// <summary>Gets a value indicating whether this entry can go to the running task.</summary>
+    public bool CanSteer => task.Prompt.Length > 0 || task.Files.Length > 0;
 
     /// <summary>Gives the text to the task that runs now.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

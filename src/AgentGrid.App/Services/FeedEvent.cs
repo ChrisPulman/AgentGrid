@@ -20,4 +20,8 @@ internal readonly record struct FeedEvent(
     LaneKey Lane,
     int Number,
     StringBuilder? Text,
-    object? Value);
+    object? Value)
+{
+    /// <summary>Gets the last host event represented by this update.</summary>
+    public uint Sequence { get; init; }
+}

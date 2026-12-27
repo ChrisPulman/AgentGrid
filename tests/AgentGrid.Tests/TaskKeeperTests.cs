@@ -86,10 +86,13 @@ internal sealed class TaskKeeperTests
         }
 
         await using var next = CreateMain(store, node, themes);
-        await Wait.UntilAsync(() => next.Threads.Count > 1);
+        await Assert.That(next.Threads).HasSingleItem();
+        var named = next.Threads[0];
+        await Assert.That(named.Title).IsEqualTo(Name);
+        await Assert.That(named.TaskIds.Count).IsGreaterThan(1);
+        await Assert.That(named.IsActive).IsFalse();
 
         // Without a name, the first line of the request is back.
-        var named = Array.Find([.. next.Threads], static thread => thread.Title == Name)!;
         named.BeginRename();
         named.Draft = "  ";
         next.Tasks.EndRename(named, isKept: true);

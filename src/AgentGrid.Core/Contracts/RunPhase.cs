@@ -27,4 +27,10 @@ internal enum RunPhase
 
     /// <summary>The run was stopped on request.</summary>
     Cancelled = 6,
+
+    /// <summary>Waiting for the active agents to reach a safe stopping point.</summary>
+    Pausing = 7,
+
+    /// <summary>The work is held until the user resumes or stops it.</summary>
+    Paused = 8,
 }

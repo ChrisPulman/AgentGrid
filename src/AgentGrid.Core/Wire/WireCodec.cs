@@ -449,9 +449,29 @@ internal static class WireCodec
     /// <returns>The answer.</returns>
     internal static RunAnswer ReadAnswer(ref WireReader reader) => new(reader.ReadBoolean(), reader.HasMore ? ReadStrings(ref reader) : []);
 
+    /// <summary>Writes attached files.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="attachments">The files.</param>
+    internal static void WriteAttachments(FrameBuffer buffer, Attachment[] attachments)
+    {
+        buffer.WriteCount(attachments.Length);
+        foreach (var attachment in attachments)
+        {
+            buffer.WriteString(attachment.Hash);
+            buffer.WriteString(attachment.Name);
+            buffer.WriteString(attachment.MediaType);
+            buffer.WriteInt64(attachment.Size);
+        }
+    }
+
+    /// <summary>Reads optional files appended to a steering message.</summary>
+    /// <param name="reader">The message.</param>
+    /// <returns>The files, or an empty array for text-only messages.</returns>
+    internal static Attachment[] ReadSteeringFiles(ref WireReader reader) => reader.HasMore ? ReadAttachments(ref reader) : [];
+
     /// <summary>Writes a project.</summary>
     /// <param name="buffer">The target.</param>
-    /// <param name="project">The project, or <see langword="null"/>.</param>
+    /// <param name="project">The project.</param>
     private static void WriteProject(FrameBuffer buffer, ProjectInfo? project)
     {
         buffer.WriteGuid(project?.Id ?? Guid.Empty);

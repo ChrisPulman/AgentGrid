@@ -15,7 +15,7 @@ using ReactiveUI.Primitives.Concurrency;
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Is the master: it knows the hosts, starts tasks and follows them.</summary>
-internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IScheduleOwner, IQueueOwner, IAsyncDisposable
+internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IScheduleOwner, IQueueOwner, IAsyncDisposable
 {
     /// <summary>How long a host may take to accept a message for a task.</summary>
     private static readonly TimeSpan MessageTimeout = TimeSpan.FromSeconds(10);
@@ -38,11 +38,17 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     /// <summary>The conversations by task.</summary>
     private readonly Dictionary<Guid, ThreadViewModel> _threads = [];
 
+    /// <summary>Requests whose complete earlier history was restored locally.</summary>
+    private readonly HashSet<Guid> _restored = [];
+
     /// <summary>The short questions to single agents.</summary>
     private readonly QuickRuns _quick = new();
 
     /// <summary>Chooses who leads a task.</summary>
     private readonly OrchestratorLine _line;
+
+    /// <summary>Whether applied host events await the end-of-frame durable snapshot.</summary>
+    private bool _historyDirty;
 
     /// <summary>The settings.</summary>
     private MasterSettings _settings;
@@ -83,7 +89,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         _unclaimed = Array.ConvertAll(settings.Queue, static task => task.Id == Guid.Empty ? task with { Id = Guid.NewGuid() } : task);
         _themes = themes;
         _sequencer = sequencer;
-        _inbox = new(sequencer, OnEvent);
+        _inbox = new(sequencer, OnEvent, SavePendingConversations);
         Composer = new(store.PastedPath);
         (Tailnet, Search, Wake) = LocalNode.ListWays(local);
         Settings = new(local, Tailnet);
@@ -121,6 +127,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         Spelling = new(settings.Spelling, spelling => Change(known => known with { Spelling = spelling }));
         Settings.OnOpened = Spelling.Check;
         Schedule = CreateSchedule();
+        RestoreConversations();
     }
 
     /// <summary>Gets the name of the program with its version.</summary>
@@ -211,6 +218,17 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         {
             Change(known => known with { StaysOpen = value });
             Raise(nameof(StaysOpen));
+        }
+    }
+
+    /// <summary>Gets or sets a value indicating whether Enter queues a prompt while a task runs.</summary>
+    public bool QueuesByDefault
+    {
+        get => _settings.QueuesByDefault;
+        set
+        {
+            Change(known => known with { QueuesByDefault = value });
+            Raise(nameof(QueuesByDefault));
         }
     }
 
@@ -313,6 +331,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        SaveConversations();
         Composer.Dispose();
         Release.Dispose();
         _updates.Dispose();
@@ -496,7 +515,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             thread.Queue.Save(tasks);
         }
 
-        Change(known => known with { Queue = [.. tasks] });
+        Change(known => known with { Queue = [.. tasks], Conversations = CaptureConversations() });
         ShareQueues();
     }
 
@@ -578,6 +597,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         foreach (var taskId in thread.TaskIds)
         {
             _ = _threads.Remove(taskId);
+            _ = _restored.Remove(taskId);
             foreach (var host in Hosts)
             {
                 host.Link.ForgetRun(taskId);
@@ -586,6 +606,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
 
         Tasks.Remove(thread);
         Selected = Selected == thread ? null : Selected;
+        SaveConversations();
     }
 
     /// <summary>Shows the start page.</summary>
@@ -651,11 +672,33 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         }
     }
 
+    /// <summary>Pauses the task that is shown.</summary>
+    internal void Pause()
+    {
+        if (Selected is { CanPause: true } thread)
+        {
+            FindHost(thread.HostId)?.Link.SetPaused(thread.TaskId, true);
+        }
+    }
+
+    /// <summary>Resumes the task that is shown.</summary>
+    internal void Resume()
+    {
+        if (Selected is { CanResume: true } thread)
+        {
+            FindHost(thread.HostId)?.Link.SetPaused(thread.TaskId, false);
+        }
+    }
+
+    /// <summary>Sends the prompt using the chosen default action.</summary>
+    /// <returns>A task that ends when the prompt has been handled.</returns>
+    internal Task SubmitAsync() => QueuesByDefault ? QueueAsync() : SendAsync();
+
     /// <summary>Puts what the user has written behind the task that runs. Without one, it starts now.</summary>
     /// <returns>A task that ends when it is in the queue.</returns>
     internal async Task QueueAsync()
     {
-        var prompt = Composer.Prompt.Trim();
+        var prompt = Composer.GetPrompt();
         if (FindContinued() is not { IsActive: true } thread)
         {
             await SendAsync();
@@ -692,7 +735,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     /// <returns>A task that ends when the grid has it.</returns>
     internal async Task SendAsync()
     {
-        var prompt = Composer.Prompt.Trim();
+        var prompt = Composer.GetPrompt();
         var thread = FindContinued();
         if (prompt.Length == 0 || IsSending)
         {
@@ -812,13 +855,33 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     /// <returns>A task that ends when the host has the message, or does not take it.</returns>
     private async Task SteerAsync(ThreadViewModel thread, string text)
     {
-        if (Composer.HasAttachments)
+        if (IsSending)
         {
-            Error = "A running task takes only text. Choose Queue to send the files with the next task.";
+            return;
         }
-        else if (await TellAsync(thread, text))
+
+        if (FindHost(thread.HostId) is not { IsOnline: true } host)
         {
-            Composer.Clear();
+            Error = "The computer that leads this task cannot be reached. Send the message when it is back.";
+            return;
+        }
+
+        IsSending = true;
+        try
+        {
+            var files = await Composer.SendFilesAsync([host.Link]);
+            if (await TellAsync(thread, text, files))
+            {
+                Composer.Clear();
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            Error = $"The message was not sent: {exception.Message}";
+        }
+        finally
+        {
+            IsSending = false;
         }
     }
 
@@ -836,17 +899,30 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
 
         // The host must not start it as a task of its own when the running one ends at this moment.
         thread.Queue.Remove(item);
-        if (!await TellAsync(thread, item.Prompt))
+        var wasSent = false;
+        try
         {
-            thread.Queue.Return(item, place);
+            wasSent = await TellAsync(thread, item.Prompt, item.Task.Files);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            Error = $"The queued message was not sent: {exception.Message}";
+        }
+        finally
+        {
+            if (!wasSent)
+            {
+                thread.Queue.Return(item, place);
+            }
         }
     }
 
     /// <summary>Sends a message to a task that works.</summary>
     /// <param name="thread">The conversation.</param>
     /// <param name="text">The message.</param>
+    /// <param name="files">The uploaded files attached to the message.</param>
     /// <returns>Whether the host has it.</returns>
-    private async Task<bool> TellAsync(ThreadViewModel thread, string text)
+    private async Task<bool> TellAsync(ThreadViewModel thread, string text, Attachment[] files)
     {
         if (FindHost(thread.HostId) is not { IsOnline: true } host)
         {
@@ -859,7 +935,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         _arrival = new(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
-            host.Link.Tell(thread.TaskId, text);
+            host.Link.Tell(thread.TaskId, text, files);
             await _arrival.Task.WaitAsync(MessageTimeout);
             return true;
         }
@@ -1249,172 +1325,4 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             }
         }
     }
-
-    /// <summary>Handles an event of a host.</summary>
-    /// <param name="item">The event.</param>
-    private void OnEvent(FeedEvent item)
-    {
-        if (item.Value is RunSummary[] runs)
-        {
-            OnRuns(item.HostId, runs);
-        }
-        else if (_threads.TryGetValue(item.Lane.RunId, out var thread) && thread.HostId == item.HostId)
-        {
-            var before = (thread.IsActive, thread.Main.IsPaused);
-            thread.Apply(item);
-            NoteArrival(item);
-            Attention.Follow(thread, item, before, () => Selected == thread && !Settings.IsOpen);
-            if (item.Kind == FeedKind.Phase && !thread.IsActive && item.Lane.Lane == 0)
-            {
-                Advance(thread);
-                _ = Projects.Selected.RefreshAsync();
-            }
-        }
-        else
-        {
-            _quick.Apply(item, FindHost(item.HostId)?.Link);
-        }
-    }
-
-    /// <summary>Follows the tasks of a host, also when they came from another host or an earlier start of this program.</summary>
-    /// <param name="hostId">The host.</param>
-    /// <param name="runs">Its runs and tasks.</param>
-    private void OnRuns(Guid hostId, RunSummary[] runs)
-    {
-        if (FindHost(hostId) is not { } host)
-        {
-            return;
-        }
-
-        // A task that goes on with another one comes after it.
-        var known = _threads.Count;
-        var waiting = new List<RunSummary>(runs);
-        _ = waiting.RemoveAll(static run => !run.IsTask);
-        while (waiting.Count > 0)
-        {
-            var next = Math.Max(0, waiting.FindIndex(run => !waiting.Exists(other => other.RunId == run.PreviousId)));
-            OnTask(host, waiting[next]);
-            waiting.RemoveAt(next);
-        }
-
-        EndLostTasks(host, runs);
-        if (_threads.Count == known)
-        {
-            ShareQueues();
-            return;
-        }
-
-        // The host may have taken tasks out of a queue.
-        SaveQueues();
-    }
-
-    /// <summary>Follows a task of a host.</summary>
-    /// <param name="host">The host.</param>
-    /// <param name="run">The task.</param>
-    private void OnTask(HostViewModel host, RunSummary run)
-    {
-        if (TaskRecords.IsDeleted(_settings, run.RunId))
-        {
-            // The host was away when the user deleted the task.
-            host.Link.ForgetRun(run.RunId);
-            return;
-        }
-
-        if (!_threads.TryGetValue(run.RunId, out var thread))
-        {
-            thread = FollowNew(host, run);
-        }
-        else if (thread.MustRestart(run, host.Saved.Id))
-        {
-            Restart(thread, run, host);
-        }
-        else if (thread.HostId != host.Saved.Id)
-        {
-            return;
-        }
-        else if (thread.TaskId == run.RunId && thread.Learn(run))
-        {
-            Tasks.Arrange();
-        }
-
-        thread.LogId = thread.TaskId == run.RunId ? run.LogId : thread.LogId;
-        _ = host.Link.AttachRun(run.RunId, host.Feed.GetLast(run.RunId));
-    }
-
-    /// <summary>Follows a task that is new here. One that a host has started from the queue goes on with its conversation.</summary>
-    /// <param name="host">The host.</param>
-    /// <param name="run">The task.</param>
-    /// <returns>The conversation.</returns>
-    private ThreadViewModel FollowNew(HostViewModel host, RunSummary run)
-    {
-        var previous = _threads.GetValueOrDefault(run.PreviousId);
-        _ = previous?.Queue.TryTake(run.OrderId);
-        if (previous is { IsActive: false, IsConfirmed: true, IsHistory: false } && previous.TaskId == run.PreviousId)
-        {
-            return Follow(run, host.Saved.Id, previous);
-        }
-
-        var thread = Follow(run, host.Saved.Id, null);
-        thread.IsHistory = run.Phase.IsFinished;
-        previous?.Queue.MoveTo(thread.Queue);
-        return thread;
-    }
-
-    /// <summary>Ends the tasks a host has forgotten, so that nobody waits for them. Another host that took one over shows it again.</summary>
-    /// <param name="host">The host.</param>
-    /// <param name="runs">Its runs and tasks.</param>
-    private void EndLostTasks(HostViewModel host, RunSummary[] runs)
-    {
-        foreach (var thread in Threads)
-        {
-            if (thread.HostId != host.Saved.Id || !thread.IsActive || !thread.IsConfirmed || Array.Exists(runs, run => run.RunId == thread.TaskId))
-            {
-                continue;
-            }
-
-            thread.Main.Lose($"{host.Name} no longer has this task.");
-            thread.Refresh();
-        }
-    }
-
-    /// <summary>Shows a task.</summary>
-    /// <param name="summary">The task.</param>
-    /// <param name="hostId">The host that leads it.</param>
-    /// <param name="thread">The conversation it continues, or <see langword="null"/> for a new one.</param>
-    /// <returns>The conversation.</returns>
-    private ThreadViewModel Follow(RunSummary summary, Guid hostId, ThreadViewModel? thread)
-    {
-        if (thread is null)
-        {
-            thread = new(summary, hostId, Answer, this);
-            if (TaskRecords.FindTitle(_settings, summary.RunId) is { } title)
-            {
-                thread.Rename(title);
-            }
-
-            Tasks.Add(thread);
-            Claim(thread);
-        }
-        else
-        {
-            thread.Begin(summary, hostId);
-            thread.IsHistory = false;
-            Tasks.Arrange();
-            if (thread.Name.Length > 0)
-            {
-                // The name goes with the conversation.
-                Tasks.Owner.SaveTitle(thread);
-            }
-        }
-
-        _threads[summary.RunId] = thread;
-        return thread;
-    }
-
-    /// <summary>Sends the user's answers to the agent.</summary>
-    /// <param name="thread">The conversation.</param>
-    /// <param name="approval">The questions with their answers.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Answer(ThreadViewModel thread, ApprovalViewModel approval) =>
-        FindHost(thread.HostId)?.Link.ResolveApproval(approval.Lane.Key.RunId, approval.Number, approval.GetAnswer());
 }

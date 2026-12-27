@@ -179,7 +179,7 @@ internal sealed class PeerSession(
                     break;
                 }
 
-            case MessageKind.CancelRun or MessageKind.ForgetRun or MessageKind.AttachRun or MessageKind.ResolveApproval:
+            case MessageKind.CancelRun or MessageKind.ForgetRun or MessageKind.AttachRun or MessageKind.ResolveApproval or MessageKind.PauseRun or MessageKind.ResumeRun:
                 {
                     DispatchRun(new(reader.Payload));
                     break;
@@ -272,6 +272,20 @@ internal sealed class PeerSession(
         }
     }
 
+    /// <summary>Directs a pause command to either a leader or a worker.</summary>
+    /// <param name="id">The task or run.</param>
+    private void DispatchPause(Guid id)
+    {
+        var paused = reader.Kind == MessageKind.PauseRun;
+        if (node.Orchestrator.Find(id) is { } task)
+        {
+            task.State.Pause.Set(paused);
+            return;
+        }
+
+        node.Scheduler.SetPaused(id, paused);
+    }
+
     /// <summary>Handles a message about a run or task.</summary>
     /// <param name="message">The message.</param>
     private void DispatchRun(WireReader message)
@@ -281,6 +295,12 @@ internal sealed class PeerSession(
         var log = task?.Log ?? node.Scheduler.Find(id)?.Log;
         switch (reader.Kind)
         {
+            case MessageKind.PauseRun or MessageKind.ResumeRun:
+                {
+                    DispatchPause(id);
+                    break;
+                }
+
             case MessageKind.CancelRun:
                 {
                     task?.Stop(Orchestration.TaskEnd.Cancelled);
@@ -307,7 +327,7 @@ internal sealed class PeerSession(
                     var answer = WireCodec.ReadAnswer(ref message);
                     if (number == 0)
                     {
-                        node.Orchestrator.Tell(id, answer.GetText(0));
+                        node.Orchestrator.Tell(id, answer.GetText(0), WireCodec.ReadSteeringFiles(ref message));
                         break;
                     }
 

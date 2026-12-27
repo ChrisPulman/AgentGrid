@@ -145,6 +145,7 @@
   </Style>
   <Style Selector="Button.icon.primary">
     <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Padding" Value="0" />
   </Style>
   <Style Selector="ToggleButton.icon:checked /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />

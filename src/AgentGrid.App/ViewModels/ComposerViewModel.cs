@@ -77,6 +77,14 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Dispose() => Clear();
 
+    /// <summary>Returns the prompt or a request to inspect files sent on their own.</summary>
+    /// <returns>The instruction to send.</returns>
+    internal string GetPrompt()
+    {
+        var text = Prompt.Trim();
+        return text.Length == 0 && HasAttachments ? "Review the attached files and describe what you find." : text;
+    }
+
     /// <summary>Adds a file.</summary>
     /// <param name="path">The file.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

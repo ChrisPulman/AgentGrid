@@ -101,10 +101,16 @@ internal sealed class SubTaskBoard(
         using var timer = new PeriodicTimer(Interval);
         while (true)
         {
+            if (state.IsPaused)
+            {
+                await HoldAsync(null, cancellationToken).ConfigureAwait(false);
+                shown = -1;
+            }
+
             Check();
             Assign();
             var open = CountOpen();
-            if (open == 0 || state.Messages.Waiting.Length > 0)
+            if (ShouldReturn(open))
             {
                 return;
             }
@@ -119,6 +125,27 @@ internal sealed class SubTaskBoard(
             }
 
             _ = await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Watches for a pause while the orchestrator is running or waiting for an answer.</summary>
+    /// <param name="work">The current turn or question.</param>
+    /// <param name="leader">The active leader turn, if any.</param>
+    /// <param name="cancellationToken">Stops the whole task.</param>
+    /// <returns>A task that ends when the work is ready and the user allows it to continue.</returns>
+    internal async Task WaitForWorkAsync(Task work, RemoteRun? leader, CancellationToken cancellationToken)
+    {
+        while (!work.IsCompleted || state.IsPaused)
+        {
+            var pause = state.Pause.Requested;
+            if (pause.IsCompleted)
+            {
+                await HoldAsync(leader, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                _ = await Task.WhenAny(work, pause).WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -194,6 +221,69 @@ internal sealed class SubTaskBoard(
         }
 
         return count;
+    }
+
+    /// <summary>Checks if the leader needs to process results or new instructions.</summary>
+    /// <param name="open">The number of unfinished workers.</param>
+    /// <returns>Whether the wait can end.</returns>
+    private bool ShouldReturn(int open) => open == 0 || state.Messages.Waiting.Length > 0;
+
+    /// <summary>Checkpoints the hold and waits for every agent before exposing Resume to the master.</summary>
+    /// <param name="leader">The leader's current turn, if any.</param>
+    /// <param name="cancellationToken">Stops the task even when suspended.</param>
+    /// <returns>The hold, including the wait for the user.</returns>
+    private async Task HoldAsync(RemoteRun? leader, CancellationToken cancellationToken)
+    {
+        var resume = state.Pause.Resumed;
+        save();
+        log.SetPhase(0, new(RunPhase.Pausing, RunFailure.None, "Waiting for all working nodes to pause."));
+        while (!resume.IsCompleted && !SignalNodes(leader, paused: true))
+        {
+            await Task.Delay(Interval, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (leader is { Session.Length: > 0 })
+        {
+            state.Session = leader.Session;
+        }
+
+        if (!resume.IsCompleted)
+        {
+            save();
+            log.SetPhase(0, new(RunPhase.Paused, RunFailure.None, "Paused by the user."));
+            await resume.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        save();
+        log.SetPhase(0, new(RunPhase.Running, RunFailure.None, "Resuming work."));
+        _ = SignalNodes(leader, paused: false);
+    }
+
+    /// <summary>Sends control messages to all active nodes, including workers still busy during a steering turn.</summary>
+    /// <param name="leader">The leader's current turn, if any.</param>
+    /// <param name="paused">Whether to pause or resume.</param>
+    /// <returns>Whether every active run has acknowledged the hold.</returns>
+    private bool SignalNodes(RemoteRun? leader, bool paused)
+    {
+        var ready = true;
+        foreach (var job in _active.Values)
+        {
+            ready &= job.SetPaused(paused);
+        }
+
+        if (leader is null || leader.Completion.IsCompleted)
+        {
+            return ready;
+        }
+
+        var host = hosts.Find(state.Leader.HostId)!;
+        if (!paused || (host.IsOnline && leader.Phase is not (RunPhase.Paused or RunPhase.Pausing)))
+        {
+            host.SetPaused(leader.Request.RunId, paused);
+        }
+
+        return ready && leader.Phase == RunPhase.Paused;
     }
 
     /// <summary>Finds the host whose full disk keeps all work from going on.</summary>
@@ -284,6 +374,11 @@ internal sealed class SubTaskBoard(
             if (job.Completion.IsCompletedSuccessfully)
             {
                 Close(task, job, job.Completion.Result);
+            }
+            else if (job.Run is { Phase: RunPhase.Paused } && !state.IsPaused)
+            {
+                // A reattached worker may have missed the original resume message.
+                _ = job.SetPaused(false);
             }
             else if (job.Run is { Phase.IsFinished: false } run && FindDelay(run) is { } delay)
             {

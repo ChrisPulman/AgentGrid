@@ -27,7 +27,7 @@ You need one computer and a [supported coding agent](https://github.com/ChrisPul
 1. **[Download the latest release](https://github.com/ChrisPulman/AgentGrid/releases/latest)** for [Windows](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#windows) or [Linux](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#linux) on x64 or ARM64, or [macOS on Apple silicon](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#macos).
 2. **Open AgentGrid** and go to **Settings → This computer**. Enable your agent or choose **Install agents…**. Sign in to the agent in a terminal as the same user who runs AgentGrid.
 3. **Choose a leader.** In **Settings → Nodes**, set the agent’s access to `ReadOnly` for this walkthrough. In **Settings → Orchestrators**, add that agent as the first entry.
-4. **Open a project folder**, paste the prompt below and press **Ctrl+Enter** or choose **Send**.
+4. **Open a project folder**, paste the prompt below and press **Enter** or choose **Start**. Use **Shift+Enter** for a new line.
 
 > Where does this project start? Trace one request or user action through the code. Show me the files I should read first and explain how they fit together. Leave the files unchanged.
 
@@ -40,7 +40,7 @@ The [AgentGrid wiki](https://github.com/ChrisPulman/AgentGrid/wiki) has step-by-
 | I want to… | Open the guide |
 | --- | --- |
 | Choose a model, set limits or add a second account | [Settings](https://github.com/ChrisPulman/AgentGrid/wiki/Settings) · [Agents](https://github.com/ChrisPulman/AgentGrid/wiki/Agents) · [Usage and capacity](https://github.com/ChrisPulman/AgentGrid/wiki/Capacity) |
-| Attach files, choose skills, steer work or queue a follow-up | [Tasks and prompts](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks) |
+| Attach files, choose skills, steer work or queue a follow-up | [Tasks and prompts](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks) · [Task controls and history](docs/task-controls.md) |
 | Review changes, resolve conflicts or open a pull request | [Projects and Git](https://github.com/ChrisPulman/AgentGrid/wiki/Projects) |
 | Share work over a local network, Tailscale or the cloud | [Connect computers](https://github.com/ChrisPulman/AgentGrid/wiki/Connecting-computers) · [Cloud agents](https://github.com/ChrisPulman/AgentGrid/wiki/Cloud-agents) |
 | Run a recurring review while I’m away | [Goals and schedules](https://github.com/ChrisPulman/AgentGrid/wiki/Automation) · [Background services](https://github.com/ChrisPulman/AgentGrid/wiki/Services) |

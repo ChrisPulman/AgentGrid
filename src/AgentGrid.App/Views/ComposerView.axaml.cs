@@ -83,18 +83,36 @@ internal sealed partial class ComposerView : UserControl
         args.Handled = true;
     }
 
-    /// <summary>Sends the prompt with Ctrl+Enter, or puts it in the queue with Ctrl+Shift+Enter.</summary>
+    /// <summary>Sends with Enter, leaves Shift+Enter for a new line, and preserves explicit command shortcuts.</summary>
     /// <param name="sender">The text box.</param>
     /// <param name="args">The key.</param>
     private void OnPromptKeyDown(object? sender, KeyEventArgs args)
     {
-        if (args.Key != Key.Enter || (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
+        if (args.Key != Key.Enter || (args.KeyModifiers & KeyModifiers.Alt) != 0)
+        {
+            return;
+        }
+
+        var command = (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        var shift = (args.KeyModifiers & KeyModifiers.Shift) != 0;
+        if (shift && !command)
         {
             return;
         }
 
         args.Handled = true;
-        _ = (args.KeyModifiers & KeyModifiers.Shift) == 0 ? (DataContext as MainViewModel)?.SendAsync() : (DataContext as MainViewModel)?.QueueAsync();
+        if (DataContext is not MainViewModel main)
+        {
+            return;
+        }
+
+        if (!command)
+        {
+            _ = main.SubmitAsync();
+            return;
+        }
+
+        _ = shift ? main.QueueAsync() : main.SendAsync();
     }
 
     /// <summary>Replaces the text box's own paste, which knows only text.</summary>

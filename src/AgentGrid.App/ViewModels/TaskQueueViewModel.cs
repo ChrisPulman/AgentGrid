@@ -39,11 +39,19 @@ internal sealed class TaskQueueViewModel(ThreadViewModel thread, IQueueOwner own
         _ => "Starts as soon as an orchestrator is ready",
     };
 
+    /// <summary>Gets or sets whether the user released a queue held after a failure.</summary>
+    internal bool IsReleased
+    {
+        get => _isReleased;
+        set => _isReleased = value;
+    }
+
     /// <summary>Starts the next task although the last one was not completed.</summary>
     internal void Release()
     {
         _isReleased = true;
         Show();
+        owner.SaveQueues();
         owner.Advance(thread);
     }
 

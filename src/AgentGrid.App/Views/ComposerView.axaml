@@ -19,8 +19,11 @@
               <DataTemplate x:DataType="vm:QueuedTaskViewModel">
                 <DockPanel Margin="0,2">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" Margin="10,0,0,0">
-                    <Button Classes="small" Content="Steer" Command="{Binding Steer}" IsVisible="{Binding CanSteer}" ToolTip.Tip="Give this to the running task now"
-                            IsEnabled="{Binding $parent[ItemsControl].((vm:TaskQueueViewModel)DataContext).IsRunning, FallbackValue=False}" />
+                    <Button Classes="icon" Command="{Binding Steer}" IsVisible="{Binding CanSteer}" AutomationProperties.Name="Steer queued task"
+                            ToolTip.Tip="Give this to the running task now"
+                            IsEnabled="{Binding $parent[ItemsControl].((vm:TaskQueueViewModel)DataContext).IsRunning, FallbackValue=False}">
+                      <PathIcon Data="{StaticResource SteerActionIcon}" />
+                    </Button>
                     <Button Classes="small" Content="Edit" Command="{Binding Edit}" IsVisible="{Binding CanSteer}" ToolTip.Tip="Put this back into the box" />
                     <Button Classes="small" Content="Up" Command="{Binding MoveUp}" ToolTip.Tip="Do this earlier" />
                     <Button Classes="close" Content="✕" Command="{Binding Remove}" AutomationProperties.Name="Remove from the queue" />
@@ -34,17 +37,36 @@
         </ScrollViewer>
       </StackPanel>
     </Border>
+    <TextBlock Classes="quiet" Text="Pausing…" IsVisible="{Binding Selected.IsPausing, FallbackValue=False}" AutomationProperties.LiveSetting="Polite" />
     <Border Name="Box" Classes="box" Padding="6">
       <DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="2,2,2,2">
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
-            <Button Content="Stop" Command="{Binding Stop}" IsVisible="{Binding Selected.IsActive, FallbackValue=False}" ToolTip.Tip="Stop this task" />
-            <Button Content="Queue" Command="{Binding QueueAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding Selected.IsActive, FallbackValue=False}"
-                    ToolTip.Tip="Ctrl+Shift+Enter. Start this as the next task when the running one is done." />
-            <Button Classes="primary" Content="Steer" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding Selected.IsActive, FallbackValue=False}"
-                    ToolTip.Tip="Ctrl+Enter. Change the running task: the orchestrator stops what it does right now, reads this and goes on." />
-            <Button Classes="primary" Content="Send" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding !Selected.IsActive, FallbackValue=True}"
-                    ToolTip.Tip="Ctrl+Enter" />
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding Selected.IsActive, FallbackValue=False}">
+              <Button Classes="icon" Command="{Binding Stop}" AutomationProperties.Name="Stop" ToolTip.Tip="Stop this task">
+                <PathIcon Data="{StaticResource StopActionIcon}" />
+              </Button>
+              <Button Classes="icon" Command="{Binding Pause}" IsEnabled="{Binding Selected.CanPause, FallbackValue=False}"
+                      IsVisible="{Binding !Selected.CanResume, FallbackValue=True}" AutomationProperties.Name="Pause" ToolTip.Tip="Pause this task">
+                <PathIcon Data="{StaticResource PauseActionIcon}" />
+              </Button>
+              <Button Classes="icon" Command="{Binding Resume}" IsVisible="{Binding Selected.CanResume, FallbackValue=False}"
+                      IsEnabled="{Binding Selected.CanResume, FallbackValue=False}" AutomationProperties.Name="Resume" ToolTip.Tip="Resume this task">
+                <PathIcon Data="{StaticResource StartActionIcon}" />
+              </Button>
+              <Button Classes="icon" Classes.primary="{Binding QueuesByDefault}" Command="{Binding QueueAsync}" IsEnabled="{Binding !IsSending}"
+                      AutomationProperties.Name="Queue" ToolTip.Tip="Ctrl+Shift+Enter. Start this as the next task when the running one is done.">
+                <PathIcon Data="{StaticResource QueueActionIcon}" />
+              </Button>
+              <Button Classes="icon" Classes.primary="{Binding !QueuesByDefault}" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}"
+                      AutomationProperties.Name="Steer" ToolTip.Tip="Ctrl+Enter. Give this to the running task now.">
+                <PathIcon Data="{StaticResource SteerActionIcon}" />
+              </Button>
+            </StackPanel>
+            <Button Classes="icon primary" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding !Selected.IsActive, FallbackValue=True}"
+                    AutomationProperties.Name="Start" ToolTip.Tip="Start task (Enter)">
+              <PathIcon Data="{StaticResource StartActionIcon}" />
+            </Button>
           </StackPanel>
           <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="2" Margin="0,0,10,0">
             <Button Classes="plain" Content="Attach" Name="AttachButton" ToolTip.Tip="You can also paste or drop files and images" />
@@ -77,6 +99,8 @@
           </StackPanel>
           <TextBlock Classes="quiet" Text="{Binding Team}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" ToolTip.Tip="{Binding Team}" />
         </DockPanel>
+
+        <TextBlock DockPanel.Dock="Bottom" Classes="quiet" Text="Enter to send · Shift+Enter for a new line" Margin="4,0,0,4" />
 
         <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Composer.PickedTools}" IsVisible="{Binding Composer.HasTools}" Margin="4,0">
           <ItemsControl.ItemsPanel>

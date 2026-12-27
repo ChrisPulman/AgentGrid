@@ -19,4 +19,9 @@
   <StreamGeometry x:Key="AskIcon">M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM11 6h2v7.5h-2zM11 15.5h2v2.2h-2z</StreamGeometry>
   <StreamGeometry x:Key="FailedIcon">M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM8.5 7l3.5 3.5L15.500 7L17 8.500L13.500 12L17 15.500L15.500 17L12 13.500L8.500 17L7 15.500L10.500 12L7 8.500z</StreamGeometry>
   <StreamGeometry x:Key="StoppedIcon">M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM8.500 8.500h7v7h-7z</StreamGeometry>
+  <StreamGeometry x:Key="StartActionIcon">M6 3l14 9L6 21z</StreamGeometry>
+  <StreamGeometry x:Key="StopActionIcon">M5 5h14v14H5z</StreamGeometry>
+  <StreamGeometry x:Key="PauseActionIcon">M5 4h5v16H5zM14 4h5v16h-5z</StreamGeometry>
+  <StreamGeometry x:Key="QueueActionIcon">M3 4h13v2H3zM3 9h13v2H3zM3 14h8v2H3zM16 13l5 4l-5 4v-3h-3v-2h3z</StreamGeometry>
+  <StreamGeometry x:Key="SteerActionIcon">M3 5h7v2H3zM9 6c0 5 2 7 7 7h2v-3l5 4l-5 4v-3h-2C9 15 7 12 7 6zM3 17h6v2H3z</StreamGeometry>
 </ResourceDictionary>

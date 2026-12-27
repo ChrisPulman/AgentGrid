@@ -97,6 +97,12 @@ internal enum MessageKind
     /// <summary>Gives an orchestrator what comes after a task.</summary>
     SetQueue = 33,
 
+    /// <summary>Hold a task or one of its agent runs at the user's request.</summary>
+    PauseRun = 34,
+
+    /// <summary>Continue a previously paused task or agent run.</summary>
+    ResumeRun = 35,
+
     /// <summary>Node to master: a run moved to another phase.</summary>
     RunPhase = 40,
 

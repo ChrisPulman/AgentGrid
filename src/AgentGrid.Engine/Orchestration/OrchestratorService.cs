@@ -204,13 +204,28 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <summary>Passes a message of the user to a task that works. The orchestrator reads it before its next turn.</summary>
     /// <param name="taskId">The task.</param>
     /// <param name="text">The message.</param>
-    internal void Tell(Guid taskId, string text)
+    /// <param name="files">The files already uploaded to this host.</param>
+    internal void Tell(Guid taskId, string text, Attachment[]? files = null)
     {
         // The master keeps the text until it sees it among the events of the task.
-        if (text.Length > 0 && Find(taskId) is { IsDone: false } task && task.State.Messages.Add(text))
+        if ((text.Length == 0 && files is not { Length: > 0 }) || Find(taskId) is not { IsDone: false } task)
         {
-            task.Log.Activity(0, new(RunActivity.UserMessage, text));
+            return;
         }
+
+        if (files is { Length: > 0 })
+        {
+            task.State.AddSteeringFiles(files);
+        }
+
+        text = text.Length > 0 ? text : "Read the attached files.";
+        if (!task.State.Messages.Add(text))
+        {
+            return;
+        }
+
+        Save(task);
+        task.Log.Activity(0, new(RunActivity.UserMessage, text));
     }
 
     /// <summary>Takes what the user wants done after a task. When the task is done already, the first one starts now.</summary>

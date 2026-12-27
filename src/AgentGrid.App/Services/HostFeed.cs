@@ -19,7 +19,7 @@ internal sealed class HostFeed(Guid hostId, Inbox inbox) : IRunObserver
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void OnRuns(RunSummary[] runs) => inbox.Add(new(hostId, FeedKind.Runs, default, 0, null, runs));
+    public void OnRuns(RunSummary[] runs) => Add(new(hostId, FeedKind.Runs, default, 0, null, runs));
 
     /// <inheritdoc/>
     public bool Accept(Guid runId, uint sequence)
@@ -35,40 +35,40 @@ internal sealed class HostFeed(Guid hostId, Inbox inbox) : IRunObserver
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void OnLane(LaneKey lane, LaneInfo info) => inbox.Add(new(hostId, FeedKind.Lane, lane, 0, null, info));
+    public void OnLane(LaneKey lane, LaneInfo info) => Add(new(hostId, FeedKind.Lane, lane, 0, null, info));
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void OnPhase(LaneKey lane, PhaseChange change) => inbox.Add(new(hostId, FeedKind.Phase, lane, 0, null, change));
+    public void OnPhase(LaneKey lane, PhaseChange change) => Add(new(hostId, FeedKind.Phase, lane, 0, null, change));
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void OnText(LaneKey lane, OutputChannel channel, ReadOnlySpan<byte> utf8) =>
-        inbox.AddText(hostId, channel == OutputChannel.Answer ? FeedKind.Answer : FeedKind.Reasoning, lane, utf8);
+        inbox.AddText(hostId, channel == OutputChannel.Answer ? FeedKind.Answer : FeedKind.Reasoning, lane, utf8, GetLast(lane.RunId));
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void OnActivity(LaneKey lane, RunActivity activity) => inbox.Add(new(hostId, FeedKind.Activity, lane, 0, null, activity));
+    public void OnActivity(LaneKey lane, RunActivity activity) => Add(new(hostId, FeedKind.Activity, lane, 0, null, activity));
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void OnApproval(LaneKey lane, int approvalId, RunQuestion question) => inbox.Add(new(hostId, FeedKind.Approval, lane, approvalId, null, question));
+    public void OnApproval(LaneKey lane, int approvalId, RunQuestion question) => Add(new(hostId, FeedKind.Approval, lane, approvalId, null, question));
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void OnApprovalResolved(LaneKey lane, int approvalId, RunAnswer answer) => inbox.Add(new(hostId, FeedKind.Resolved, lane, approvalId, null, answer));
+    public void OnApprovalResolved(LaneKey lane, int approvalId, RunAnswer answer) => Add(new(hostId, FeedKind.Resolved, lane, approvalId, null, answer));
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void OnSession(LaneKey lane, string sessionId) => inbox.Add(new(hostId, FeedKind.Session, lane, 0, null, sessionId));
+    public void OnSession(LaneKey lane, string sessionId) => Add(new(hostId, FeedKind.Session, lane, 0, null, sessionId));
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void OnUsage(LaneKey lane, RunUsage usage) => inbox.Add(new(hostId, FeedKind.Usage, lane, 0, null, usage));
+    public void OnUsage(LaneKey lane, RunUsage usage) => Add(new(hostId, FeedKind.Usage, lane, 0, null, usage));
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void OnProgress(LaneKey lane, RunProgress progress) => inbox.Add(new(hostId, FeedKind.Progress, lane, 0, null, progress));
+    public void OnProgress(LaneKey lane, RunProgress progress) => Add(new(hostId, FeedKind.Progress, lane, 0, null, progress));
 
     /// <summary>Gets the last event of a task that was shown.</summary>
     /// <param name="taskId">The task.</param>
@@ -79,4 +79,9 @@ internal sealed class HostFeed(Guid hostId, Inbox inbox) : IRunObserver
     /// <summary>Forgets what was shown of a task.</summary>
     /// <param name="taskId">The task.</param>
     internal void Reset(Guid taskId) => _ = _sequences.TryRemove(taskId, out _);
+
+    /// <summary>Queues an event with its applied cursor.</summary>
+    /// <param name="item">The event.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void Add(in FeedEvent item) => inbox.Add(item with { Sequence = GetLast(item.Lane.RunId) });
 }

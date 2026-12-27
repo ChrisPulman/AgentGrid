@@ -39,8 +39,11 @@ internal sealed class RemoteRun(
     /// <summary>The agent's text.</summary>
     private readonly FrameBuffer _text = new();
 
-    /// <summary>When the run was started or adopted.</summary>
-    private readonly long _startedAt = timeProvider.GetTimestamp();
+    /// <summary>When the run was started, resumed or adopted.</summary>
+    private long _startedAt = timeProvider.GetTimestamp();
+
+    /// <summary>The last phase reported by the node.</summary>
+    private volatile RunPhase _phase;
 
     /// <summary>When the host last reported about the run.</summary>
     private long _contactAt = timeProvider.GetTimestamp();
@@ -70,7 +73,7 @@ internal sealed class RemoteRun(
     public uint Sequence { get; private set; }
 
     /// <summary>Gets the phase.</summary>
-    public RunPhase Phase { get; private set; }
+    public RunPhase Phase => _phase;
 
     /// <summary>Gets how long the agent has been silent.</summary>
     public TimeSpan Silence { get; private set; }
@@ -85,7 +88,7 @@ internal sealed class RemoteRun(
     public Task<PhaseChange> Completion => _completion.Task;
 
     /// <summary>Gets how long the run has existed.</summary>
-    public TimeSpan Age => timeProvider.GetElapsedTime(_startedAt);
+    public TimeSpan Age => timeProvider.GetElapsedTime(Volatile.Read(ref _startedAt));
 
     /// <summary>Gets how long ago the host last reported about the run.</summary>
     public TimeSpan SinceContact => timeProvider.GetElapsedTime(Volatile.Read(ref _contactAt));
@@ -118,13 +121,31 @@ internal sealed class RemoteRun(
     /// <param name="change">The phase.</param>
     internal void OnPhase(PhaseChange change)
     {
-        Phase = change.Phase;
+        if (Phase == RunPhase.Paused)
+        {
+            Volatile.Write(ref _startedAt, timeProvider.GetTimestamp());
+            Silence = TimeSpan.Zero;
+
+            // Keep partial output in the transcript but parse the resumed answer separately.
+            lock (_gate)
+            {
+                _segment = _text.Length;
+            }
+        }
+
         if (!change.Phase.IsFinished)
         {
-            log.SetPhase(lane, change);
+            // Only the coordinator can report that every lane has paused.
+            if (lane != 0 || change.Phase is not (RunPhase.Paused or RunPhase.Pausing))
+            {
+                log.SetPhase(lane, change);
+            }
+
+            _phase = change.Phase;
             return;
         }
 
+        _phase = change.Phase;
         foreach (var (_, question) in _questions)
         {
             // Nobody waits for these answers any more.

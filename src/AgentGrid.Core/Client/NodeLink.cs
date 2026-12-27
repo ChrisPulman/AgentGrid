@@ -198,6 +198,12 @@ internal sealed class NodeLink(
     /// <param name="runId">The run.</param>
     internal void CancelRun(Guid runId) => _ = _outbox.Send(MessageKind.CancelRun, runId, static (buffer, id) => buffer.WriteGuid(id), canWait: true);
 
+    /// <summary>Requests a pause or resume, including after a temporary loss of connection.</summary>
+    /// <param name="runId">The task or worker run.</param>
+    /// <param name="paused">Whether to hold work.</param>
+    internal void SetPaused(Guid runId, bool paused) =>
+        _ = _outbox.Send(paused ? MessageKind.PauseRun : MessageKind.ResumeRun, runId, static (buffer, id) => buffer.WriteGuid(id), canWait: true);
+
     /// <summary>Removes a finished run from the node.</summary>
     /// <param name="runId">The run.</param>
     internal void ForgetRun(Guid runId) => _ = _outbox.Send(MessageKind.ForgetRun, runId, static (buffer, id) => buffer.WriteGuid(id), canWait: true);
@@ -237,6 +243,23 @@ internal sealed class NodeLink(
     /// <param name="text">The message.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Tell(Guid taskId, string text) => ResolveApproval(taskId, 0, new(IsAllowed: true, [text]));
+
+    /// <summary>Sends a steering message with files already uploaded to the grid.</summary>
+    /// <param name="taskId">The task.</param>
+    /// <param name="text">The message.</param>
+    /// <param name="files">The files.</param>
+    internal void Tell(Guid taskId, string text, Attachment[] files) => _ = _outbox.Send(
+        MessageKind.ResolveApproval,
+        (taskId, text, files),
+        static (buffer, state) =>
+        {
+            buffer.WriteGuid(state.taskId);
+            buffer.WriteCount(0);
+            buffer.WriteBoolean(true);
+            WireCodec.WriteStrings(buffer, [state.text]);
+            WireCodec.WriteAttachments(buffer, state.files);
+        },
+        canWait: true);
 
     /// <summary>Changes the node's limits, which the node combines with its own.</summary>
     /// <param name="limits">The limits.</param>

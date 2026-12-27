@@ -158,9 +158,57 @@ internal sealed class RunScheduler(
             {
                 run.Log.SetPhase(0, new(RunPhase.Cancelled));
             }
+            else if (!_running.Contains(run) && !run.Log.Phase.IsFinished)
+            {
+                run.Stop(new(RunPhase.Cancelled));
+                run.Log.SetPhase(0, run.StopReason);
+            }
             else if (!run.Log.Phase.IsFinished)
             {
                 run.Stop(new(RunPhase.Cancelled));
+            }
+        }
+
+        Pump();
+    }
+
+    /// <summary>Suspends or resumes a run while retaining its identity and working files.</summary>
+    /// <param name="runId">The run.</param>
+    /// <param name="paused">Whether to suspend the run.</param>
+    internal void SetPaused(Guid runId, bool paused)
+    {
+        lock (_gate)
+        {
+            if (!_runs.TryGetValue(runId, out var run) || run.Log.Phase.IsFinished || run.IsStopped || run.PauseRequested == paused)
+            {
+                return;
+            }
+
+            run.PauseRequested = paused;
+            if (paused)
+            {
+                if (_running.Contains(run))
+                {
+                    run.Log.SetPhase(0, new(RunPhase.Pausing));
+                    run.Interrupt();
+                }
+                else
+                {
+                    _ = _waiting.Remove(run);
+                    run.Log.SetPhase(0, new(RunPhase.Paused));
+                }
+            }
+            else if (!_running.Contains(run))
+            {
+                if (run.DeferredCompletion is { } completion)
+                {
+                    run.Log.SetPhase(0, completion);
+                }
+                else
+                {
+                    run.Log.SetPhase(0, new(RunPhase.Queued));
+                    _ = _waiting.AddLast(run);
+                }
             }
         }
 
@@ -180,9 +228,18 @@ internal sealed class RunScheduler(
             }
 
             _waiting.Clear();
-            foreach (var run in _running)
+            foreach (var run in _runs.Values)
             {
+                if (run.Log.Phase.IsFinished)
+                {
+                    continue;
+                }
+
                 run.Stop(end);
+                if (!_running.Contains(run))
+                {
+                    run.Log.SetPhase(0, end);
+                }
             }
         }
     }
@@ -208,8 +265,8 @@ internal sealed class RunScheduler(
             {
                 var isBusy = run.Log.Phase switch
                 {
-                    >= RunPhase.Completed => _running.Contains(run) || run.Rest < CollectTime,
-                    RunPhase.Queued => run.IsOwn,
+                    RunPhase.Completed or RunPhase.Failed or RunPhase.Cancelled => _running.Contains(run) || run.Rest < CollectTime,
+                    RunPhase.Paused or RunPhase.Queued => run.IsOwn,
                     RunPhase.AwaitingApproval => run.Rest < AnswerTime,
                     _ => true,
                 };
@@ -496,7 +553,6 @@ internal sealed class RunScheduler(
             }
             finally
             {
-                run.Log.SetPhase(0, new(RunPhase.Failed, RunFailure.Agent, "The agent stopped unexpectedly."));
                 Finish(run);
             }
         });
@@ -510,6 +566,31 @@ internal sealed class RunScheduler(
         {
             _ = _running.Remove(run);
             run.End();
+            if (run.IsStopped)
+            {
+                run.Log.SetPhase(0, run.StopReason);
+            }
+            else if (!run.Log.Phase.IsFinished && (run.PauseRequested || run.WasInterrupted))
+            {
+                run.Log.SetPhase(0, new(RunPhase.Paused));
+                if (!run.PauseRequested)
+                {
+                    if (run.DeferredCompletion is { } completion)
+                    {
+                        run.Log.SetPhase(0, completion);
+                    }
+                    else
+                    {
+                        run.Log.SetPhase(0, new(RunPhase.Queued));
+                        _ = _waiting.AddLast(run);
+                    }
+                }
+            }
+            else
+            {
+                run.Log.SetPhase(0, new(RunPhase.Failed, RunFailure.Agent, "The agent stopped unexpectedly."));
+            }
+
             ForgetOldest();
         }
 
@@ -519,7 +600,12 @@ internal sealed class RunScheduler(
     /// <summary>Forgets the oldest finished runs when there are too many.</summary>
     private void ForgetOldest()
     {
-        var finished = _runs.Count - _waiting.Count - _running.Count;
+        var finished = 0;
+        foreach (var run in _runs.Values)
+        {
+            finished += run.Log.Phase.IsFinished ? 1 : 0;
+        }
+
         for (var index = 0; finished > MaxFinished && index < _runs.Count; index++)
         {
             var run = _runs.GetAt(index).Value;

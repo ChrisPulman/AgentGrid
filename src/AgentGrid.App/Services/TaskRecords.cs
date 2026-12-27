@@ -42,8 +42,16 @@ internal static class TaskRecords
     /// <param name="settings">What the master remembers.</param>
     /// <param name="taskIds">The tasks.</param>
     /// <returns>What to remember now.</returns>
-    internal static MasterSettings Delete(MasterSettings settings, IReadOnlyList<Guid> taskIds) =>
-        SetTitle(settings, taskIds, string.Empty) with { Deleted = Trim([.. settings.Deleted, .. taskIds]) };
+    internal static MasterSettings Delete(MasterSettings settings, IReadOnlyList<Guid> taskIds)
+    {
+        var deleted = new HashSet<Guid>(taskIds);
+        return SetTitle(settings, taskIds, string.Empty) with
+        {
+            Deleted = [.. new HashSet<Guid>([.. settings.Deleted, .. taskIds])],
+            Queue = Array.FindAll(settings.Queue, task => !deleted.Contains(task.TaskId)),
+            Conversations = Array.FindAll(settings.Conversations, conversation => !Array.Exists(conversation.Entries, entry => entry.Summary is { } run && deleted.Contains(run.RunId))),
+        };
+    }
 
     /// <summary>Drops the oldest entries when there are too many.</summary>
     /// <typeparam name="T">The kind of entry.</typeparam>

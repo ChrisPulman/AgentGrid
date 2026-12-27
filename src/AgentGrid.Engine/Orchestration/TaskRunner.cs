@@ -138,12 +138,14 @@ internal sealed class TaskRunner(
         while (true)
         {
             await board.RunAsync(cancellationToken).ConfigureAwait(false);
-            if (!await ReadUserAsync(cancellationToken).ConfigureAwait(false))
+            var reading = ReadUserAsync(cancellationToken);
+            await board.WaitForWorkAsync(reading, null, cancellationToken).ConfigureAwait(false);
+            if (!await reading.ConfigureAwait(false))
             {
                 return new(RunPhase.Completed);
             }
 
-            var (end, answer) = await RunTurnAsync(cancellationToken).ConfigureAwait(false);
+            var (end, answer) = await RunTurnAsync(board, cancellationToken).ConfigureAwait(false);
             if (end.Phase == RunPhase.Completed)
             {
                 _isRetry = false;
@@ -238,9 +240,10 @@ internal sealed class TaskRunner(
     }
 
     /// <summary>Runs one turn of the leader.</summary>
+    /// <param name="board">Coordinates the leader and active workers.</param>
     /// <param name="cancellationToken">Stops the turn.</param>
     /// <returns>How the turn ended and what the leader said.</returns>
-    private async Task<(PhaseChange End, string Answer)> RunTurnAsync(CancellationToken cancellationToken)
+    private async Task<(PhaseChange End, string Answer)> RunTurnAsync(SubTaskBoard board, CancellationToken cancellationToken)
     {
         var leader = state.Leader;
         var host = hosts.Find(leader.HostId)!;
@@ -267,7 +270,12 @@ internal sealed class TaskRunner(
             _writer.WriteTurn(),
             state.Session,
             state.Request.TaskId,
-            state.Epoch) { Attachments = state.IsBriefed ? [] : state.Request.Attachments, MasterHostId = state.Request.MasterHostId, IsUltracode = leader.IsUltracode };
+            state.Epoch)
+        {
+            Attachments = [.. state.IsBriefed ? [] : state.Request.Attachments, .. state.SteeringAttachments],
+            MasterHostId = state.Request.MasterHostId,
+            IsUltracode = leader.IsUltracode,
+        };
         using var run = new RemoteRun(request, log, 0, timeProvider) { Before = state.Totals, PartWritten = part => _questions.Add(WrittenQuestions.Read(part)) };
         if (!host.Start(run))
         {
@@ -276,7 +284,7 @@ internal sealed class TaskRunner(
 
         try
         {
-            var end = await WaitAsync(run, host, cancellationToken).ConfigureAwait(false);
+            var end = await WaitAsync(run, host, board, cancellationToken).ConfigureAwait(false);
             host.Forget(request.RunId);
             state.Totals = new(Math.Max(state.Totals.Seconds, run.Totals.Seconds), run.Totals.Usage == default ? state.Totals.Usage : run.Totals.Usage);
             state.Session = run.Session.Length > 0 ? run.Session : state.Session;
@@ -297,11 +305,12 @@ internal sealed class TaskRunner(
     /// <summary>Waits for the end of a turn. A message of the user ends it early, because it can change what the leader does right now.</summary>
     /// <param name="run">The turn.</param>
     /// <param name="host">The leader's host.</param>
+    /// <param name="board">Coordinates the leader and active workers.</param>
     /// <param name="cancellationToken">Stops the wait.</param>
     /// <returns>How the turn ended.</returns>
-    private async Task<PhaseChange> WaitAsync(RemoteRun run, PeerHost host, CancellationToken cancellationToken)
+    private async Task<PhaseChange> WaitAsync(RemoteRun run, PeerHost host, SubTaskBoard board, CancellationToken cancellationToken)
     {
-        _ = await Task.WhenAny(run.Completion, state.Messages.Arrival).WaitAsync(cancellationToken).ConfigureAwait(false);
+        await board.WaitForWorkAsync(Task.WhenAny(run.Completion, state.Messages.Arrival), run, cancellationToken).ConfigureAwait(false);
         if (!run.Completion.IsCompleted)
         {
             log.SetPhase(0, new(RunPhase.Running, RunFailure.None, "Takes your message."));

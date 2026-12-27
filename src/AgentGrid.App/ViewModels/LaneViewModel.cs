@@ -57,8 +57,8 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     public LaneGroup Group => Phase switch
     {
         RunPhase.AwaitingApproval => LaneGroup.Asking,
-        RunPhase.Starting or RunPhase.Running => LaneGroup.Working,
-        RunPhase.Queued => LaneGroup.Waiting,
+        RunPhase.Starting or RunPhase.Running or RunPhase.Pausing => LaneGroup.Working,
+        RunPhase.Queued or RunPhase.Paused => LaneGroup.Waiting,
         _ => LaneGroup.Finished,
     };
 
@@ -66,7 +66,7 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     public ObservableCollection<TranscriptItem> Items => _transcript.Items;
 
     /// <summary>Gets the phase.</summary>
-    public RunPhase Phase { get; private set; }
+    public RunPhase Phase { get; private set => Set(ref field, value); }
 
     /// <summary>Gets a value indicating whether the work is held back until a computer has disk space again.</summary>
     public bool IsPaused { get; private set; }
@@ -92,11 +92,15 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
 
     /// <summary>Shows a request.</summary>
     /// <param name="lane">The part of the task that answers it.</param>
-    /// <param name="prompt">The request.</param>
-    internal void Begin(LaneKey lane, string prompt)
+    /// <param name="prompt">The request, or null when reconnecting to a retained request.</param>
+    internal void Begin(LaneKey lane, string? prompt)
     {
         Key = lane;
-        _transcript.Add(ItemKind.Prompt, prompt);
+        if (prompt is not null)
+        {
+            _transcript.Add(ItemKind.Prompt, prompt);
+        }
+
         SetPhase(new(RunPhase.Queued));
     }
 
@@ -266,6 +270,8 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
             RunPhase.Starting => ("Starting", Tone.Busy),
             RunPhase.Running => ("Working", Tone.Busy),
             RunPhase.AwaitingApproval => ("Needs you", Tone.Warning),
+            RunPhase.Pausing => ("Pausing", Tone.Warning),
+            RunPhase.Paused => ("Paused", Tone.Warning),
             RunPhase.Completed => ("Done", Tone.Good),
             RunPhase.Failed => (Describe(change.Failure), Tone.Bad),
             _ => ("Stopped", Tone.Idle),

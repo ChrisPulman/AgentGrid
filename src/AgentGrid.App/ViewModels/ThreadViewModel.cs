@@ -37,6 +37,9 @@ internal sealed class ThreadViewModel : ViewModel
     /// <summary>The queued and scheduled tasks that this conversation has carried out.</summary>
     private readonly HashSet<Guid> _orders = [];
 
+    /// <summary>The durable display operations.</summary>
+    private readonly List<SavedConversationEntry> _entries = [];
+
     /// <summary>Initializes a new instance of the <see cref="ThreadViewModel"/> class.</summary>
     /// <param name="summary">The first task.</param>
     /// <param name="hostId">The host that leads it.</param>
@@ -98,14 +101,23 @@ internal sealed class ThreadViewModel : ViewModel
         }
     }
 
-    /// <summary>Gets the color of its state. A question of any agent comes before everything else.</summary>
-    public Tone Tone => Approvals.Count > 0 ? Tone.Warning : Main.Tone;
+    /// <summary>Gets the color of its state. A pause takes precedence over an open question.</summary>
+    public Tone Tone => Approvals.Count > 0 && !IsPausing && !CanResume ? Tone.Warning : Main.Tone;
 
     /// <summary>Gets its state in words.</summary>
-    public string StateText => Approvals.Count > 0 ? "Needs you" : Main.PhaseText;
+    public string StateText => Approvals.Count > 0 && !IsPausing && !CanResume ? "Needs you" : Main.PhaseText;
 
     /// <summary>Gets a value indicating whether the grid works on it.</summary>
     public bool IsActive => !Main.Phase.IsFinished;
+
+    /// <summary>Gets a value indicating whether the task can be paused.</summary>
+    public bool CanPause => IsActive && Main.Phase is not (RunPhase.Pausing or RunPhase.Paused);
+
+    /// <summary>Gets a value indicating whether the task can be resumed.</summary>
+    public bool CanResume => Main.Phase == RunPhase.Paused;
+
+    /// <summary>Gets a value indicating whether the task is waiting to pause.</summary>
+    public bool IsPausing => Main.Phase == RunPhase.Pausing;
 
     /// <summary>Gets a value indicating whether there are sub-tasks.</summary>
     public bool HasSubTasks => Lanes.Count > 1;
@@ -143,25 +155,98 @@ internal sealed class ThreadViewModel : ViewModel
     /// <summary>Gets or sets a value indicating whether the task had ended before this program saw it.</summary>
     public bool IsHistory { get; set; }
 
+    /// <summary>Gets or sets whether the first reconnect must replay the current request.</summary>
+    internal bool NeedsReplay { get; set; }
+
     /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
     /// <returns>The words to read.</returns>
     public override string ToString() => $"{Title}, {StateText}";
+
+    /// <summary>Restores operations without contacting any host.</summary>
+    /// <param name="saved">The retained conversation.</param>
+    /// <param name="answer">Sends answers.</param>
+    /// <param name="owner">Owns the queue.</param>
+    /// <returns>The restored conversation, or null when it has no request.</returns>
+    internal static ThreadViewModel? Restore(SavedConversation saved, Action<ThreadViewModel, ApprovalViewModel> answer, IQueueOwner owner)
+    {
+        ThreadViewModel? thread = null;
+        foreach (var entry in saved.Entries)
+        {
+            if (entry.Summary is { } summary)
+            {
+                if (thread is null)
+                {
+                    thread = new(summary, entry.HostId, answer, owner);
+                }
+                else if (entry.Restarts)
+                {
+                    thread.Restart(summary, entry.HostId);
+                }
+                else
+                {
+                    thread.Begin(summary, entry.HostId);
+                }
+            }
+            else
+            {
+                thread?.Apply(entry.CreateEvent());
+            }
+        }
+
+        if (thread is not null)
+        {
+            thread.IsHistory = saved.IsHistory;
+            thread.LogId = saved.LogId;
+            thread.Queue.IsReleased = saved.QueueReleased;
+            thread.Rename(saved.Name);
+            thread.Leader = saved.Leader;
+            thread.NeedsReplay = true;
+        }
+
+        return thread;
+    }
+
+    /// <summary>Captures the conversation independently of mutable inbox buffers.</summary>
+    /// <returns>The retained conversation.</returns>
+    internal SavedConversation Capture() => new([.. _entries], IsHistory, LogId, Queue.IsReleased, Name, Leader);
+
+    /// <summary>Finds the cursor represented by retained events for the current host log.</summary>
+    /// <returns>The applied cursor.</returns>
+    internal uint GetLastSequence()
+    {
+        for (var index = _entries.Count - 1; index >= 0; index--)
+        {
+            var entry = _entries[index];
+            if (entry.Summary is { } summary && summary.RunId == TaskId)
+            {
+                return 0;
+            }
+
+            if (entry.Lane.RunId == TaskId && entry.Sequence != 0)
+            {
+                return entry.Sequence;
+            }
+        }
+
+        return 0;
+    }
 
     /// <summary>Starts a task in this conversation.</summary>
     /// <param name="summary">The task.</param>
     /// <param name="hostId">The host that leads it.</param>
     internal void Begin(RunSummary summary, Guid hostId)
     {
+        _entries.Add(new() { Summary = summary, HostId = hostId });
         (TaskId, HostId, Epoch, Prompt) = (summary.RunId, hostId, summary.Epoch, summary.Prompt);
         (LogId, IsConfirmed) = (Guid.Empty, false);
-        _ = _taskIds.Remove(TaskId);
+        var retained = _taskIds.Remove(TaskId);
         _taskIds.Add(TaskId);
         _ = _orders.Add(summary.OrderId);
         ShowProject(summary);
         ShowLeader(summary);
         var key = new LaneKey(summary.RunId, 0);
         _lanes[key] = Main;
-        Main.Begin(key, summary.Prompt);
+        Main.Begin(key, retained ? null : summary.Prompt);
         SelectedLane = Main;
         Raise(nameof(IsActive));
         Queue.Show();
@@ -218,13 +303,14 @@ internal sealed class ThreadViewModel : ViewModel
     /// <param name="hostId">The host.</param>
     /// <returns>Whether what is shown must be replaced.</returns>
     internal bool MustRestart(RunSummary summary, Guid hostId) => TaskId == summary.RunId
-        && (HostId == hostId ? IsActive && LogId != Guid.Empty && LogId != summary.LogId : summary.Epoch > Epoch);
+        && (HostId == hostId ? LogId != Guid.Empty && LogId != summary.LogId : summary.Epoch > Epoch);
 
     /// <summary>Takes over what a host says about the task. A host that was updated since can tell the project of an older task.</summary>
     /// <param name="summary">What the host says about the task.</param>
     /// <returns>Whether the project was not known before.</returns>
     internal bool Learn(RunSummary summary)
     {
+        RememberSummary(summary);
         ShowLeader(summary);
         if (IsProjectKnown)
         {
@@ -241,24 +327,13 @@ internal sealed class ThreadViewModel : ViewModel
     internal void Restart(RunSummary summary, Guid hostId)
     {
         ClearApprovals();
-        Main.Rewind();
         SelectedLane = Main;
-        for (var index = Lanes.Count - 1; index > 0; index--)
-        {
-            // The sub-tasks of earlier requests stay.
-            if (Lanes[index].Key.RunId != summary.RunId)
-            {
-                continue;
-            }
-
-            _ = _lanes.Remove(Lanes[index].Key);
-            Lanes.RemoveAt(index);
-        }
 
         Session = string.Empty;
         Leader = null;
         Raise(nameof(HasSubTasks));
         Begin(summary, hostId);
+        _entries[^1] = _entries[^1] with { Restarts = true };
     }
 
     /// <summary>Tells the views that the task may have ended.</summary>
@@ -273,6 +348,13 @@ internal sealed class ThreadViewModel : ViewModel
     /// <param name="item">The event.</param>
     internal void Apply(in FeedEvent item)
     {
+        if (item.Kind is FeedKind.Progress or FeedKind.Usage)
+        {
+            var (kind, key) = (item.Kind, item.Lane);
+            _ = _entries.RemoveAll(entry => entry.Summary is null && entry.Kind == kind && entry.Lane == key);
+        }
+
+        _entries.Add(SavedConversationEntry.From(item));
         IsConfirmed = true;
         if (item is { Kind: FeedKind.Lane, Value: LaneInfo info })
         {
@@ -296,12 +378,35 @@ internal sealed class ThreadViewModel : ViewModel
         return line.Length > TitleLength ? $"{line[..TitleLength]}…" : line.ToString();
     }
 
+    /// <summary>Retains metadata learned after the original local request.</summary>
+    /// <param name="summary">The host's current description.</param>
+    private void RememberSummary(RunSummary summary)
+    {
+        for (var index = _entries.Count - 1; index >= 0; index--)
+        {
+            if (_entries[index].Summary is not { } known || known.RunId != summary.RunId)
+            {
+                continue;
+            }
+
+            _entries[index] = _entries[index] with { Summary = summary };
+            return;
+        }
+    }
+
     /// <summary>Shows what has changed at the orchestrator.</summary>
     /// <param name="sender">The orchestrator's part.</param>
     /// <param name="args">What has changed.</param>
     private void OnMainChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName is nameof(LaneViewModel.Tone) or nameof(LaneViewModel.PhaseText))
+        if (args.PropertyName == nameof(LaneViewModel.Phase))
+        {
+            Raise(nameof(CanPause));
+            Raise(nameof(CanResume));
+            Raise(nameof(IsPausing));
+            ShowState();
+        }
+        else if (args.PropertyName is nameof(LaneViewModel.Tone) or nameof(LaneViewModel.PhaseText))
         {
             ShowState();
         }

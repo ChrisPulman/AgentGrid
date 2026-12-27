@@ -82,7 +82,7 @@ internal sealed class RunLog(Guid runId) : IDisposable
                 return;
             }
 
-            if (change.Phase.IsFinished)
+            if (change.Phase.IsFinished || change.Phase == RunPhase.Paused)
             {
                 WithdrawQuestions(lane);
             }
@@ -181,6 +181,12 @@ internal sealed class RunLog(Guid runId) : IDisposable
         var answer = new TaskCompletionSource<RunAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
+            if (Phase.IsFinished || Phase is RunPhase.Pausing or RunPhase.Paused)
+            {
+                questionId = 0;
+                return Task.FromResult(RunAnswer.Declined);
+            }
+
             do
             {
                 // An answer that is late must not fit a question that was asked after a restart.
@@ -231,7 +237,7 @@ internal sealed class RunLog(Guid runId) : IDisposable
             }
 
             Close(questionId, question.Lane, question.Answer, answer);
-            if (!HasQuestions(question.Lane))
+            if (!HasQuestions(question.Lane) && Phase is not (RunPhase.Pausing or RunPhase.Paused))
             {
                 WritePhase(question.Lane, new(RunPhase.Running));
             }

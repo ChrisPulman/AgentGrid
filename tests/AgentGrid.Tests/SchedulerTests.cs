@@ -139,6 +139,116 @@ internal sealed class SchedulerTests
         await Wait.UntilAsync(() => Phase(scheduler, run) == RunPhase.Running);
     }
 
+    /// <summary>A pause acknowledges only after the interrupted attempt has left, and resumes in the same log.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task PauseWaitsForExitAndResumeKeepsIdentity()
+    {
+        const int resumedAttempts = 2;
+        var exiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = 0;
+        Func<RunExecution, Task> launch = async run =>
+        {
+            var attempt = Interlocked.Increment(ref attempts);
+            run.Started();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, run.Stopping);
+            }
+            catch (OperationCanceledException)
+            {
+                if (attempt == 1)
+                {
+                    stopped.SetResult();
+                    await exiting.Task;
+                }
+            }
+        };
+
+        using var scheduler = new RunScheduler(launch, static _ => { }, _limits, TimeProvider.System, Processors);
+        using var follower = new FrameSender(Stream.Null);
+        scheduler.SetLoad(_calm);
+        var id = Submit(scheduler, follower, Guid.Empty, 0);
+        await Wait.UntilAsync(() => Phase(scheduler, id) == RunPhase.Running);
+        var logId = scheduler.Find(id)!.Log.Id;
+        scheduler.SetPaused(id, true);
+        await stopped.Task;
+        await Assert.That(Phase(scheduler, id)).IsEqualTo(RunPhase.Pausing);
+        exiting.SetResult();
+        await Wait.UntilAsync(() => Phase(scheduler, id) == RunPhase.Paused);
+        scheduler.SetPaused(id, false);
+        await Wait.UntilAsync(() => Phase(scheduler, id) == RunPhase.Running && attempts == resumedAttempts);
+        await Assert.That(scheduler.Find(id)!.Log.Id).IsEqualTo(logId);
+        scheduler.Cancel(id);
+        await Wait.UntilAsync(() => Phase(scheduler, id) == RunPhase.Cancelled);
+    }
+
+    /// <summary>Queued work survives suspension and stopping a paused run ends it.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task PausedQueuedRunResumesOnlyWithCapacity()
+    {
+        using var scheduler = new RunScheduler(HoldAsync, static _ => { }, _limits with { MaxAgents = 1 }, TimeProvider.System, Processors);
+        using var follower = new FrameSender(Stream.Null);
+        scheduler.SetLoad(_calm);
+        var first = Submit(scheduler, follower, Guid.Empty, 0);
+        await Wait.UntilAsync(() => Phase(scheduler, first) == RunPhase.Running);
+        var second = Submit(scheduler, follower, Guid.Empty, 0);
+        scheduler.SetPaused(second, true);
+        await Assert.That(Phase(scheduler, second)).IsEqualTo(RunPhase.Paused);
+        scheduler.SetPaused(second, false);
+        await Assert.That(Phase(scheduler, second)).IsEqualTo(RunPhase.Queued);
+        scheduler.SetPaused(second, true);
+        scheduler.Cancel(second);
+        await Assert.That(Phase(scheduler, second)).IsEqualTo(RunPhase.Cancelled);
+        scheduler.Cancel(first);
+        await Wait.UntilAsync(() => scheduler.IsIdle);
+    }
+
+    /// <summary>An external job retains capacity until it has really stopped.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task CloudPauseWaitsForExternalCompletion()
+    {
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Func<RunExecution, Task> launch = async run =>
+        {
+            run.IsCloud = true;
+            run.Started();
+            await finish.Task;
+            run.DeferredCompletion = new(RunPhase.Completed);
+        };
+
+        using var scheduler = new RunScheduler(launch, static _ => { }, _limits, TimeProvider.System, Processors);
+        using var follower = new FrameSender(Stream.Null);
+        scheduler.SetLoad(_calm);
+        var id = Submit(scheduler, follower, Guid.Empty, 0);
+        await Wait.UntilAsync(() => Phase(scheduler, id) == RunPhase.Running);
+        scheduler.SetPaused(id, true);
+        await Assert.That(Phase(scheduler, id)).IsEqualTo(RunPhase.Pausing);
+        await Assert.That(scheduler.Find(id)!.Stopping.IsCancellationRequested).IsFalse();
+        await Assert.That(scheduler.IsIdle).IsFalse();
+        finish.SetResult();
+        await Wait.UntilAsync(() => Phase(scheduler, id) == RunPhase.Paused);
+        scheduler.SetPaused(id, false);
+        await Assert.That(Phase(scheduler, id)).IsEqualTo(RunPhase.Completed);
+    }
+
+    /// <summary>Answers from an interrupted attempt cannot change the paused phase.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task PausingWithdrawsApprovalWhenStopped()
+    {
+        using var log = new RunLog(Guid.NewGuid());
+        var answer = log.AskAsync(0, new(new("approve", "detail"), []), out var questionId);
+        log.SetPhase(0, new(RunPhase.Pausing));
+        log.SetPhase(0, new(RunPhase.Paused));
+        await Assert.That((await answer).IsAllowed).IsFalse();
+        log.Resolve(questionId, RunAnswer.Declined);
+        await Assert.That(log.Phase).IsEqualTo(RunPhase.Paused);
+    }
+
     /// <summary>Plays an agent that works until it is stopped.</summary>
     /// <param name="run">The run.</param>
     /// <returns>A task that ends with the agent.</returns>
