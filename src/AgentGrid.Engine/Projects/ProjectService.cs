@@ -8,7 +8,9 @@ namespace AgentGrid.Engine.Projects;
 
 /// <summary>Does what a master asks for with the project folders of this host.</summary>
 /// <param name="defaultFolder">Gets the folder to start in.</param>
-internal sealed class ProjectService(Func<string> defaultFolder)
+/// <param name="hostId">The identity that owns local turn checkpoints.</param>
+/// <param name="isBusy">Whether agents or orchestration can still write to this host.</param>
+internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = default, Func<bool>? isBusy = null)
 {
     /// <summary>The longest text of changes to send.</summary>
     private const int MaxText = 400_000;
@@ -57,23 +59,7 @@ internal sealed class ProjectService(Func<string> defaultFolder)
     /// <returns>Whether it does.</returns>
     private static bool IsReading(ProjectAction action) =>
         action is ProjectAction.Read or ProjectAction.Browse or ProjectAction.ShowChanges or ProjectAction.ListPullRequests
-            or ProjectAction.SearchReferences or ProjectAction.ReadReference;
-
-    /// <summary>Carries out a command that is allowed.</summary>
-    /// <param name="folder">The folder.</param>
-    /// <param name="command">The command.</param>
-    /// <param name="cancellationToken">Stops the work.</param>
-    /// <returns>The answer.</returns>
-    private static async Task<ProjectAnswer> RunAsync(string folder, ProjectCommand command, CancellationToken cancellationToken) => command.Action switch
-    {
-        ProjectAction.Browse => Browse(folder),
-        ProjectAction.SearchReferences => await ReferenceFiles.SearchAsync(folder, command.Text, cancellationToken).ConfigureAwait(false),
-        ProjectAction.ReadReference => await ReferenceFiles.ReadAsync(folder, command.Name, cancellationToken).ConfigureAwait(false),
-        ProjectAction.Clone => await CloneAsync(folder, command, cancellationToken).ConfigureAwait(false),
-        ProjectAction.Create => await CreateAsync(folder, cancellationToken).ConfigureAwait(false),
-        ProjectAction.CreateWorktree or ProjectAction.RemoveWorktree => await BranchWorktrees.RunAsync(folder, command, cancellationToken).ConfigureAwait(false),
-        _ => await RunInRepositoryAsync(folder, command, cancellationToken).ConfigureAwait(false),
-    };
+            or ProjectAction.SearchReferences or ProjectAction.ReadReference or ProjectAction.ListCheckpoints or ProjectAction.PreviewCheckpoint;
 
     /// <summary>Describes a failure together with the state it left behind.</summary>
     /// <param name="folder">The folder.</param>
@@ -424,5 +410,54 @@ internal sealed class ProjectService(Func<string> defaultFolder)
         }
 
         return $"The changes are kept in {Snapshot.Prefix}{name}.";
+    }
+
+    /// <summary>Carries out a command that is allowed.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <param name="command">The command.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The answer.</returns>
+    private async Task<ProjectAnswer> RunAsync(string folder, ProjectCommand command, CancellationToken cancellationToken) => command.Action switch
+    {
+        ProjectAction.ListCheckpoints or ProjectAction.PreviewCheckpoint or ProjectAction.RestoreCheckpoint => await RunCheckpointAsync(folder, command, cancellationToken).ConfigureAwait(false),
+        ProjectAction.Browse => Browse(folder),
+        ProjectAction.CreateWorktree or ProjectAction.RemoveWorktree => await BranchWorktrees.RunAsync(folder, command, cancellationToken).ConfigureAwait(false),
+        ProjectAction.SearchReferences => await ReferenceFiles.SearchAsync(folder, command.Text, cancellationToken).ConfigureAwait(false),
+        ProjectAction.ReadReference => await ReferenceFiles.ReadAsync(folder, command.Name, cancellationToken).ConfigureAwait(false),
+        ProjectAction.Clone => await CloneAsync(folder, command, cancellationToken).ConfigureAwait(false),
+        ProjectAction.Create => await CreateAsync(folder, cancellationToken).ConfigureAwait(false),
+        _ => await RunInRepositoryAsync(folder, command, cancellationToken).ConfigureAwait(false),
+    };
+
+    /// <summary>Reviews or restores a locally retained task turn.</summary>
+    /// <param name="folder">The project folder.</param>
+    /// <param name="command">The selection.</param>
+    /// <param name="token">Stops the operation.</param>
+    /// <returns>The reviewed turn.</returns>
+    private async Task<ProjectAnswer> RunCheckpointAsync(string folder, ProjectCommand command, CancellationToken token)
+    {
+        if (command.Action == ProjectAction.RestoreCheckpoint && isBusy?.Invoke() == true)
+        {
+            return new() { Problem = "Stop all tasks on this host before restoring turn files." };
+        }
+
+        var root = await Repository.FindRootAsync(folder, token).ConfigureAwait(false);
+        if (root.Length == 0 || !Guid.TryParse(command.Name, out var id))
+        {
+            return new() { Problem = "A repository and a valid checkpoint or task identifier are required." };
+        }
+
+        if (command.Action == ProjectAction.ListCheckpoints)
+        {
+            return new() { Folder = root, Checkpoints = await TurnCheckpoints.ListAsync(root, id, token, hostId).ConfigureAwait(false) };
+        }
+
+        var turn = await TurnCheckpoints.RestoreAsync(root, id, command.Paths, command.Action == ProjectAction.RestoreCheckpoint, token, hostId).ConfigureAwait(false);
+        return new()
+        {
+            Folder = root,
+            Checkpoints = [turn],
+            Text = "External side effects, commits, the Git index, ignored files and provider sessions are excluded. The original conversation is retained.",
+        };
     }
 }

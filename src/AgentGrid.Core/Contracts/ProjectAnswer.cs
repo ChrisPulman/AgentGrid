@@ -22,6 +22,9 @@ internal sealed record ProjectAnswer
     /// <summary>Gets the folders inside the folder.</summary>
     public FolderEntry[] Entries { get; init; } = [];
 
+    /// <summary>Gets retained task turns.</summary>
+    public TurnCheckpoint[] Checkpoints { get; init; } = [];
+
     /// <summary>Gets the open pull requests.</summary>
     public PullRequest[] PullRequests { get; init; } = [];
 }

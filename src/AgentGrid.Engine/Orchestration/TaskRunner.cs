@@ -45,6 +45,9 @@ internal sealed class TaskRunner(
     /// <summary>The questions to the user.</summary>
     private readonly QuestionBoard _questions = new(state, log, save);
 
+    /// <summary>Indexes this run's local backups for deletion after recent-task eviction.</summary>
+    private Action<string>? _rememberCheckpointFolder;
+
     /// <summary>Whether the last turn failed and was tried again.</summary>
     private bool _isRetry;
 
@@ -54,9 +57,11 @@ internal sealed class TaskRunner(
     /// <summary>Works until the task is complete.</summary>
     /// <param name="reason">Gets why the work was stopped.</param>
     /// <param name="cancellationToken">Stops the work.</param>
+    /// <param name="rememberCheckpointFolder">Records local backup locations for this run.</param>
     /// <returns>A task that ends with the work.</returns>
-    internal async Task RunAsync(Func<TaskEnd> reason, CancellationToken cancellationToken)
+    internal async Task RunAsync(Func<TaskEnd> reason, CancellationToken cancellationToken, Action<string>? rememberCheckpointFolder = null)
     {
+        _rememberCheckpointFolder = rememberCheckpointFolder;
         ProjectExchange? project = null;
         SubTaskBoard? board = null;
         try
@@ -261,7 +266,48 @@ internal sealed class TaskRunner(
             return (new(RunPhase.Failed, Classify(host, leader), $"{leader.Name}: {problem}."), string.Empty);
         }
 
-        var request = new RunRequest(
+        var request = CreateTurnRequest();
+        _ = TaskUsage.Record(state.Usage, request.RunId, leader, timeProvider.GetUtcNow());
+        save();
+        state.RememberCheckpointText($"\nTurn request\n{request.Prompt}");
+        var checkpoint = await BeginCheckpointAsync(cancellationToken).ConfigureAwait(false);
+        using var run = new RemoteRun(request, log, 0, timeProvider) { Before = state.Totals, PartWritten = part => _questions.Add(WrittenQuestions.Read(part)) };
+        if (!host.Start(run))
+        {
+            return (new(RunPhase.Failed, RunFailure.HostCapacity, "This host does not answer itself."), string.Empty);
+        }
+
+        try
+        {
+            var end = await WaitAsync(run, host, board, cancellationToken).ConfigureAwait(false);
+            _ = TaskUsage.Record(state.Usage, request.RunId, leader, timeProvider.GetUtcNow(), run.ReportedUsage, finished: true);
+            host.Forget(request.RunId);
+            state.Totals = new(Math.Max(state.Totals.Seconds, run.Totals.Seconds), run.Totals.Usage == default ? state.Totals.Usage : run.Totals.Usage);
+            state.Session = run.Session.Length > 0 ? run.Session : state.Session;
+            state.RememberCheckpointText($"\nTurn answer\n{run.GetAnswer()}");
+            save();
+            if (end.Phase == RunPhase.Cancelled && run is { HasBegun: true, Session.Length: > 0 })
+            {
+                NoteRead();
+            }
+
+            await CompleteCheckpointAsync(checkpoint, cancellationToken).ConfigureAwait(false);
+
+            return (end, run.GetAnswer());
+        }
+        catch (OperationCanceledException)
+        {
+            host.Abandon(request.RunId);
+            throw;
+        }
+    }
+
+    /// <summary>Builds the leader request before capturing the turn.</summary>
+    /// <returns>The request for the current leader.</returns>
+    private RunRequest CreateTurnRequest()
+    {
+        var leader = state.Leader;
+        return new(
             Guid.NewGuid(),
             leader.InstallationId,
             leader.Name,
@@ -279,33 +325,54 @@ internal sealed class TaskRunner(
             MasterHostId = state.Request.MasterHostId,
             IsUltracode = leader.IsUltracode,
         };
-        _ = TaskUsage.Record(state.Usage, request.RunId, leader, timeProvider.GetUtcNow());
-        save();
-        using var run = new RemoteRun(request, log, 0, timeProvider) { Before = state.Totals, PartWritten = part => _questions.Add(WrittenQuestions.Read(part)) };
-        if (!host.Start(run))
+    }
+
+    /// <summary>Seals a turn without treating unsupported capture as an agent failure.</summary>
+    /// <param name="checkpoint">The local capture.</param>
+    /// <param name="token">Stops capture.</param>
+    /// <returns>The operation.</returns>
+    private async Task CompleteCheckpointAsync((string Root, Guid Id)? checkpoint, CancellationToken token)
+    {
+        if (checkpoint is not { } captured)
         {
-            return (new(RunPhase.Failed, RunFailure.HostCapacity, "This host does not answer itself."), string.Empty);
+            return;
         }
 
         try
         {
-            var end = await WaitAsync(run, host, board, cancellationToken).ConfigureAwait(false);
-            _ = TaskUsage.Record(state.Usage, request.RunId, leader, timeProvider.GetUtcNow(), run.ReportedUsage, finished: true);
-            save();
-            host.Forget(request.RunId);
-            state.Totals = new(Math.Max(state.Totals.Seconds, run.Totals.Seconds), run.Totals.Usage == default ? state.Totals.Usage : run.Totals.Usage);
-            state.Session = run.Session.Length > 0 ? run.Session : state.Session;
-            if (end.Phase == RunPhase.Cancelled && run is { HasBegun: true, Session.Length: > 0 })
-            {
-                NoteRead();
-            }
-
-            return (end, run.GetAnswer());
+            await TurnCheckpoints.CompleteAsync(captured.Root, captured.Id, token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            host.Abandon(request.RunId);
-            throw;
+            log.SetPhase(0, new(RunPhase.Starting, RunFailure.None, $"Turn checkpoint incomplete. {exception.Message}"));
+        }
+    }
+
+    /// <summary>Captures only a project owned by this host. Remote failover never opens another host's path.</summary>
+    /// <param name="token">Stops capture.</param>
+    /// <returns>The local checkpoint, or none for an unsupported project.</returns>
+    private async Task<(string Root, Guid Id)?> BeginCheckpointAsync(CancellationToken token)
+    {
+        if (state.Leader.HostId != hosts.SelfId || state.ProjectFolder.Length == 0 || state.CheckpointContextExceeded)
+        {
+            return null;
+        }
+
+        var root = await Repository.FindRootAsync(state.ProjectFolder, token).ConfigureAwait(false);
+        if (root.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var history = $"{state.Request.History}\nUser request\n{state.Request.Prompt}\n{state.CheckpointConversation}";
+            return (root, await TurnCheckpoints.BeginAsync(root, state.Request.TaskId, history, token, hosts.SelfId, timeProvider, _rememberCheckpointFolder).ConfigureAwait(false));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            log.SetPhase(0, new(RunPhase.Starting, RunFailure.None, $"Turn checkpoint unavailable. {exception.Message}"));
+            return null;
         }
     }
 

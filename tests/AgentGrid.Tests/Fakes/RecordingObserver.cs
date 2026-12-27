@@ -49,8 +49,15 @@ internal sealed class RecordingObserver : IRunObserver
     /// <summary>Gets the runs the host listed last.</summary>
     public RunSummary[] Listed { get; private set; } = [];
 
+    /// <summary>Gets the first run list even if later updates arrive before the test reads it.</summary>
+    public RunSummary[]? FirstList { get; private set; }
+
     /// <inheritdoc/>
-    public void OnRuns(RunSummary[] runs) => Listed = runs;
+    public void OnRuns(RunSummary[] runs)
+    {
+        FirstList ??= runs;
+        Listed = runs;
+    }
 
     /// <inheritdoc/>
     public bool Accept(Guid runId, uint sequence)

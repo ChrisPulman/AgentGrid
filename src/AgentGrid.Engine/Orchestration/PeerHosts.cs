@@ -34,6 +34,9 @@ internal sealed class PeerHosts(
     /// <summary>Allows one change of the links at a time.</summary>
     private readonly SemaphoreSlim _changing = new(1, 1);
 
+    /// <summary>Gets this host's durable identifier.</summary>
+    internal Guid SelfId => self.Id;
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {

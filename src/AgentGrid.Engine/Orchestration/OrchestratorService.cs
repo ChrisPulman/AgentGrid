@@ -304,7 +304,14 @@ internal sealed class OrchestratorService : IAsyncDisposable
     {
         lock (_gate)
         {
-            if (!_tasks.TryGetValue(taskId, out var task) || !task.IsDone)
+            _ = _tasks.TryGetValue(taskId, out var task);
+            if (task is { IsDone: false })
+            {
+                return;
+            }
+
+            CheckpointDeletion.Forget(_store.Folder, taskId, _selfId);
+            if (task is null)
             {
                 return;
             }
@@ -519,7 +526,10 @@ internal sealed class OrchestratorService : IAsyncDisposable
         {
             try
             {
-                await runner.RunAsync(() => task.End, task.Stopping).ConfigureAwait(false);
+                await runner.RunAsync(
+                    () => task.End,
+                    task.Stopping,
+                    folder => CheckpointDeletion.Remember(_store.Folder, task.State.Request.TaskId, folder)).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {

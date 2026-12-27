@@ -62,6 +62,12 @@ internal sealed class TaskState
     /// <summary>Gets or sets the answer of a finished task. Only its own host keeps it.</summary>
     public string Result { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets recovery context independently of the master's retained original transcript.</summary>
+    public string CheckpointConversation { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets whether recovery context exceeded the checkpoint limit.</summary>
+    public bool CheckpointContextExceeded { get; set; }
+
     /// <summary>Gets or sets the leader's conversation, or an empty string.</summary>
     public string Session { get; set; } = string.Empty;
 
@@ -132,6 +138,20 @@ internal sealed class TaskState
     /// <param name="queue">The queued tasks.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void SetQueue(QueuedTask[] queue) => _queue = queue;
+
+    /// <summary>Bounds recovery context without changing the original conversation retained by the master.</summary>
+    /// <param name="text">A complete turn request or answer.</param>
+    internal void RememberCheckpointText(string text)
+    {
+        const int MaxContext = 64 * 1024;
+        if (CheckpointContextExceeded || (long)CheckpointConversation.Length + text.Length > MaxContext)
+        {
+            CheckpointContextExceeded = true;
+            return;
+        }
+
+        CheckpointConversation += text;
+    }
 
     /// <summary>Keeps the files of a steering message for the next turn and after a restart.</summary>
     /// <param name="files">The files.</param>
