@@ -276,7 +276,14 @@ internal sealed class OrchestratorService : IAsyncDisposable
     {
         lock (_gate)
         {
-            if (!_tasks.TryGetValue(taskId, out var task) || !task.IsDone)
+            _ = _tasks.TryGetValue(taskId, out var task);
+            if (task is { IsDone: false })
+            {
+                return;
+            }
+
+            CheckpointDeletion.Forget(_store.Folder, taskId, _selfId);
+            if (task is null)
             {
                 return;
             }
@@ -485,7 +492,10 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="task">The task.</param>
     private void Launch(ActiveTask task)
     {
-        var runner = new TaskRunner(task.State, task.Log, _hosts, _settings.Current.Orchestrator, _files, _timeProvider, () => Save(task));
+        var runner = new TaskRunner(task.State, task.Log, _hosts, _settings.Current.Orchestrator, _files, _timeProvider, () => Save(task))
+        {
+            RememberCheckpointFolder = folder => CheckpointDeletion.Remember(_store.Folder, task.State.Request.TaskId, folder),
+        };
         task.Work = Task.Run(async () =>
         {
             try

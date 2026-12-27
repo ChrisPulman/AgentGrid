@@ -365,6 +365,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <inheritdoc/>
     public void OnHostOnline()
     {
+        ReplayCheckpointDeletions();
         ShareGrid();
         ShowTeam();
         _ = Projects.Selected.OpenAsync();

@@ -18,6 +18,9 @@ internal sealed class TaskKeeper(MainViewModel main) : ITaskOwner
     /// <summary>The name of a scheduled task.</summary>
     private const string ScheduledTask = "scheduled task";
 
+    /// <summary>Gets the isolated turn recovery workflow.</summary>
+    internal CheckpointReview Checkpoints { get; } = new(main);
+
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Open(ThreadViewModel thread) => main.Open(thread);

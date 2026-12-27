@@ -78,4 +78,13 @@ internal enum ProjectAction
 
     /// <summary>Reads a project file for a prompt reference preview.</summary>
     ReadReference = 23,
+
+    /// <summary>Lists retained task turns.</summary>
+    ListCheckpoints = 60,
+
+    /// <summary>Checks selected files before a turn restore.</summary>
+    PreviewCheckpoint = 61,
+
+    /// <summary>Restores confirmed files of a turn.</summary>
+    RestoreCheckpoint = 62,
 }

@@ -147,7 +147,8 @@ internal sealed class NodeHost : IAsyncDisposable
         var updates = new UpdateService(store.Folder, setup, _files, owner, TryHold, TimeProvider.System);
         var updater = new AgentUpdater(_installer, owner, drivers, packaging, TryHoldAgents);
         _tailnet = new(tailnet, owner);
-        var calls = new CallService(limits, _files, _workspaces, new(() => owner.Current.DefaultFolder), new(updater, _tailnet), updates, catalog.FindAsync);
+        var projects = new ProjectService(() => owner.Current.DefaultFolder, identity.Id, () => orchestrator.HasWork || !scheduler.IsIdle);
+        var calls = new CallService(limits, _files, _workspaces, projects, new(updater, _tailnet), updates, catalog.FindAsync);
         var authority = new NodeAuthority(store, grid, TimeProvider.System);
         var schedule = new ScheduleService(store, identity.Id, request => orchestrator.Start(request, null), catalog.IsReady, authority.IsMaster, TimeProvider.System);
         _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator, schedule, calls, updates, new(identity.Addresses));
