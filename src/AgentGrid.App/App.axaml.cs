@@ -51,6 +51,9 @@ internal sealed class App : Application, IDisposable
     /// <summary>Gets what other starts of the program call, or <see langword="null"/>.</summary>
     internal SingleInstance? Instance { get; init; }
 
+    /// <summary>Gets the opt-in editor configuration consumed before any child processes start.</summary>
+    internal EditorBridgeSettings? EditorSettings { get; init; }
+
     /// <summary>Gets how the next version shows its window, or <see langword="null"/> when none follows this one.</summary>
     internal string? Next { get; private set; }
 
@@ -278,6 +281,7 @@ internal sealed class App : Application, IDisposable
         _stopNode = local is null ? _stopNode : local.DisposeAsync;
         var library = Task.Run(() => UpdateLibrary.Load(Folder.Location, store.UpdatesPath));
         var main = new MainViewModel(store, settings, themes, local, AvaloniaScheduler.Instance, library, restart);
+        main.StartEditorBridge(EditorSettings);
         presence.HasDraft = () => main.Composer.HasDraft || main.IsSending || main.IsPairing;
         var window = new MainWindow { DataContext = main, Presence = presence };
         var mode = ProgramRestart.ReadMode(desktop.Args ?? []);

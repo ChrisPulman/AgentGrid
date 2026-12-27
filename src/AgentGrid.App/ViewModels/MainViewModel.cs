@@ -331,6 +331,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        if (_editorBridge is not null)
+        {
+            await _editorBridge.DisposeAsync();
+        }
+
         SaveConversations();
         Composer.Dispose();
         Release.Dispose();
