@@ -45,18 +45,20 @@ internal sealed class TaskRunner(
     /// <summary>The questions to the user.</summary>
     private readonly QuestionBoard _questions = new(state, log, save);
 
+    /// <summary>Indexes this run's local backups for deletion after recent-task eviction.</summary>
+    private Action<string>? _rememberCheckpointFolder;
+
     /// <summary>Whether the last turn failed and was tried again.</summary>
     private bool _isRetry;
-
-    /// <summary>Gets the index writer that makes local backup deletion survive recent-task eviction.</summary>
-    internal Action<string>? RememberCheckpointFolder { get; init; }
 
     /// <summary>Works until the task is complete.</summary>
     /// <param name="reason">Gets why the work was stopped.</param>
     /// <param name="cancellationToken">Stops the work.</param>
+    /// <param name="rememberCheckpointFolder">Records local backup locations for this run.</param>
     /// <returns>A task that ends with the work.</returns>
-    internal async Task RunAsync(Func<TaskEnd> reason, CancellationToken cancellationToken)
+    internal async Task RunAsync(Func<TaskEnd> reason, CancellationToken cancellationToken, Action<string>? rememberCheckpointFolder = null)
     {
+        _rememberCheckpointFolder = rememberCheckpointFolder;
         ProjectExchange? project = null;
         SubTaskBoard? board = null;
         try
@@ -261,24 +263,7 @@ internal sealed class TaskRunner(
             return (new(RunPhase.Failed, Classify(host, leader), $"{leader.Name}: {problem}."), string.Empty);
         }
 
-        var request = new RunRequest(
-            Guid.NewGuid(),
-            leader.InstallationId,
-            leader.Name,
-            leader.Model,
-            leader.Effort,
-            leader.Permission,
-            state.FindFolder(leader),
-            _writer.WriteInstructions(),
-            _writer.WriteTurn(),
-            state.Session,
-            state.Request.TaskId,
-            state.Epoch)
-        {
-            Attachments = [.. state.IsBriefed ? [] : state.Request.Attachments, .. state.SteeringAttachments],
-            MasterHostId = state.Request.MasterHostId,
-            IsUltracode = leader.IsUltracode,
-        };
+        var request = CreateTurnRequest();
         state.RememberCheckpointText($"\nTurn request\n{request.Prompt}");
         var checkpoint = await BeginCheckpointAsync(cancellationToken).ConfigureAwait(false);
         using var run = new RemoteRun(request, log, 0, timeProvider) { Before = state.Totals, PartWritten = part => _questions.Add(WrittenQuestions.Read(part)) };
@@ -309,6 +294,31 @@ internal sealed class TaskRunner(
             host.Abandon(request.RunId);
             throw;
         }
+    }
+
+    /// <summary>Builds the leader request before capturing the turn.</summary>
+    /// <returns>The request for the current leader.</returns>
+    private RunRequest CreateTurnRequest()
+    {
+        var leader = state.Leader;
+        return new(
+            Guid.NewGuid(),
+            leader.InstallationId,
+            leader.Name,
+            leader.Model,
+            leader.Effort,
+            leader.Permission,
+            state.FindFolder(leader),
+            _writer.WriteInstructions(),
+            _writer.WriteTurn(),
+            state.Session,
+            state.Request.TaskId,
+            state.Epoch)
+        {
+            Attachments = [.. state.IsBriefed ? [] : state.Request.Attachments, .. state.SteeringAttachments],
+            MasterHostId = state.Request.MasterHostId,
+            IsUltracode = leader.IsUltracode,
+        };
     }
 
     /// <summary>Seals a turn without treating unsupported capture as an agent failure.</summary>
@@ -351,7 +361,7 @@ internal sealed class TaskRunner(
         try
         {
             var history = $"{state.Request.History}\nUser request\n{state.Request.Prompt}\n{state.CheckpointConversation}";
-            return (root, await TurnCheckpoints.BeginAsync(root, state.Request.TaskId, history, token, hosts.SelfId, timeProvider, RememberCheckpointFolder).ConfigureAwait(false));
+            return (root, await TurnCheckpoints.BeginAsync(root, state.Request.TaskId, history, token, hosts.SelfId, timeProvider, _rememberCheckpointFolder).ConfigureAwait(false));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {

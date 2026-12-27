@@ -492,15 +492,15 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="task">The task.</param>
     private void Launch(ActiveTask task)
     {
-        var runner = new TaskRunner(task.State, task.Log, _hosts, _settings.Current.Orchestrator, _files, _timeProvider, () => Save(task))
-        {
-            RememberCheckpointFolder = folder => CheckpointDeletion.Remember(_store.Folder, task.State.Request.TaskId, folder),
-        };
+        var runner = new TaskRunner(task.State, task.Log, _hosts, _settings.Current.Orchestrator, _files, _timeProvider, () => Save(task));
         task.Work = Task.Run(async () =>
         {
             try
             {
-                await runner.RunAsync(() => task.End, task.Stopping).ConfigureAwait(false);
+                await runner.RunAsync(
+                    () => task.End,
+                    task.Stopping,
+                    folder => CheckpointDeletion.Remember(_store.Folder, task.State.Request.TaskId, folder)).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
