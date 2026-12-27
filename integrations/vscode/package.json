@@ -1,0 +1,24 @@
+{
+  "name": "agentgrid-editor",
+  "displayName": "AgentGrid Editor Context",
+  "description": "Preview editor context and send it to an explicitly matched local AgentGrid project.",
+  "version": "0.1.0",
+  "publisher": "agentgrid",
+  "license": "MIT",
+  "engines": { "vscode": "^1.95.0" },
+  "categories": ["Other"],
+  "main": "./extension.js",
+  "extensionKind": ["ui"],
+  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "contributes": {
+    "commands": [
+      { "command": "agentgrid.sendContext", "title": "AgentGrid Send Selection" },
+      { "command": "agentgrid.openChange", "title": "AgentGrid Open Changed File" },
+      { "command": "agentgrid.setToken", "title": "AgentGrid Set Local Bridge Token" }
+    ],
+    "configuration": {
+      "title": "AgentGrid",
+      "properties": { "agentgrid.port": { "type": "number", "default": 42871, "minimum": 1024, "maximum": 65535, "scope": "machine", "description": "Local AgentGrid bridge port" } }
+    }
+  }
+}

@@ -8,6 +8,9 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="Text">The line.</param>
 internal sealed record DiffLine(string Text)
 {
+    /// <summary>Gets the one based row in the displayed comparison.</summary>
+    public int Row { get; init; }
+
     /// <summary>Gets a value indicating whether the line is new.</summary>
     public bool IsAdded => Text.StartsWith('+') && !IsHeader;
 
@@ -19,7 +22,7 @@ internal sealed record DiffLine(string Text)
 
     /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
     /// <returns>The words to read.</returns>
-    public override string ToString() => Text;
+    public override string ToString() => $"{Row} {Text}";
 
     /// <summary>Splits a comparison into lines.</summary>
     /// <param name="text">The comparison.</param>
@@ -37,7 +40,7 @@ internal sealed record DiffLine(string Text)
             var line = text.AsSpan(range).TrimEnd('\r');
             if (!line.StartsWith("diff --git") && !line.StartsWith("index ") && !line.StartsWith("new file") && !line.StartsWith("deleted file"))
             {
-                lines.Add(new(line.ToString()));
+                lines.Add(new(line.ToString()) { Row = lines.Count + 1 });
             }
         }
 

@@ -87,4 +87,10 @@ internal enum ProjectAction
 
     /// <summary>Restores confirmed files of a turn.</summary>
     RestoreCheckpoint = 62,
+
+    /// <summary>Creates an isolated experimental worktree from HEAD.</summary>
+    CreateWorktree = 70,
+
+    /// <summary>Removes an unchanged experimental worktree without deleting its branch.</summary>
+    RemoveWorktree = 71,
 }

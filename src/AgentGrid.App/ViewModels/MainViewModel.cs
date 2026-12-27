@@ -331,7 +331,17 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        if (_editorBridge is not null)
+        {
+            await _editorBridge.DisposeAsync();
+        }
+
         SaveConversations();
+        if (_browser is not null)
+        {
+            await _browser.DisposeAsync();
+        }
+
         Composer.Dispose();
         Release.Dispose();
         _updates.Dispose();
@@ -478,7 +488,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         var host = FindHost(line[0].HostId)!;
-        var request = CreateRequest(task.Prompt, line, null, project, out var summary) with { IsGoal = task.IsGoal, OrderId = task.Id };
+        var request = CreateRequest(task.Prompt, line, null, project, out var summary) with { IsGoal = task.IsGoal, Budget = task.Budget, OrderId = task.Id };
         summary = summary with { OrderId = task.Id };
         if (!host.Link.StartTask(request))
         {
@@ -555,6 +565,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         (Composer.Prompt, Composer.IsGoal) = (item.Prompt, item.Task.IsGoal);
+        Composer.Budget.Show(item.Task.Budget);
         return true;
     }
 
@@ -850,7 +861,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     private async Task<QueuedTask> CreateTaskAsync(string prompt, NodeProfile[] line)
     {
         await ValidateReferencesAsync(prompt);
-        return new(Guid.Empty, prompt) { Files = await Composer.SendFilesAsync(FindLinks(line)), IsGoal = Composer.IsGoal, Tools = Composer.ListPicked() };
+        return new(Guid.Empty, prompt) { Files = await Composer.SendFilesAsync(FindLinks(line)), IsGoal = Composer.IsGoal, Tools = Composer.ListPicked(), Budget = Composer.Budget.Read() };
     }
 
     /// <summary>Gives the text in the box to a task that works. It stays there until the host has it.</summary>
@@ -926,8 +937,9 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <param name="thread">The conversation.</param>
     /// <param name="text">The message.</param>
     /// <param name="files">The uploaded files attached to the message.</param>
+    /// <param name="includeAnswers">Whether pending question answers join this message.</param>
     /// <returns>Whether the host has it.</returns>
-    private async Task<bool> TellAsync(ThreadViewModel thread, string text, Attachment[] files)
+    private async Task<bool> TellAsync(ThreadViewModel thread, string text, Attachment[] files, bool includeAnswers = true)
     {
         if (FindHost(thread.HostId) is not { IsOnline: true } host)
         {
@@ -935,7 +947,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             return false;
         }
 
-        text = thread.Questions.AddAnswers(thread.Main, text);
+        text = includeAnswers ? thread.Questions.AddAnswers(thread.Main, text) : text;
         (IsSending, Error, _told) = (true, string.Empty, text);
         _arrival = new(TaskCreationOptions.RunContinuationsAsynchronously);
         try
@@ -1055,7 +1067,14 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     private ThreadViewModel? Start(QueuedTask task, NodeProfile[] line, ThreadViewModel? shown, ProjectViewModel place)
     {
         var host = FindHost(line[0].HostId)!;
-        var request = CreateRequest(task.Prompt, line, shown, place, out var summary) with { Attachments = task.Files, IsGoal = task.IsGoal, Tools = task.Tools, OrderId = task.Id };
+        var request = CreateRequest(task.Prompt, line, shown, place, out var summary) with
+        {
+            Attachments = task.Files,
+            IsGoal = task.IsGoal,
+            Tools = task.Tools,
+            Budget = task.Budget,
+            OrderId = task.Id,
+        };
         if (!host.Link.StartTask(request))
         {
             return null;

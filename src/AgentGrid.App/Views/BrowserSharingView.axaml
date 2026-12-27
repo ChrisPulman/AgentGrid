@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels" x:Class="AgentGrid.App.Views.BrowserSharingView"
+             x:ClassModifier="internal" x:DataType="vm:BrowserSharingViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="10" Margin="4">
+      <TextBlock Classes="title" Text="Browser task companion" />
+      <TextBlock TextWrapping="Wrap" Text="Select an active task first. Share only with a trusted browser. Access lasts 30 minutes and ends when AgentGrid quits. A phone needs your own private HTTPS tunnel to loopback port 8788." />
+      <StackPanel IsEnabled="{Binding !IsEnabled}" Spacing="8">
+        <TextBlock Text="Browser origin" />
+        <TextBox Text="{Binding Origin}" AutomationProperties.Name="Browser origin" />
+        <CheckBox IsChecked="{Binding Consents}" AutomationProperties.Name="I consent to sharing this task and its project diff">
+          <TextBlock Text="Share this task and its project diff" TextWrapping="Wrap" Margin="0,0,6,0" />
+        </CheckBox>
+        <CheckBox IsChecked="{Binding AllowsSteering}" Content="Allow steering messages" />
+        <CheckBox IsChecked="{Binding AllowsStopping}" Content="Allow stopping this task" />
+        <CheckBox IsChecked="{Binding AllowsAnswering}" AutomationProperties.Name="Allow answers and permission decisions">
+          <TextBlock Text="Allow answers and permission decisions" TextWrapping="Wrap" Margin="0,0,6,0" />
+        </CheckBox>
+        <Button Content="Enable for selected task" Command="{Binding Enable}" />
+      </StackPanel>
+      <TextBlock TextWrapping="Wrap" Text="{Binding Status}" AutomationProperties.LiveSetting="Polite" />
+      <TextBlock IsVisible="{Binding IsEnabled}" Text="Access secret. Transfer privately" />
+      <TextBox IsVisible="{Binding IsEnabled}" Text="{Binding Secret, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AutomationProperties.Name="Access secret" />
+      <Button Content="Revoke browser access" Command="{Binding RevokeAsync}" IsEnabled="{Binding IsEnabled}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

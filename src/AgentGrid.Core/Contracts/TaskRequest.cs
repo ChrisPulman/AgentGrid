@@ -19,6 +19,9 @@ internal sealed record TaskRequest(
     string SessionId,
     string History)
 {
+    /// <summary>Gets the limits for all work belonging to this task.</summary>
+    public TaskBudget? Budget { get; init; }
+
     /// <summary>Gets the host at which the user sits, or an empty identifier when that is not known.</summary>
     public Guid MasterHostId { get; init; }
 
@@ -36,6 +39,9 @@ internal sealed record TaskRequest(
 
     /// <summary>Gets the task whose conversation this one goes on with, or an empty identifier.</summary>
     public Guid PreviousId { get; init; }
+
+    /// <summary>Gets the source turn of an independent branch, without continuing its queue or session.</summary>
+    public Guid BranchSourceId { get; init; }
 
     /// <summary>Gets the queued or scheduled task that this one carries out, or an empty identifier.</summary>
     public Guid OrderId { get; init; }

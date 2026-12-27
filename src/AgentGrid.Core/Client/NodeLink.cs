@@ -282,6 +282,16 @@ internal sealed class NodeLink(
         static (buffer, bytes) => buffer.WriteRaw(bytes),
         canWait: true);
 
+    /// <summary>Replaces a paused task's budget after explicit review and requests a resume.</summary>
+    /// <param name="change">The reviewed policy.</param>
+    /// <returns>Whether the host is connected.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool SetTaskBudget(TaskBudgetChange change) => _outbox.Send(
+        MessageKind.SetTaskBudget,
+        JsonSerializer.SerializeToUtf8Bytes(change, ControlJsonContext.Default.TaskBudgetChange),
+        static (buffer, bytes) => buffer.WriteRaw(bytes),
+        canWait: false);
+
     /// <summary>Asks the host to lead a task.</summary>
     /// <param name="request">The task.</param>
     /// <returns>Whether the host is connected.</returns>

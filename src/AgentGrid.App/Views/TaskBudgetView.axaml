@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.TaskBudgetView"
+             x:ClassModifier="internal"
+             x:DataType="vm:TaskBudgetViewModel">
+  <StackPanel Spacing="8" MaxWidth="480">
+    <CheckBox Content="Enforce task budget" IsChecked="{Binding IsEnabled}" AutomationProperties.Name="Enforce task budget" />
+    <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Includes all leader turns and worker attempts. Zero disables a threshold. Missing usage stays unavailable. Limits can overshoot while reports are delayed." />
+    <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" IsEnabled="{Binding IsEnabled}">
+      <TextBlock Text="Warn at reported tokens" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" Text="{Binding WarnTokens}" AutomationProperties.Name="Warning token threshold" />
+      <TextBlock Grid.Row="1" Text="Pause at reported tokens" VerticalAlignment="Center" />
+      <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PauseTokens}" AutomationProperties.Name="Pause token threshold" />
+      <TextBlock Grid.Row="2" Text="Pause after telemetry delay in seconds" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding TelemetrySeconds}" AutomationProperties.Name="Telemetry timeout seconds" />
+      <TextBlock Grid.Row="3" Text="Input price per million tokens" VerticalAlignment="Center" />
+      <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding InputPrice}" PlaceholderText="Unknown" AutomationProperties.Name="Input price per million tokens" />
+      <TextBlock Grid.Row="4" Text="Output price per million tokens" VerticalAlignment="Center" />
+      <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding OutputPrice}" PlaceholderText="Unknown" AutomationProperties.Name="Output price per million tokens" />
+      <TextBlock Grid.Row="5" Text="Currency" VerticalAlignment="Center" />
+      <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding Currency}" PlaceholderText="For example USD" AutomationProperties.Name="Budget currency" />
+      <TextBlock Grid.Row="6" Text="Warn at estimated cost" VerticalAlignment="Center" />
+      <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding WarnCost}" AutomationProperties.Name="Warning estimated cost threshold" />
+      <TextBlock Grid.Row="7" Text="Pause at estimated cost" VerticalAlignment="Center" />
+      <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding PauseCost}" AutomationProperties.Name="Pause estimated cost threshold" />
+    </Grid>
+    <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Supply prices only when known for this task. Estimates use these rates for every agent. Account quota rings never supply a price. A zero telemetry timeout permits missing data." />
+  </StackPanel>
+</UserControl>

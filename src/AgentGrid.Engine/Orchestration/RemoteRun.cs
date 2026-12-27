@@ -51,6 +51,9 @@ internal sealed class RemoteRun(
     /// <summary>Where the text after the last tool use starts.</summary>
     private int _segment;
 
+    /// <summary>The last cumulative report for this physical run.</summary>
+    private RunUsage? _reportedUsage;
+
     /// <summary>Gets the run.</summary>
     public RunRequest Request => request;
 
@@ -65,6 +68,18 @@ internal sealed class RemoteRun(
 
     /// <summary>Gets the method that reads each part of the answer as soon as it is complete.</summary>
     public Action<string>? PartWritten { get; init; }
+
+    /// <summary>Gets the cumulative provider report for this physical attempt, or null when unavailable.</summary>
+    public RunUsage? ReportedUsage
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _reportedUsage;
+            }
+        }
+    }
 
     /// <summary>Gets what this turn and the earlier ones have taken.</summary>
     public RunTotals Totals { get; private set; }
@@ -244,6 +259,11 @@ internal sealed class RemoteRun(
     /// <param name="usage">The usage.</param>
     internal void OnUsage(RunUsage usage)
     {
+        lock (_gate)
+        {
+            _reportedUsage = usage;
+        }
+
         usage = Before.Add(usage);
         Totals = Totals with { Usage = usage };
         log.Usage(lane, usage);

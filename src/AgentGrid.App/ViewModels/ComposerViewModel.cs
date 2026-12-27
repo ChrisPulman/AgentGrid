@@ -23,6 +23,9 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
     /// <summary>Every skill and server of the grid, under the key of its family.</summary>
     private readonly SortedDictionary<string, ToolViewModel> _tools = new(StringComparer.Ordinal);
 
+    /// <summary>Gets the limits for the task being written.</summary>
+    public TaskBudgetViewModel Budget { get; } = new();
+
     /// <summary>Gets or sets the text of the task.</summary>
     public string Prompt
     {

@@ -11,7 +11,7 @@ using AgentGrid.Core.Contracts;
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Shows a conversation with the grid. Each request of the user is one task.</summary>
-internal sealed class ThreadViewModel : ViewModel
+internal sealed partial class ThreadViewModel : ViewModel
 {
     /// <summary>The most characters of an earlier conversation to send to a new leader.</summary>
     private const int MaxHistory = 40_000;
@@ -201,6 +201,7 @@ internal sealed class ThreadViewModel : ViewModel
             thread.Rename(saved.Name);
             thread.Leader = saved.Leader;
             thread.NeedsReplay = true;
+            thread.Origin = saved.Branch;
         }
 
         return thread;
@@ -208,7 +209,7 @@ internal sealed class ThreadViewModel : ViewModel
 
     /// <summary>Captures the conversation independently of mutable inbox buffers.</summary>
     /// <returns>The retained conversation.</returns>
-    internal SavedConversation Capture() => new([.. _entries], IsHistory, LogId, Queue.IsReleased, Name, Leader);
+    internal SavedConversation Capture() => new([.. _entries], IsHistory, LogId, Queue.IsReleased, Name, Leader) { Branch = Origin };
 
     /// <summary>Finds the cursor represented by retained events for the current host log.</summary>
     /// <returns>The applied cursor.</returns>
@@ -237,6 +238,11 @@ internal sealed class ThreadViewModel : ViewModel
     internal void Begin(RunSummary summary, Guid hostId)
     {
         _entries.Add(new() { Summary = summary, HostId = hostId });
+        if (Origin is null && summary.BranchSourceId != Guid.Empty)
+        {
+            Origin = new(summary.BranchSourceId, summary.BranchSourceId.ToString(), hostId, string.Empty, string.Empty, string.Empty);
+        }
+
         (TaskId, HostId, Epoch, Prompt) = (summary.RunId, hostId, summary.Epoch, summary.Prompt);
         (LogId, IsConfirmed) = (Guid.Empty, false);
         var retained = _taskIds.Remove(TaskId);
@@ -256,7 +262,7 @@ internal sealed class ThreadViewModel : ViewModel
     /// <returns>The text.</returns>
     internal string CreateHistory()
     {
-        var text = $"User: {Prompt}\n\nAnswer: {Main.GetAnswer()}";
+        var text = $"{Origin?.History}User: {Prompt}\n\nAnswer: {Main.GetAnswer()}";
         return text.Length > MaxHistory ? text[^MaxHistory..] : text;
     }
 
@@ -352,6 +358,12 @@ internal sealed class ThreadViewModel : ViewModel
         {
             var (kind, key) = (item.Kind, item.Lane);
             _ = _entries.RemoveAll(entry => entry.Summary is null && entry.Kind == kind && entry.Lane == key);
+        }
+
+        if (item.Value is RunActivity { Title: RunActivity.TaskUsage })
+        {
+            var key = item.Lane;
+            _ = _entries.RemoveAll(entry => entry.Summary is null && entry.Lane == key && entry.Activity is { Title: RunActivity.TaskUsage });
         }
 
         _entries.Add(SavedConversationEntry.From(item));

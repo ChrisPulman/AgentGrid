@@ -1,0 +1,12 @@
+<idea-plugin>
+  <id>org.agentgrid.editor</id>
+  <name>AgentGrid Editor Context</name>
+  <vendor>AgentGrid</vendor>
+  <description>Preview a local editor selection and send it to an explicitly matched AgentGrid project and host.</description>
+  <depends>com.intellij.modules.platform</depends>
+  <actions>
+    <action id="AgentGrid.SendContext" class="org.agentgrid.editor.SendContextAction" text="AgentGrid Send Selection" description="Preview selected text and send it to AgentGrid">
+      <add-to-group group-id="ToolsMenu" anchor="last"/>
+    </action>
+  </actions>
+</idea-plugin>

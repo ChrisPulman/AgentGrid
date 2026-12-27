@@ -16,6 +16,9 @@
   <Folder Name="/tests/">
     <Project Path="tests/AgentGrid.Tests/AgentGrid.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/AgentGrid.Review/AgentGrid.Review.csproj" />
+  </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/AgentGrid.Benchmarks/AgentGrid.Benchmarks.csproj" />
   </Folder>

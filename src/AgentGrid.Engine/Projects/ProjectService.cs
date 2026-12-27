@@ -421,6 +421,7 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
     {
         ProjectAction.ListCheckpoints or ProjectAction.PreviewCheckpoint or ProjectAction.RestoreCheckpoint => await RunCheckpointAsync(folder, command, cancellationToken).ConfigureAwait(false),
         ProjectAction.Browse => Browse(folder),
+        ProjectAction.CreateWorktree or ProjectAction.RemoveWorktree => await BranchWorktrees.RunAsync(folder, command, cancellationToken).ConfigureAwait(false),
         ProjectAction.SearchReferences => await ReferenceFiles.SearchAsync(folder, command.Text, cancellationToken).ConfigureAwait(false),
         ProjectAction.ReadReference => await ReferenceFiles.ReadAsync(folder, command.Name, cancellationToken).ConfigureAwait(false),
         ProjectAction.Clone => await CloneAsync(folder, command, cancellationToken).ConfigureAwait(false),

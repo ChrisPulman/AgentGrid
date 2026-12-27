@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.Runs;
@@ -43,6 +44,9 @@ internal sealed class SubTaskBoard(
 
     /// <summary>Writes the instructions.</summary>
     private readonly PromptWriter _writer = new(state, hosts);
+
+    /// <summary>The latest published accessible usage snapshot.</summary>
+    private string _usageSummary = string.Empty;
 
     /// <summary>The number of the last lane.</summary>
     private int _lastLane;
@@ -101,13 +105,19 @@ internal sealed class SubTaskBoard(
         using var timer = new PeriodicTimer(Interval);
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            CheckBudget(null);
             if (state.IsPaused)
             {
                 await HoldAsync(null, cancellationToken).ConfigureAwait(false);
                 shown = -1;
             }
 
-            Check();
+            if (!CheckBeforeAssign())
+            {
+                continue;
+            }
+
             Assign();
             var open = CountOpen();
             if (ShouldReturn(open))
@@ -115,14 +125,7 @@ internal sealed class SubTaskBoard(
                 return;
             }
 
-            var full = FindFull();
-            if (open != shown || isPaused != full.Length > 0)
-            {
-                (shown, isPaused) = (open, full.Length > 0);
-                log.SetPhase(0, isPaused
-                    ? new(RunPhase.Queued, RunFailure.DiskFull, $"{full} has no disk space left and no other node is ready. The task goes on when there is room again.")
-                    : new(RunPhase.Running, RunFailure.None, $"Waiting for {open} sub-task{(open == 1 ? string.Empty : "s")}."));
-            }
+            (shown, isPaused) = ShowWaiting(open, shown, isPaused);
 
             _ = await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -135,17 +138,23 @@ internal sealed class SubTaskBoard(
     /// <returns>A task that ends when the work is ready and the user allows it to continue.</returns>
     internal async Task WaitForWorkAsync(Task work, RemoteRun? leader, CancellationToken cancellationToken)
     {
-        while (!work.IsCompleted || state.IsPaused)
+        while (true)
         {
-            var pause = state.Pause.Requested;
-            if (pause.IsCompleted)
+            // A cancelled polling delay can win WhenAny synchronously before WaitAsync sees cancellation.
+            cancellationToken.ThrowIfCancellationRequested();
+            CheckBudget(leader);
+            if (state.IsPaused)
             {
                 await HoldAsync(leader, cancellationToken).ConfigureAwait(false);
+                continue;
             }
-            else
+
+            if (work.IsCompleted)
             {
-                _ = await Task.WhenAny(work, pause).WaitAsync(cancellationToken).ConfigureAwait(false);
+                return;
             }
+
+            _ = await Task.WhenAny(work, state.Pause.Requested, Task.Delay(Interval, cancellationToken)).WaitAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -162,6 +171,7 @@ internal sealed class SubTaskBoard(
 
             if (_active.Remove(task, out var job))
             {
+                _ = Capture(job.Run, task.Worker!, finished: false);
                 job.Stop();
                 log.SetPhase(job.Lane, new(RunPhase.Cancelled));
                 job.Dispose();
@@ -236,7 +246,8 @@ internal sealed class SubTaskBoard(
     {
         var resume = state.Pause.Resumed;
         save();
-        log.SetPhase(0, new(RunPhase.Pausing, RunFailure.None, "Waiting for all working nodes to pause."));
+        var message = $"{state.BudgetPause} Waiting for all working nodes to pause.".Trim();
+        log.SetPhase(0, new(RunPhase.Pausing, RunFailure.None, message));
         while (!resume.IsCompleted && !SignalNodes(leader, paused: true))
         {
             await Task.Delay(Interval, cancellationToken).ConfigureAwait(false);
@@ -250,12 +261,18 @@ internal sealed class SubTaskBoard(
         if (!resume.IsCompleted)
         {
             save();
-            log.SetPhase(0, new(RunPhase.Paused, RunFailure.None, "Paused by the user."));
+            log.SetPhase(0, new(RunPhase.Paused, RunFailure.None, state.BudgetPause.Length > 0 ? state.BudgetPause : "Paused by the user."));
             await resume.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         save();
+        CheckBudget(leader);
+        if (state.IsPaused)
+        {
+            return;
+        }
+
         log.SetPhase(0, new(RunPhase.Running, RunFailure.None, "Resuming work."));
         _ = SignalNodes(leader, paused: false);
     }
@@ -414,6 +431,7 @@ internal sealed class SubTaskBoard(
     /// <param name="end">How it ended.</param>
     private void Close(SubTaskState task, SubTaskJob job, PhaseChange end)
     {
+        _ = Capture(job.Run, task.Worker!, finished: true);
         _ = _active.Remove(task);
         if (end.Phase == RunPhase.Completed)
         {
@@ -654,7 +672,104 @@ internal sealed class SubTaskBoard(
 
         var job = new SubTaskJob(task, host, log, lane, Project, timeProvider);
         _active.Add(task, job);
+        _ = TaskUsage.Record(state.Usage, task.RunId, worker, timeProvider.GetUtcNow());
         save();
         job.Start(CreateRequest(task, worker), files);
     }
+
+    /// <summary>Publishes a changed worker count or disk wait.</summary>
+    /// <param name="open">The current unfinished worker count.</param>
+    /// <param name="shown">The previously shown count.</param>
+    /// <param name="wasPaused">Whether disk space blocked work before.</param>
+    /// <returns>The new display state.</returns>
+    private (int Shown, bool Paused) ShowWaiting(int open, int shown, bool wasPaused)
+    {
+        var full = FindFull();
+        var paused = full.Length > 0;
+        if (open != shown || wasPaused != paused)
+        {
+            log.SetPhase(0, paused
+                ? new(RunPhase.Queued, RunFailure.DiskFull, $"{full} has no disk space left and no other node is ready. The task goes on when there is room again.")
+                : new(RunPhase.Running, RunFailure.None, $"Waiting for {open} sub-task{(open == 1 ? string.Empty : "s")}."));
+        }
+
+        return (open, paused);
+    }
+
+    /// <summary>Collects completed work and verifies its usage before dispatching another attempt.</summary>
+    /// <returns>Whether work may be assigned.</returns>
+    private bool CheckBeforeAssign()
+    {
+        Check();
+        CheckBudget(null);
+        return !state.IsPaused;
+    }
+
+    /// <summary>Captures provider reports before checking policy on the active orchestrator.</summary>
+    /// <param name="leader">The current leader turn.</param>
+    private void CheckBudget(RemoteRun? leader)
+    {
+        var changed = false;
+        foreach (var (task, job) in _active)
+        {
+            changed |= Capture(job.Run, task.Worker!, job.Run?.Completion.IsCompleted == true);
+        }
+
+        if (leader is not null)
+        {
+            changed |= Capture(leader, state.Leader, leader.Completion.IsCompleted);
+        }
+
+        var summary = TaskUsage.Describe(state.Usage, state.Request.Budget, id => hosts.Find(id)?.Member.Name ?? id.ToString("N"));
+        if (summary != _usageSummary)
+        {
+            _usageSummary = summary;
+            log.Activity(0, new(RunActivity.TaskUsage, summary));
+        }
+
+        changed |= ApplyBudgetDecision();
+
+        if (changed)
+        {
+            save();
+        }
+    }
+
+    /// <summary>Updates pause and warning state from the configured limits.</summary>
+    /// <returns>Whether policy state changed.</returns>
+    private bool ApplyBudgetDecision()
+    {
+        var changed = false;
+        var (pause, warning) = TaskUsage.Evaluate(state.Usage, state.Request.Budget, timeProvider.GetUtcNow());
+        if (pause.Length > 0 && !state.IsPaused)
+        {
+            state.BudgetPause = pause;
+            state.Pause.Set(true);
+            changed = true;
+        }
+
+        if (pause.Length == 0 && !state.IsPaused && state.BudgetPause.Length > 0)
+        {
+            state.BudgetPause = string.Empty;
+            changed = true;
+        }
+
+        if (warning.Length > 0 && !state.BudgetWarned)
+        {
+            state.BudgetWarned = true;
+            log.Activity(0, new("Budget warning", warning));
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>Retains the last available cumulative report of a physical attempt.</summary>
+    /// <param name="run">The run once attached.</param>
+    /// <param name="node">The node that performed it.</param>
+    /// <param name="finished">Whether it has ended.</param>
+    /// <returns>Whether the durable ledger changed.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool Capture(RemoteRun? run, NodeProfile node, bool finished) => run is not null
+        && TaskUsage.Record(state.Usage, run.Request.RunId, node, timeProvider.GetUtcNow(), run.ReportedUsage, finished);
 }

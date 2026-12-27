@@ -264,6 +264,8 @@ internal sealed class TaskRunner(
         }
 
         var request = CreateTurnRequest();
+        _ = TaskUsage.Record(state.Usage, request.RunId, leader, timeProvider.GetUtcNow());
+        save();
         state.RememberCheckpointText($"\nTurn request\n{request.Prompt}");
         var checkpoint = await BeginCheckpointAsync(cancellationToken).ConfigureAwait(false);
         using var run = new RemoteRun(request, log, 0, timeProvider) { Before = state.Totals, PartWritten = part => _questions.Add(WrittenQuestions.Read(part)) };
@@ -275,6 +277,7 @@ internal sealed class TaskRunner(
         try
         {
             var end = await WaitAsync(run, host, board, cancellationToken).ConfigureAwait(false);
+            _ = TaskUsage.Record(state.Usage, request.RunId, leader, timeProvider.GetUtcNow(), run.ReportedUsage, finished: true);
             host.Forget(request.RunId);
             state.Totals = new(Math.Max(state.Totals.Seconds, run.Totals.Seconds), run.Totals.Usage == default ? state.Totals.Usage : run.Totals.Usage);
             state.Session = run.Session.Length > 0 ? run.Session : state.Session;

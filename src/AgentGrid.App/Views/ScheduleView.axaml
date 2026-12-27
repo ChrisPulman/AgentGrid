@@ -38,6 +38,9 @@
             </TimePicker.Resources>
           </TimePicker>
         </Grid>
+        <Expander Header="Budget per occurrence" HorizontalAlignment="Stretch">
+          <v:TaskBudgetView DataContext="{Binding Budget}" />
+        </Expander>
         <CheckBox IsChecked="{Binding IsGoal}" Content="Goal: go on until it is reached" />
         <TextBlock Classes="error" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <StackPanel Orientation="Horizontal" Spacing="8">

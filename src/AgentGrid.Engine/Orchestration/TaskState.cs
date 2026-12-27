@@ -20,6 +20,19 @@ internal sealed class TaskState
     /// <summary>The files received while working.</summary>
     private Attachment[] _steeringAttachments = [];
 
+    /// <summary>Gets the durable cumulative reports keyed by physical run identity.</summary>
+    public List<TaskUsageEntry> Usage
+    {
+        get;
+        init => field = value ?? [];
+    } = [];
+
+    /// <summary>Gets or sets the reason for an enforced budget hold.</summary>
+    public string BudgetPause { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets whether the warning has been recorded.</summary>
+    public bool BudgetWarned { get; set; }
+
     /// <summary>Gets or sets the task.</summary>
     public required TaskRequest Request { get; set; }
 
@@ -163,6 +176,7 @@ internal sealed class TaskState
             History = history.Length > MaxHistory ? history[^MaxHistory..] : history,
             Attachments = next.Files,
             IsGoal = next.IsGoal,
+            Budget = next.Budget,
             Tools = next.Tools,
             PreviousId = Request.TaskId,
             OrderId = next.Id,
