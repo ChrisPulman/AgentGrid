@@ -2,6 +2,8 @@
 
 Press **Enter** to start a task. **Shift+Enter** adds a new line. You can submit text, files or both. With files alone, AgentGrid asks the agent to review them and describe what it finds.
 
+Use **Ctrl+Shift+D** to [dictate a prompt](dictation.md) or **Ctrl+Shift+F** to [reference a project file or selected lines](project-references.md). On macOS, **⌘** also works in place of **Ctrl**.
+
 ## Change direction or plan the next step
 
 While a task runs, **Enter** uses the highlighted action. Hover over an icon to see its name and shortcut.

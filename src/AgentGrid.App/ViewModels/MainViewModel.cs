@@ -846,8 +846,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <param name="prompt">What the user asks for.</param>
     /// <param name="line">The orchestrators.</param>
     /// <returns>The task.</returns>
-    private async Task<QueuedTask> CreateTaskAsync(string prompt, NodeProfile[] line) =>
-        new(Guid.Empty, prompt) { Files = await Composer.SendFilesAsync(FindLinks(line)), IsGoal = Composer.IsGoal, Tools = Composer.ListPicked() };
+    private async Task<QueuedTask> CreateTaskAsync(string prompt, NodeProfile[] line)
+    {
+        await ValidateReferencesAsync(prompt);
+        return new(Guid.Empty, prompt) { Files = await Composer.SendFilesAsync(FindLinks(line)), IsGoal = Composer.IsGoal, Tools = Composer.ListPicked() };
+    }
 
     /// <summary>Gives the text in the box to a task that works. It stays there until the host has it.</summary>
     /// <param name="thread">The conversation.</param>
@@ -869,6 +872,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         IsSending = true;
         try
         {
+            await ValidateReferencesAsync(text);
             var files = await Composer.SendFilesAsync([host.Link]);
             if (await TellAsync(thread, text, files))
             {

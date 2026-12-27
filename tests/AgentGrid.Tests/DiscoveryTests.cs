@@ -173,9 +173,24 @@ internal sealed class DiscoveryTests
         }
 
         store.SaveSettings(new() { Name = "Host", AllowsInstalls = true });
-        using var service = new TailnetService(new FakeTailnet(), new(store));
+        var signIn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var service = new TailnetService(new FakeTailnet { SignIn = signIn.Task }, new(store));
         await Assert.That((await service.AnswerAsync(TailnetWish.Install, CancellationToken.None)).State).IsEqualTo(TailnetState.Disconnected);
-        var report = await service.AnswerAsync(TailnetWish.Connect, CancellationToken.None);
+        var pending = await service.AnswerAsync(TailnetWish.Connect, CancellationToken.None);
+        await Assert.That(pending.IsWaiting).IsTrue();
+        await Assert.That(pending.Link).IsEqualTo(FakeTailnet.Link.ToString());
+
+        // Connect returns when the sign-in page is ready. Read the final state after the user completes it.
+        signIn.SetResult();
+        using var deadline = new CancellationTokenSource(Wait.Patience);
+        const int PollMilliseconds = 10;
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(PollMilliseconds));
+        while ((await service.AnswerAsync(TailnetWish.Read, deadline.Token)).IsWaiting)
+        {
+            _ = await timer.WaitForNextTickAsync(deadline.Token);
+        }
+
+        var report = await service.AnswerAsync(TailnetWish.Read, deadline.Token);
         await Assert.That(report.State).IsEqualTo(TailnetState.Connected);
         await Assert.That(report.Address).IsEqualTo(FakeTailnet.Address);
         await Assert.That(report.Problem).IsEmpty();

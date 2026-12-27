@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:v="using:AgentGrid.App.Views"
              xmlns:vm="using:AgentGrid.App.ViewModels"
+             xmlns:services="using:AgentGrid.App.Services"
              x:Class="AgentGrid.App.Views.ComposerView"
              x:ClassModifier="internal"
              x:DataType="vm:MainViewModel">
@@ -70,6 +71,10 @@
           </StackPanel>
           <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="2" Margin="0,0,10,0">
             <Button Classes="plain" Content="Attach" Name="AttachButton" ToolTip.Tip="You can also paste or drop files and images" />
+            <Button Classes="icon" Name="ReferenceButton" Click="OnReferenceClick" IsEnabled="{Binding !IsSending}"
+                    AutomationProperties.Name="Reference project file" ToolTip.Tip="Reference a project file or lines (Ctrl+Shift+F or ⌘+Shift+F)">
+              <PathIcon Data="M8 4 0 12l8 8 1.5-1.5L3 12l6.5-6.5ZM16 4l-1.5 1.5L21 12l-6.5 6.5L16 20l8-8Z" />
+            </Button>
             <Button Classes="plain" Content="Skills and MCP" Command="{Binding ShowTools}">
               <Button.Flyout>
                 <Flyout Placement="TopEdgeAlignedLeft">
@@ -101,6 +106,21 @@
         </DockPanel>
 
         <TextBlock DockPanel.Dock="Bottom" Classes="quiet" Text="Enter to send · Shift+Enter for a new line" Margin="4,0,0,4" />
+
+        <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="110">
+          <ItemsControl ItemsSource="{Binding Composer.References}" AutomationProperties.Name="Project references" IsEnabled="{Binding !IsSending}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="services:ProjectReference">
+                <DockPanel Margin="4,2">
+                  <Button DockPanel.Dock="Right" Classes="close" Content="✕" Click="OnRemoveReference" AutomationProperties.Name="Remove reference" ToolTip.Tip="Remove reference" />
+                  <Expander Header="{Binding Label}" HorizontalAlignment="Stretch" ToolTip.Tip="{Binding Place.Text}">
+                    <TextBox IsReadOnly="True" Text="{Binding Preview, Mode=OneWay}" TextWrapping="Wrap" MaxHeight="90" AutomationProperties.Name="Reference preview" />
+                  </Expander>
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
 
         <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Composer.PickedTools}" IsVisible="{Binding Composer.HasTools}" Margin="4,0">
           <ItemsControl.ItemsPanel>

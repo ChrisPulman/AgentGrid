@@ -34,6 +34,9 @@ internal sealed class FakeTailnet : ITailnet
     /// <inheritdoc/>
     public bool CanConnect => true;
 
+    /// <summary>Gets the simulated user's completion of the sign-in page.</summary>
+    internal Task SignIn { get; init; } = Task.CompletedTask;
+
     /// <inheritdoc/>
     public Task<TailnetStatus> ReadAsync(CancellationToken cancellationToken)
     {
@@ -50,11 +53,11 @@ internal sealed class FakeTailnet : ITailnet
     }
 
     /// <inheritdoc/>
-    public Task ConnectAsync(Action<Uri> showLink, CancellationToken cancellationToken)
+    public async Task ConnectAsync(Action<Uri> showLink, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         showLink(Link);
+        await SignIn.WaitAsync(cancellationToken).ConfigureAwait(false);
         _state = TailnetState.Connected;
-        return Task.CompletedTask;
     }
 }

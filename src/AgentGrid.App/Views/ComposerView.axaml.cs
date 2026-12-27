@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
@@ -23,6 +24,7 @@ internal sealed partial class ComposerView : UserControl
     {
         InitializeComponent();
         InitializeDictation();
+        PromptBox.AddHandler(KeyDownEvent, OnReferenceKey, RoutingStrategies.Tunnel);
         PromptBox.AddHandler(KeyDownEvent, OnPromptKeyDown, RoutingStrategies.Tunnel);
         PromptBox.PastingFromClipboard += OnPasting;
         AttachButton.Click += OnAttachClick;
@@ -73,6 +75,17 @@ internal sealed partial class ComposerView : UserControl
         }
     }
 
+    /// <summary>Removes one selection without changing the prompt.</summary>
+    /// <param name="sender">The remove button.</param>
+    /// <param name="args">The click.</param>
+    internal void OnRemoveReference(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: ProjectReference reference })
+        {
+            _ = Composer?.References.Remove(reference);
+        }
+    }
+
     /// <summary>Shows that files can be dropped here.</summary>
     /// <param name="sender">The box.</param>
     /// <param name="args">What the user drags.</param>
@@ -81,6 +94,39 @@ internal sealed partial class ComposerView : UserControl
         var fits = args.DataTransfer.Contains(DataFormat.File) || args.DataTransfer.Contains(DataFormat.Text) || args.DataTransfer.Contains(DataFormat.Bitmap);
         args.DragEffects = fits ? DragDropEffects.Copy : DragDropEffects.None;
         args.Handled = true;
+    }
+
+    /// <summary>Shows the reference selector for the current project.</summary>
+    /// <param name="sender">The reference button.</param>
+    /// <param name="args">The click.</param>
+    private async void OnReferenceClick(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not MainViewModel { IsSending: false } main || TopLevel.GetTopLevel(this) is not Window owner || main.GetReferenceSource() is not { } source)
+        {
+            return;
+        }
+
+        var picker = new ReferencePicker(source.Place, source.Link);
+        if (await picker.ShowDialog<ProjectReference?>(owner) is { } reference)
+        {
+            main.Composer.References.Add(reference);
+        }
+
+        _ = PromptBox.Focus();
+    }
+
+    /// <summary>Opens the project reference picker from the prompt.</summary>
+    /// <param name="sender">The text box.</param>
+    /// <param name="args">The key.</param>
+    private void OnReferenceKey(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.F || args.KeyModifiers is not ((KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift)))
+        {
+            return;
+        }
+
+        args.Handled = true;
+        OnReferenceClick(sender, args);
     }
 
     /// <summary>Sends with Enter, leaves Shift+Enter for a new line, and preserves explicit command shortcuts.</summary>

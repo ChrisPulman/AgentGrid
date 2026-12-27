@@ -72,4 +72,10 @@ internal enum ProjectAction
 
     /// <summary>Merges a pull request.</summary>
     MergePullRequest = 21,
+
+    /// <summary>Finds project files that can be referenced from a prompt.</summary>
+    SearchReferences = 22,
+
+    /// <summary>Reads a project file for a prompt reference preview.</summary>
+    ReadReference = 23,
 }

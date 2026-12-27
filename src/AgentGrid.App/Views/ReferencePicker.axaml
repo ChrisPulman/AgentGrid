@@ -1,0 +1,55 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:core="using:AgentGrid.Core.Contracts"
+        x:Class="AgentGrid.App.Views.ReferencePicker"
+        x:ClassModifier="internal"
+        x:DataType="vm:ReferencePickerViewModel"
+        Title="Reference project files" Width="840" Height="700" MinWidth="600" MinHeight="460"
+        Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="20" RowSpacing="10">
+    <StackPanel Spacing="4">
+      <TextBlock Classes="title" Text="Reference a project file" />
+      <TextBlock Classes="quiet" Text="{Binding Location}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Location}" />
+      <TextBlock Text="Selected source is sent as prompt text, including to cloud agents. They receive the text even when they cannot access this host's file paths."
+                 TextWrapping="Wrap" />
+    </StackPanel>
+    <DockPanel Grid.Row="1">
+      <Button DockPanel.Dock="Right" Content="Search" Command="{Binding SearchAsync}" IsEnabled="{Binding !IsBusy}" Margin="8,0,0,0" AutomationProperties.Name="Search project files" />
+      <TextBox Name="SearchBox" Text="{Binding Query}" IsReadOnly="{Binding IsBusy}" PlaceholderText="Search file names on the selected host" AutomationProperties.Name="Search project file names" />
+    </DockPanel>
+    <TextBlock Grid.Row="2" Classes="quiet" Text="Ignored files are excluded. Choose a file, then review the exact text below." TextWrapping="Wrap" />
+    <Grid Grid.Row="3" ColumnDefinitions="2*,3*" ColumnSpacing="12" IsEnabled="{Binding !IsBusy}">
+      <Border Classes="box" Padding="4">
+        <ListBox Name="FileList" ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Project files">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="core:FolderEntry">
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+        <CheckBox Name="WholeFileOption" Content="Whole file" IsChecked="{Binding WholeFile}" AutomationProperties.Name="Include whole file" />
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6" IsEnabled="{Binding !WholeFile}">
+          <TextBlock Text="First line" VerticalAlignment="Center" />
+          <TextBox Name="FirstLineBox" Grid.Column="1" Text="{Binding FirstLine}" AutomationProperties.Name="First included line" />
+          <TextBlock Grid.Column="2" Text="Last line" VerticalAlignment="Center" />
+          <TextBox Name="LastLineBox" Grid.Column="3" Text="{Binding LastLine}" AutomationProperties.Name="Last included line" />
+        </Grid>
+        <TextBox Name="PreviewBox" Grid.Row="2" Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                 TextWrapping="NoWrap" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 AutomationProperties.Name="Exact text to share" />
+      </Grid>
+    </Grid>
+    <TextBlock Grid.Row="4" Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+    <DockPanel Grid.Row="5">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button Name="CancelReference" Content="Cancel" AutomationProperties.Name="Cancel reference" />
+        <Button Name="AddReference" Classes="primary" Content="Add reference" IsEnabled="{Binding CanAdd}"
+                AutomationProperties.Name="Add project reference" ToolTip.Tip="Add the reviewed text (Ctrl+Enter or ⌘+Enter)" />
+      </StackPanel>
+      <TextBlock Classes="quiet" Text="Enter opens a file · Ctrl/⌘+Enter adds it · Esc cancels" TextWrapping="Wrap" VerticalAlignment="Center" />
+    </DockPanel>
+  </Grid>
+</Window>
