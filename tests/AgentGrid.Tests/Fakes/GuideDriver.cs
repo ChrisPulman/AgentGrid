@@ -15,7 +15,7 @@ namespace AgentGrid.Tests.Fakes;
 internal sealed class GuideDriver(AgentKind kind, Task release) : IAgentDriver
 {
     /// <summary>The prompt of the sample task.</summary>
-    internal const string Prompt = "Add a health check to the service, with tests and a short description in the README.";
+    internal const string Prompt = "Add a health check, tests and a short README entry.";
 
     /// <summary>The service with its new endpoint.</summary>
     internal const string Service = """
