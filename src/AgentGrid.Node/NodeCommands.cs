@@ -40,6 +40,7 @@ internal static class NodeCommands
           task <action> --id <uuid> Submit from stdin, status, events or cancel with JSON output. See docs/issue-11.md.
           status                    Show the node's load and agents.
           agent list                List the agents of this machine.
+          bundle                    Review and manage owner-approved project skill and MCP bundles.
           agent install [product]   Install an agent that is missing with its maker's own installer, or list the missing ones.
           agent update [name]       Install the newest version of an agent, or list which agents have a newer one.
           agent add <product> <name> [home=<folder>] [path=<file>] [args=<arguments>] [cloud=<environment>] [NAME=value]
@@ -87,6 +88,7 @@ internal static class NodeCommands
             "service" => ServiceManager.RunServiceAsync(value, detail),
             "setup" => new SetupWizard(output, Console.In, new Tailscale()).RunAsync(),
             "agent" => AgentCommand.RunAsync(value, args.AsMemory(Math.Min(args.Length, UsageError)), output),
+            "bundle" => BundleCommand.RunAsync(args[1..], output),
             "limit" => LimitAsync(value, detail, output),
             "install" => ServiceManager.InstallAsync(value, detail, output),
             "uninstall" => ServiceManager.UninstallAsync(output),

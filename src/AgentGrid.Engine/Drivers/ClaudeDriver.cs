@@ -110,6 +110,12 @@ internal sealed class ClaudeDriver(Func<AgentSpec, string, IEnumerable<string>, 
         Add(arguments, "--effort", request.Effort);
         Add(arguments, SettingsArgument, request.IsUltracode ? """{"ultracode":true}""" : string.Empty);
         Add(arguments, "--resume", request.SessionId);
+
+        foreach (var plugin in request.BundleDirectories)
+        {
+            Add(arguments, "--plugin-dir", plugin);
+        }
+
         if (request.Files.Length > 0)
         {
             Add(arguments, "--add-dir", Path.GetDirectoryName(request.Files[0])!);
