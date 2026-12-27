@@ -9,7 +9,8 @@ namespace AgentGrid.Engine.Orchestration;
 
 /// <summary>Is a task this host leads or has led.</summary>
 /// <param name="state">The task.</param>
-internal sealed class ActiveTask(TaskState state) : IDisposable
+/// <param name="hooks">The host owner's lifecycle recipient.</param>
+internal sealed class ActiveTask(TaskState state, LifecycleHooks? hooks = null) : IDisposable
 {
     /// <summary>Stops the work.</summary>
     private readonly CancellationTokenSource _stop = new();
@@ -21,7 +22,7 @@ internal sealed class ActiveTask(TaskState state) : IDisposable
     public TaskState State => state;
 
     /// <summary>Gets the recorded events.</summary>
-    public RunLog Log { get; } = new(state.Request.TaskId);
+    public RunLog Log { get; } = new(state.Request.TaskId, hooks);
 
     /// <summary>Gets the last encoded state.</summary>
     public ReadOnlyMemory<byte> Checkpoint => _checkpoint;
