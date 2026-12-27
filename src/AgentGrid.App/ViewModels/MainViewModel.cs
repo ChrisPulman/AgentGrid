@@ -925,8 +925,9 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <param name="thread">The conversation.</param>
     /// <param name="text">The message.</param>
     /// <param name="files">The uploaded files attached to the message.</param>
+    /// <param name="includeAnswers">Whether pending question answers join this message.</param>
     /// <returns>Whether the host has it.</returns>
-    private async Task<bool> TellAsync(ThreadViewModel thread, string text, Attachment[] files)
+    private async Task<bool> TellAsync(ThreadViewModel thread, string text, Attachment[] files, bool includeAnswers = true)
     {
         if (FindHost(thread.HostId) is not { IsOnline: true } host)
         {
@@ -934,7 +935,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             return false;
         }
 
-        text = thread.Questions.AddAnswers(thread.Main, text);
+        text = includeAnswers ? thread.Questions.AddAnswers(thread.Main, text) : text;
         (IsSending, Error, _told) = (true, string.Empty, text);
         _arrival = new(TaskCreationOptions.RunContinuationsAsynchronously);
         try

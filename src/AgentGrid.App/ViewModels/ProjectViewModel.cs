@@ -39,6 +39,11 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
     /// <summary>Gets the ways to merge a pull request.</summary>
     public static string[] MergeMethods { get; } = ["merge", "squash", "rebase"];
 
+    /// <summary>Gets session review drafts and their confirmation boundary.</summary>
+    public ReviewCommentsViewModel Review => field ??= new(
+        () => (owner as MainViewModel)?.ReviewTarget(this),
+        (task, prompt) => owner is MainViewModel main ? main.SendReviewAsync(this, task, prompt) : Task.FromResult(false));
+
     /// <summary>Gets what is known about the project.</summary>
     public ProjectInfo Info { get; private set; } = info;
 
@@ -164,6 +169,7 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
             }
 
             Raise(nameof(IsComparing));
+            Review.CloseFile();
             Comparison = [];
             _ = value is null ? Task.CompletedTask : CompareAsync(value);
         }
@@ -597,6 +603,7 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
         }
 
         Comparison = DiffLine.Split(answer?.Text ?? string.Empty);
+        Review.Show($"{place.HostId}/{place.Path}/{change.Path}", problem.Length == 0 ? Comparison : []);
         ComparisonText = (Comparison.Length, problem.Length) switch
         {
             (not 0, _) => string.Empty,
@@ -669,6 +676,7 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
     private void Show(ProjectAnswer answer)
     {
         _isShowing = true;
+        Review.Invalidate();
         _state = answer.State;
         IsPlainFolder = _state is null && answer.Problem.Length == 0;
         ShowChanges(_state?.Files ?? []);
@@ -724,6 +732,7 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
         }
         else
         {
+            Review.Invalidate();
             Comparison = [];
         }
     }
