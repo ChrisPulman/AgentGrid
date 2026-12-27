@@ -298,6 +298,25 @@ internal sealed class BundleStore(string root)
         }
     }
 
+    /// <summary>Normalizes macOS system aliases without following user-controlled storage links.</summary>
+    /// <param name="path">An owner or project path.</param>
+    /// <returns>The physical system prefix followed by the original path components.</returns>
+    private static string SystemPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (OperatingSystem.IsMacOS())
+        {
+            var alias = full.StartsWith("/var/", StringComparison.Ordinal) ? "/var" : "/tmp";
+            if (full.StartsWith($"{alias}/", StringComparison.Ordinal)
+                && Directory.ResolveLinkTarget(alias, returnFinalTarget: true)?.FullName == $"/private{alias}")
+            {
+                return $"/private{full}";
+            }
+        }
+
+        return full;
+    }
+
     /// <summary>Rejects redirection through links anywhere in a storage path.</summary>
     /// <param name="path">The storage path.</param>
     /// <exception cref="InvalidDataException">Storage contains a link.</exception>
@@ -487,13 +506,13 @@ internal sealed class BundleStore(string root)
     /// <returns>The local owner storage folder.</returns>
     private string ProjectFolder(string project)
     {
-        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(project));
+        var path = Path.TrimEndingDirectorySeparator(SystemPath(project));
         if (OperatingSystem.IsWindows())
         {
             path = path.ToUpperInvariant();
         }
 
-        var folder = Path.Combine(root, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path))));
+        var folder = Path.Combine(SystemPath(root), Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path))));
         NoLinks(folder);
         return folder;
     }

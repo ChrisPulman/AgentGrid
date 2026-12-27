@@ -2,11 +2,13 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Bundles;
 using AgentGrid.Engine.Drivers;
+using AgentGrid.Engine.Projects;
 using AgentGrid.Node;
 using AgentGrid.Tests.Fakes;
 
@@ -78,6 +80,37 @@ internal sealed class BundleTests
         var file = WriteBundle(folder.Path, FirstVersion, new() { [McpFile] = mcp });
         store.Install(folder.Path, file, BundleStore.Review(file).Digest, false);
         await Assert.That(store.Prepare(folder.Path, AgentKind.Claude, PermissionLevel.Full).Length).IsEqualTo(1);
+    }
+
+    /// <summary>System temp aliases must work while an owner folder redirected by the project remains invalid.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task StorageRejectsUserLinks()
+    {
+        using var folder = new TestFolder();
+        var storage = Path.Combine(folder.Path, OwnerFolder);
+        var store = new BundleStore(storage);
+        await Assert.That(store.Prepare(folder.Path, AgentKind.Claude, PermissionLevel.Supervised)).IsEmpty();
+        var other = Directory.CreateDirectory(Path.Combine(folder.Path, "untrusted"));
+        if (OperatingSystem.IsWindows())
+        {
+            var start = new ProcessStartInfo("cmd.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                ArgumentList = { "/d", "/c", "mklink", "/J", storage, other.FullName },
+            };
+            var result = await ToolProcess.RunAsync(start, CancellationToken.None);
+            await Assert.That(result.Code).IsEqualTo(0);
+        }
+        else
+        {
+            _ = Directory.CreateSymbolicLink(storage, other.FullName);
+        }
+
+        await Assert.That(() => store.Prepare(folder.Path, AgentKind.Claude, PermissionLevel.Supervised)).Throws<InvalidDataException>();
     }
 
     /// <summary>Install, update, rollback and disable retain reviewed revisions and unrelated settings.</summary>
