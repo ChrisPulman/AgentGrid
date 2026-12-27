@@ -49,6 +49,9 @@ internal sealed class LocalNode(NodeHost? host, string folder, Guid id, string n
     /// <summary>Gets what looks for other computers in the local network, or <see langword="null"/>.</summary>
     public INodeSearch? Search { get; init; }
 
+    /// <summary>Gets what sends a message with a command to a session in the cloud and returns what went wrong.</summary>
+    public Func<string, string, Task<string>> Wake { get; init; } = CloudSession.WakeAsync;
+
     /// <summary>Gets what knows whether other computers can reach the node.</summary>
     public INetworkAccess Access { get; init; } = new SystemNetworkAccess();
 
@@ -57,6 +60,12 @@ internal sealed class LocalNode(NodeHost? host, string folder, Guid id, string n
 
     /// <inheritdoc/>
     public ValueTask DisposeAsync() => host?.DisposeAsync() ?? ValueTask.CompletedTask;
+
+    /// <summary>Lists what this computer uses to reach others.</summary>
+    /// <param name="local">This computer, or <see langword="null"/> when its node does not run.</param>
+    /// <returns>The private network, the search in the local network and the messages to the cloud.</returns>
+    internal static (ITailnet Tailnet, INodeSearch? Search, Func<string, string, Task<string>> Wake) ListWays(LocalNode? local) =>
+        local is null ? (new Tailscale(), null, CloudSession.WakeAsync) : (local.Tailnet, local.Search, local.Wake);
 
     /// <summary>Finds the node that runs, or starts one.</summary>
     /// <param name="setup">How this program can be updated, or <see langword="null"/> when it cannot.</param>

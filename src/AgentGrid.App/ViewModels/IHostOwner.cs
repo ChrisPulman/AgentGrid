@@ -19,6 +19,9 @@ internal interface IHostOwner
     /// <summary>Gets what finds a host again when its address has changed, or <see langword="null"/>.</summary>
     INodeSearch? Search { get; }
 
+    /// <summary>Gets what sends a message with a command to a session in the cloud and returns what went wrong.</summary>
+    Func<string, string, Task<string>> Wake { get; }
+
     /// <summary>Finds what the master remembers about a node.</summary>
     /// <param name="hostId">The host.</param>
     /// <param name="installationId">The agent on the host.</param>

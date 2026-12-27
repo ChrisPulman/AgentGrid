@@ -15,4 +15,8 @@ internal sealed record NodeIdentity(
     string Name,
     string Platform,
     string Version,
-    string[] Addresses);
+    string[] Addresses)
+{
+    /// <summary>Gets the session of an agent in whose cloud environment the node runs, or an empty string for a computer of the user.</summary>
+    public string Cloud { get; init; } = string.Empty;
+}

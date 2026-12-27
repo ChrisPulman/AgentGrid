@@ -33,6 +33,7 @@ internal sealed class SettingsViewModel : ViewModel
     public SettingsViewModel(LocalNode? local, ITailnet tailnet)
     {
         Connect = new(tailnet, local?.Folder ?? string.Empty, OnShared);
+        Cloud = new(tailnet);
         if (local is null)
         {
             return;
@@ -86,6 +87,9 @@ internal sealed class SettingsViewModel : ViewModel
 
     /// <summary>Gets the steps that connect two computers.</summary>
     public ConnectViewModel Connect { get; }
+
+    /// <summary>Gets the steps that add a computer in the cloud.</summary>
+    public CloudSetupViewModel Cloud { get; }
 
     /// <summary>Gets a value indicating whether this computer has a node.</summary>
     public bool HasLocal => Local is not null;

@@ -30,10 +30,7 @@ internal static class SettingsEditor
     internal static NodeSettings AddAgent(NodeSettings settings, AgentKind kind, string name, ReadOnlySpan<string> options)
     {
         var agents = CheckName(settings, name);
-
-        var path = agents.Find(agent => agent.Kind == kind)?.Path ?? string.Empty;
-        var environment = new Dictionary<string, string>();
-        string[] arguments = [];
+        var agent = new LocalAgent { Kind = kind, Name = name, Path = agents.Find(agent => agent.Kind == kind && agent.Cloud.Length == 0)?.Path ?? string.Empty };
         foreach (var option in options)
         {
             var split = option.IndexOf('=', StringComparison.Ordinal);
@@ -42,38 +39,13 @@ internal static class SettingsEditor
                 throw new InvalidOperationException($"\"{option}\" is not an option. Write name=value.");
             }
 
-            var value = option[(split + 1)..];
-            switch (option[..split])
-            {
-                case "path":
-                    {
-                        path = value;
-                        break;
-                    }
-
-                case "home":
-                    {
-                        environment[FindHomeVariable(kind)] = Path.GetFullPath(value);
-                        break;
-                    }
-
-                case "args":
-                    {
-                        arguments = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                        break;
-                    }
-
-                default:
-                    {
-                        environment[option[..split]] = value;
-                        break;
-                    }
-            }
+            agent = Apply(agent, option[..split], option[(split + 1)..]);
         }
 
-        return File.Exists(path)
-            ? settings with { Agents = [.. settings.Agents, new() { Kind = kind, Name = name, Path = path, Arguments = arguments, Environment = environment }] }
-            : throw new InvalidOperationException($"{kind} was not found on this machine. Install it, or add path=<file>.");
+        var program = agent.Cloud.Length > 0 && kind == AgentKind.Copilot ? "The GitHub command line" : kind.ToString();
+        return File.Exists(agent.Path)
+            ? settings with { Agents = [.. settings.Agents, agent] }
+            : throw new InvalidOperationException($"{program} was not found on this machine. Install it, or add path=<file>.");
     }
 
     /// <summary>Adds an agent of the registry. A package is started with the tool that gets it, and a program has to be installed.</summary>
@@ -147,6 +119,61 @@ internal static class SettingsEditor
             _ => null,
         };
         return limits is null ? null : settings with { Limits = limits };
+    }
+
+    /// <summary>Applies an option to a new agent.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="name">The option.</param>
+    /// <param name="value">Its value.</param>
+    /// <returns>The agent with the option.</returns>
+    private static LocalAgent Apply(LocalAgent agent, string name, string value)
+    {
+        switch (name)
+        {
+            case "path":
+                {
+                    return agent with { Path = value };
+                }
+
+            case "home":
+                {
+                    agent.Environment[FindHomeVariable(agent.Kind)] = Path.GetFullPath(value);
+                    return agent;
+                }
+
+            case "args":
+                {
+                    return agent with { Arguments = value.Split(' ', StringSplitOptions.RemoveEmptyEntries) };
+                }
+
+            case "cloud":
+                {
+                    return UseCloud(agent, value);
+                }
+
+            default:
+                {
+                    agent.Environment[name] = value;
+                    return agent;
+                }
+        }
+    }
+
+    /// <summary>Lets an agent work in the cloud of its maker.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="environment">The environment there. Copilot has only one, so any word will do.</param>
+    /// <returns>The agent with its place.</returns>
+    /// <exception cref="InvalidOperationException">The product does not take tasks for its cloud from a program, or the environment is not valid.</exception>
+    private static LocalAgent UseCloud(LocalAgent agent, string environment)
+    {
+        if (agent.Kind is not (AgentKind.Codex or AgentKind.Copilot))
+        {
+            throw new InvalidOperationException("Only Codex and Copilot take tasks for their cloud from here. For Claude, run a node in its cloud: Settings, Computers, Use a cloud environment.");
+        }
+
+        return environment.Length > 0 && ArgumentGuard.IsSafe(environment)
+            ? agent with { Cloud = environment, Path = agent.Kind == AgentKind.Copilot ? AgentLocator.FindProgram(CopilotCloudDriver.Program) ?? string.Empty : agent.Path }
+            : throw new InvalidOperationException($"\"{environment}\" is not the identifier of an environment.");
     }
 
     /// <summary>Checks that a new agent gets a name of its own.</summary>

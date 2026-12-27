@@ -21,4 +21,7 @@ internal sealed record AgentSpec(
 {
     /// <summary>Gets the arguments from the owner's settings. When there are none, the driver uses its own.</summary>
     public string[] Arguments { get; init; } = [];
+
+    /// <summary>Gets the environment in the cloud of the maker where the agent works, or an empty string when it works on this machine.</summary>
+    public string Cloud { get; init; } = string.Empty;
 }

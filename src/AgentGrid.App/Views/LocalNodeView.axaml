@@ -108,6 +108,10 @@
         <Button Grid.Column="4" Content="Add" Command="{Binding Add}" />
         <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Arguments}" IsVisible="{Binding IsOther}"
                  PlaceholderText="Arguments that make it speak ACP, such as acp" AutomationProperties.Name="Arguments" />
+        <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Cloud}" IsVisible="{Binding IsCodex}"
+                 PlaceholderText="Codex Cloud: identifier of the environment, or empty to work on this computer" AutomationProperties.Name="Cloud environment" />
+        <CheckBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" IsChecked="{Binding IsCloudAgent}" IsVisible="{Binding IsCopilot}"
+                  Content="Work in the cloud of GitHub and open pull requests" />
       </Grid>
       <v:AdviceView Classes="error" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <StackPanel DataContext="{Binding Registry}" Spacing="8">

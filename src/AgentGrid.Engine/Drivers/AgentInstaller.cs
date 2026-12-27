@@ -35,7 +35,7 @@ internal sealed class AgentInstaller(
         var others = new List<AgentOffer>();
         foreach (var package in AgentPackages.All)
         {
-            if (!installed.Exists(agent => agent.Kind == package.Kind))
+            if (!installed.Exists(agent => agent.Kind == package.Kind && agent.Cloud.Length == 0))
             {
                 (package.CanInstall ? offers : others).Add(new(package.Kind, package.Name, package.CanInstall, package.Page));
             }

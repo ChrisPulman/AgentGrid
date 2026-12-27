@@ -158,6 +158,10 @@ internal sealed class Workspaces(string projectsFolder, string workFolder, FileS
             }
 
             _ = await Git.RunAsync(repository, [UpdateCommand, LastBase, $"{name}^"], cancellationToken).ConfigureAwait(false);
+            if (message.Remote.Length > 0)
+            {
+                _ = await Git.ReadAsync(repository, [SettingsFile, "remote.origin.url", message.Remote], cancellationToken).ConfigureAwait(false);
+            }
         }
         finally
         {

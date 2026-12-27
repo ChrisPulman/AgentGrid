@@ -131,7 +131,8 @@ internal sealed class NodeHost : IAsyncDisposable
         var owner = new OwnerSettings(store);
         var settings = owner.Current;
         _certificate = NodeCertificate.Load(store);
-        var identity = new NodeIdentity(settings.Id, settings.Name, RuntimeInformation.RuntimeIdentifier, ProgramVersion.Current, HostAddresses.Find(settings.Address, settings.IsPrivate));
+        var addresses = HostAddresses.Find(settings.Address, settings.IsPrivate);
+        var identity = new NodeIdentity(settings.Id, settings.Name, RuntimeInformation.RuntimeIdentifier, ProgramVersion.Current, addresses) { Cloud = settings.Cloud };
         var limits = new NodeLimitsPolicy(store, settings.Limits);
         var catalog = new AgentCatalog(store, owner, drivers, TimeProvider.System, packaging.FindUpdate);
         _files = new(store.FilesPath, TimeProvider.System);

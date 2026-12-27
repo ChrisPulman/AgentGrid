@@ -154,7 +154,7 @@ internal static class AgentCommand
         var agents = AgentLocator.FindAll(settings.Current, drivers);
         if (name.Length == 0)
         {
-            foreach (var agent in agents)
+            foreach (var agent in agents.FindAll(static agent => agent.Cloud.Length == 0))
             {
                 await output.WriteLineAsync(await DescribeUpdateAsync(agent).ConfigureAwait(false)).ConfigureAwait(false);
             }
@@ -219,6 +219,6 @@ internal static class AgentCommand
     {
         var state = settings.DisabledAgents.Contains(agent.Id) ? "off" : "on ";
         var variables = string.Concat(Array.ConvertAll([.. agent.Environment.Keys], static key => $" {key}"));
-        return $"[{state}] {agent.Name} ({agent.Kind}) {agent.Path}{variables}";
+        return $"[{state}] {agent.Name} ({agent.Kind}{(agent.Cloud.Length > 0 ? $" in the cloud, {agent.Cloud}" : string.Empty)}) {agent.Path}{variables}";
     }
 }

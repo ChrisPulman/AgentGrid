@@ -18,6 +18,9 @@ internal sealed record WorkspaceMessage(Guid ProjectId, Guid Id)
     /// <summary>Gets the hash of the file that contains the commit, or an empty string.</summary>
     public string File { get; init; } = string.Empty;
 
+    /// <summary>Gets the address of the project on a server such as GitHub without an account, or an empty string. An agent in the cloud gets the project from there.</summary>
+    public string Remote { get; init; } = string.Empty;
+
     /// <summary>Gets the repository on the same host that contains the commit, or an empty string.</summary>
     public string Folder { get; init; } = string.Empty;
 }

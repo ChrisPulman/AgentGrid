@@ -259,7 +259,7 @@ internal sealed class AgentCatalog(
             }
 
             agent = candidate;
-            driver = FindDriver(candidate.Kind);
+            driver = FindDriver(candidate);
             return driver is not null;
         }
 
@@ -400,11 +400,11 @@ internal sealed class AgentCatalog(
         }
     }
 
-    /// <summary>Finds the driver of a product.</summary>
-    /// <param name="kind">The product.</param>
+    /// <summary>Finds the driver of an agent.</summary>
+    /// <param name="agent">The agent.</param>
     /// <returns>The driver, or <see langword="null"/> when the product is not supported.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private IAgentDriver? FindDriver(AgentKind kind) => Array.Find(drivers, driver => driver.Kind == kind);
+    private IAgentDriver? FindDriver(AgentSpec agent) => Array.Find(drivers, driver => driver.Kind == agent.Kind && driver.IsCloud == agent.Cloud.Length > 0);
 
     /// <summary>Asks the agents that work about their accounts and the others for everything.</summary>
     /// <param name="cancellationToken">Stops the attempt.</param>
@@ -430,7 +430,7 @@ internal sealed class AgentCatalog(
     /// <returns>A task that ends when the answer is published.</returns>
     private async Task CheckAccountAsync(AgentSpec agent, CancellationToken cancellationToken)
     {
-        if (FindDriver(agent.Kind) is not { } driver || IsUpdating(agent.Id))
+        if (FindDriver(agent) is not { } driver || IsUpdating(agent.Id))
         {
             return;
         }
@@ -468,6 +468,12 @@ internal sealed class AgentCatalog(
 
         foreach (var agent in _agents)
         {
+            if (agent.Cloud.Length > 0)
+            {
+                // Its maker updates it.
+                continue;
+            }
+
             var version = Array.Find(_installations.Value, item => item.Id == agent.Id)?.Version ?? string.Empty;
             var update = await findUpdate(agent, version, cancellationToken).ConfigureAwait(false);
             lock (_publishing)
@@ -520,7 +526,7 @@ internal sealed class AgentCatalog(
     /// <returns>What the agent offers.</returns>
     private async Task<AgentInstallation> ProbeAsync(AgentSpec agent, CancellationToken cancellationToken)
     {
-        if (FindDriver(agent.Kind) is not { } driver)
+        if (FindDriver(agent) is not { } driver)
         {
             return Describe(agent, "AgentGrid does not support this agent.");
         }

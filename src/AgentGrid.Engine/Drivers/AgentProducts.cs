@@ -63,7 +63,7 @@ internal static class AgentProducts
     /// <returns>The drivers.</returns>
     internal static IAgentDriver[] CreateDrivers()
     {
-        var drivers = new List<IAgentDriver>(Kinds.Length) { new ClaudeDriver(), new CodexDriver(), new PiDriver() };
+        var drivers = new List<IAgentDriver>(Kinds.Length) { new ClaudeDriver(), new CodexDriver(), new PiDriver(), new CodexCloudDriver(), new CopilotCloudDriver() };
         foreach (var product in _products)
         {
             drivers.Add(new AcpDriver(product));

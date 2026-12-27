@@ -58,6 +58,9 @@ internal sealed record NodeSettings
     /// <summary>Gets a value indicating whether masters may bring newer versions of AgentGrid to this computer.</summary>
     public UpdateChoice Updates { get; init; }
 
+    /// <summary>Gets the session of an agent in whose cloud environment the node runs, or an empty string.</summary>
+    public string Cloud { get; init; } = string.Empty;
+
     /// <summary>Gets how patient an orchestrator on this host is.</summary>
     public OrchestratorOptions Orchestrator { get; init; } = new();
 }

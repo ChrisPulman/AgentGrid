@@ -49,7 +49,7 @@ internal static class AgentLocator
         foreach (var agent in settings.Agents)
         {
             var name = agent.Name.Length > 0 ? agent.Name : agent.Kind.ToString();
-            found.Add(new(CreateId(agent.Kind, agent.Path, name), agent.Kind, name, agent.Path, agent.Environment) { Arguments = agent.Arguments });
+            found.Add(new(CreateId(agent.Kind, agent.Path, name), agent.Kind, name, agent.Path, agent.Environment) { Arguments = agent.Arguments, Cloud = agent.Cloud });
         }
 
         return found;

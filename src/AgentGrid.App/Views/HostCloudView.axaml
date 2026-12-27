@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.HostCloudView"
+             x:ClassModifier="internal"
+             x:DataType="vm:HostCloudViewModel">
+  <StackPanel Spacing="8">
+    <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Its maker pauses this environment when nothing happens there, and replaces it some day. Waking it up sends a message to the session, which counts towards the usage of the agent. In a new session, give the agent the setup task." />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button Classes="primary" Content="Wake up" Command="{Binding WakeAsync}" IsEnabled="{Binding IsReady}" IsVisible="{Binding CanWake}" />
+      <v:CopyButton Content="Copy the setup task" Text="{Binding Task}" />
+      <HyperlinkButton Content="Open the session" NavigateUri="{Binding Page}" IsVisible="{Binding CanWake}" />
+    </StackPanel>
+    <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+  </StackPanel>
+</UserControl>

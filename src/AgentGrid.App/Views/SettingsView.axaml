@@ -122,6 +122,7 @@
               <v:ConnectView />
               <StackPanel Spacing="8" IsVisible="{Binding !Settings.Connect.IsOpen}">
                 <v:NearbyView DataContext="{Binding Nearby}" Margin="0,6,0,0" />
+                <v:CloudView DataContext="{Binding Settings.Cloud}" />
                 <TextBlock Classes="section" Text="I have a pairing code" Margin="0,6,0,0" />
                 <DockPanel>
                   <Button DockPanel.Dock="Right" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />

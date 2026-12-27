@@ -135,6 +135,7 @@ internal sealed class GuideTests
         await Wait.UntilAsync(() => server.Memory > 0 && grid.Main.Hosts[0].Memory > 0);
         window.Height = TallWindow;
         await SwitchAsync(grid);
+        await UseCloudAsync(grid);
         await server.Missing.ToggleAsync();
         await Assert.That(server.Missing.IsOpen).IsTrue();
         window.Height = TallWindow;
@@ -257,6 +258,26 @@ internal sealed class GuideTests
         network.Release();
         await Assert.That(network.IsFixed).IsFalse();
         await network.ToggleAsync();
+    }
+
+    /// <summary>Shows the steps for a computer in the cloud.</summary>
+    /// <param name="grid">The sample.</param>
+    /// <returns>A task that ends after the picture.</returns>
+    private static async Task UseCloudAsync(GuideGrid grid)
+    {
+        var cloud = grid.Main.Settings.Cloud;
+        await cloud.ToggleAsync();
+        var task = cloud.Task;
+        cloud.Name = "Claude cloud";
+        await Assert.That(cloud.Task).IsNotEqualTo(task).And.Contains("name='Claude cloud'");
+        foreach (var item in grid.Window.GetVisualDescendants())
+        {
+            (item as CloudView)?.BringIntoView();
+        }
+
+        await Pictures.SaveAsync(grid.Window, "guide-cloud");
+        await cloud.ToggleAsync();
+        await Assert.That(cloud.IsOpen).IsFalse();
     }
 
     /// <summary>Goes through the steps that connect two computers.</summary>

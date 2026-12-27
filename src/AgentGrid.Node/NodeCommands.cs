@@ -41,10 +41,11 @@ internal static class NodeCommands
           agent list                List the agents of this machine.
           agent install [product]   Install an agent that is missing with its maker's own installer, or list the missing ones.
           agent update [name]       Install the newest version of an agent, or list which agents have a newer one.
-          agent add <product> <name> [home=<folder>] [path=<file>] [args=<arguments>] [NAME=value]
+          agent add <product> <name> [home=<folder>] [path=<file>] [args=<arguments>] [cloud=<environment>] [NAME=value]
                                     Add an agent, such as a second account with a settings folder of its own.
                                     Products: claude, codex, copilot, grok, opencode, antigravity, muse, pi, fx, kiro,
                                     other (any program that speaks the Agent Client Protocol), or a name from the registry.
+                                    With cloud, Codex works in that environment of Codex Cloud, and Copilot (cloud=github) as the cloud agent of GitHub.
           agent registry [text]     Search the public registry of agents that speak the Agent Client Protocol.
           agent remove <name>       Remove an agent that was added.
           agent disable <name>      Keep an agent of this machine out of the grid.
@@ -53,6 +54,9 @@ internal static class NodeCommands
           limit cpu <percent>       Set the processor load above which no agent starts.
           limit memory <megabytes>  Set the memory that always stays free.
           network                   Connect this computer with others wherever they are. Installs Tailscale when it is missing.
+          cloud [name=<name>] [id=<identifier>]
+                                    Run the node in the cloud environment of an agent. The agent there runs this command, also after a pause.
+          cloud wait                Stay open while agents work there, so that the environment is not paused.
           firewall                  Show whether the firewall of this computer blocks others.
           firewall open [public]    Open it for the node after a question by Windows. Public also allows computers next to this
                                     one in a network that Windows does not trust.
@@ -85,6 +89,7 @@ internal static class NodeCommands
             "install" => ServiceManager.InstallAsync(value, detail, output),
             "uninstall" => ServiceManager.UninstallAsync(output),
             "network" => new NetworkCommand(new Tailscale(), output).RunAsync(),
+            "cloud" => CloudCommand.Create(AgentGridPaths.Node, output).RunAsync(args.AsMemory(1)),
             "firewall" => FirewallCommand.RunAsync(args.AsMemory(1), output),
             "startup" => ShowStartupAsync(output),
             "rights" => ServiceManager.SetRightsAsync(value, detail, output),

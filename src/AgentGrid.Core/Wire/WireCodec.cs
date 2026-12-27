@@ -53,6 +53,7 @@ internal static class WireCodec
         // Older masters do not read the rest. Everything up to here keeps its form for good, because every later version reads it.
         buffer.WriteCount(value.Protocol);
         buffer.WriteString(value.Proof);
+        buffer.WriteString(value.Node.Cloud);
     }
 
     /// <summary>Reads the answer to accepted credentials.</summary>
@@ -62,7 +63,8 @@ internal static class WireCodec
     {
         var reader = new WireReader(payload);
         var node = new NodeIdentity(reader.ReadGuid(), reader.ReadString(), reader.ReadString(), reader.ReadString(), ReadStrings(ref reader));
-        return new(node, reader.ReadString(), reader.HasMore ? reader.ReadNumber() : ProtocolLimits.Version) { Proof = reader.HasMore ? reader.ReadString() : string.Empty };
+        var answer = new Acceptance(node, reader.ReadString(), reader.HasMore ? reader.ReadNumber() : ProtocolLimits.Version) { Proof = reader.HasMore ? reader.ReadString() : string.Empty };
+        return answer with { Node = node with { Cloud = reader.HasMore ? reader.ReadString() : string.Empty } };
     }
 
     /// <summary>Writes how far an update is.</summary>

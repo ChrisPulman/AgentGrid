@@ -85,7 +85,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         _sequencer = sequencer;
         _inbox = new(sequencer, OnEvent);
         Composer = new(store.PastedPath);
-        (Tailnet, Search) = (local?.Tailnet ?? new Tailscale(), local?.Search);
+        (Tailnet, Search, Wake) = LocalNode.ListWays(local);
         Settings = new(local, Tailnet);
         Nearby = new(Search, Describe, (neighbor, code) => Pairing.AddAsync(neighbor, code, Add));
         Settings.Connect.OnNearby = () => _ = Nearby.SearchAsync();
@@ -134,6 +134,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
 
     /// <inheritdoc/>
     public INodeSearch? Search { get; }
+
+    /// <inheritdoc/>
+    public Func<string, string, Task<string>> Wake { get; }
 
     /// <summary>Gets the computers in the local network.</summary>
     public NearbyViewModel Nearby { get; }

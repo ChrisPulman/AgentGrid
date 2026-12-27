@@ -46,7 +46,7 @@ internal static class Pairing
     private static SavedHost Create(Acceptance acceptance, string address, int port, string fingerprint)
     {
         var node = acceptance.Node;
-        return new(node.Id, node.Name, address, port, fingerprint, acceptance.Token) { Addresses = node.Addresses };
+        return new(node.Id, node.Name, address, port, fingerprint, acceptance.Token) { Addresses = node.Addresses, Cloud = node.Cloud };
     }
 
     /// <summary>Pairs a computer and adds it.</summary>

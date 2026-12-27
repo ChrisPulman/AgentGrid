@@ -83,6 +83,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         Feed = new(saved.Id, inbox);
         _link = new(saved.ToEndpoint(), Feed, TimeProvider.System, isLocal ? null : owner.Search);
         Network = new(_link, owner.Tailnet, () => Saved, Prefer);
+        Cloud = new(() => Saved, owner.Wake);
         Missing = new(_link);
         _folders = new(_link);
         Update = new(_link, owner.Update);
@@ -106,6 +107,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>Gets a value indicating whether the host can be removed.</summary>
     public bool CanRemove => !IsLocal;
 
+    /// <summary>Gets a value indicating whether the way to the host can be changed. The cloud only has one.</summary>
+    public bool CanSwitch => !IsLocal && Saved.Cloud.Length == 0;
+
     /// <summary>Gets the connection.</summary>
     public NodeLink Link => _link;
 
@@ -117,6 +121,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
     /// <summary>Gets how this computer reaches the host.</summary>
     public HostNetworkViewModel Network { get; }
+
+    /// <summary>Gets what brings the host back when it is in the cloud.</summary>
+    public HostCloudViewModel Cloud { get; }
 
     /// <summary>Gets the update of the host.</summary>
     public HostUpdateViewModel Update { get; }
@@ -389,8 +396,8 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
         // The next start begins with the address that works now. A host that accepts no others for a while still has its old ones later.
         var addresses = identity.Addresses.Length > 0 ? identity.Addresses : Saved.Addresses;
-        var saved = Saved with { Addresses = addresses, LastAddress = _link.Host.Length > 0 ? _link.Host : Saved.LastAddress };
-        var isSame = saved.LastAddress == Saved.LastAddress && saved.Addresses.AsSpan().SequenceEqual(Saved.Addresses);
+        var saved = Saved with { Addresses = addresses, LastAddress = _link.Host.Length > 0 ? _link.Host : Saved.LastAddress, Cloud = identity.Cloud };
+        var isSame = saved.LastAddress == Saved.LastAddress && saved.Cloud == Saved.Cloud && saved.Addresses.AsSpan().SequenceEqual(Saved.Addresses);
         Saved = isSame ? Saved : saved;
         Place = $"{identity.Platform}, AgentGrid {identity.Version.Split('+')[0]}, {(Saved.LastAddress.Length > 0 ? Saved.LastAddress : Saved.Address)}:{Saved.Port}";
         if (!isSame)
@@ -575,6 +582,8 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         IsOnline = link.State == LinkState.Online;
         (IsProcessorStrained, IsMemoryStrained, IsStrained) = (IsProcessorStrained && IsOnline, IsMemoryStrained && IsOnline, IsStrained && IsOnline);
         (Summary, Tone) = Describe(link);
+        Cloud.Show(IsOnline);
+        Summary = Cloud.Describe(link, Summary);
         Network.Show(_link.Host, IsOnline);
         foreach (var node in Nodes)
         {

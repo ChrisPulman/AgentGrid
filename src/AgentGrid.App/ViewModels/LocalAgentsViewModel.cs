@@ -30,15 +30,31 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
         get;
         set
         {
-            if (Set(ref field, value))
+            if (!Set(ref field, value))
             {
-                Raise(nameof(IsOther));
+                return;
             }
+
+            Raise(nameof(IsOther));
+            Raise(nameof(IsCodex));
+            Raise(nameof(IsCopilot));
         }
     } = AgentKind.Claude;
 
     /// <summary>Gets a value indicating whether the new agent needs arguments, because AgentGrid does not know the product.</summary>
     public bool IsOther => Kind == AgentKind.Other;
+
+    /// <summary>Gets a value indicating whether the new agent can work in an environment of Codex Cloud.</summary>
+    public bool IsCodex => Kind == AgentKind.Codex;
+
+    /// <summary>Gets a value indicating whether the new agent can be the cloud agent of GitHub.</summary>
+    public bool IsCopilot => Kind == AgentKind.Copilot;
+
+    /// <summary>Gets or sets the environment of Codex Cloud for the new agent.</summary>
+    public string? Cloud { get; set => Set(ref field, value); }
+
+    /// <summary>Gets or sets a value indicating whether the new agent is the cloud agent of GitHub.</summary>
+    public bool IsCloudAgent { get; set => Set(ref field, value); }
 
     /// <summary>Gets or sets the name of the new agent.</summary>
     public string? Name { get; set => Set(ref field, value); }
@@ -91,9 +107,10 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
             options.Add($"args={Arguments.Trim()}");
         }
 
+        AddCloud(options);
         if (Save(settings => SettingsEditor.AddAgent(settings, Kind, Name?.Trim() ?? string.Empty, [.. options])))
         {
-            (Name, Home, Program, Arguments) = (string.Empty, string.Empty, string.Empty, string.Empty);
+            (Name, Home, Program, Arguments, Cloud, IsCloudAgent) = (string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, false);
         }
     }
 
@@ -123,6 +140,20 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
 
         store.SaveSettings(settings);
         Load();
+    }
+
+    /// <summary>Adds where the new agent works.</summary>
+    /// <param name="options">The options.</param>
+    private void AddCloud(List<string> options)
+    {
+        if (IsCopilot && IsCloudAgent)
+        {
+            options.Add("cloud=github");
+        }
+        else if (IsCodex && !string.IsNullOrWhiteSpace(Cloud))
+        {
+            options.Add($"cloud={Cloud.Trim()}");
+        }
     }
 
     /// <summary>Changes the settings and lists the agents again.</summary>

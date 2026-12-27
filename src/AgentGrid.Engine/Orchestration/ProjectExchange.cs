@@ -2,7 +2,6 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Text;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
@@ -26,9 +25,6 @@ internal sealed class ProjectExchange(
     string inner,
     FileStore files) : IDisposable
 {
-    /// <summary>The most files to name in a note.</summary>
-    private const int MaxNamed = 30;
-
     /// <summary>Lets one snapshot or merge work on the folder at a time.</summary>
     private readonly SemaphoreSlim _folder = new(1, 1);
 
@@ -69,7 +65,8 @@ internal sealed class ProjectExchange(
     internal async Task<string> SendAsync(PeerHost host, Guid runId, CancellationToken cancellationToken)
     {
         var commit = await TakeAsync($"{runId:N}", cancellationToken).ConfigureAwait(false);
-        var message = new WorkspaceMessage(projectId, runId) { Commit = commit };
+        var remote = await Repository.FindRemoteAsync(root, cancellationToken).ConfigureAwait(false);
+        var message = new WorkspaceMessage(projectId, runId) { Commit = commit, Remote = remote };
         if (host.Member.HostId == hostId)
         {
             _ = await HostCalls.MoveAsync(host.Calls, HostCall.ImportCommit, message with { Folder = root }, cancellationToken).ConfigureAwait(false);
@@ -124,7 +121,7 @@ internal sealed class ProjectExchange(
         {
             var name = $"{Snapshot.Prefix}{task.RunId:N}";
             _ = await Git.ReadAsync(root, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", source, $"+{name}:{name}"], cancellationToken).ConfigureAwait(false);
-            return await MergeAsync(task.Commit, result.Commit, cancellationToken).ConfigureAwait(false);
+            return await Merging.MergeAsync(root, "merge", task.Commit, result.Commit, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -142,18 +139,6 @@ internal sealed class ProjectExchange(
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal Task ForgetAsync(Guid runId) => Snapshot.ForgetAsync(root, $"{runId:N}", CancellationToken.None);
 
-    /// <summary>Lists files in a sentence.</summary>
-    /// <param name="text">The text.</param>
-    /// <param name="paths">The files.</param>
-    private static void AppendPaths(StringBuilder text, List<string> paths)
-    {
-        _ = text.AppendJoin(", ", paths.Count > MaxNamed ? paths[..MaxNamed] : paths);
-        if (paths.Count > MaxNamed)
-        {
-            _ = text.Append(System.Globalization.CultureInfo.InvariantCulture, $" and {paths.Count - MaxNamed} more");
-        }
-    }
-
     /// <summary>Records the folder.</summary>
     /// <param name="name">The name to keep the snapshot under.</param>
     /// <param name="cancellationToken">Stops the work.</param>
@@ -169,34 +154,5 @@ internal sealed class ProjectExchange(
         {
             _ = _folder.Release();
         }
-    }
-
-    /// <summary>Merges a state into the folder.</summary>
-    /// <param name="start">The state the run started from.</param>
-    /// <param name="result">The state the run left.</param>
-    /// <param name="cancellationToken">Stops the work.</param>
-    /// <returns>What changed.</returns>
-    private async Task<string> MergeAsync(string start, string result, CancellationToken cancellationToken)
-    {
-        const string Name = "merge";
-        var now = await Snapshot.TakeAsync(root, Name, string.Empty, cancellationToken).ConfigureAwait(false);
-        var merge = await Git.RunAsync(root, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", $"--merge-base={start}", now, result], cancellationToken).ConfigureAwait(false);
-        var fields = merge.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        if (merge.Code > 1 || fields.Length == 0)
-        {
-            _ = merge.Require();
-        }
-
-        var changed = await Snapshot.ApplyAsync(root, now, fields[0], cancellationToken).ConfigureAwait(false);
-        await Snapshot.ForgetAsync(root, Name, cancellationToken).ConfigureAwait(false);
-        var text = new StringBuilder("Merged into the project: ");
-        AppendPaths(text, changed.ConvertAll(static file => file.Path));
-        if (fields.Length > 1)
-        {
-            _ = text.Append(". CONFLICTS, marked in the files: ");
-            AppendPaths(text, [.. fields.AsSpan(1)]);
-        }
-
-        return text.Append('.').ToString();
     }
 }

@@ -15,6 +15,9 @@ internal interface IAgentDriver
     /// <summary>Gets the name of the executable to look for.</summary>
     string CommandName { get; }
 
+    /// <summary>Gets a value indicating whether the agent works in the cloud of its maker. The owner adds such an agent by hand.</summary>
+    bool IsCloud => false;
+
     /// <summary>Asks an installed agent for its version and models without starting a conversation.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="cancellationToken">Stops the attempt.</param>

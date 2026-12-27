@@ -79,6 +79,21 @@ internal static class Repository
         };
     }
 
+    /// <summary>Finds the address that a repository is pushed to.</summary>
+    /// <param name="root">The top folder.</param>
+    /// <param name="cancellationToken">Stops the search.</param>
+    /// <returns>The address without an account, or an empty string when there is none.</returns>
+    internal static async Task<string> FindRemoteAsync(string root, CancellationToken cancellationToken)
+    {
+        var result = await Git.RunAsync(root, ["remote", "get-url", "origin"], cancellationToken).ConfigureAwait(false);
+        var address = result.IsSuccess ? result.Output.Trim() : string.Empty;
+
+        // The name in such an address can be a token. It is not needed for an address that starts with ssh, where it is part of the way.
+        return Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme.StartsWith("http", StringComparison.Ordinal) && uri.UserInfo.Length > 0
+            ? new UriBuilder(uri) { UserName = string.Empty, Password = string.Empty }.Uri.ToString()
+            : address;
+    }
+
     /// <summary>Finds out which commits a repository has.</summary>
     /// <param name="root">The top folder.</param>
     /// <param name="commits">The commits to look for.</param>

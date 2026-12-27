@@ -21,6 +21,9 @@ internal sealed record LocalAgent
     /// <summary>Gets the arguments that make the program serve the Agent Client Protocol. They are empty for a product that AgentGrid knows.</summary>
     public string[] Arguments { get; init; } = [];
 
+    /// <summary>Gets the environment in the cloud of the maker where the agent works, or an empty string when it works on this machine.</summary>
+    public string Cloud { get; init; } = string.Empty;
+
     /// <summary>Gets the environment variables set for this agent only.</summary>
     public Dictionary<string, string> Environment { get; init; } = [];
 }

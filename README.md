@@ -95,6 +95,57 @@ A computer that was added in the local network can move to Tailscale later, for 
 
 AgentGrid first checks that the other computer answers over Tailscale with its own certificate, and keeps the old way when it does not. **Use the local network first** goes back. The same place takes another address or name for a computer that is offline. A Mac or Linux computer without Tailscale shows what to do there instead.
 
+### Use the cloud of an agent
+
+Some makers run their agents on Linux computers in their cloud. There are two ways to use them. Both count towards your usage there.
+
+| Maker | A node in the cloud | Tasks for the cloud |
+| --- | --- | --- |
+| Claude Code on the web | Yes, see below. You start the session yourself, because its command line does not let a program start one. | |
+| Codex Cloud | Only while a task runs there, so tasks are the better way. | `agent add codex "Codex cloud" cloud=<environment>` |
+| GitHub Copilot | No. Its firewall and its short tasks do not suit a node. | `agent add copilot "Copilot cloud" cloud=github` |
+
+#### Run a node in the cloud
+
+You cannot sign in to such a computer, but its agent can work there for you:
+
+1. Give the environment **full network access** in the settings of its maker. The node and Tailscale are loaded from the internet.
+2. Open **Settings → Computers → Use a cloud environment…** on your computer. Connect this computer with Tailscale there when it is not yet.
+3. Choose **Copy the task**, and give the text to the agent in a new cloud session.
+4. The agent shows a sign-in page of Tailscale. Open it, sign in with the same account, and tell the agent that you have.
+5. The agent shows a line that starts with `agentgrid://`. Paste it under **I have a pairing code**.
+
+![The steps for a cloud environment.](docs/images/cloud.png)
+
+The maker pauses the environment when nothing happens there. The agent keeps it awake while it has work, and for 20 minutes after that. What happens then:
+
+| Situation | What to do |
+| --- | --- |
+| The environment is paused | The computer is shown as *Asleep*, and its work goes to other nodes. **Wake up** sends a message to the session, which starts the node again. It needs Claude Code on your computer, signed in to the same account. The files and the pairing are still there. |
+| The environment was replaced | The first command also sets everything up again, but Tailscale asks for a new sign-in, and you need the new pairing code. The computer keeps its place and its settings in AgentGrid. Remove the old entry on the **Machines** page of Tailscale. |
+| The session is gone | Open a new one, and give it the text of **Copy the setup task**. |
+
+For a quicker start, a setup script of the environment can load the program in advance:
+
+```bash
+mkdir -p ~/.agentgrid && cd ~/.agentgrid
+curl -fsSL https://github.com/ChrisPulman/AgentGrid/releases/download/v<version>/agentgrid-<version>-linux-x64.tar.gz | tar xz --strip-components=1
+```
+
+It cannot start the node, because programs do not survive the script. A key of Tailscale in the variable `TS_AUTHKEY` saves the sign-in, but everybody who uses the environment can read it, so use one that expires soon. The setup needs the version of AgentGrid that you use, or a later one, to be released.
+
+A node in the cloud is a helper. It answers your computer through Tailscale but cannot reach your other computers, so do not let it lead.
+
+#### Give tasks to Codex Cloud or to Copilot
+
+Add the agent on any of your computers, under **Settings → This computer → Add an agent** or on the command line. Codex needs the identifier of an environment that you made at Codex, and a Codex that is signed in. Copilot needs the [GitHub command line](https://cli.github.com) 2.80 or newer, signed in with `gh auth login`, and a plan with its cloud agent. The agent then works like any other node, with these differences:
+
+- It only sees what is on GitHub. When the project has changes that are not there, the task fails and says so. AgentGrid never pushes your work by itself.
+- Its result comes back through a branch, for Copilot with a pull request, and AgentGrid merges it into your project. The branch stays on GitHub.
+- It cannot ask questions, so it needs the access **AutoEdit** or **Full**. Codex can also only read.
+- It does not get files that you attach to a prompt.
+- **Stop** ends the wait here. A task of Copilot goes on at GitHub until you stop it there.
+
 ### Without a desktop
 
 On a server, answer the questions of the setup. It covers the same steps and every setting of the node. An empty answer keeps the value in brackets.
@@ -234,6 +285,8 @@ The computer of the first leader also starts [scheduled tasks](#scheduled-tasks)
 | --- | --- |
 | **Connect two computers…** | The steps in [Connect another computer](#connect-another-computer). |
 | **Look for computers** | [Finds computers in the local network](#find-computers-in-the-local-network) and adds them with a short code. |
+| **Use a cloud environment…** | [Runs a node in the cloud of an agent](#run-a-node-in-the-cloud). |
+| **Wake up**, **Copy the setup task** | Appear for a computer in the cloud that does not answer. |
 | **Connection…** | Shows how the computer is reached, and [changes it to Tailscale](#change-a-computer-to-tailscale) or another address. |
 | **I have a pairing code** | Adds a computer whose code you have. |
 | **Agents at a time**, **Highest CPU load**, **Memory to keep free**, **Most access** | Your limits for this computer. **Apply limits** sends them. The stricter of your value and the owner's value counts. |
@@ -425,11 +478,12 @@ Run commands as the owner of the agent installations. Quote names or paths conta
 | `updates <automatic\|ask\|never>` | Choose whether masters may bring newer versions. |
 | `update` | Install the version that waits for you to agree. |
 | `network` | Install and connect Tailscale where that is needed, and accept other computers over it. |
+| `cloud [id=<identifier>] [name=<name>]` / `cloud wait` | For an agent in the cloud: connect the environment and start the node, or keep it awake while agents work. See [Run a node in the cloud](#run-a-node-in-the-cloud). |
 | `status` | Show host load and discovered agents. |
 | `agent list` | List detected and manually registered agents and whether each is enabled. |
 | `agent install [product]` | Install an agent that is missing with its maker's installer. Without a product, list the missing ones. |
 | `agent update [name]` | Install the newest version of an agent in the way it was installed. Without a name, show which agents have a newer one. |
-| `agent add <product> <name> [home=<folder>] [path=<file>] [args=<arguments>] [NAME=value]` | Register a named agent, optionally with its own settings folder, executable, arguments and environment variables. See [Agents](docs/agents.md) for the products. |
+| `agent add <product> <name> [home=<folder>] [path=<file>] [args=<arguments>] [cloud=<environment>] [NAME=value]` | Register a named agent, optionally with its own settings folder, executable, arguments, [environment in the cloud](#give-tasks-to-codex-cloud-or-to-copilot) and environment variables. See [Agents](docs/agents.md) for the products. |
 | `agent registry [text]` | Search the public registry of agents that speak the Agent Client Protocol. |
 | `agent remove <name>` | Remove a manually added agent. Automatically detected agents can be disabled instead. |
 | `agent disable <name>` / `agent enable <name>` | Exclude or restore an agent. |
@@ -571,6 +625,7 @@ A paired master can run agents on the host with the rights of the user who insta
 | Tailscale stays disconnected | Open Tailscale itself and sign in there. On Linux run `sudo tailscale up`. Then choose **Check again**. |
 | A task waits while Windows asks for administrator rights | See [Questions of Windows for administrator rights](#questions-of-windows-for-administrator-rights). |
 | No word is marked in the prompt | Press the right mouse button in it and turn the spell check on. Without that entry, the computer has no dictionary. **Settings → General** says how to install one on Linux, see [Spelling](#spelling). |
+| A computer in the cloud stays asleep after **Wake up** | Open its session. When the environment was replaced, it asks for a sign-in and shows a new pairing code. The Tailscale of your computer has to be connected as well. |
 | No orchestrator is ready | Add a ready node in **Settings → Orchestrators**. For a project task, clone the project to its host through the **Project** tab. |
 | Work waits despite available agents | Check host and master concurrency limits, CPU load, free memory and node worker eligibility. An empty battery in front of an agent means that its account has no usage left, see [When a computer is busy](#when-a-computer-is-busy-or-an-agent-has-no-usage-left). |
 | A task is paused | The disk of its computer is full, see [When a disk is full](#when-a-disk-is-full). |

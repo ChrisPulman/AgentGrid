@@ -31,6 +31,9 @@ internal sealed record SavedHost(
     /// <summary>Gets the address that the user wants to be tried first, such as the one of Tailscale, or an empty string.</summary>
     public string Preferred { get; init; } = string.Empty;
 
+    /// <summary>Gets the session of an agent in whose cloud environment the host runs, or an empty string.</summary>
+    public string Cloud { get; init; } = string.Empty;
+
     /// <summary>Gets the address that worked last, or else the one of the pairing.</summary>
     private string Usual => LastAddress.Length > 0 ? LastAddress : Address;
 

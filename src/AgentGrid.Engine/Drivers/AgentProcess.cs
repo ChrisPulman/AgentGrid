@@ -258,6 +258,24 @@ internal sealed class AgentProcess : IAsyncDisposable
     internal Task WriteAsync<TState>(TState state, Action<Utf8JsonWriter, TState> write, CancellationToken cancellationToken) =>
         SendAsync(Format(state, write).WrittenMemory, cancellationToken);
 
+    /// <summary>Writes a text for people and ends the input.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="cancellationToken">Stops the write.</param>
+    /// <returns>A task that ends when the text is sent.</returns>
+    internal async Task WriteTextAsync(string text, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await SendAsync(Encoding.UTF8.GetBytes(text), cancellationToken).ConfigureAwait(false);
+            await _input.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (IOException exception)
+        {
+            // The agent ended before it read everything. What it says then tells more.
+            Debug.WriteLine(exception.Message);
+        }
+    }
+
     /// <summary>Explains why the agent stopped without finishing.</summary>
     /// <returns>The explanation.</returns>
     internal async Task<string> DescribeExitAsync()

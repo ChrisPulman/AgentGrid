@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.CloudView"
+             x:ClassModifier="internal"
+             x:DataType="vm:CloudSetupViewModel">
+  <StackPanel Spacing="8">
+    <Button Content="Use a cloud environment…" Command="{Binding ToggleAsync}" ToolTip.Tip="Runs a node in the cloud of an agent, such as Claude Code on the web" />
+    <Border Classes="box" Padding="18,14" IsVisible="{Binding IsOpen}">
+      <StackPanel Spacing="12">
+        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Some agents work on Linux computers in the cloud of their maker. Only the agent can use such a computer, so it sets the node up for you, and Tailscale connects it with this computer. The environment needs full network access." />
+        <TextBlock FontWeight="SemiBold" Text="1. Connect this computer with Tailscale" />
+        <v:TailnetView DataContext="{Binding Network}" />
+        <TextBlock FontWeight="SemiBold" Text="2. Give this task to the agent in the cloud" />
+        <DockPanel>
+          <v:CopyButton DockPanel.Dock="Right" Classes="primary" Content="Copy the task" Text="{Binding Task}" Margin="8,0,0,0" />
+          <TextBox Text="{Binding Name}" PlaceholderText="Name of the node" AutomationProperties.Name="Name of the cloud node" />
+        </DockPanel>
+        <TextBox Text="{Binding Task, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="150" AutomationProperties.Name="Task for the agent in the cloud" />
+        <TextBlock FontWeight="SemiBold" Text="3. Sign in on the page that the agent shows, and paste its pairing code below" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>
