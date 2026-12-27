@@ -44,10 +44,15 @@ internal sealed class SpellingBox
         _box = box;
         _timer = new(_pause, DispatcherPriority.Background, OnPause);
         _timer.Stop();
+
+        // The flyout presenter binds to the item collection before Opening runs.
+        // Populate it once so it observes the same backing list on the first right-click.
+        Fill();
         box.ContextFlyout = _menu;
         box.PropertyChanged += OnBoxChanged;
         box.LostFocus += (_, _) => Check();
         box.AddHandler(InputElement.PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        box.AddHandler(InputElement.PointerReleasedEvent, OnReleased, RoutingStrategies.Bubble, handledEventsToo: true);
         _menu.Opening += (_, _) => Fill();
         _menu.Closed += (_, _) => _clicked = -1;
     }
@@ -124,6 +129,20 @@ internal sealed class SpellingBox
 
         var hit = presenter.TextLayout.HitTestPoint(args.GetPosition(presenter));
         _clicked = hit.TextPosition;
+    }
+
+    /// <summary>Opens the menu even when the text box handles the pointer release itself.</summary>
+    /// <param name="sender">The box.</param>
+    /// <param name="args">The release.</param>
+    private void OnReleased(object? sender, PointerReleasedEventArgs args)
+    {
+        if (args.InitialPressMouseButton != MouseButton.Right || _menu.IsOpen)
+        {
+            return;
+        }
+
+        _menu.ShowAt(_box, showAtPointer: true);
+        args.Handled = true;
     }
 
     /// <summary>Waits for a pause after a change of the text.</summary>

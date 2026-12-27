@@ -9,7 +9,11 @@ using AgentGrid.App.Views;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using ReactiveUI.Primitives.Concurrency;
 
 namespace AgentGrid.Tests;
@@ -143,12 +147,25 @@ internal sealed class SpellingTests
         await Wait.UntilAsync(() => check.Mistakes.Count > 1);
         await Pictures.SaveAsync(window, "spelling-light");
 
-        box.CaretIndex = Text.IndexOf(Wrong, StringComparison.Ordinal) + 1;
-        check.Fill();
+        var presenter = box.FindDescendantOfType<TextPresenter>()!;
+        var letter = presenter.TextLayout.HitTestTextPosition(Text.IndexOf(Wrong, StringComparison.Ordinal) + 1);
+        var point = presenter.TranslatePoint(letter.Center, window)!.Value;
+        window.MouseDown(point, MouseButton.Right);
+        window.MouseUp(point, MouseButton.Right);
         var menu = (MenuFlyout)box.ContextFlyout!;
+        await Assert.That(menu.IsOpen).IsTrue();
         await Assert.That(ReadMenu(menu)).IsEqualTo("check|-|Add to dictionary|-|Undo|Redo|-|Cut|Copy|Paste|-|Select all|-|Turn off spell check|Spelling languages");
-        menu.ShowAt(box);
         await Pictures.SaveAsync(window, "spelling-menu-light");
+        await Assert.That(((MenuItem)menu.Items[0]!).Bounds.Width).IsGreaterThan(0);
+        menu.Hide();
+
+        // A control can consume the release before the default context-request route.
+        presenter.AddHandler(InputElement.PointerReleasedEvent, static (_, args) => args.Handled = true, RoutingStrategies.Tunnel);
+        box.CaretIndex = Text.Length;
+        window.MouseDown(point, MouseButton.Right);
+        window.MouseUp(point, MouseButton.Right);
+        await Assert.That(menu.IsOpen).IsTrue();
+        await Assert.That(ReadMenu(menu)).StartsWith("check|-|Add to dictionary|");
         menu.Hide();
         Click(menu, 0);
         await Assert.That(box.Text).IsEqualTo("Please check the gird");
