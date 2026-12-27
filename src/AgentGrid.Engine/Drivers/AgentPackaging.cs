@@ -9,4 +9,11 @@ namespace AgentGrid.Engine.Drivers;
 /// <param name="FindUpdate">Finds a newer version of an agent, or null to leave that out.</param>
 internal sealed record AgentPackaging(
     Func<AgentPackage, CancellationToken, Task> Install,
-    Func<AgentSpec, string, CancellationToken, Task<AgentUpdate>>? FindUpdate);
+    Func<AgentSpec, string, CancellationToken, Task<AgentUpdate>>? FindUpdate = null)
+{
+    /// <summary>Gets what installs a newer version and returns the words of the updater.</summary>
+    public Func<AgentSpec, AgentUpdate, CancellationToken, Task<string>> RunUpdate { get; init; } = PackageInstaller.UpdateAsync;
+
+    /// <summary>Gets what reads the version of an agent.</summary>
+    public Func<AgentSpec, CancellationToken, Task<string>> ReadVersion { get; init; } = AgentVersion.ReadAsync;
+}

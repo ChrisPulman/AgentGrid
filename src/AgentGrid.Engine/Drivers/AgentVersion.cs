@@ -31,7 +31,7 @@ internal static class AgentVersion
     /// <returns>The version, or an empty string when there is none.</returns>
     internal static string Parse(ReadOnlySpan<char> text)
     {
-        foreach (var range in text.SplitAny(' ', '\n', '\r'))
+        foreach (var range in text.SplitAny(' ', '\n', '\r', '(', ')'))
         {
             // Some makers write the letter v before the number.
             var word = text[range].TrimStart('v');

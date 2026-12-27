@@ -140,9 +140,33 @@ agentgrid-node agent install claude
 ```
 
 - The list shows how long each installation has been running, then **Installed** or what went wrong. Agents are installed one after the other, and you can go on working.
-- An agent that is already there is never changed, updated or signed out.
+- An agent that is already there is not changed. For a newer version, see [Update agents](#update-agents).
 - Then sign in once on that computer. AgentGrid shows the command for it. It never sees your password.
 - A host accepts this only from a paired master, only for the agents on its own list, and only while its owner allows it.
+
+### Update agents
+
+An arrow next to a node means that its agent is out of date. Open **Settings → Nodes**, select it and choose **Update**. AgentGrid updates the agent on its own computer in the way it was installed there:
+
+| Installed with | Updated with |
+| --- | --- |
+| WinGet | `winget upgrade` |
+| Homebrew | `brew upgrade` |
+| npm | `npm install -g` |
+| The maker's own installer | The agent's own command, such as `codex update` or `opencode upgrade` |
+
+- The agent gets no new work during the update. One that is at work is not updated; try it again when its tasks have ended.
+- Its settings and sign-in stay as they are.
+- When an agent was installed for all users of a Linux or macOS computer, for example with `apt` or `dnf`, AgentGrid only shows that it is out of date. Update it there in the same way.
+- AgentGrid never updates an agent by itself. Some agents do that on their own. Muse Code always does, so AgentGrid shows no newer version for it.
+- A host accepts this only from a paired master, and only while **Masters may install and update agents** is on there.
+
+On the host itself, the first command lists the newer versions and the second one installs one:
+
+```text
+agentgrid-node agent update
+agentgrid-node agent update codex
+```
 
 ## Desktop guide
 
@@ -208,7 +232,7 @@ The computer of the first leader also starts [scheduled tasks](#scheduled-tasks)
 | **Model** | What the agent uses for work from this grid. The list comes from the installed version of the agent, so a new model can need a new version. *Agent's default* leaves the choice to the agent, and names the model when the agent tells which one it uses. |
 | **Effort** | How long the model thinks. The list shows only what the chosen model has, up to *Max*, or *Ultra* and *Persistent* for some models of Codex. When the agent does not tell its own model, choose a model first to see its efforts. |
 | **Ultracode** | Claude Code only, for models that have it. Claude plans the work and runs a whole workflow of agents on that computer. It takes longer and uses much more of the account. |
-| **A newer version** | Appears for Claude Code, Codex and GitHub Copilot from npm or WinGet when there is one, with the command that installs it. AgentGrid never updates an agent by itself. |
+| **Update** | Appears when a newer version of the agent is available, and installs it on the computer of the node. See [Update agents](#update-agents). |
 | **Access** | What the agent may do without asking, see [Access](#access). |
 | **Folder without a project** | Where it works when a task has no project. Left empty, it is the folder from the setup of that computer, which is shown in grey. **Choose…** lists the folders of that computer, and **Reset** goes back to its own folder. |
 | **Instructions** | Text that is added to every task of this node. |
@@ -229,7 +253,7 @@ Your own work starts here even when the CPU or memory limit is reached. These se
 | **Other computers may connect**, **Port** | Off means that only this computer can use its agents. | `listen <address> [port]` |
 | **Open the firewall…** | Appears when the firewall keeps other computers out. | `firewall`, `firewall open` |
 | **Only over Tailscale** | Refuses every connection that does not come over Tailscale or from this computer. | `network`, `setup` |
-| **Masters may install missing agents** | Lets paired masters use **Install agents…** here. | `setup` |
+| **Masters may install and update agents** | Lets paired masters use **Install agents…** and **Update** here. | `setup` |
 | **Newer versions from masters** | Install when no agent works, ask you first, or never. See [Updates](#updates). | `updates <automatic, ask or never>` |
 | **Keep this computer awake** | See [Sleep and shutdown](#sleep-and-shutdown). | `awake <working, always or never>` |
 | **Agents at a time** | The most agents that run together. | `limit agents <number>` |
@@ -362,7 +386,7 @@ Open **Skills and MCP**, search and tick the capabilities you want the task to u
 
 A wavy red line marks a word that is not spelled right. Press the right mouse button on it for suggestions, or choose **Add to dictionary**. The same menu turns the check off and has **Spelling languages**, where you can choose several. Names of files, addresses, code and short forms are not checked.
 
-AgentGrid uses the spell checker of Windows or macOS with its languages. On Linux it uses Hunspell with the dictionaries that are installed, for example the packages `libhunspell-1.7-0` and `hunspell-en-gb` of Debian and Ubuntu. Your own words stay in AgentGrid.
+AgentGrid uses the spell checker of Windows or macOS with its languages. On Linux it uses Hunspell with the dictionaries that are installed. When they are missing, **Settings → General** shows the command that installs them on your system. Choose **Check again** afterwards; AgentGrid does not have to start again. Your own words stay in AgentGrid.
 
 ## Node command reference
 
@@ -383,6 +407,7 @@ Run commands as the owner of the agent installations. Quote names or paths conta
 | `status` | Show host load and discovered agents. |
 | `agent list` | List detected and manually registered agents and whether each is enabled. |
 | `agent install [product]` | Install an agent that is missing with its maker's installer. Without a product, list the missing ones. |
+| `agent update [name]` | Install the newest version of an agent in the way it was installed. Without a name, show which agents have a newer one. |
 | `agent add <product> <name> [home=<folder>] [path=<file>] [args=<arguments>] [NAME=value]` | Register a named agent, optionally with its own settings folder, executable, arguments and environment variables. See [Agents](docs/agents.md) for the products. |
 | `agent registry [text]` | Search the public registry of agents that speak the Agent Client Protocol. |
 | `agent remove <name>` | Remove a manually added agent. Automatically detected agents can be disabled instead. |
@@ -523,12 +548,12 @@ A paired master can run agents on the host with the rights of the user who insta
 | The node does not start with Windows | Open the Windows event viewer, **Application**, source `AgentGridNode`. It says what the problem was. |
 | Tailscale stays disconnected | Open Tailscale itself and sign in there. On Linux run `sudo tailscale up`. Then choose **Check again**. |
 | A task waits while Windows asks for administrator rights | See [Questions of Windows for administrator rights](#questions-of-windows-for-administrator-rights). |
-| No word is marked in the prompt | Press the right mouse button in it and turn the spell check on. Without that entry, the computer has no dictionary, see [Spelling](#spelling). |
+| No word is marked in the prompt | Press the right mouse button in it and turn the spell check on. Without that entry, the computer has no dictionary. **Settings → General** says how to install one on Linux, see [Spelling](#spelling). |
 | No orchestrator is ready | Add a ready node in **Settings → Orchestrators**. For a project task, clone the project to its host through the **Project** tab. |
 | Work waits despite available agents | Check host and master concurrency limits, CPU load, free memory and node worker eligibility. An empty battery in front of an agent means that its account has no usage left, see [When a computer is busy](#when-a-computer-is-busy-or-an-agent-has-no-usage-left). |
 | A task is paused | The disk of its computer is full, see [When a disk is full](#when-a-disk-is-full). |
 | No notification appears | Look at **Settings → Notifications** and choose **Show an example**. The task on the screen has none while the window is in front. |
-| A model is missing | The installed version of the agent decides which models there are. **Settings → Nodes** shows a newer version of Claude Code, Codex or GitHub Copilot from npm or WinGet, with the command for it. Update other agents in the way you installed them. Then choose **Look for agents**. |
+| A model is missing | The installed version of the agent decides which models there are. [Update it](#update-agents) when **Settings → Nodes** shows a newer one, and then choose **Look for agents**. |
 | Tools are missing | Configure them in the agent's own installation/account and choose **Look for agents**. Check the node's displayed probe/error details. |
 | Git or pull request operations fail | Run Git or `gh auth status` as the user on the selected project host; check remote credentials, repository state and network access. |
 | Closing the app stops the local node | It was embedded. Install the background service to keep it independent of the app. |

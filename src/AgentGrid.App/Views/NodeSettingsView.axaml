@@ -25,8 +25,15 @@
         </StackPanel>
       </DockPanel>
     </Border>
-    <Border Classes="notice" IsVisible="{Binding NewVersion, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-      <v:AdviceView Text="{Binding NewVersion}" />
+    <Border Classes="notice" IsVisible="{Binding News.IsShown}">
+      <DockPanel DataContext="{Binding News}">
+        <PathIcon Classes="news" Data="{StaticResource UpdateIcon}" IsVisible="{Binding IsOutdated}" Margin="0,2,12,0" VerticalAlignment="Top" />
+        <Button DockPanel.Dock="Right" Classes="primary" Content="{Binding Action}" Command="{Binding UpdateAsync}" IsVisible="{Binding CanUpdate}" ToolTip.Tip="{Binding Tip}" VerticalAlignment="Top" Margin="12,0,0,0" />
+        <StackPanel Spacing="8">
+          <v:AdviceView Classes.error="{Binding HasFailed}" Text="{Binding Text}" />
+          <ProgressBar Classes="load" IsIndeterminate="{Binding IsBusy}" IsVisible="{Binding IsBusy}" AutomationProperties.Name="Updating" />
+        </StackPanel>
+      </DockPanel>
     </Border>
     <TextBlock Classes="quiet" Text="These settings apply to work from this grid only. The agent's own setup stays as it is." TextWrapping="Wrap" />
     <CheckBox IsChecked="{Binding IsWorker}" Content="Orchestrators may give work to this node" />

@@ -134,19 +134,28 @@ internal sealed class ChoiceTests
         await Assert.That(node.ToSetup().Permission).IsEqualTo(PermissionLevel.Full);
     }
 
-    /// <summary>A newer version of the agent comes with the command that gets it.</summary>
+    /// <summary>A newer version of the agent can be installed when AgentGrid knows how.</summary>
     /// <returns>The test.</returns>
     [Test]
     internal async Task NewVersionIsShown()
     {
         const string Command = "winget upgrade --id Anthropic.ClaudeCode --exact";
         var node = Create(null);
-        await Assert.That(node.NewVersion).IsEmpty();
+        node.HostName = "Server";
+        await Assert.That(node.News.IsShown).IsFalse();
         node.Update(_agent with { NewVersion = "2.2", UpdateCommand = Command });
-        await Assert.That(node.NewVersion).Contains("Claude Code 2.2 is available");
-        await Assert.That(Advice.Read(node.NewVersion).Command).IsEqualTo(Command);
+        await Assert.That(node.News.IsOutdated).IsTrue();
+        await Assert.That(node.News.CanUpdate).IsTrue();
+        await Assert.That(node.News.Text).Contains("Version 2.2 is available");
+        await Assert.That(node.News.Tip).IsEqualTo($"Runs {Command} on Server");
+        node.ShowState(isOnline: false);
+        await Assert.That(node.News.CanUpdate).IsFalse();
+
+        // Without a way to update it, the user reads that it has to be done there.
         node.Update(_agent with { NewVersion = "2.2" });
-        await Assert.That(Advice.Read(node.NewVersion).Command).IsEmpty();
+        await Assert.That(node.News.IsOutdated).IsTrue();
+        await Assert.That(node.News.CanUpdate).IsFalse();
+        await Assert.That(node.News.Text).Contains("cannot install it on Server");
     }
 
     /// <summary>Creates a node.</summary>

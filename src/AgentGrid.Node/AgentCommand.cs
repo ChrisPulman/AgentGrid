@@ -34,18 +34,15 @@ internal static class AgentCommand
             return await InstallAsync(words.IsEmpty ? string.Empty : words.Span[0], output).ConfigureAwait(false);
         }
 
+        if (action == "update")
+        {
+            return await UpdateAsync(words.IsEmpty ? string.Empty : words.Span[0], output).ConfigureAwait(false);
+        }
+
         var store = new NodeStore(AgentGridPaths.Node);
         var settings = store.LoadSettings();
         var name = words.IsEmpty ? string.Empty : words.Span[0];
-        var changed = action switch
-        {
-            "list" or "" => settings,
-            "add" => await AddAsync(settings, words).ConfigureAwait(false),
-            "remove" => SettingsEditor.RemoveAgent(settings, name),
-            "enable" => SettingsEditor.EnableAgent(settings, name, isEnabled: true),
-            "disable" => SettingsEditor.EnableAgent(settings, name, isEnabled: false),
-            _ => throw new InvalidOperationException("Use agent list, install, registry, add, remove, enable or disable."),
-        };
+        var changed = await ChangeAsync(settings, action, name, words).ConfigureAwait(false);
         if (changed is null)
         {
             await output.WriteLineAsync($"There is no agent \"{name}\" to {action}. An agent that was found and not added can only be disabled.").ConfigureAwait(false);
@@ -126,6 +123,77 @@ internal static class AgentCommand
         await output.WriteLineAsync("Running the installer of the agent's maker. This can take a few minutes, and it means that you accept the maker's terms.").ConfigureAwait(false);
         await output.WriteLineAsync(await installer.InstallAsync(kind, CancellationToken.None).ConfigureAwait(false)).ConfigureAwait(false);
         return 0;
+    }
+
+    /// <summary>Changes the agents in the settings.</summary>
+    /// <param name="settings">The settings.</param>
+    /// <param name="action">What to do.</param>
+    /// <param name="name">The name of the agent.</param>
+    /// <param name="words">All words after the action.</param>
+    /// <returns>The settings, or null when there is no such agent.</returns>
+    /// <exception cref="InvalidOperationException">The action is not known.</exception>
+    private static async Task<NodeSettings?> ChangeAsync(NodeSettings settings, string action, string name, ReadOnlyMemory<string> words) =>
+        action switch
+        {
+            "list" or "" => settings,
+            "add" => await AddAsync(settings, words).ConfigureAwait(false),
+            "remove" => SettingsEditor.RemoveAgent(settings, name),
+            "enable" => SettingsEditor.EnableAgent(settings, name, isEnabled: true),
+            "disable" => SettingsEditor.EnableAgent(settings, name, isEnabled: false),
+            _ => throw new InvalidOperationException("Use agent list, install, update, registry, add, remove, enable or disable."),
+        };
+
+    /// <summary>Installs the newest version of an agent, or shows which agents have a newer one.</summary>
+    /// <param name="name">The name of the agent, or an empty string for the list.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success.</returns>
+    private static async Task<int> UpdateAsync(string name, TextWriter output)
+    {
+        var settings = new OwnerSettings(new(AgentGridPaths.Node));
+        var drivers = AgentProducts.CreateDrivers();
+        var agents = AgentLocator.FindAll(settings.Current, drivers);
+        if (name.Length == 0)
+        {
+            foreach (var agent in agents)
+            {
+                await output.WriteLineAsync(await DescribeUpdateAsync(agent).ConfigureAwait(false)).ConfigureAwait(false);
+            }
+
+            return 0;
+        }
+
+        if (agents.Find(agent => agent.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } found)
+        {
+            await output.WriteLineAsync($"There is no agent \"{name}\" to update.").ConfigureAwait(false);
+            return 1;
+        }
+
+        using var installer = new AgentInstaller(settings, drivers, PackageInstaller.InstallAsync);
+        var updater = new AgentUpdater(installer, settings, drivers, new(PackageInstaller.InstallAsync, AgentUpdates.FindAsync), static (_, _) => true);
+        await output.WriteLineAsync($"Updating {found.Name}. This can take a few minutes.").ConfigureAwait(false);
+        await output.WriteLineAsync(await updater.UpdateAsync(found.Id, CancellationToken.None).ConfigureAwait(false)).ConfigureAwait(false);
+        return 0;
+    }
+
+    /// <summary>Describes whether there is a newer version of an agent.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The description.</returns>
+    private static async Task<string> DescribeUpdateAsync(AgentSpec agent)
+    {
+        string version;
+        try
+        {
+            version = await AgentVersion.ReadAsync(agent, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (System.ComponentModel.Win32Exception exception)
+        {
+            return $"{agent.Name}: cannot be started. {exception.Message}";
+        }
+
+        var update = await AgentUpdates.FindAsync(agent, version, CancellationToken.None).ConfigureAwait(false);
+        return update.Version.Length == 0
+            ? $"{agent.Name} {version}: no newer version found"
+            : $"{agent.Name} {version}: {update.Version} is available. {(update.Command.Length > 0 ? $"It is installed with: {update.Command}" : "Update it in the way it was installed.")}";
     }
 
     /// <summary>Shows the agents of the public registry.</summary>

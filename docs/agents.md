@@ -26,7 +26,7 @@ agentgrid-node agent install
 agentgrid-node agent install codex
 ```
 
-AgentGrid runs the installer that the maker publishes. On Windows, Claude Code, Codex and GitHub Copilot come from WinGet, and the others from their maker's script. OpenCode, fx and Kiro have no installer for Windows. Installing means that you accept the maker's terms. AgentGrid never changes an agent that is already there, and you sign in yourself.
+AgentGrid runs the installer that the maker publishes. On Windows, Claude Code, Codex and GitHub Copilot come from WinGet, and the others from their maker's script. OpenCode, fx and Kiro have no installer for Windows. Installing means that you accept the maker's terms. An agent that is already there is not changed, and you sign in yourself. [Update agents](../README.md#update-agents) explains how to get newer versions.
 
 ## Add an agent
 

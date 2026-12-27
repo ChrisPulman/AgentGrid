@@ -10,6 +10,9 @@ namespace AgentGrid.Engine.Drivers;
 /// <summary>Lists how agents are installed. The list is fixed, so nobody can make a host run anything else.</summary>
 internal static class AgentPackages
 {
+    /// <summary>The word that some agents have for an update.</summary>
+    private const string Upgrade = "upgrade";
+
     /// <summary>Gets the packages, as their makers describe them.</summary>
     public static ImmutableArray<AgentPackage> All { get; } =
     [
@@ -20,7 +23,7 @@ internal static class AgentPackages
             "claude auth login",
             "Anthropic.ClaudeCode",
             string.Empty,
-            "https://claude.ai/install.sh") { NpmName = "@anthropic-ai/claude-code" },
+            "https://claude.ai/install.sh") { NpmName = "@anthropic-ai/claude-code", LatestPage = "https://registry.npmjs.org/@anthropic-ai/claude-code/latest" },
         new(
             AgentKind.Codex,
             "OpenAI Codex",
@@ -28,7 +31,7 @@ internal static class AgentPackages
             "codex login",
             "OpenAI.Codex",
             string.Empty,
-            "https://chatgpt.com/codex/install.sh") { NpmName = "@openai/codex" },
+            "https://chatgpt.com/codex/install.sh") { NpmName = "@openai/codex", LatestPage = "https://registry.npmjs.org/@openai/codex/latest" },
         new(
             AgentKind.Copilot,
             "GitHub Copilot",
@@ -36,7 +39,7 @@ internal static class AgentPackages
             "copilot login",
             "GitHub.Copilot",
             string.Empty,
-            "https://gh.io/copilot-install") { NpmName = "@github/copilot" },
+            "https://gh.io/copilot-install") { NpmName = "@github/copilot", LatestPage = "https://registry.npmjs.org/@github/copilot/latest" },
         new(
             AgentKind.Grok,
             "Grok Build",
@@ -44,7 +47,7 @@ internal static class AgentPackages
             "grok login",
             string.Empty,
             "https://x.ai/cli/unified/install.ps1",
-            "https://x.ai/cli/unified/install.sh"),
+            "https://x.ai/cli/unified/install.sh") { LatestPage = "https://x.ai/cli/unified/latest" },
         new(
             AgentKind.OpenCode,
             "OpenCode",
@@ -52,7 +55,7 @@ internal static class AgentPackages
             "opencode auth login",
             string.Empty,
             string.Empty,
-            "https://opencode.ai/v2/install"),
+            "https://opencode.ai/v2/install") { LatestPage = "https://opencode.ai/update/api/latest/cli/npm", UpdateWord = Upgrade },
         new(
             AgentKind.Antigravity,
             "Google Antigravity",
@@ -60,7 +63,7 @@ internal static class AgentPackages
             "agy login",
             string.Empty,
             "https://antigravity.google/cli/install.ps1",
-            "https://antigravity.google/cli/install.sh"),
+            "https://antigravity.google/cli/install.sh") { LatestPage = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json" },
         new(
             AgentKind.Muse,
             "Muse Code",
@@ -76,7 +79,7 @@ internal static class AgentPackages
             "pi, then /login",
             string.Empty,
             "https://pi.dev/install.ps1",
-            "https://pi.dev/install.sh"),
+            "https://pi.dev/install.sh") { LatestPage = "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest" },
         new(
             AgentKind.Fx,
             "fx",
@@ -84,7 +87,7 @@ internal static class AgentPackages
             "fx login",
             string.Empty,
             string.Empty,
-            "https://fx.sh/setup.sh"),
+            "https://fx.sh/setup.sh") { LatestPage = "https://releases.fx.sh/latest.txt", UpdateWord = Upgrade },
         new(
             AgentKind.Kiro,
             "Kiro",
@@ -92,7 +95,7 @@ internal static class AgentPackages
             "kiro-cli login",
             string.Empty,
             string.Empty,
-            "https://cli.kiro.dev/install"),
+            "https://cli.kiro.dev/install") { LatestPage = "https://prod.download.cli.kiro.dev/stable/latest/manifest.json" },
     ];
 
     /// <summary>Finds how a product is installed.</summary>

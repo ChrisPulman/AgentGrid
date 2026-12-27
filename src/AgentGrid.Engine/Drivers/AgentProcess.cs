@@ -131,12 +131,7 @@ internal sealed class AgentProcess : IAsyncDisposable
             _ = info.Environment.Remove(name);
         }
 
-        if (OperatingSystem.IsWindows() && !Environment.IsPrivilegedProcess)
-        {
-            // A program that would ask for the rights of an administrator starts without them. The agent then reads an error instead of waiting for a click.
-            _ = info.Environment.TryAdd(RightsVariable, "RunAsInvoker");
-        }
-
+        AvoidPrompts(info);
         foreach (var (name, value) in agent.Environment)
         {
             info.Environment[name] = value;
@@ -151,6 +146,17 @@ internal sealed class AgentProcess : IAsyncDisposable
         catch (Win32Exception exception)
         {
             throw new InvalidOperationException($"{agent.Name} could not be started: {exception.Message}", exception);
+        }
+    }
+
+    /// <summary>Lets a program and those that it starts run without a question of Windows for the rights of an administrator, which nobody may see.</summary>
+    /// <param name="info">The program.</param>
+    internal static void AvoidPrompts(ProcessStartInfo info)
+    {
+        if (OperatingSystem.IsWindows() && !Environment.IsPrivilegedProcess)
+        {
+            // A program that would ask starts without these rights. The agent then reads an error instead of waiting for a click.
+            _ = info.Environment.TryAdd(RightsVariable, "RunAsInvoker");
         }
     }
 

@@ -26,6 +26,12 @@ internal sealed record AgentPackage(
     /// <summary>Gets the name of the package for npm, or an empty string when the maker does not publish there.</summary>
     public string NpmName { get; init; } = string.Empty;
 
+    /// <summary>Gets the address at which the maker says what the newest version is, or an empty string for an agent that always updates itself.</summary>
+    public string LatestPage { get; init; } = string.Empty;
+
+    /// <summary>Gets the word that makes the agent update itself.</summary>
+    public string UpdateWord { get; init; } = "update";
+
     /// <summary>Gets a value indicating whether this system has a way to install the agent.</summary>
     public bool CanInstall => OperatingSystem.IsWindows() ? WingetId.Length + WindowsScript.Length > 0 : UnixScript.Length > 0;
 }

@@ -118,6 +118,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         _line = new(Orchestrators);
         Panel = new(settings.IsPanelPinned, isPinned => Change(known => known with { IsPanelPinned = isPinned }));
         Spelling = new(settings.Spelling, spelling => Change(known => known with { Spelling = spelling }));
+        Settings.OnOpened = Spelling.Check;
         Schedule = CreateSchedule();
     }
 

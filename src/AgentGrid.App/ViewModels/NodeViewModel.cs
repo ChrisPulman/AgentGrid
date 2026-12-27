@@ -72,7 +72,7 @@ internal sealed class NodeViewModel : ViewModel
     public NodeFolderViewModel? Folders { get; init; }
 
     /// <summary>Gets the connection to its host.</summary>
-    public NodeLink? Link { get; init; }
+    public NodeLink? Link { get => News.Link; init => News.Link = value; }
 
     /// <summary>Gets the agent's identifier on the host.</summary>
     public string InstallationId => _agent.Id;
@@ -94,6 +94,7 @@ internal sealed class NodeViewModel : ViewModel
                 return;
             }
 
+            News.HostName = value;
             Raise(nameof(FullName));
             Raise(nameof(PermissionNote));
         }
@@ -132,8 +133,8 @@ internal sealed class NodeViewModel : ViewModel
     /// <summary>Gets what the user can do about an account that is used up, or an empty string.</summary>
     public string UsageAdvice { get; private set => Set(ref field, value); } = string.Empty;
 
-    /// <summary>Gets a newer version of the agent and how to get it, or an empty string.</summary>
-    public string NewVersion { get; private set => Set(ref field, value); } = string.Empty;
+    /// <summary>Gets the newer version of the agent.</summary>
+    public AgentUpdateViewModel News { get; } = new();
 
     /// <summary>Gets or sets the model.</summary>
     public Choice? Model
@@ -277,7 +278,6 @@ internal sealed class NodeViewModel : ViewModel
         Models = NodeChoices.ListModels(agent.Models, _model);
         Model = Array.Find(Models, item => item.Value == _model);
         UpdateEfforts();
-        NewVersion = Describe(agent);
         _isLoading = false;
         Raise(nameof(Heading));
         Tools.Update(agent);
@@ -295,6 +295,7 @@ internal sealed class NodeViewModel : ViewModel
         {
             _ when !isOnline => ("Host offline", Tone.Idle),
             { IsUsable: false, Problem: AgentInstallation.Checking } => ("Checking…", Tone.Idle),
+            { IsUsable: false, Problem: AgentInstallation.Updating } => ("Updating…", Tone.Idle),
             { IsUsable: false } => (_agent.Problem, Tone.Bad),
             _ when _agent.IsAvailable(now) => (DescribeChoice(), Tone.Good),
             { Account: AccountState.NoCredits } => ("Out of credits", Tone.Bad),
@@ -302,6 +303,7 @@ internal sealed class NodeViewModel : ViewModel
             _ => ($"No usage left until {until}", Tone.Warning),
         };
         Usage.Update(_agent, isOnline, now);
+        News.Show(_agent, isOnline);
         IsUsedUp = isOnline && _agent.IsUsable && !_agent.IsAvailable(now);
         IsRefilling = IsUsedUp && _agent.Account != AccountState.NoCredits;
         UsageAdvice = _agent.Account switch
@@ -344,20 +346,6 @@ internal sealed class NodeViewModel : ViewModel
     /// <returns>How the grid uses the node.</returns>
     internal NodeSetup ToSetup() =>
         new(HostId, _agent.Id, _model, _effort, Permission, WorkingDirectory, Instructions, IsWorker, Rank) { IsUltracode = IsUltracode };
-
-    /// <summary>Describes a newer version of an agent.</summary>
-    /// <param name="agent">The agent.</param>
-    /// <returns>The words, or an empty string when it is up to date or nobody knows.</returns>
-    private static string Describe(AgentInstallation agent)
-    {
-        if (agent.NewVersion.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        var news = $"{agent.Name} {agent.NewVersion} is available. A newer version can have more models and efforts.";
-        return agent.UpdateCommand.Length == 0 ? news : $"{news} To get it, close the agent on that computer, open a terminal there and run: {agent.UpdateCommand}";
-    }
 
     /// <summary>Describes what the user has chosen.</summary>
     /// <returns>The words.</returns>

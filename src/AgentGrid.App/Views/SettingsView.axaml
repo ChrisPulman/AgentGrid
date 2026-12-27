@@ -23,6 +23,15 @@
               <TextBlock Classes="title" Text="Window" Margin="0,18,0,0" />
               <CheckBox IsChecked="{Binding StaysOpen}" Content="Keep working in the background when I close the window"
                         ToolTip.Tip="AgentGrid stays next to the clock and tells you when a task needs you. Quit in its menu closes it." />
+              <StackPanel Spacing="10" DataContext="{Binding Spelling}" IsVisible="{Binding Advice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <TextBlock Classes="title" Text="Spelling" Margin="0,18,0,0" />
+                <Border Classes="notice">
+                  <StackPanel Spacing="8">
+                    <v:AdviceView Text="{Binding Advice}" />
+                    <Button Content="Check again" Command="{Binding Check}" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
               <TextBlock Classes="title" Text="Updates" Margin="0,18,0,0" />
               <CheckBox IsChecked="{Binding FindsUpdates}" Content="Look for new versions of AgentGrid" />
               <StackPanel Orientation="Horizontal" Spacing="8" DataContext="{Binding Release}">
@@ -138,6 +147,9 @@
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:NodeViewModel">
                   <DockPanel>
+                    <Border DockPanel.Dock="Right" Background="Transparent" VerticalAlignment="Center" Margin="8,0,0,0" IsVisible="{Binding News.IsOutdated}" ToolTip.Tip="{Binding News.Text}">
+                      <PathIcon Classes="news" Data="{StaticResource UpdateIcon}" AutomationProperties.Name="Out of date" />
+                    </Border>
                     <v:NodeStateView />
                     <StackPanel>
                       <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />

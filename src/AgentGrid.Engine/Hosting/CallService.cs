@@ -20,7 +20,7 @@ namespace AgentGrid.Engine.Hosting;
 /// <param name="files">The files that belong to prompts.</param>
 /// <param name="workspaces">The copies of projects.</param>
 /// <param name="projects">The project folders of this host.</param>
-/// <param name="installer">Installs missing agents.</param>
+/// <param name="updater">Updates installed agents and installs missing ones.</param>
 /// <param name="updates">Updates this host.</param>
 /// <param name="findAgents">Looks for agents again.</param>
 internal sealed class CallService(
@@ -28,7 +28,7 @@ internal sealed class CallService(
     FileStore files,
     Workspaces workspaces,
     ProjectService projects,
-    AgentInstaller installer,
+    AgentUpdater updater,
     UpdateService updates,
     Func<CancellationToken, Task> findAgents) : IAsyncDisposable
 {
@@ -253,13 +253,19 @@ internal sealed class CallService(
 
             case HostCall.ListOffers when role == PeerRole.Master:
                 {
-                    return Write(installer.ListForMasters(), ControlJsonContext.Default.AgentOfferArray);
+                    return Write(updater.Installer.ListForMasters(), ControlJsonContext.Default.AgentOfferArray);
                 }
 
             case HostCall.InstallAgent when role == PeerRole.Master:
                 {
                     var kind = (AgentKind)new WireReader(body).ReadVarint();
-                    return Encoding.UTF8.GetBytes(await installer.InstallForMasterAsync(kind, cancellationToken).ConfigureAwait(false));
+                    return Encoding.UTF8.GetBytes(await updater.Installer.InstallForMasterAsync(kind, cancellationToken).ConfigureAwait(false));
+                }
+
+            case HostCall.UpdateAgent when role == PeerRole.Master:
+                {
+                    var id = new WireReader(body).ReadString();
+                    return Encoding.UTF8.GetBytes(await updater.UpdateForMasterAsync(id, cancellationToken).ConfigureAwait(false));
                 }
 
             case HostCall.FindAgents when role == PeerRole.Master:

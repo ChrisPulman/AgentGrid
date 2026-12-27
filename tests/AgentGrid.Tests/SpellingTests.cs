@@ -48,6 +48,44 @@ internal sealed class SpellingTests
         await Assert.That(string.Join(' ', words)).IsEqualTo(expected);
     }
 
+    /// <summary>Each Linux system gets its own command, with the dictionary of the user.</summary>
+    /// <param name="system">What the system says about itself.</param>
+    /// <param name="language">The language of the user.</param>
+    /// <param name="expected">The command, or an empty string.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("NAME=Ubuntu\nID=ubuntu\nID_LIKE=debian\n", "en-GB", "sudo apt install hunspell hunspell-en-gb")]
+    [Arguments("ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n", "fr-FR", "sudo apt install hunspell hunspell-fr")]
+    [Arguments("ID=debian\n", "de-DE", "sudo apt install hunspell hunspell-de-de")]
+    [Arguments("ID=fedora\n", "en-GB", "sudo dnf install hunspell hunspell-en-GB")]
+    [Arguments("ID=arch\n", "C", "sudo pacman -S hunspell hunspell-en_us")]
+    [Arguments("ID=manjaro\nID_LIKE=arch\n", "es-ES", "sudo pacman -S hunspell hunspell-es_any")]
+    [Arguments("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n", "en-US", "sudo zypper install hunspell myspell-en_US")]
+    [Arguments("ID=other\n", "en-US", "")]
+    internal async Task HunspellCanBeInstalled(string system, string language, string expected)
+    {
+        var text = HunspellAdvice.Describe(system, language);
+        await Assert.That(text).Contains("Hunspell");
+        await Assert.That(Advice.Read(text).Command).IsEqualTo(expected);
+    }
+
+    /// <summary>The settings ask for a missing spell checker until it is there.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task MissingSpellCheckerIsShown()
+    {
+        ISpellingSource? source = null;
+        var spelling = new SpellingViewModel(new(), static _ => { });
+        spelling.Use(() => source, static () => "Install it.");
+        await Assert.That(spelling.Advice).IsEmpty();
+        spelling.Check();
+        await Assert.That(spelling.Advice).IsEqualTo("Install it.");
+        source = new FakeSpelling();
+        spelling.Check();
+        await Assert.That(spelling.Advice).IsEmpty();
+        await Assert.That(Read(spelling, Text)).IsEqualTo("chekc gird");
+    }
+
     /// <summary>The languages, the user's own words and the switch count.</summary>
     /// <returns>The test.</returns>
     [Test]

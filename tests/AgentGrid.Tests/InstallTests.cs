@@ -169,7 +169,7 @@ internal sealed class InstallTests
     /// <param name="installed">Receives the names of the agents. Grok fails.</param>
     /// <param name="finish">What the installer waits for.</param>
     /// <returns>The host.</returns>
-    private static NodeHost Start(TestFolder folder, List<string> installed, Task? finish = null) => NodeHost.TryStart(folder.Path, [new FakeDriver()], async (package, _) =>
+    private static NodeHost Start(TestFolder folder, List<string> installed, Task? finish = null) => NodeHost.TryStart(folder.Path, [new FakeDriver()], new(async (package, _) =>
     {
         await (finish ?? Task.CompletedTask);
         if (package.Kind == AgentKind.Grok)
@@ -178,5 +178,5 @@ internal sealed class InstallTests
         }
 
         installed.Add(package.Name);
-    })!;
+    }))!;
 }

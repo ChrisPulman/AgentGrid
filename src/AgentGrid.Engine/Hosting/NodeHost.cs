@@ -137,7 +137,8 @@ internal sealed class NodeHost : IAsyncDisposable
         var orchestrator = new OrchestratorService(identity, () => Endpoint, owner, store, grid, _files, TimeProvider.System);
         _installer = new(owner, drivers, packaging.Install);
         var updates = new UpdateService(folder, setup, _files, owner, TryHold, TimeProvider.System);
-        var calls = new CallService(limits, _files, _workspaces, new(() => owner.Current.DefaultFolder), _installer, updates, catalog.FindAsync);
+        var updater = new AgentUpdater(_installer, owner, drivers, packaging, TryHoldAgents);
+        var calls = new CallService(limits, _files, _workspaces, new(() => owner.Current.DefaultFolder), updater, updates, catalog.FindAsync);
         var authority = new NodeAuthority(store, grid, TimeProvider.System);
         var schedule = new ScheduleService(store, identity.Id, request => orchestrator.Start(request, null), catalog.IsReady, authority.IsMaster, TimeProvider.System);
         _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator, schedule, calls, updates, new(identity.Addresses));
@@ -200,14 +201,14 @@ internal sealed class NodeHost : IAsyncDisposable
     /// <summary>Starts a node unless one already uses the folder.</summary>
     /// <param name="folder">The node's folder.</param>
     /// <param name="drivers">The supported agents, or <see langword="null"/> for all of them.</param>
-    /// <param name="install">Installs a missing agent, or <see langword="null"/> for the installers of the makers.</param>
+    /// <param name="packaging">Gets the programs of agents, or <see langword="null"/> for the installers of the makers.</param>
     /// <param name="sampler">Reads the load, or <see langword="null"/> to ask the operating system.</param>
     /// <param name="setup">How the program can be updated, or <see langword="null"/> when it cannot.</param>
     /// <returns>The node, or <see langword="null"/> when another process runs it.</returns>
     internal static NodeHost? TryStart(
         string folder,
         IAgentDriver[]? drivers = null,
-        Func<AgentPackage, CancellationToken, Task>? install = null,
+        AgentPackaging? packaging = null,
         IHostSampler? sampler = null,
         UpdateSetup? setup = null)
     {
@@ -228,7 +229,7 @@ internal sealed class NodeHost : IAsyncDisposable
             var host = new NodeHost(
                 store,
                 drivers ?? AgentProducts.CreateDrivers(),
-                new(install ?? PackageInstaller.InstallAsync, drivers is null ? AgentUpdates.FindAsync : null),
+                packaging ?? new(PackageInstaller.InstallAsync, drivers is null ? AgentUpdates.FindAsync : null),
                 sampler ?? HostSampler.Create(),
                 processLock,
                 setup,
@@ -375,6 +376,30 @@ internal sealed class NodeHost : IAsyncDisposable
         _services.Scheduler.SetClosing(uint.IsOddInteger((uint)(hold.Waited / ClosingTime)));
         var canStop = _services.Calls.IsIdle && (!hold.HasOtherProtocol || hold.Waited > TaskTime || !_services.Orchestrator.HasWork);
         return (hold.IsNow || canStop) && _services.Scheduler.TryHold(hold.IsNow);
+    }
+
+    /// <summary>Keeps agents from work while they get a newer version, or lets them work again.</summary>
+    /// <param name="ids">The agents.</param>
+    /// <param name="isNeeded">Whether to keep them from work.</param>
+    /// <returns>Whether none of them is at work.</returns>
+    private bool TryHoldAgents(string[] ids, bool isNeeded)
+    {
+        if (isNeeded && _services.Scheduler.IsAtWork(ids))
+        {
+            return false;
+        }
+
+        // An agent that gets work at this moment is noticed by the second look.
+        _services.Catalog.SetUpdating(ids, isNeeded);
+        if (isNeeded && !_services.Scheduler.IsAtWork(ids))
+        {
+            return true;
+        }
+
+        // What the agent offers can be new, and it was not asked in the meantime.
+        _services.Catalog.SetUpdating(ids, isUpdating: false);
+        _ = _services.Catalog.RefreshAsync(_stop.Token);
+        return false;
     }
 
     /// <summary>Deletes what is no longer needed, now and then once a day.</summary>

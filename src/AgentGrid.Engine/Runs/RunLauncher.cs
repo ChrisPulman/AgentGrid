@@ -26,6 +26,12 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
             return;
         }
 
+        if (catalog.IsUpdating(id))
+        {
+            run.Log.SetPhase(0, new(RunPhase.Failed, RunFailure.Refused, "This agent is being updated."));
+            return;
+        }
+
         try
         {
             var request = await PrepareAsync(run).ConfigureAwait(false);

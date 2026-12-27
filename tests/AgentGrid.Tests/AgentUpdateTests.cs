@@ -20,6 +20,9 @@ internal sealed class AgentUpdateTests
     /// <summary>The identifier of the agent.</summary>
     private const string Id = "OpenAI.Codex";
 
+    /// <summary>The name of the program.</summary>
+    private const string Token = "codex";
+
     /// <summary>What winget writes on an English computer.</summary>
     private const string English = """
         Name       Id           Version Available Source
@@ -97,8 +100,8 @@ internal sealed class AgentUpdateTests
     [Arguments("", Installed, "")]
     internal async Task TableIsRead(string text, string version, string expected)
     {
-        await Assert.That(AgentUpdates.Read(text, Id, version)).IsEqualTo(expected);
-        await Assert.That(AgentUpdates.Read(text, Id.ToUpperInvariant(), version)).IsEqualTo(expected);
+        await Assert.That(AgentUpdates.Read(text, Id, version) ?? string.Empty).IsEqualTo(expected);
+        await Assert.That(AgentUpdates.Read(text, Id.ToUpperInvariant(), version) ?? string.Empty).IsEqualTo(expected);
     }
 
     /// <summary>A version that is not newer is no news. An agent that was installed in another way has another version than the table says.</summary>
@@ -112,21 +115,20 @@ internal sealed class AgentUpdateTests
     [Arguments(Installed, "Unknown")]
     [Arguments("0.175.0", Newer)]
     internal async Task OlderVersionIsNoNews(string version, string offer) =>
-        await Assert.That(AgentUpdates.Read($"Codex CLI  {Id} {Installed} {offer} winget", Id, version)).IsEmpty();
+        await Assert.That(AgentUpdates.Read($"Codex CLI  {Id} {Installed} {offer} winget", Id, version) ?? string.Empty).IsEmpty();
 
-    /// <summary>The answer of npm is only a version.</summary>
-    /// <param name="text">The answer.</param>
-    /// <param name="expected">The newer version, or an empty string.</param>
+    /// <summary>Homebrew names both versions in one line, and a maker publishes a description or only the number.</summary>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments("0.181.2\n", Newer)]
-    [Arguments("0.181.2\r\n", Newer)]
-    [Arguments("npm notice\n0.181.2\n", Newer)]
-    [Arguments("0.180.0\n", "")]
-    [Arguments("0.99.0\n", "")]
-    [Arguments("npm error code E404\n", "")]
-    [Arguments("", "")]
-    internal async Task AnswerOfNpmIsRead(string text, string expected) => await Assert.That(AgentUpdates.Read(text, string.Empty, Installed)).IsEqualTo(expected);
+    internal async Task OtherSourcesAreRead()
+    {
+        await Assert.That(AgentUpdates.Read($"codex ({Installed}) != {Newer}\n", Token, Installed)).IsEqualTo(Newer);
+        await Assert.That(AgentUpdates.Read($"codex ({Installed}) < {Newer}\n", Token, Installed)).IsEqualTo(Newer);
+        await Assert.That(AgentUpdates.ReadLatest($$"""{ "name": "codex", "version": "{{Newer}}", "bin": { "version": "9.9.9" } }""")).IsEqualTo(Newer);
+        await Assert.That(AgentUpdates.ReadLatest($"v{Newer}\n")).IsEqualTo(Newer);
+        await Assert.That(AgentUpdates.ReadLatest("{}")).IsEmpty();
+        await Assert.That(AgentUpdates.ReadLatest("Not found")).IsEmpty();
+    }
 
     /// <summary>The number is found in what agents and package managers write.</summary>
     /// <param name="text">The text.</param>
@@ -141,60 +143,142 @@ internal sealed class AgentUpdateTests
     [Arguments("very odd", "")]
     internal async Task VersionIsFound(string text, string expected) => await Assert.That(AgentVersion.Parse(text)).IsEqualTo(expected);
 
-    /// <summary>An agent in the folder of npm is updated by npm, and npm is asked about it.</summary>
+    /// <summary>An agent in the folder of npm is updated by npm. Without npm, the user only sees that it is out of date.</summary>
     /// <returns>The test.</returns>
     [Test]
     internal async Task AgentOfNpmIsUpdatedByNpm()
     {
         using var folder = new TestFolder();
-        var package = AgentPackages.Find(AgentKind.Codex)!;
-        var path = Path.Combine(folder.Path, "npm", "codex.cmd");
-        if (!OperatingSystem.IsWindows())
-        {
-            // On other systems the program is a link into the package.
-            var target = Path.Combine(Directory.CreateDirectory(Path.Combine(folder.Path, "lib/node_modules/@openai/codex/bin")).FullName, "codex.js");
-            await File.WriteAllTextAsync(target, string.Empty);
-            path = Path.Combine(folder.Path, "codex");
-            _ = File.CreateSymbolicLink(path, target);
-        }
+        var path = await CreateLinkAsync(folder, "npm/codex.cmd", "lib/node_modules/@openai/codex/bin/codex.js");
+        var asked = new List<string>();
+        var update = await FindAsync(AgentKind.Codex, path, asked);
+        await Assert.That(update.Version).IsEqualTo(Newer);
+        await Assert.That(update.Program).IsEqualTo("found npm");
+        await Assert.That(update.Arguments).IsEqualTo("install -g @openai/codex@latest");
+        await Assert.That(update.Command).IsEqualTo("npm install -g @openai/codex@latest");
+        await Assert.That(asked).IsEquivalentTo(["https://registry.npmjs.org/@openai/codex/latest"]);
 
-        var question = AgentUpdates.CreateQuestion(package, path, static name => $"found {name}")!.Value;
-        await Assert.That(question.Start.FileName).IsEqualTo("found npm");
-        await Assert.That(question.Start.ArgumentList).IsEquivalentTo(["view", "@openai/codex", "version"]);
-        await Assert.That(question.Marker).IsEmpty();
-        await Assert.That(question.Command).IsEqualTo("npm install -g @openai/codex@latest");
+        update = await FindAsync(AgentKind.Codex, path, asked, canFind: false);
+        await Assert.That(update).IsEqualTo(new(Newer, string.Empty));
     }
 
-    /// <summary>Another agent is updated by the package manager of Windows. Other systems have none that AgentGrid knows.</summary>
+    /// <summary>Winget updates what it has installed. An agent from its maker's own installer updates itself, on every system.</summary>
     /// <returns>The test.</returns>
     [Test]
-    internal async Task OtherAgentIsUpdatedByWinget()
+    internal async Task AgentIsUpdatedWhereItCameFrom()
     {
-        var package = AgentPackages.Find(AgentKind.Codex)!;
-        var question = AgentUpdates.CreateQuestion(package, Path.Combine("home", "bin", "codex.exe"), static name => $"found {name}");
-        await Assert.That(question is not null).IsEqualTo(OperatingSystem.IsWindows());
-        if (question is not { } found)
+        var asked = new List<string>();
+        var path = Path.Combine("home", "bin", "codex.exe");
+        if (OperatingSystem.IsWindows())
         {
-            return;
+            var offer = await FindAsync(AgentKind.Codex, path, asked, text: English);
+            await Assert.That(asked).IsEquivalentTo([$"found winget list --id {Id} --exact --source winget --disable-interactivity"]);
+            await Assert.That(offer.Version).IsEqualTo(Newer);
+            await Assert.That(offer.Command).IsEqualTo($"winget upgrade --id {Id} --exact");
+            await Assert.That(offer.Arguments).StartsWith($"upgrade --id {Id} --exact --source winget --silent ");
+
+            // Winget may not have what its maker has already published.
+            await Assert.That(await FindAsync(AgentKind.Codex, path, asked, text: UpToDate)).IsEqualTo(AgentUpdate.None);
         }
 
-        await Assert.That(found.Start.FileName).IsEqualTo("found winget");
-        await Assert.That(string.Join(' ', found.Start.ArgumentList)).IsEqualTo($"list --id {Id} --exact --source winget --disable-interactivity");
-        await Assert.That(found.Marker).IsEqualTo(Id);
-        await Assert.That(found.Command).IsEqualTo($"winget upgrade --id {Id} --exact");
+        var update = await FindAsync(AgentKind.Codex, path, asked, text: Missing);
+        await Assert.That(update.Program).IsEqualTo(path);
+        await Assert.That(update.Command).IsEqualTo("codex update");
+        update = await FindAsync(AgentKind.OpenCode, Path.Combine("home", "opencode"), asked);
+        await Assert.That(update.Command).IsEqualTo("opencode upgrade");
+
+        // What belongs to an administrator is only shown.
+        update = await FindAsync(AgentKind.Kiro, Path.Combine("home", "kiro-cli"), asked, canWrite: false);
+        await Assert.That(update).IsEqualTo(new(Newer, string.Empty));
     }
 
-    /// <summary>Nobody is asked when the package manager is missing, the maker publishes no package, or the version is not known.</summary>
+    /// <summary>Homebrew updates what it has installed under its own name for it.</summary>
+    /// <param name="folder">Where Homebrew keeps it.</param>
+    /// <param name="command">The command.</param>
     /// <returns>The test.</returns>
     [Test]
-    internal async Task NobodyIsAskedWithoutAPackage()
+    [Arguments("/opt/homebrew/Caskroom/codex/0.180.0/codex", "brew upgrade --cask codex")]
+    [Arguments("/home/linuxbrew/.linuxbrew/Cellar/codex/0.180.0/bin/codex", "brew upgrade --formula codex")]
+    internal async Task AgentOfHomebrewIsUpdatedByHomebrew(string folder, string command)
     {
-        var path = Path.Combine("home", "npm", "agent");
-        await Assert.That(AgentUpdates.CreateQuestion(AgentPackages.Find(AgentKind.Codex)!, path, static _ => null) is null).IsTrue();
-        await Assert.That(AgentUpdates.CreateQuestion(AgentPackages.Find(AgentKind.Grok)!, path, static name => name) is null).IsTrue();
+        var asked = new List<string>();
+        var update = await FindAsync(AgentKind.Codex, folder, asked, text: $"codex ({Installed}) != {Newer}");
+        await Assert.That(update.Version).IsEqualTo(Newer);
+        await Assert.That(update.Command).IsEqualTo(command);
+        await Assert.That(asked).HasSingleItem();
+        await Assert.That(asked[0]).StartsWith("found brew outdated --verbose --");
+    }
+
+    /// <summary>Nobody is asked about an agent that updates itself, that AgentGrid does not know, or without a version. Without a network, nobody knows.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task NobodyIsAskedWithoutAReason()
+    {
+        var asked = new List<string>();
+        var path = Path.Combine("home", "agent");
+        await Assert.That(await FindAsync(AgentKind.Muse, path, asked)).IsEqualTo(AgentUpdate.None);
+        await Assert.That(await FindAsync(AgentKind.Other, path, asked)).IsEqualTo(AgentUpdate.None);
         await Assert.That(await AgentUpdates.FindAsync(Create(AgentKind.Codex, path), string.Empty, CancellationToken.None)).IsEqualTo(AgentUpdate.None);
-        await Assert.That(await AgentUpdates.FindAsync(Create(AgentKind.Grok, path), Installed, CancellationToken.None)).IsEqualTo(AgentUpdate.None);
-        await Assert.That(await AgentUpdates.FindAsync(Create(AgentKind.Other, path), Installed, CancellationToken.None)).IsEqualTo(AgentUpdate.None);
+        await Assert.That(asked).IsEmpty();
+
+        var tools = new AgentUpdateTools(static _ => null, static (_, _) => Task.FromResult(string.Empty), static (_, _) => throw new HttpRequestException("No network."), static _ => true);
+        await Assert.That(await AgentUpdates.FindAsync(Create(AgentKind.Grok, path), Installed, tools, CancellationToken.None)).IsEqualTo(AgentUpdate.None);
+    }
+
+    /// <summary>The system says whether the user may change a folder. On Windows only the updater finds out.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task RightsOfTheUserCount()
+    {
+        using var folder = new TestFolder();
+        await Assert.That(AgentUpdateTools.Local.CanWrite(folder.Path)).IsTrue();
+        await Assert.That(AgentUpdateTools.Local.CanWrite(Path.Combine(folder.Path, "none"))).IsEqualTo(OperatingSystem.IsWindows());
+    }
+
+    /// <summary>Looks for a newer version without this machine and without a network.</summary>
+    /// <param name="kind">The product.</param>
+    /// <param name="path">Where it is.</param>
+    /// <param name="asked">Receives the questions.</param>
+    /// <param name="text">What the package managers write.</param>
+    /// <param name="canFind">Whether there are package managers.</param>
+    /// <param name="canWrite">Whether the user may change the program.</param>
+    /// <returns>The newer version.</returns>
+    private static Task<AgentUpdate> FindAsync(AgentKind kind, string path, List<string> asked, string text = "", bool canFind = true, bool canWrite = true)
+    {
+        var tools = new AgentUpdateTools(
+            name => canFind ? $"found {name}" : null,
+            (start, _) =>
+            {
+                asked.Add($"{start.FileName} {string.Join(' ', start.ArgumentList)}");
+                return Task.FromResult(text);
+            },
+            (address, _) =>
+            {
+                asked.Add(address.AbsoluteUri);
+                return Task.FromResult($$"""{"version":"{{Newer}}"}""");
+            },
+            _ => canWrite);
+        return AgentUpdates.FindAsync(Create(kind, path), Installed, tools, CancellationToken.None);
+    }
+
+    /// <summary>Creates a program as npm does: a script on Windows, and a link into the package on other systems.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <param name="script">The script.</param>
+    /// <param name="target">The file in the package.</param>
+    /// <returns>Where the program is.</returns>
+    private static async Task<string> CreateLinkAsync(TestFolder folder, string script, string target)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return Path.Combine(folder.Path, script.Replace('/', Path.DirectorySeparatorChar));
+        }
+
+        var file = Path.Combine(folder.Path, target);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, string.Empty);
+        var link = Path.Combine(folder.Path, Token);
+        _ = File.CreateSymbolicLink(link, file);
+        return link;
     }
 
     /// <summary>Describes an agent.</summary>

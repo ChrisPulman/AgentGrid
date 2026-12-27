@@ -123,6 +123,9 @@ internal sealed class GuideTests
         await Pictures.SaveAsync(window, "guide-general");
         string[] links = [.. FindLinks(window)];
         await Assert.That(links).IsEquivalentTo([Author, $"{Author}/AgentGrid", $"{Author}/AgentGrid#readme"]);
+        grid.Main.Spelling.Use(static () => null, static () => HunspellAdvice.Describe("ID=ubuntu", "en-GB"));
+        grid.Main.Spelling.Check();
+        await Pictures.SaveAsync(window, "settings-spelling");
         settings.Page = OrchestratorPage;
         (window.MinHeight, window.Height) = (0, PageWindow);
         await Pictures.SaveAsync(window, "guide-orchestrators");
@@ -149,6 +152,7 @@ internal sealed class GuideTests
         await folders.LoadAsync();
         folders.Default = Projects;
         window.Height = NodeWindow;
+        settings.Nodes[0].Update(settings.Nodes[0].Agent with { NewVersion = "2.2.0", UpdateCommand = "claude update" });
         await Pictures.SaveAsync(window, "guide-node");
         await Assert.That(folders.Default).IsEqualTo(Projects);
         window.Height = TallWindow;

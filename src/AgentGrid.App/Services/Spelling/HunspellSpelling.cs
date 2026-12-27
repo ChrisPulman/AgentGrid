@@ -23,8 +23,8 @@ internal sealed partial class HunspellSpelling(SortedDictionary<string, string> 
     /// <summary>The names of the library, the newest first.</summary>
     private static readonly string[] _libraries = ["libhunspell-1.7.so.0", "libhunspell-1.6.so.0", "libhunspell.so"];
 
-    /// <summary>Finds the library, or zero. The program looks for it once.</summary>
-    private static readonly Lazy<nint> _library = new(FindLibrary);
+    /// <summary>The library, or zero until it was found. It can be installed while the program runs.</summary>
+    private static nint _library;
 
     /// <summary>Gets the folders with dictionaries.</summary>
     public static string[] Folders { get; } = ["/usr/share/hunspell", "/usr/share/myspell", "/usr/share/myspell/dicts", "/usr/local/share/hunspell"];
@@ -76,25 +76,25 @@ internal sealed partial class HunspellSpelling(SortedDictionary<string, string> 
             }
         }
 
-        return files.Count > 0 && _library.Value != 0 ? new(files, preferred) : null;
+        return files.Count > 0 && FindLibrary() != 0 ? new(files, preferred) : null;
     }
 
     /// <summary>Finds the library and uses it for all calls. Its file has another name in each version.</summary>
     /// <returns>The library, or zero.</returns>
     private static nint FindLibrary()
     {
-        foreach (var name in _libraries)
+        for (var index = 0; index < _libraries.Length && _library == 0; index++)
         {
-            if (!NativeLibrary.TryLoad(name, out var library))
+            if (!NativeLibrary.TryLoad(_libraries[index], out var library))
             {
                 continue;
             }
 
+            _library = library;
             NativeLibrary.SetDllImportResolver(typeof(HunspellSpelling).Assembly, Resolve);
-            return library;
         }
 
-        return 0;
+        return _library;
     }
 
     /// <summary>Finds the library for a call.</summary>
@@ -103,7 +103,7 @@ internal sealed partial class HunspellSpelling(SortedDictionary<string, string> 
     /// <param name="paths">Where to look.</param>
     /// <returns>The library, or zero to look in the usual way.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static nint Resolve(string name, Assembly assembly, DllImportSearchPath? paths) => name == NativeMethods.Library ? _library.Value : 0;
+    private static nint Resolve(string name, Assembly assembly, DllImportSearchPath? paths) => name == NativeMethods.Library ? _library : 0;
 
     /// <summary>Holds the calls into Hunspell.</summary>
     private static partial class NativeMethods

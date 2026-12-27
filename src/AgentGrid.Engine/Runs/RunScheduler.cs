@@ -309,6 +309,25 @@ internal sealed class RunScheduler(
         return folders;
     }
 
+    /// <summary>Checks whether one of some agents works or has work waiting.</summary>
+    /// <param name="installationIds">The agents.</param>
+    /// <returns>Whether one does.</returns>
+    internal bool IsAtWork(string[] installationIds)
+    {
+        lock (_gate)
+        {
+            foreach (var run in _runs.Values)
+            {
+                if ((!run.Log.Phase.IsFinished || _running.Contains(run)) && installationIds.Contains(run.Request.InstallationId))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>Tells the followers of each running agent that it is still at work.</summary>
     internal void ReportProgress()
     {

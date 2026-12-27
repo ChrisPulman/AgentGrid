@@ -42,4 +42,7 @@ internal enum HostCall
 
     /// <summary>Looks for agents again and answers when that is done.</summary>
     FindAgents = 11,
+
+    /// <summary>Installs the newest version of an agent that the host has.</summary>
+    UpdateAgent = 12,
 }

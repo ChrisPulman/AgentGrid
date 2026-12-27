@@ -40,6 +40,7 @@ internal static class NodeCommands
           status                    Show the node's load and agents.
           agent list                List the agents of this machine.
           agent install [product]   Install an agent that is missing with its maker's own installer, or list the missing ones.
+          agent update [name]       Install the newest version of an agent, or list which agents have a newer one.
           agent add <product> <name> [home=<folder>] [path=<file>] [args=<arguments>] [NAME=value]
                                     Add an agent, such as a second account with a settings folder of its own.
                                     Products: claude, codex, copilot, grok, opencode, antigravity, muse, pi, fx, kiro,

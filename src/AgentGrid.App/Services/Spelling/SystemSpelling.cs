@@ -19,6 +19,19 @@ internal static class SystemSpelling
         return OperatingSystem.IsMacOS() ? MacSpelling.TryCreate() : HunspellSpelling.TryCreate(HunspellSpelling.Folders, ReadLanguage());
     }
 
+    /// <summary>Says how to get a spell checker. Windows and macOS always have one.</summary>
+    /// <returns>The words, or an empty string when there is nothing to install.</returns>
+    internal static string Explain()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return string.Empty;
+        }
+
+        var system = File.Exists(HunspellAdvice.SystemFile) ? File.ReadAllText(HunspellAdvice.SystemFile) : string.Empty;
+        return HunspellAdvice.Describe(system, ReadLanguage());
+    }
+
     /// <summary>Reads the language of the user on Linux.</summary>
     /// <returns>The language, such as en-GB, or an empty string.</returns>
     private static string ReadLanguage()

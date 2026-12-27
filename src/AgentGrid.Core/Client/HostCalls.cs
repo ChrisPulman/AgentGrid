@@ -54,6 +54,17 @@ internal static class HostCalls
         return Encoding.UTF8.GetString(reply);
     }
 
+    /// <summary>Installs the newest version of an agent that a host has. That can take minutes.</summary>
+    /// <param name="link">The host.</param>
+    /// <param name="installationId">The agent.</param>
+    /// <param name="cancellationToken">Stops the wait, but not the update.</param>
+    /// <returns>How it went, in words.</returns>
+    internal static async Task<string> UpdateAgentAsync(NodeLink link, string installationId, CancellationToken cancellationToken)
+    {
+        var reply = await link.CallAsync(HostCall.UpdateAgent, installationId, static (buffer, id) => buffer.WriteString(id), cancellationToken).ConfigureAwait(false);
+        return Encoding.UTF8.GetString(reply);
+    }
+
     /// <summary>Lets a host look for agents again and ask each for its models.</summary>
     /// <param name="link">The host.</param>
     /// <param name="cancellationToken">Stops the wait, but not the search.</param>

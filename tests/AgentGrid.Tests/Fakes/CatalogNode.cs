@@ -35,7 +35,7 @@ internal sealed class CatalogNode : IAsyncDisposable
         var list = Array.ConvertAll(agents, agent => new LocalAgent { Kind = driver.Kind, Name = agent, Path = "fake" });
         _settings = new() { Name = name, Port = 0, DefaultFolder = _folder.Path, Limits = _limits, Agents = list, AllowsInstalls = true };
         new NodeStore(_folder.Path).SaveSettings(_settings);
-        _host = NodeHost.TryStart(_folder.Path, [driver], install ?? (static (_, _) => Task.CompletedTask), new FakeSampler())!;
+        _host = NodeHost.TryStart(_folder.Path, [driver], new(install ?? (static (_, _) => Task.CompletedTask)), new FakeSampler())!;
         Master = new(_host.Endpoint);
     }
 

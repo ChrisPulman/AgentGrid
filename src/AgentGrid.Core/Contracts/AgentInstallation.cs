@@ -24,6 +24,9 @@ internal sealed record AgentInstallation(
     /// <summary>The problem of an agent that has not answered yet.</summary>
     public const string Checking = "AgentGrid is asking the agent for its models";
 
+    /// <summary>The problem of an agent that gets a newer version.</summary>
+    public const string Updating = "The agent is being updated";
+
     /// <summary>Gets whether the account has usage left.</summary>
     public AccountState Account { get; init; }
 

@@ -94,6 +94,11 @@
     <Setter Property="Stroke" Value="{DynamicResource BadBrush}" />
   </Style>
 
+  <Style Selector="PathIcon.news">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+  </Style>
   <Style Selector="PathIcon.used">
     <Setter Property="Width" Value="17" />
     <Setter Property="Height" Value="12" />

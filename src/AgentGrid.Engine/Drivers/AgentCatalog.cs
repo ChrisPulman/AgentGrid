@@ -51,6 +51,9 @@ internal sealed class AgentCatalog(
     /// <summary>The newer versions of the agents. The lock of the published list guards them.</summary>
     private readonly Dictionary<string, AgentUpdate> _updates = [];
 
+    /// <summary>The agents that get a newer version now. The lock of the published list guards them.</summary>
+    private readonly HashSet<string> _updating = [];
+
     /// <summary>How much of the limits of each account is used.</summary>
     private readonly Dictionary<string, UsageWindow[]> _usage = [];
 
@@ -210,6 +213,37 @@ internal sealed class AgentCatalog(
         }
     }
 
+    /// <summary>Notes that agents get a newer version, so that they get no work and are not started, or that this is over.</summary>
+    /// <param name="ids">The agents.</param>
+    /// <param name="isUpdating">Whether they are being updated.</param>
+    internal void SetUpdating(string[] ids, bool isUpdating)
+    {
+        lock (_publishing)
+        {
+            if (isUpdating)
+            {
+                _updating.UnionWith(ids);
+            }
+            else
+            {
+                _updating.ExceptWith(ids);
+            }
+
+            Publish(null);
+        }
+    }
+
+    /// <summary>Checks whether an agent gets a newer version now.</summary>
+    /// <param name="id">The agent.</param>
+    /// <returns>Whether it does.</returns>
+    internal bool IsUpdating(string id)
+    {
+        lock (_publishing)
+        {
+            return _updating.Contains(id);
+        }
+    }
+
     /// <summary>Finds an agent.</summary>
     /// <param name="id">The published identifier.</param>
     /// <param name="agent">How to launch it.</param>
@@ -352,6 +386,7 @@ internal sealed class AgentCatalog(
                 update = ReleaseVersion.IsNewer(update.Version, agent.Version) ? update : AgentUpdate.None;
                 current[index] = agent with
                 {
+                    Problem = _updating.Contains(agent.Id) ? AgentInstallation.Updating : agent.Problem,
                     Account = limit.State,
                     LimitedUntil = limit.Until,
                     Usage = _usage.GetValueOrDefault(agent.Id, []),
@@ -395,7 +430,7 @@ internal sealed class AgentCatalog(
     /// <returns>A task that ends when the answer is published.</returns>
     private async Task CheckAccountAsync(AgentSpec agent, CancellationToken cancellationToken)
     {
-        if (FindDriver(agent.Kind) is not { } driver)
+        if (FindDriver(agent.Kind) is not { } driver || IsUpdating(agent.Id))
         {
             return;
         }
@@ -488,6 +523,12 @@ internal sealed class AgentCatalog(
         if (FindDriver(agent.Kind) is not { } driver)
         {
             return Describe(agent, "AgentGrid does not support this agent.");
+        }
+
+        if (IsUpdating(agent.Id))
+        {
+            // Its files can only be replaced while it does not run.
+            return Describe(agent, AgentInstallation.Updating);
         }
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

@@ -33,6 +33,9 @@ internal sealed class SpellingViewModel(SpellingSettings settings, Action<Spelli
     /// <summary>Finds dictionaries.</summary>
     private Func<ISpellingSource?> _find = static () => null;
 
+    /// <summary>Says how to get dictionaries.</summary>
+    private Func<string> _explain = static () => string.Empty;
+
     /// <summary>The dictionaries of this computer, once they were needed.</summary>
     private ISpellingSource? _source;
 
@@ -42,16 +45,44 @@ internal sealed class SpellingViewModel(SpellingSettings settings, Action<Spelli
     /// <summary>Gets a value indicating whether this computer has a dictionary.</summary>
     public bool IsAvailable => Load().Count > 0;
 
+    /// <summary>Gets how to get dictionaries, or an empty string when nothing is missing.</summary>
+    public string Advice
+    {
+        get;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private set => Set(ref field, value);
+    } = string.Empty;
+
     /// <summary>Gets or sets what to do when a text has to be checked again.</summary>
     internal Action OnChanged { get; set; } = static () => { };
 
     /// <summary>Sets where the dictionaries come from. They are only opened when there is a text to check.</summary>
     /// <param name="find">Finds them.</param>
-    internal void Use(Func<ISpellingSource?> find)
+    /// <param name="explain">Says how to get them when there are none.</param>
+    internal void Use(Func<ISpellingSource?> find, Func<string>? explain = null)
     {
         _find = find;
+        _explain = explain ?? _explain;
         Close();
         OnChanged();
+    }
+
+    /// <summary>Looks whether dictionaries are missing. The user may have installed them since the last look.</summary>
+    internal void Check()
+    {
+        if (!IsAvailable)
+        {
+            _source = null;
+            Close();
+        }
+
+        var isMissing = !IsAvailable;
+        if (!isMissing && Advice.Length > 0)
+        {
+            OnChanged();
+        }
+
+        Advice = isMissing ? _explain() : string.Empty;
     }
 
     /// <summary>Turns the check on or off.</summary>

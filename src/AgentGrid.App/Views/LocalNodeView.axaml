@@ -23,7 +23,7 @@
 
       <CheckBox Grid.Row="3" Grid.ColumnSpan="2" IsChecked="{Binding IsPrivate}" IsEnabled="{Binding IsShared}" Content="Only over Tailscale"
                 ToolTip.Tip="Refuses connections from the local network and the internet" />
-      <CheckBox Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="2" IsChecked="{Binding AllowsInstalls}" Content="Masters may install missing agents"
+      <CheckBox Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="2" IsChecked="{Binding AllowsInstalls}" Content="Masters may install and update agents"
                 ToolTip.Tip="They can only choose from the list of AgentGrid, and never change an agent that is there" />
       <TextBlock Grid.Row="4" Text="Keep this computer awake" VerticalAlignment="Center" />
       <ComboBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" SelectedIndex="{Binding Awake}" HorizontalAlignment="Stretch" AutomationProperties.Name="Keep this computer awake">

@@ -150,9 +150,13 @@ internal sealed class SettingsViewModel : ViewModel
     /// <summary>Gets a value indicating whether a node is chosen.</summary>
     public bool HasNode => Node is not null;
 
+    /// <summary>Gets or sets what else to check when the settings are shown.</summary>
+    internal Action OnOpened { get; set; } = static () => { };
+
     /// <summary>Shows the settings.</summary>
     internal void Open()
     {
+        OnOpened();
         Local?.Load();
         Agents?.Load();
         Masters?.Load();

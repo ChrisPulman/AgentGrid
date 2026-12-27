@@ -43,7 +43,7 @@ internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : View
     /// <summary>Gets a value indicating whether agents may keep this computer from being turned off.</summary>
     public bool MayHoldShutdown => (AwakeMode)Awake != AwakeMode.Never;
 
-    /// <summary>Gets or sets a value indicating whether masters may install missing agents here.</summary>
+    /// <summary>Gets or sets a value indicating whether masters may install and update agents here.</summary>
     public bool AllowsInstalls { get; set => Set(ref field, value); }
 
     /// <summary>Gets or sets whether masters may update this computer. The number is the place of the choice in the list.</summary>
