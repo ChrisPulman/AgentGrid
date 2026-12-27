@@ -11,7 +11,8 @@ namespace AgentGrid.Engine.Runs;
 
 /// <summary>Records a run or task as encoded events, so that a follower can join late or reconnect and miss nothing.</summary>
 /// <param name="runId">The run or task.</param>
-internal sealed class RunLog(Guid runId) : IDisposable
+/// <param name="hooks">The host owner's lifecycle recipient.</param>
+internal sealed class RunLog(Guid runId, LifecycleHooks? hooks = null) : IDisposable
 {
     /// <summary>The most bytes of events to remember.</summary>
     private const int MaxLog = 2 * 1024 * 1024;
@@ -194,6 +195,7 @@ internal sealed class RunLog(Guid runId) : IDisposable
             }
             while (!_questions.TryAdd(questionId, (lane, answer)));
 
+            hooks?.Publish(runId, "approval", lane, questionId);
             var start = Begin(MessageKind.RunApproval, lane);
             _log.WriteCount(questionId);
             _log.WriteString(question.Activity.Title);
@@ -332,6 +334,17 @@ internal sealed class RunLog(Guid runId) : IDisposable
         if (lane == 0)
         {
             Phase = change.Phase;
+            var kind = change.Phase switch
+            {
+                RunPhase.Starting => "start",
+                RunPhase.Completed => "completion",
+                RunPhase.Failed or RunPhase.Cancelled => "failure",
+                _ => null,
+            };
+            if (kind is not null)
+            {
+                hooks?.Publish(runId, kind);
+            }
         }
 
         var start = Begin(MessageKind.RunPhase, lane);
