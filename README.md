@@ -10,15 +10,16 @@
 
 **AgentGrid brings Claude Code, OpenAI Codex, GitHub Copilot and other coding agents into one desktop workspace.** Start with one agent on your computer. When you have more work to share, let one agent lead and others help, even across different computers.
 
-For example, ask the team to add a health check to a service. Claude Code can plan the change while Codex writes tests on a build server and another agent updates the README. Follow each part of the task, answer questions and review the combined changes before you commit.
+Ask for a health check, tests and a README update in one prompt. In this sample project, Claude Code splits the work across two computers. Codex asks before running the tests on the build server. You can inspect the command and decide whether to allow it.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/result.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/task.png">
-  <img src="docs/images/task.png" alt="AgentGrid showing Claude Code and Codex working on a health check across a desktop and a build server" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-task-dark.png">
+  <img src="docs/images/guide-task.png" alt="Claude Code coordinating three workers while Codex requests permission to run the health check tests on the build server" width="100%">
 </picture>
 
-*See the sample project [waiting for command approval](docs/images/task.png) and [after the agents finish](docs/images/result.png).*
+*View the sample task at full size in [light mode](docs/images/guide-task.png) or [dark mode](docs/images/guide-task-dark.png).*
+
+> These screenshots show the [main branch](https://github.com/ChrisPulman/AgentGrid/tree/main). To try features added since [release 0.5.0](https://github.com/ChrisPulman/AgentGrid/releases/tag/v0.5.0), [build from source](#build).
 
 ## Get started
 
@@ -33,6 +34,21 @@ You need one computer and a [supported coding agent](https://github.com/ChrisPul
 
 Open the files the agent cites and compare them with its explanation. For a first edit, switch to [Supervised access](https://github.com/ChrisPulman/AgentGrid/wiki/Settings#access) if your agent supports it and the computer allows it. Ask for a small change, then inspect the diff in **Project**.
 
+## From prompt to code review
+
+- **Give the agent context.** Press **Ctrl+Shift+D** to [dictate](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#dictate) or **Ctrl+Shift+F** to [include specific lines from a project file](https://github.com/ChrisPulman/AgentGrid/wiki/Project-references). You can also send a selection from [VS Code or JetBrains](https://github.com/ChrisPulman/AgentGrid/wiki/Editor-integrations).
+- **Direct work as it happens.** [Steer](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#choose-what-enter-does) changes the current task. **Queue** saves a follow-up for later. Choose which action **Enter** takes in **Settings → General → Prompt**. [Pause and resume](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#pause-and-resume) across nodes, even after a restart.
+- **Review the result.** Open **Project**, choose a changed file and [comment on specific diff rows](https://github.com/ChrisPulman/AgentGrid/wiki/Diff-review). In the health check example, you can ask for a test that verifies the build number before committing.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-project-dark.png">
+  <img src="docs/images/guide-project.png" alt="Project view showing the new /health endpoint in app.py and a review comment requesting a test for the build number" width="100%">
+</picture>
+
+*Review the change at full size in [light mode](docs/images/guide-project.png) or [dark mode](docs/images/guide-project-dark.png).*
+
+Want to try a different solution? [Branch the conversation](https://github.com/ChrisPulman/AgentGrid/wiki/Branching) into an independent task. Choose a separate Git worktree to isolate the edits. To revisit an earlier turn, [preview a checkpoint](https://github.com/ChrisPulman/AgentGrid/wiki/Task-checkpoints) before restoring files or recovering conversation context.
+
 ## Explore the grid
 
 The [AgentGrid wiki](https://github.com/ChrisPulman/AgentGrid/wiki) has step-by-step instructions, screenshots and connection diagrams.
@@ -40,8 +56,11 @@ The [AgentGrid wiki](https://github.com/ChrisPulman/AgentGrid/wiki) has step-by-
 | I want to… | Open the guide |
 | --- | --- |
 | Choose a model, set limits or add a second account | [Settings](https://github.com/ChrisPulman/AgentGrid/wiki/Settings) · [Agents](https://github.com/ChrisPulman/AgentGrid/wiki/Agents) · [Usage and capacity](https://github.com/ChrisPulman/AgentGrid/wiki/Capacity) |
-| Attach files, choose skills, steer work or queue a follow-up | [Tasks and prompts](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks) · [Task controls and history](docs/task-controls.md) |
-| Review changes, resolve conflicts or open a pull request | [Projects and Git](https://github.com/ChrisPulman/AgentGrid/wiki/Projects) |
+| Attach files, choose skills or revisit task history | [Tasks and prompts](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks) · [Skills and MCP bundles](https://github.com/ChrisPulman/AgentGrid/wiki/Bundles) |
+| Track estimated costs and control what agents can do | [Usage and budgets](https://github.com/ChrisPulman/AgentGrid/wiki/Task-budgets) · [Project policies](https://github.com/ChrisPulman/AgentGrid/wiki/Project-policies) |
+| Annotate a local web page or open a pull request | [Web preview](https://github.com/ChrisPulman/AgentGrid/wiki/Web-preview) · [Projects and Git](https://github.com/ChrisPulman/AgentGrid/wiki/Projects) |
+| Check on a running task from my phone | [Browser control](https://github.com/ChrisPulman/AgentGrid/wiki/Browser-control) |
+| Automate tasks and pull request reviews | [CLI and API](https://github.com/ChrisPulman/AgentGrid/wiki/Task-automation) · [GitHub Actions](https://github.com/ChrisPulman/AgentGrid/wiki/GitHub-Actions) · [Lifecycle hooks](https://github.com/ChrisPulman/AgentGrid/wiki/Lifecycle-hooks) |
 | Share work over a local network, Tailscale or the cloud | [Connect computers](https://github.com/ChrisPulman/AgentGrid/wiki/Connecting-computers) · [Cloud agents](https://github.com/ChrisPulman/AgentGrid/wiki/Cloud-agents) |
 | Run a recurring review while I’m away | [Goals and schedules](https://github.com/ChrisPulman/AgentGrid/wiki/Automation) · [Background services](https://github.com/ChrisPulman/AgentGrid/wiki/Services) |
 | Manage a headless server or update the grid | [Node commands](https://github.com/ChrisPulman/AgentGrid/wiki/Node-commands) · [Storage](https://github.com/ChrisPulman/AgentGrid/wiki/Storage) · [Updates](https://github.com/ChrisPulman/AgentGrid/wiki/Updates) |

@@ -19,6 +19,9 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class GuideTests
 {
+    /// <summary>Fits the leader and all three worker cards beside the grid.</summary>
+    private const int TaskWidth = 1560;
+
     /// <summary>A height that shows a whole settings page.</summary>
     private const int TallWindow = 1230;
 
@@ -69,6 +72,8 @@ internal sealed class GuideTests
     {
         await using var grid = new GuideGrid();
         var (main, window) = (grid.Main, grid.Window);
+        var originalWidth = window.Width;
+        window.Width = TaskWidth;
         await grid.ReadyAsync();
         await grid.OpenProjectAsync();
         main.Composer.Prompt = GuideDriver.Prompt;
@@ -78,12 +83,13 @@ internal sealed class GuideTests
         await Assert.That(thread.Main.Place).IsEqualTo("Claude Code on Studio PC");
         await Assert.That(thread.Approvals[0].Title).IsEqualTo($"{thread.Approvals[0].Lane.Place} asks: Run a command");
         await Pictures.SaveAsync(window, "guide-task");
+        main.Theme = ThemeChoice.Dark;
+        await Pictures.SaveAsync(window, "guide-task-dark");
 
         thread.Questions.Accept();
         grid.Release();
         await Wait.UntilAsync(() => !thread.IsActive);
         await Assert.That(thread.Main.GetAnswer()).Contains("Nothing is committed yet");
-        main.Theme = ThemeChoice.Dark;
         await Pictures.SaveAsync(window, "guide-result");
 
         var project = main.Projects.Selected;
@@ -98,7 +104,16 @@ internal sealed class GuideTests
         project.Message = "feat: add a health check";
         main.Theme = ThemeChoice.Light;
         window.FindControl<TabControl>("Tabs")!.SelectedIndex = 1;
+        project.Review.First = "9";
+        project.Review.Last = "11";
+        project.Review.Draft = "Please add a test that checks the build number in the health response.";
         await Pictures.SaveAsync(window, "guide-project");
+        main.Theme = ThemeChoice.Dark;
+        await Pictures.SaveAsync(window, "guide-project-dark");
+        project.Review.Add();
+        await Assert.That(project.Review.Comments).HasSingleItem();
+        main.Theme = ThemeChoice.Light;
+        window.Width = originalWidth;
 
         window.FindControl<TabControl>("Tabs")!.SelectedIndex = 0;
         project.CloseComparison();
