@@ -315,6 +315,23 @@ internal sealed class OrchestratorTests
         await grid.Masters[0].ReachAsync(other, RunPhase.Completed);
     }
 
+    /// <summary>Cancelled budget polling cannot spin on an already cancelled timer.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task CancellationInterruptsBudgetPolling()
+    {
+        using var folder = new TestFolder();
+        var store = new NodeStore(folder.Path);
+        var self = new NodeIdentity(Guid.NewGuid(), North, string.Empty, string.Empty, []);
+        await using var hosts = new PeerHosts(self, static () => _nowhere, new(store), static (_, _, _) => { }, TimeProvider.System);
+        var state = CreateState(self.Id);
+        using var log = new RunLog(state.Request.TaskId);
+        using var board = new SubTaskBoard(state, log, hosts, new(), new(store.FilesPath, TimeProvider.System), TimeProvider.System, static () => { });
+        var work = Task.Delay(TimeSpan.FromSeconds(1));
+        await Assert.That(() => board.WaitForWorkAsync(work, null, new(canceled: true))).Throws<OperationCanceledException>();
+        await work;
+    }
+
     /// <summary>A task that is cancelled while its project is opened ends like any other.</summary>
     /// <returns>The test.</returns>
     [Test]

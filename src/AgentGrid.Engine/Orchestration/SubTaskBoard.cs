@@ -105,6 +105,7 @@ internal sealed class SubTaskBoard(
         using var timer = new PeriodicTimer(Interval);
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             CheckBudget(null);
             if (state.IsPaused)
             {
@@ -139,6 +140,8 @@ internal sealed class SubTaskBoard(
     {
         while (true)
         {
+            // A cancelled polling delay can win WhenAny synchronously before WaitAsync sees cancellation.
+            cancellationToken.ThrowIfCancellationRequested();
             CheckBudget(leader);
             if (state.IsPaused)
             {
