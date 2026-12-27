@@ -67,6 +67,9 @@ internal static class NodeCommands
           masters                   List the masters that may use this node.
           revoke <name>             Remove a master.
           listen <address> [port]   Choose where masters can connect: 127.0.0.1 for this computer only, or 0.0.0.0.
+          policy set <json-file>    Import owner project tool, path and network rules.
+          policy preview <project-id> <tool|path|network> <target>
+                                    Show the effective decision and enforcement support.
           allow <level>             Set the most access a master may ask for: ReadOnly, Supervised, AutoEdit or Full.
 
         The node's own settings are in node.json. A master can tighten them but never loosen them.
@@ -84,6 +87,7 @@ internal static class NodeCommands
         return command switch
         {
             "task" => TaskCommand.RunAsync(args[1..], Console.In, output),
+            "policy" => ProjectPolicyCommand.RunAsync(args, output),
             "run" => NodeRunner.RunAsync(value, output),
             "service" => ServiceManager.RunServiceAsync(value, detail),
             "setup" => new SetupWizard(output, Console.In, new Tailscale()).RunAsync(),

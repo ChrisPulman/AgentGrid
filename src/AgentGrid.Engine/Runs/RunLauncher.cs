@@ -14,7 +14,8 @@ namespace AgentGrid.Engine.Runs;
 /// <param name="workspaces">The copies of projects.</param>
 /// <param name="files">The files of prompts.</param>
 /// <param name="bundles">The owner-approved bundles belonging to this node store.</param>
-internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, PromptFiles files, BundleStore bundles)
+/// <param name="policies">The policies of this node owner.</param>
+internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, PromptFiles files, BundleStore bundles, ProjectPolicies policies)
 {
     /// <summary>Runs an agent to the end of its turn and records how it ended.</summary>
     /// <param name="run">The run.</param>
@@ -36,6 +37,7 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
 
         try
         {
+            run.DeniedTools = policies.Authorize(run.Request, driver.Kind, driver.IsCloud);
             run.IsCloud = driver.IsCloud;
             var request = await ContinueAsync(run).ConfigureAwait(false);
             request = request with { BundleDirectories = bundles.Prepare(run.Request.WorkingDirectory, agent.Kind, request.Permission, driver.IsCloud) };

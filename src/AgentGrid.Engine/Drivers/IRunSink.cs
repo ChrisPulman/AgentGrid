@@ -9,6 +9,9 @@ namespace AgentGrid.Engine.Drivers;
 /// <summary>Receives what an agent reports during a run.</summary>
 internal interface IRunSink
 {
+    /// <summary>Gets tool denials verified locally at admission, never from a peer request.</summary>
+    IReadOnlyList<string> DeniedTools => [];
+
     /// <summary>Reports that the agent accepted the task.</summary>
     void Started();
 

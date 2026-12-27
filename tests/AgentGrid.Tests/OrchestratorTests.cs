@@ -344,7 +344,14 @@ internal sealed class OrchestratorTests
         var state = CreateState(self.Id);
         state.Request = state.Request with { Project = new(Guid.NewGuid(), "Sample", string.Empty, [new(self.Id, folder.Path)]) };
         using var log = new RunLog(state.Request.TaskId);
-        var runner = new TaskRunner(state, log, hosts, new(), new(store.FilesPath, TimeProvider.System), TimeProvider.System, static () => { });
+        var runner = new TaskRunner(
+            state,
+            log,
+            hosts,
+            new(),
+            new(store.FilesPath, TimeProvider.System),
+            TimeProvider.System,
+            static () => { }) { Policies = new(store.Folder) };
         await runner.RunAsync(static () => TaskEnd.Cancelled, new(canceled: true));
         await Assert.That(state.IsFinished).IsTrue();
         await Assert.That(log.Phase).IsEqualTo(RunPhase.Cancelled);

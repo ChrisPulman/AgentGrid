@@ -18,12 +18,14 @@ namespace AgentGrid.Engine.Orchestration;
 /// <param name="root">The top folder of the repository on this host.</param>
 /// <param name="inner">The folder the user opened, relative to the top folder.</param>
 /// <param name="files">The files that travel between hosts.</param>
+/// <param name="policies">The policies of this node owner.</param>
 internal sealed class ProjectExchange(
     Guid projectId,
     Guid hostId,
     string root,
     string inner,
-    FileStore files) : IDisposable
+    FileStore files,
+    ProjectPolicies policies) : IDisposable
 {
     /// <summary>Lets one snapshot or merge work on the folder at a time.</summary>
     private readonly SemaphoreSlim _folder = new(1, 1);
@@ -35,9 +37,10 @@ internal sealed class ProjectExchange(
     /// <summary>Opens the project of a task.</summary>
     /// <param name="state">The task.</param>
     /// <param name="files">The files that travel between hosts.</param>
+    /// <param name="policies">The policies of this node owner.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The exchange, or <see langword="null"/> when the task has no project in a repository.</returns>
-    internal static async Task<ProjectExchange?> OpenAsync(TaskState state, FileStore files, CancellationToken cancellationToken)
+    internal static async Task<ProjectExchange?> OpenAsync(TaskState state, FileStore files, ProjectPolicies policies, CancellationToken cancellationToken)
     {
         var folder = state.ProjectFolder;
         if (!Directory.Exists(folder))
@@ -48,7 +51,7 @@ internal sealed class ProjectExchange(
         var root = await Repository.FindRootAsync(folder, cancellationToken).ConfigureAwait(false);
         return root.Length == 0
             ? null
-            : new(state.Request.Project!.Id, state.Leader.HostId, root, await Repository.FindInnerAsync(folder, cancellationToken).ConfigureAwait(false), files);
+            : new(state.Request.Project!.Id, state.Leader.HostId, root, await Repository.FindInnerAsync(folder, cancellationToken).ConfigureAwait(false), files, policies);
     }
 
     /// <summary>Adds the project to the request for a run.</summary>
@@ -64,6 +67,7 @@ internal sealed class ProjectExchange(
     /// <returns>The commit the run starts from.</returns>
     internal async Task<string> SendAsync(PeerHost host, Guid runId, CancellationToken cancellationToken)
     {
+        policies.RequireSupported(projectId, root);
         var commit = await TakeAsync($"{runId:N}", cancellationToken).ConfigureAwait(false);
         var remote = await Repository.FindRemoteAsync(root, cancellationToken).ConfigureAwait(false);
         var message = new WorkspaceMessage(projectId, runId) { Commit = commit, Remote = remote };

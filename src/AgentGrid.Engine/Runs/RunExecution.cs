@@ -28,6 +28,9 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     /// <summary>When the agent asked for an approval or ended, as a timestamp.</summary>
     private long _restedAt;
 
+    /// <summary>Gets the owner controls verified for this local admission.</summary>
+    public IReadOnlyList<string> DeniedTools { get; internal set; } = [];
+
     /// <summary>Gets the request that started the run.</summary>
     public RunRequest Request => request;
 

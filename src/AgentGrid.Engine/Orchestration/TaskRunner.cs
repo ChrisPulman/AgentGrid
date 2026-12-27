@@ -48,6 +48,9 @@ internal sealed class TaskRunner(
     /// <summary>Whether the last turn failed and was tried again.</summary>
     private bool _isRetry;
 
+    /// <summary>Gets the policies bound to this node owner.</summary>
+    internal required ProjectPolicies Policies { get; init; }
+
     /// <summary>Works until the task is complete.</summary>
     /// <param name="reason">Gets why the work was stopped.</param>
     /// <param name="cancellationToken">Stops the work.</param>
@@ -58,7 +61,7 @@ internal sealed class TaskRunner(
         SubTaskBoard? board = null;
         try
         {
-            project = await ProjectExchange.OpenAsync(state, files, cancellationToken).ConfigureAwait(false);
+            project = await ProjectExchange.OpenAsync(state, files, Policies, cancellationToken).ConfigureAwait(false);
             _writer.HasCopies = project is not null;
             board = new(state, log, hosts, options, files, timeProvider, save) { Project = project };
 
