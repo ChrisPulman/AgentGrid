@@ -200,6 +200,23 @@ internal sealed class OrchestratorService : IAsyncDisposable
         Announce();
     }
 
+    /// <summary>Applies a reviewed budget only while a task is held, before waking its orchestration loop.</summary>
+    /// <param name="change">The replacement policy.</param>
+    internal void SetBudget(TaskBudgetChange change)
+    {
+        if (change.Budget is { IsValid: false } || Find(change.TaskId) is not { IsDone: false, State.IsPaused: true } task)
+        {
+            return;
+        }
+
+        task.State.Request = task.State.Request with { Budget = change.Budget };
+        task.State.BudgetPause = string.Empty;
+        task.State.BudgetWarned = false;
+        Save(task);
+        task.Log.Activity(0, new("Budget reviewed", "The user applied a replacement task budget and requested a resume."));
+        task.State.Pause.Set(false);
+    }
+
     /// <summary>Finds a task.</summary>
     /// <param name="taskId">The task.</param>
     /// <returns>The task, or <see langword="null"/> when this host does not lead it.</returns>

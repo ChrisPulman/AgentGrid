@@ -487,7 +487,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         var host = FindHost(line[0].HostId)!;
-        var request = CreateRequest(task.Prompt, line, null, project, out var summary) with { IsGoal = task.IsGoal, OrderId = task.Id };
+        var request = CreateRequest(task.Prompt, line, null, project, out var summary) with { IsGoal = task.IsGoal, Budget = task.Budget, OrderId = task.Id };
         summary = summary with { OrderId = task.Id };
         if (!host.Link.StartTask(request))
         {
@@ -564,6 +564,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         (Composer.Prompt, Composer.IsGoal) = (item.Prompt, item.Task.IsGoal);
+        Composer.Budget.Show(item.Task.Budget);
         return true;
     }
 
@@ -859,7 +860,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     private async Task<QueuedTask> CreateTaskAsync(string prompt, NodeProfile[] line)
     {
         await ValidateReferencesAsync(prompt);
-        return new(Guid.Empty, prompt) { Files = await Composer.SendFilesAsync(FindLinks(line)), IsGoal = Composer.IsGoal, Tools = Composer.ListPicked() };
+        return new(Guid.Empty, prompt) { Files = await Composer.SendFilesAsync(FindLinks(line)), IsGoal = Composer.IsGoal, Tools = Composer.ListPicked(), Budget = Composer.Budget.Read() };
     }
 
     /// <summary>Gives the text in the box to a task that works. It stays there until the host has it.</summary>
@@ -1065,7 +1066,14 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     private ThreadViewModel? Start(QueuedTask task, NodeProfile[] line, ThreadViewModel? shown, ProjectViewModel place)
     {
         var host = FindHost(line[0].HostId)!;
-        var request = CreateRequest(task.Prompt, line, shown, place, out var summary) with { Attachments = task.Files, IsGoal = task.IsGoal, Tools = task.Tools, OrderId = task.Id };
+        var request = CreateRequest(task.Prompt, line, shown, place, out var summary) with
+        {
+            Attachments = task.Files,
+            IsGoal = task.IsGoal,
+            Tools = task.Tools,
+            Budget = task.Budget,
+            OrderId = task.Id,
+        };
         if (!host.Link.StartTask(request))
         {
             return null;

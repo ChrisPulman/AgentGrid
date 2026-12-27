@@ -15,6 +15,9 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="info">Who works on what.</param>
 internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
 {
+    /// <summary>The initial task-wide usage label before a report arrives.</summary>
+    private const string UnknownTaskUsage = "Reported task usage unavailable. Estimated cost unavailable.";
+
     /// <summary>The text of the entries.</summary>
     private readonly Transcript _transcript = new();
 
@@ -77,6 +80,9 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     /// <summary>Gets the phase in words.</summary>
     public string PhaseText { get; private set => Set(ref field, value); } = "Waiting";
 
+    /// <summary>Gets the latest task-wide usage snapshot, including unavailable data and supplied cost estimates.</summary>
+    public string TaskUsageSummary { get; private set => Set(ref field, value); } = UnknownTaskUsage;
+
     /// <summary>Gets the time and usage.</summary>
     public string Footer { get; private set => Set(ref field, value); } = string.Empty;
 
@@ -96,6 +102,7 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     internal void Begin(LaneKey lane, string? prompt)
     {
         Key = lane;
+        TaskUsageSummary = UnknownTaskUsage;
         if (prompt is not null)
         {
             _transcript.Add(ItemKind.Prompt, prompt);
@@ -216,6 +223,12 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     /// <param name="activity">The step.</param>
     private void ShowActivity(RunActivity activity)
     {
+        if (activity.Title == RunActivity.TaskUsage)
+        {
+            TaskUsageSummary = activity.Detail;
+            return;
+        }
+
         if (activity.Title == RunActivity.UserMessage)
         {
             _transcript.Add(ItemKind.Message, activity.Detail);

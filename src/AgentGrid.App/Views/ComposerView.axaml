@@ -99,6 +99,19 @@
                 </Flyout>
               </Button.Flyout>
             </Button>
+            <Button Classes="plain" Content="Budget" AutomationProperties.Name="Task budget settings">
+              <Button.Flyout>
+                <Flyout Placement="TopEdgeAlignedLeft">
+                  <ScrollViewer MaxHeight="540">
+                    <StackPanel Spacing="8" Width="460">
+                      <v:TaskBudgetView DataContext="{Binding Composer.Budget}" />
+                      <TextBlock Text="For new tasks and goals. While paused, review these values before applying them to the current task. Disabling enforcement removes its limits." TextWrapping="Wrap" />
+                      <Button Content="Apply reviewed budget and resume" Command="{Binding ApplyTaskBudget}" IsVisible="{Binding Selected.CanResume, FallbackValue=False}" AutomationProperties.Name="Apply reviewed budget and resume" />
+                    </StackPanel>
+                  </ScrollViewer>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
             <ToggleButton Classes="plain" Content="Goal" IsChecked="{Binding Composer.IsGoal}"
                           ToolTip.Tip="The grid works until the goal is reached and checked. It asks you only for what it cannot decide." />
           </StackPanel>

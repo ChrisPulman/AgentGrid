@@ -230,6 +230,12 @@ internal sealed class PeerSession(
                     break;
                 }
 
+            case MessageKind.SetTaskBudget:
+                {
+                    node.Orchestrator.SetBudget(ReadJson(reader.Payload, ControlJsonContext.Default.TaskBudgetChange));
+                    break;
+                }
+
             case MessageKind.SetAgenda:
                 {
                     node.Schedule.Set(access.Hash, node.Complete(access, ReadJson(reader.Payload, ControlJsonContext.Default.Agenda)));
