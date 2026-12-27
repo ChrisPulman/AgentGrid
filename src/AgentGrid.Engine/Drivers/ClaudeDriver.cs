@@ -76,7 +76,7 @@ internal sealed class ClaudeDriver(Func<AgentSpec, string, IEnumerable<string>, 
         }
 
         var images = await PromptImages.ReadAsync(request, cancellationToken).ConfigureAwait(false);
-        await using var process = _start(agent with { Environment = variables }, request.WorkingDirectory, CreateArguments(request));
+        await using var process = _start(agent with { Environment = variables }, request.WorkingDirectory, CreateArguments(request, sink.DeniedTools));
 
         // Claude can wait until somebody reads its first messages, and would not read a large task before that.
         _ = SendTaskAsync(process, request, images, cancellationToken);
@@ -94,8 +94,9 @@ internal sealed class ClaudeDriver(Func<AgentSpec, string, IEnumerable<string>, 
 
     /// <summary>Chooses the arguments for a run. They apply to this process only and change no settings.</summary>
     /// <param name="request">The run.</param>
+    /// <param name="deniedTools">The denials verified locally at admission.</param>
     /// <returns>The arguments.</returns>
-    internal static List<string> CreateArguments(RunRequest request)
+    internal static List<string> CreateArguments(RunRequest request, IReadOnlyList<string>? deniedTools = null)
     {
         List<string> arguments = [.. _streaming, "--include-partial-messages", "--permission-prompt-tool", "stdio"];
         arguments.Add("--permission-mode");
@@ -109,6 +110,13 @@ internal sealed class ClaudeDriver(Func<AgentSpec, string, IEnumerable<string>, 
         Add(arguments, "--model", request.Model);
         Add(arguments, "--effort", request.Effort);
         Add(arguments, SettingsArgument, request.IsUltracode ? """{"ultracode":true}""" : string.Empty);
+        var denied = deniedTools ?? [];
+        if (denied.Count > 0)
+        {
+            arguments.Add("--disallowedTools");
+            arguments.AddRange(denied);
+        }
+
         Add(arguments, "--resume", request.SessionId);
         if (request.Files.Length > 0)
         {

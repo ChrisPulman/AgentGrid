@@ -114,6 +114,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
     internal void Start(TaskRequest request, FrameSender? follower)
     {
         var state = new TaskState { Request = request, Active = FindOwn(request), Session = request.SessionId };
+        new ProjectPolicies(_store.Folder).RequireSupported(request.Project?.Id ?? Guid.Empty, request.Project?.FindFolder(_selfId) ?? string.Empty);
         ActiveTask task;
         lock (_gate)
         {
@@ -485,7 +486,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="task">The task.</param>
     private void Launch(ActiveTask task)
     {
-        var runner = new TaskRunner(task.State, task.Log, _hosts, _settings.Current.Orchestrator, _files, _timeProvider, () => Save(task));
+        var runner = new TaskRunner(task.State, task.Log, _hosts, _settings.Current.Orchestrator, _files, _timeProvider, () => Save(task)) { Policies = new(_store.Folder) };
         task.Work = Task.Run(async () =>
         {
             try
@@ -577,6 +578,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="host">The host.</param>
     private void Send(ActiveTask task, PeerHost? host)
     {
+        new ProjectPolicies(_store.Folder).RequireSupported(task.State.Request.Project?.Id ?? Guid.Empty, task.State.ProjectFolder);
         var content = task.Checkpoint;
         if (host is not null && host.Member.HostId != _selfId && content.Length is > 0 and < ProtocolLimits.MaxPayload)
         {
