@@ -132,7 +132,7 @@ internal sealed partial class MainViewModel
                         return false;
                     }
 
-                    return await TellAsync(thread, text, []);
+                    return await TellAsync(thread, text, [], includeAnswers: false);
                 }
 
             case "allow" or "deny":
