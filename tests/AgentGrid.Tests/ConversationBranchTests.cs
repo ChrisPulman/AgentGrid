@@ -305,7 +305,9 @@ internal sealed class ConversationBranchTests
         }
         else
         {
-            _ = Directory.CreateSymbolicLink(alias, repository.Root);
+            var parentAlias = $"{alias}-parent";
+            _ = Directory.CreateSymbolicLink(parentAlias, Path.GetDirectoryName(repository.Root)!);
+            _ = Directory.CreateSymbolicLink(alias, Path.Combine(parentAlias, Path.GetFileName(repository.Root)));
         }
 
         var command = CreateWorktree(repository) with { Target = Path.Combine(alias, "missing", ExperimentFolder) };

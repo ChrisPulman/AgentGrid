@@ -60,17 +60,26 @@ internal static class BranchWorktrees
 
     /// <summary>Matches Git's physical checkout path even beneath aliases such as /var on macOS.</summary>
     /// <param name="path">An absolute path whose last components may not exist yet.</param>
+    /// <param name="depth">The number of redirected parent paths already resolved.</param>
     /// <returns>The resolved existing prefix followed by the requested new folders.</returns>
-    private static string PhysicalPath(string path)
+    /// <exception cref="InvalidOperationException">The path contains too many redirects.</exception>
+    private static string PhysicalPath(string path, int depth = 0)
     {
+        const int MaxRedirects = 40;
+        if (depth > MaxRedirects)
+        {
+            throw new InvalidOperationException("Too many links in the selected worktree path.");
+        }
+
         var full = Path.GetFullPath(path);
         var current = Path.GetPathRoot(full)!;
         foreach (var part in full[current.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
         {
             current = Path.Combine(current, part);
-            if (Directory.Exists(current))
+            if (Directory.Exists(current) && Directory.ResolveLinkTarget(current, returnFinalTarget: true) is { } destination)
             {
-                current = Directory.ResolveLinkTarget(current, returnFinalTarget: true)?.FullName ?? current;
+                // The final component is resolved, but the destination can itself start under a linked parent.
+                current = PhysicalPath(destination.FullName, depth + 1);
             }
         }
 
