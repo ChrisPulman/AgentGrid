@@ -37,6 +37,7 @@ internal static class NodeCommands
           awake <when>              Keep this computer from sleeping: working (while agents work), always or never.
           updates <choice>          Let masters update this node: automatic, ask (you agree each time) or never.
           update                    Install the version that waits for you to agree.
+          task <action> --id <uuid> Submit from stdin, status, events or cancel with JSON output. See docs/issue-11.md.
           status                    Show the node's load and agents.
           agent list                List the agents of this machine.
           agent install [product]   Install an agent that is missing with its maker's own installer, or list the missing ones.
@@ -81,6 +82,7 @@ internal static class NodeCommands
         var detail = args.Length > UsageError ? args[UsageError] : string.Empty;
         return command switch
         {
+            "task" => TaskCommand.RunAsync(args[1..], Console.In, output),
             "run" => NodeRunner.RunAsync(value, output),
             "service" => ServiceManager.RunServiceAsync(value, detail),
             "setup" => new SetupWizard(output, Console.In, new Tailscale()).RunAsync(),
