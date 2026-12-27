@@ -99,6 +99,15 @@ internal sealed class GuideTests
         main.Theme = ThemeChoice.Light;
         window.FindControl<TabControl>("Tabs")!.SelectedIndex = 1;
         await Pictures.SaveAsync(window, "guide-project");
+
+        window.FindControl<TabControl>("Tabs")!.SelectedIndex = 0;
+        project.CloseComparison();
+        main.Panel.IsPinned = false;
+        main.Spelling.Use(static () => new FakeSpelling());
+        main.Composer.Prompt = "Please write the chekc again";
+        var check = window.FindControl<ComposerView>("Composer")!.SpellCheck;
+        await Wait.UntilAsync(() => check.Mistakes.Count == 1);
+        await Pictures.SaveAsync(window, "guide-panel");
     });
 
     /// <summary>Every page of the settings is shown.</summary>

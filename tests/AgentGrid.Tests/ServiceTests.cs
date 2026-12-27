@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Security.Principal;
 using System.Xml.Linq;
 using AgentGrid.Engine.Updates;
 using AgentGrid.Node.Service;
@@ -40,6 +41,40 @@ internal sealed class ServiceTests
         File.Copy(Path.Combine(Environment.SystemDirectory, "hostname.exe"), Path.Combine(folder.Path, ProgramFolder.AppName));
         await Assert.That(AppCaller.Call(program)).IsTrue();
         await Task.Delay(TimeSpan.FromSeconds(1));
+    }
+
+    /// <summary>The service only gives agents the rights of an administrator when its command says so for this user.</summary>
+    /// <param name="command">The command of the service.</param>
+    /// <param name="expected">Whether they have them.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("\"C:\\Program Files\\AgentGrid\\agentgrid-node.exe\" service S-1-5-21-1 administrator", true)]
+    [Arguments("\"C:\\Program Files\\AgentGrid\\agentgrid-node.exe\" service S-1-5-21-1", false)]
+    [Arguments("\"C:\\Program Files\\AgentGrid\\agentgrid-node.exe\" service S-1-5-21-2 administrator", false)]
+    internal async Task RightsAreRead(string command, bool expected)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var text = $"SERVICE_NAME: AgentGridNode\r\n        BINARY_PATH_NAME   : {command}\r\n        SERVICE_START_NAME : LocalSystem\r\n";
+        await Assert.That(WindowsServiceInstaller.ReadRights(text, "S-1-5-21-1")).IsEqualTo(expected);
+    }
+
+    /// <summary>Windows accepts the user as the owner of new files.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task FilesBelongToTheUser()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Duplicate | TokenAccessLevels.Query | TokenAccessLevels.Impersonate | TokenAccessLevels.AdjustDefault);
+        UserProcess.OwnFiles(identity.AccessToken, identity.AccessToken);
+        await Assert.That(identity.Owner).IsEqualTo(identity.User);
     }
 
     /// <summary>The launchd list is valid XML with the program and path.</summary>

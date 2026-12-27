@@ -48,4 +48,16 @@ internal sealed record MasterSettings
 
     /// <summary>Gets the tasks that wait for the end of others.</summary>
     public QueuedTask[] Queue { get; init; } = [];
+
+    /// <summary>Gets the names that the user gave to tasks.</summary>
+    public TaskTitle[] Titles { get; init; } = [];
+
+    /// <summary>Gets the tasks that the user has deleted.</summary>
+    public Guid[] Deleted { get; init; } = [];
+
+    /// <summary>Gets a value indicating whether the panel with the tasks stays open.</summary>
+    public bool IsPanelPinned { get; init; } = true;
+
+    /// <summary>Gets how the prompt is checked for spelling.</summary>
+    public SpellingSettings Spelling { get; init; } = new();
 }

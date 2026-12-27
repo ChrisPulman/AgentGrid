@@ -147,6 +147,11 @@ agentgrid-node agent install claude
 ## Desktop guide
 
 - **New task** starts a separate conversation in the selected project.
+- Point at a task and press the right mouse button to **Rename** or **Delete** it, or press F2 or Delete. The name stays with the conversation. A task that still works cannot be deleted, nor one that a scheduled task on the list has started. Files that a task has changed stay.
+- The pin at the top of the left panel folds it into a narrow bar. There, each task is a symbol for its state: a play sign while it works, a check mark when it is done, an exclamation mark when it needs you, a cross when it failed and a square when it was stopped. Point at it to see its name. The first button opens the whole panel over the task, and the pin keeps it open again.
+
+  ![The folded panel: the finished task is a check mark. The prompt marks a word that is not spelled right.](docs/images/panel.png)
+
 - **Tasks** on the left are grouped by their project, in the order of the project list. Tasks without a project come first, under **No project**. A prompt for another project than the one of the task on the screen, or for **No project**, starts a task of its own. New tasks come first. Click a task to read its transcript and send a follow-up after it finishes. Its project opens as well, also when you had closed it. Click the name of a project to fold its tasks. A folded project still shows when one of its tasks runs or needs you.
 - **Send** starts work with the selected project and orchestrator order. A prompt must contain text, even when attachments are present.
 - **Goal** next to the prompt lets the grid work until the goal is reached, see [Goals](#goals).
@@ -174,7 +179,7 @@ The theme, the version, the folder with AgentGrid's files, and links to the proj
 
 ![Settings, Orchestrators: the order of the leaders.](docs/images/orchestrators.png)
 
-The first node leads every task. When it is lost or its subscription is used up, the next one takes over. **Add** makes a node a leader, the arrow moves it up, and **Remove** takes it off the list. Choose leaders on different computers, so that a task survives the loss of one.
+The first node leads every task. When its computer is lost or its subscription is used up, the next one takes over. Another leader on the same computer takes over only when the first one has no usage left. A leader that is not ready for another reason, for example because it is signed out, does not hand over to its neighbour; the prompt says what is wrong. A conversation stays with the leader that took it over. **Add** makes a node a leader, the arrow moves it up, and **Remove** takes it off the list. Choose leaders on different computers, so that a task survives the loss of one.
 
 The computer of the first leader also starts [scheduled tasks](#scheduled-tasks) and goes on with unfinished and queued ones while the window of AgentGrid is closed. **Put the computer first that is on most of the time**, and turn on **Run the node on start-up** there. The page names the computer that has this duty. It keeps the duty while it cannot be reached.
 
@@ -236,6 +241,7 @@ Your own work starts here even when the CPU or memory limit is reached. These se
 | **After it keeps work waiting for** | The same for a node that is too busy to start. | `node.json` |
 | **Next orchestrator takes over after** | How long this computer waits for a lost leader before it leads itself. | `node.json` |
 | **Run the node on start-up** | Installs the [background service](#background-services). | `install`, `uninstall`, `startup` |
+| **Let agents work as administrator** | Windows only. See [Questions of Windows for administrator rights](#questions-of-windows-for-administrator-rights). | `rights <administrator or user>` |
 | **Start AgentGrid in the background when I sign in** | Starts the desktop program next to the clock after the sign-in, without its window. | |
 | **Agents** | The box in front of an agent lets the grid use it. | `agent enable`, `agent disable` |
 | **Install agents…** | Installs one that is missing. | `agent install` |
@@ -319,7 +325,7 @@ When no other host is free, the task is paused and you get a notification. It go
 
 Choose **Open**, select the host and browse or enter a folder on that host. Choose **Go** to navigate and **Open this folder** to use it. To clone, enter the repository address and choose **Clone**; the folder field is the destination on the selected host. Repository credentials and Git configuration belong to that host's user.
 
-Select a project from the list on the left. In **Project**, the folder selector chooses which host's checkout you inspect and operate on. **Close** removes the project from the list and keeps its files.
+Select a project from the list on the left. In **Project**, the folder selector chooses which host's checkout you inspect and operate on. **Remove…**, there or in the menu of the project's name on the left, takes the project off the list together with its tasks and scheduled tasks. AgentGrid asks you before, and refuses while a task of the project works. The files of the project stay on every computer.
 
 ### Work with repositories
 
@@ -352,6 +358,12 @@ Use **Attach**, paste or drag files and images into the prompt. Pasted text of 8
 
 Open **Skills and MCP**, search and tick the capabilities you want the task to use. Install and configure skills or servers in the agent's own environment, then refresh discovery with **Look for agents**; this picker does not install them.
 
+### Spelling
+
+A wavy red line marks a word that is not spelled right. Press the right mouse button on it for suggestions, or choose **Add to dictionary**. The same menu turns the check off and has **Spelling languages**, where you can choose several. Names of files, addresses, code and short forms are not checked.
+
+AgentGrid uses the spell checker of Windows or macOS with its languages. On Linux it uses Hunspell with the dictionaries that are installed, for example the packages `libhunspell-1.7-0` and `hunspell-en-gb` of Debian and Ubuntu. Your own words stay in AgentGrid.
+
 ## Node command reference
 
 Run commands as the owner of the agent installations. Quote names or paths containing spaces.
@@ -363,6 +375,7 @@ Run commands as the owner of the agent installations. Quote names or paths conta
 | `run` | Serve in the foreground until stopped. |
 | `install` / `uninstall` | Install and start, or stop and remove, the background service. Settings remain after uninstalling. |
 | `startup` | Show whether the node starts with this computer. The exit code is 0 when it does. |
+| `rights [administrator\|user]` | Windows only: let agents work as administrator, or with the usual rights of the user. Without a choice, show what they have; the exit code is 0 when they work as administrator. |
 | `awake <working\|always\|never>` | Choose when this computer must not sleep. |
 | `updates <automatic\|ask\|never>` | Choose whether masters may bring newer versions. |
 | `update` | Install the version that waits for you to agree. |
@@ -416,6 +429,18 @@ After **Quit**, the [background service](#background-services) goes on with sche
 | macOS | Run `agentgrid-node install` as the signed-in user. Creates `~/Library/LaunchAgents/com.chrispulman.agentgrid.node.plist`. Runs while that user is signed in, because agents keep their sign-ins in a store that macOS opens at sign-in. | `launchctl print gui/$(id -u)/com.chrispulman.agentgrid.node`; run `agentgrid-node install` again to reload it. |
 
 Linux/macOS installation captures the terminal's `PATH`; run `install` again after changing agent executable locations. `uninstall` keeps AgentGrid settings and account configuration.
+
+### Questions of Windows for administrator rights
+
+Windows asks before a program gets the rights of an administrator, and the program waits until somebody answers. On a computer without a screen, or while you are away, nobody does. AgentGrid keeps such questions from holding up a task:
+
+- Agents and everything they start run without asking for these rights. A program that needs them fails at once, or works with the usual rights, instead of waiting for an answer.
+- Every agent is told that nobody may be there to answer. It looks for a way without these rights, such as an installation for the user only, and otherwise tells you what is left to do.
+- A command that asks for the rights itself, such as `Start-Process -Verb RunAs`, still opens the question of Windows. Agents are told not to use it.
+
+When your tasks need these rights, turn on **Let agents work as administrator** under **Settings → This computer**, or run `agentgrid-node rights administrator` on that computer. It needs **Run the node on start-up** and a user who is an administrator. Windows asks once for the change, so do it while you can see the screen of that computer, for example over a remote desktop. The service starts again, and agents that work there stop. From then on Windows does not ask during a task, because the agents have the rights already.
+
+**Every agent, and every program it starts, can then change everything on that computer.** Turn it on only where you accept that, and turn it off again when you no longer need it. No master can change it from another computer.
 
 ### After a lost connection, a restart or a power cut
 
@@ -486,7 +511,7 @@ State contains credentials and project material. Keep it private and back it up 
 
 All connections, between the master and hosts and between hosts, use TLS with a certificate that is pinned when you pair, and everything after the greeting is compressed. A code works once, for ten minutes. Every master has its own token, which `agentgrid-node revoke` removes.
 
-A paired master can run agents on the host with the rights of the user who installed it, so pair only your own computers. To reach a host across the internet, use Tailscale instead of opening a port, and keep **Only over Tailscale** on.
+A paired master can run agents on the host with the rights of the user who installed it, or as administrator when the owner has [turned that on](#questions-of-windows-for-administrator-rights), so pair only your own computers. To reach a host across the internet, use Tailscale instead of opening a port, and keep **Only over Tailscale** on.
 
 ## Troubleshooting
 
@@ -497,6 +522,8 @@ A paired master can run agents on the host with the rights of the user who insta
 | A computer is outdated or keeps its old version | **Settings → Computers** shows how far its update is and what is wrong. A version without updates needs the new programs by hand once, see [Updates](docs/updates.md). |
 | The node does not start with Windows | Open the Windows event viewer, **Application**, source `AgentGridNode`. It says what the problem was. |
 | Tailscale stays disconnected | Open Tailscale itself and sign in there. On Linux run `sudo tailscale up`. Then choose **Check again**. |
+| A task waits while Windows asks for administrator rights | See [Questions of Windows for administrator rights](#questions-of-windows-for-administrator-rights). |
+| No word is marked in the prompt | Press the right mouse button in it and turn the spell check on. Without that entry, the computer has no dictionary, see [Spelling](#spelling). |
 | No orchestrator is ready | Add a ready node in **Settings → Orchestrators**. For a project task, clone the project to its host through the **Project** tab. |
 | Work waits despite available agents | Check host and master concurrency limits, CPU load, free memory and node worker eligibility. An empty battery in front of an agent means that its account has no usage left, see [When a computer is busy](#when-a-computer-is-busy-or-an-agent-has-no-usage-left). |
 | A task is paused | The disk of its computer is full, see [When a disk is full](#when-a-disk-is-full). |

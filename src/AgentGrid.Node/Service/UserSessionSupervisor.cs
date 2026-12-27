@@ -10,8 +10,9 @@ namespace AgentGrid.Node.Service;
 
 /// <summary>Keeps the node running inside one user's Windows session.</summary>
 /// <param name="userSid">The user.</param>
+/// <param name="isAdministrator">Whether the node gets all rights of the user, so that Windows never asks for them.</param>
 [SupportedOSPlatform("windows")]
-internal sealed class UserSessionSupervisor(string userSid)
+internal sealed class UserSessionSupervisor(string userSid, bool isAdministrator)
 {
     /// <summary>How many looks to skip after Windows refused to act for a user who is not signed in.</summary>
     private const int Patience = 12;
@@ -106,14 +107,14 @@ internal sealed class UserSessionSupervisor(string userSid)
         var command = $"\"{Environment.ProcessPath}\" run ";
         try
         {
-            if (UserProcess.TryStart(userSid, command + NodeRunner.Wait) is { } node)
+            if (UserProcess.TryStart(userSid, command + NodeRunner.Wait, isAdministrator) is { } node)
             {
                 return node;
             }
 
             if (_pause == 0)
             {
-                return UserProcess.StartAway(userSid, command + NodeRunner.Away);
+                return UserProcess.StartAway(userSid, command + NodeRunner.Away, isAdministrator);
             }
 
             _pause--;

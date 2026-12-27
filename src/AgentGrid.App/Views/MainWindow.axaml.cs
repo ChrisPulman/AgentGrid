@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
 using Avalonia.Styling;
@@ -30,15 +31,24 @@ internal sealed partial class MainWindow : Window
 
         // The user may have changed files in another program.
         Activated += OnActivated;
-        DataContextChanged += (_, _) => FollowFinder();
         AddHandler(PointerMovedEvent, OnUsed, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, OnUsed, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerWheelChangedEvent, OnUsed, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyDownEvent, OnUsed, RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 
+    /// <summary>Gets how the panel shows: next to the task when it stays open, and over the task otherwise.</summary>
+    public static FuncValueConverter<bool, SplitViewDisplayMode> PanelMode { get; } = new(static isPinned => isPinned
+        ? SplitViewDisplayMode.CompactInline
+        : SplitViewDisplayMode.CompactOverlay);
+
     /// <summary>Gets what remembers when somebody used the window last.</summary>
     internal Presence? Presence { get; init; }
+
+    /// <summary>Lets the user write another name for a task.</summary>
+    /// <param name="thread">The task.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Rename(ThreadViewModel thread) => Wide.Rename(thread);
 
     /// <summary>Loads a theme-specific icon from the application resources.</summary>
     /// <param name="theme">The icon theme.</param>
@@ -53,15 +63,6 @@ internal sealed partial class MainWindow : Window
     /// <param name="sender">The window.</param>
     /// <param name="args">The event.</param>
     private void OnActivated(object? sender, EventArgs args) => _ = (DataContext as MainViewModel)?.Projects.Selected.RefreshAsync();
-
-    /// <summary>Closes the list of folders when the user has opened a project, so that the project is in view.</summary>
-    private void FollowFinder()
-    {
-        if (DataContext is MainViewModel main)
-        {
-            main.Projects.Finder.OnAdded = () => OpenProject.Flyout?.Hide();
-        }
-    }
 
     /// <summary>Notes that somebody uses the window.</summary>
     /// <param name="sender">The window.</param>

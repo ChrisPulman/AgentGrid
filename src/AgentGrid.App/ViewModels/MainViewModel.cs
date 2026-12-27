@@ -16,9 +16,6 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Is the master: it knows the hosts, starts tasks and follows them.</summary>
 internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, IScheduleOwner, IQueueOwner, IAsyncDisposable
 {
-    /// <summary>The most characters of an earlier conversation to send to a new leader.</summary>
-    private const int MaxHistory = 40_000;
-
     /// <summary>How long a host may take to accept a pairing code.</summary>
     private static readonly TimeSpan PairingTimeout = TimeSpan.FromSeconds(20);
 
@@ -45,6 +42,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
 
     /// <summary>The short questions to single agents.</summary>
     private readonly QuickRuns _quick = new();
+
+    /// <summary>Chooses who leads a task.</summary>
+    private readonly OrchestratorLine _line;
 
     /// <summary>The settings.</summary>
     private MasterSettings _settings;
@@ -114,7 +114,10 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         }
 
         Projects = CreateProjects();
-        Tasks = new(Projects, Open);
+        Tasks = CreateTasks();
+        _line = new(Orchestrators);
+        Panel = new(settings.IsPanelPinned, isPinned => Change(known => known with { IsPanelPinned = isPinned }));
+        Spelling = new(settings.Spelling, spelling => Change(known => known with { Spelling = spelling }));
         Schedule = CreateSchedule();
     }
 
@@ -123,6 +126,15 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
 
     /// <summary>Gets the hosts.</summary>
     public ObservableCollection<HostViewModel> Hosts { get; } = [];
+
+    /// <summary>Gets the question before something is deleted.</summary>
+    public ConfirmViewModel Confirm { get; } = new();
+
+    /// <summary>Gets the panel with the projects and tasks.</summary>
+    public PanelViewModel Panel { get; }
+
+    /// <summary>Gets what checks the prompt for spelling.</summary>
+    public SpellingViewModel Spelling { get; }
 
     /// <summary>Gets the conversations under the names of their projects.</summary>
     public TaskListViewModel Tasks { get; }
@@ -183,8 +195,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         get => _settings.StaysOpen;
         set
         {
-            _settings = _settings with { StaysOpen = value };
-            _store.Save(_settings);
+            Change(known => known with { StaysOpen = value });
             Raise(nameof(StaysOpen));
         }
     }
@@ -195,8 +206,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         get => _settings.FindsUpdates;
         set
         {
-            _settings = _settings with { FindsUpdates = value };
-            _store.Save(_settings);
+            Change(known => known with { FindsUpdates = value });
             Release.IsAutomatic = value;
             Raise(nameof(FindsUpdates));
         }
@@ -213,8 +223,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
                 return;
             }
 
-            _settings = _settings with { UpdatesHosts = value };
-            _store.Save(_settings);
+            Change(known => known with { UpdatesHosts = value });
             Raise(nameof(UpdatesHosts));
             SetAutomatic(value);
         }
@@ -267,8 +276,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         set
         {
             _themes.Choose(value);
-            _settings = _settings with { Theme = value };
-            _store.Save(_settings);
+            Change(known => known with { Theme = value });
             Raise(nameof(Theme));
             Raise(nameof(ThemeIndex));
         }
@@ -375,8 +383,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     public void Save(SavedHost saved)
     {
         // The host on this machine is not in the list, because it is always found.
-        _settings = _settings with { Hosts = Array.ConvertAll(_settings.Hosts, host => host.Id == saved.Id ? saved : host) };
-        _store.Save(_settings);
+        Change(known => known with { Hosts = Array.ConvertAll(_settings.Hosts, host => host.Id == saved.Id ? saved : host) });
 
         // The other hosts call this one for sub-tasks, so they need its new addresses as well.
         ShareGrid();
@@ -415,8 +422,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     /// <inheritdoc/>
     public void SaveProjects(ProjectInfo[] projects, Guid selected)
     {
-        _settings = _settings with { Projects = projects, ProjectId = selected };
-        _store.Save(_settings);
+        Change(known => known with { Projects = projects, ProjectId = selected });
         Tasks.Arrange();
         ShowTeam();
         ShareSchedule();
@@ -431,14 +437,15 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             return "Its project is not on the list any more. Change the task to choose another one.";
         }
 
-        var line = ListOrchestrators(project);
+        var line = _line.List(project);
         if (line.Length == 0)
         {
             return "Waits until an orchestrator is ready.";
         }
 
         var host = FindHost(line[0].HostId)!;
-        var request = CreateRequest(task.Prompt, line, null, project, out var summary) with { IsGoal = task.IsGoal };
+        var request = CreateRequest(task.Prompt, line, null, project, out var summary) with { IsGoal = task.IsGoal, OrderId = task.Id };
+        summary = summary with { OrderId = task.Id };
         if (!host.Link.StartTask(request))
         {
             return $"Waits until {host.Name} can be reached.";
@@ -451,8 +458,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     /// <inheritdoc/>
     public void SaveSchedule(ScheduledTask[] tasks, bool isChanged)
     {
-        _settings = _settings with { Schedule = tasks };
-        _store.Save(_settings);
+        Change(known => known with { Schedule = tasks });
         if (isChanged)
         {
             ShareSchedule();
@@ -476,8 +482,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             thread.Queue.Save(tasks);
         }
 
-        _settings = _settings with { Queue = [.. tasks] };
-        _store.Save(_settings);
+        Change(known => known with { Queue = [.. tasks] });
         ShareQueues();
     }
 
@@ -495,7 +500,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             return;
         }
 
-        var line = FindPlace(thread) is { } place ? ListOrchestrators(place) : [];
+        var line = FindPlace(thread) is { } place ? _line.Keep(_line.List(place), thread) : [];
         if (line.Length > 0 && Start(thread.Queue.Items[0].Task, line, thread, FindPlace(thread)!) is not null)
         {
             thread.Queue.OnStarted();
@@ -527,18 +532,12 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         _ = SendAsync();
     }
 
-    /// <summary>Shows the start page.</summary>
-    internal void StartNew()
-    {
-        Selected = null;
-        Projects.Selected.CloseComparison();
-    }
-
     /// <summary>Shows a conversation and opens its project.</summary>
     /// <param name="thread">The conversation.</param>
     internal void Open(ThreadViewModel thread)
     {
         Selected = thread;
+        Panel.Fold();
 
         // A click with the Ctrl key takes the mark away from the task that is shown.
         Tasks.Select(thread);
@@ -550,6 +549,39 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         Projects.Selected.CloseComparison();
     }
 
+    /// <summary>Changes what the master remembers.</summary>
+    /// <param name="change">Changes it.</param>
+    internal void Change(Func<MasterSettings, MasterSettings> change)
+    {
+        _settings = change(_settings);
+        _store.Save(_settings);
+    }
+
+    /// <summary>Forgets a conversation here and at its hosts. A host that is away hears of it when it is back.</summary>
+    /// <param name="thread">The conversation.</param>
+    internal void Forget(ThreadViewModel thread)
+    {
+        foreach (var taskId in thread.TaskIds)
+        {
+            _ = _threads.Remove(taskId);
+            foreach (var host in Hosts)
+            {
+                host.Link.ForgetRun(taskId);
+            }
+        }
+
+        Tasks.Remove(thread);
+        Selected = Selected == thread ? null : Selected;
+    }
+
+    /// <summary>Shows the start page.</summary>
+    internal void StartNew()
+    {
+        Panel.Fold();
+        Selected = null;
+        Projects.Selected.CloseComparison();
+    }
+
     /// <summary>Tells the user, once, that the program goes on without its window.</summary>
     internal void ShowTrayNotice()
     {
@@ -558,8 +590,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             return;
         }
 
-        _settings = _settings with { KnowsTray = true };
-        _store.Save(_settings);
+        Change(static known => known with { KnowsTray = true });
         Attention.Tell(new(
             "AgentGrid keeps running",
             "Your tasks go on, and AgentGrid tells you when it needs you. Find it next to the clock, or start it again to see its window. Settings, General turns this off.",
@@ -625,7 +656,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         IsSending = true;
         try
         {
-            thread.Queue.Add(await CreateTaskAsync(prompt, ListOrchestrators(FindPlace(thread) ?? Projects.Selected)));
+            thread.Queue.Add(await CreateTaskAsync(prompt, _line.List(FindPlace(thread) ?? Projects.Selected)));
             SaveQueues();
             Error = string.Empty;
             Composer.Clear();
@@ -660,12 +691,10 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             return;
         }
 
-        var line = ListOrchestrators(Projects.Selected);
+        var line = _line.Keep(_line.List(Projects.Selected), thread);
         if (line.Length == 0)
         {
-            Error = Projects.Selected.IsNone
-                ? "No orchestrator is ready. Choose one in Settings, Orchestrators."
-                : $"No orchestrator that has {Projects.Selected.Name} is ready. Clone the project to its computer in the Project tab.";
+            Error = _line.DescribeAbsence(Projects.Selected);
             return;
         }
 
@@ -743,14 +772,10 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         }
     }
 
-    /// <summary>Repeats the conversation for a leader that has not seen it.</summary>
-    /// <param name="thread">The conversation.</param>
-    /// <returns>The text.</returns>
-    private static string CreateHistory(ThreadViewModel thread)
-    {
-        var text = $"User: {thread.Prompt}\n\nAnswer: {thread.Main.GetAnswer()}";
-        return text.Length > MaxHistory ? text[^MaxHistory..] : text;
-    }
+    /// <summary>Creates the list of tasks.</summary>
+    /// <returns>The list.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private TaskListViewModel CreateTasks() => new(Projects, new TaskKeeper(this));
 
     /// <summary>Notes that a host has the message that was sent to it.</summary>
     /// <param name="item">What has happened to a task.</param>
@@ -925,11 +950,8 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
 
     /// <summary>Remembers how the user hears that the grid needs them.</summary>
     /// <param name="notices">What the user wants.</param>
-    private void SaveNotices(NoticeSettings notices)
-    {
-        _settings = _settings with { Notices = notices };
-        _store.Save(_settings);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void SaveNotices(NoticeSettings notices) => Change(known => known with { Notices = notices });
 
     /// <summary>Starts a task.</summary>
     /// <param name="task">What the user asks for.</param>
@@ -1017,9 +1039,9 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     private TaskRequest CreateRequest(string prompt, NodeProfile[] line, ThreadViewModel? thread, ProjectViewModel place, out RunSummary summary)
     {
         // Only the same agent can continue its own conversation. Another one gets the text of it.
-        var isSameLeader = thread?.Leader?.IsSameNode(line[0]) == true;
+        var isSameLeader = _line.HasLed(line[0], thread);
         var session = isSameLeader ? thread!.Session : string.Empty;
-        var history = thread is null || isSameLeader ? string.Empty : CreateHistory(thread);
+        var history = thread is null || isSameLeader ? string.Empty : thread.CreateHistory();
         var project = place.IsNone ? null : place.Info;
         summary = new(Guid.NewGuid(), IsTask: true, Guid.Empty, 0, RunPhase.Queued, prompt) { Project = project, Leader = $"{line[0].Name} on {FindHost(line[0].HostId)?.Name}" };
         return new(summary.RunId, prompt, line, ListWorkers(), session, history) { MasterHostId = FindLocalId(), Project = project, PreviousId = thread?.TaskId ?? Guid.Empty };
@@ -1066,8 +1088,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             _ = known.DisposeAsync().AsTask();
         }
 
-        _settings = _settings with { Hosts = [.. Array.FindAll(_settings.Hosts, host => host.Id != saved.Id), saved] };
-        _store.Save(_settings);
+        Change(known => known with { Hosts = [.. Array.FindAll(_settings.Hosts, host => host.Id != saved.Id), saved] });
         Hosts.Add(CreateHost(saved, isLocal: false));
     }
 
@@ -1082,25 +1103,6 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         }
 
         return nodes;
-    }
-
-    /// <summary>Lists the orchestrators for a new task. The ones that are ready come first.</summary>
-    /// <param name="project">The project of the task.</param>
-    /// <returns>The orchestrators, or none when no one is ready.</returns>
-    private NodeProfile[] ListOrchestrators(ProjectViewModel project)
-    {
-        var ready = new List<NodeProfile>();
-        var others = new List<NodeProfile>();
-        foreach (var node in Orchestrators)
-        {
-            // An orchestrator works in the project folder of its own host.
-            if (project.IsNone || project.Info.FindFolder(node.HostId).Length > 0)
-            {
-                (node.IsReady ? ready : others).Add(node.ToProfile());
-            }
-        }
-
-        return ready.Count == 0 ? [] : [.. ready, .. others];
     }
 
     /// <summary>Lists the nodes orchestrators may give work to.</summary>
@@ -1168,8 +1170,7 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             }
         }
 
-        _settings = _settings with { Nodes = [.. nodes] };
-        _store.Save(_settings);
+        Change(known => known with { Nodes = [.. nodes] });
     }
 
     /// <summary>Shows who will work on the next task.</summary>
@@ -1300,6 +1301,13 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
     /// <param name="run">The task.</param>
     private void OnTask(HostViewModel host, RunSummary run)
     {
+        if (TaskRecords.IsDeleted(_settings, run.RunId))
+        {
+            // The host was away when the user deleted the task.
+            host.Link.ForgetRun(run.RunId);
+            return;
+        }
+
         if (!_threads.TryGetValue(run.RunId, out var thread))
         {
             thread = FollowNew(host, run);
@@ -1367,6 +1375,11 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
         if (thread is null)
         {
             thread = new(summary, hostId, Answer, this);
+            if (TaskRecords.FindTitle(_settings, summary.RunId) is { } title)
+            {
+                thread.Rename(title);
+            }
+
             Tasks.Add(thread);
             Claim(thread);
         }
@@ -1375,6 +1388,11 @@ internal sealed class MainViewModel : ViewModel, IHostOwner, IProjectOwner, ISch
             thread.Begin(summary, hostId);
             thread.IsHistory = false;
             Tasks.Arrange();
+            if (thread.Name.Length > 0)
+            {
+                // The name goes with the conversation.
+                Tasks.Owner.SaveTitle(thread);
+            }
         }
 
         _threads[summary.RunId] = thread;

@@ -310,6 +310,7 @@ internal sealed class App : Application, IDisposable
         }
 
         main.Attention.Notifier = new DesktopNotifier(window, new(store.Folder));
+        main.Spelling.Use(SystemSpelling.Find);
         _ = main.Schedule.WatchAsync(_ending.Token);
         main.Release.Source = ReleaseSource.Create(store.ReleasePath);
         _ = main.Release.WatchAsync(TimeProvider.System);

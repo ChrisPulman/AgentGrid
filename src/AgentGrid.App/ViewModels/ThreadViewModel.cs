@@ -4,6 +4,7 @@
 
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.Core.Contracts;
 
@@ -12,6 +13,9 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Shows a conversation with the grid. Each request of the user is one task.</summary>
 internal sealed class ThreadViewModel : ViewModel
 {
+    /// <summary>The most characters of an earlier conversation to send to a new leader.</summary>
+    private const int MaxHistory = 40_000;
+
     /// <summary>The name of the orchestrator's part.</summary>
     private const string MainTitle = "Orchestrator";
 
@@ -27,6 +31,12 @@ internal sealed class ThreadViewModel : ViewModel
     /// <summary>Does what the user chooses for the queue.</summary>
     private readonly IQueueOwner _owner;
 
+    /// <summary>The tasks of this conversation.</summary>
+    private readonly List<Guid> _taskIds = [];
+
+    /// <summary>The queued and scheduled tasks that this conversation has carried out.</summary>
+    private readonly HashSet<Guid> _orders = [];
+
     /// <summary>Initializes a new instance of the <see cref="ThreadViewModel"/> class.</summary>
     /// <param name="summary">The first task.</param>
     /// <param name="hostId">The host that leads it.</param>
@@ -36,10 +46,7 @@ internal sealed class ThreadViewModel : ViewModel
     {
         _owner = owner;
         _answer = answer;
-        var line = summary.Prompt.AsSpan().Trim();
-        var end = line.IndexOfAny('\r', '\n');
-        line = end < 0 ? line : line[..end];
-        Title = line.Length > TitleLength ? $"{line[..TitleLength]}…" : line.ToString();
+        Title = Shorten(summary.Prompt);
         Main = new(new(summary.RunId, 0), new(MainTitle, MainTitle, string.Empty, string.Empty, string.Empty));
         SelectedLane = Main;
         Lanes = [Main];
@@ -48,8 +55,20 @@ internal sealed class ThreadViewModel : ViewModel
         Begin(summary, hostId);
     }
 
-    /// <summary>Gets the title.</summary>
-    public string Title { get; }
+    /// <summary>Gets the title: the name that the user gave it, or the first line of the first request.</summary>
+    public string Title { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets the name that the user gave it, or an empty string.</summary>
+    public string Name { get; private set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the user writes another name.</summary>
+    public bool IsRenaming { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets or sets the name that the user writes.</summary>
+    public string Draft { get; set => Set(ref field, value ?? string.Empty); } = string.Empty;
+
+    /// <summary>Gets the tasks of this conversation, the newest last.</summary>
+    public IReadOnlyList<Guid> TaskIds => _taskIds;
 
     /// <summary>Gets what comes after the task.</summary>
     public TaskQueueViewModel Queue => field ??= new(this, _owner);
@@ -135,6 +154,9 @@ internal sealed class ThreadViewModel : ViewModel
     {
         (TaskId, HostId, Epoch, Prompt) = (summary.RunId, hostId, summary.Epoch, summary.Prompt);
         (LogId, IsConfirmed) = (Guid.Empty, false);
+        _ = _taskIds.Remove(TaskId);
+        _taskIds.Add(TaskId);
+        _ = _orders.Add(summary.OrderId);
         ShowProject(summary);
         ShowLeader(summary);
         var key = new LaneKey(summary.RunId, 0);
@@ -143,6 +165,52 @@ internal sealed class ThreadViewModel : ViewModel
         SelectedLane = Main;
         Raise(nameof(IsActive));
         Queue.Show();
+    }
+
+    /// <summary>Repeats the conversation for a leader that has not seen it.</summary>
+    /// <returns>The text.</returns>
+    internal string CreateHistory()
+    {
+        var text = $"User: {Prompt}\n\nAnswer: {Main.GetAnswer()}";
+        return text.Length > MaxHistory ? text[^MaxHistory..] : text;
+    }
+
+    /// <summary>Checks whether the conversation carries out a queued or scheduled task.</summary>
+    /// <param name="orderId">That task.</param>
+    /// <returns>Whether it does.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool CarriesOut(Guid orderId) => _orders.Contains(orderId);
+
+    /// <summary>Lets the user write another name.</summary>
+    internal void BeginRename() => (Draft, IsRenaming) = (Title, true);
+
+    /// <summary>Ends the change of the name.</summary>
+    /// <param name="isKept">Whether to use what the user wrote.</param>
+    /// <returns>Whether the name is another one now.</returns>
+    internal bool EndRename(bool isKept)
+    {
+        var name = Shorten(Draft);
+        if (!IsRenaming)
+        {
+            return false;
+        }
+
+        IsRenaming = false;
+        if (!isKept || name == Title)
+        {
+            return false;
+        }
+
+        Rename(name);
+        return true;
+    }
+
+    /// <summary>Gives the conversation a name.</summary>
+    /// <param name="name">The name, or an empty string to go back to the first line of the current request.</param>
+    internal void Rename(string name)
+    {
+        Name = name;
+        Title = name.Length > 0 ? name : Shorten(Prompt);
     }
 
     /// <summary>Checks whether a host tells the task from the start: it took the task over, or it was restarted and numbers its events from one again.</summary>
@@ -215,6 +283,17 @@ internal sealed class ThreadViewModel : ViewModel
             lane.Apply(item);
             Track(item, lane);
         }
+    }
+
+    /// <summary>Makes a title of a text.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The start of its first line.</returns>
+    private static string Shorten(string text)
+    {
+        var line = text.AsSpan().Trim();
+        var end = line.IndexOfAny('\r', '\n');
+        line = end < 0 ? line : line[..end];
+        return line.Length > TitleLength ? $"{line[..TitleLength]}…" : line.ToString();
     }
 
     /// <summary>Shows what has changed at the orchestrator.</summary>
@@ -340,7 +419,7 @@ internal sealed class ThreadViewModel : ViewModel
             case FeedKind.Activity when lane == Main && item.Value is RunActivity { Title: "New orchestrator" }:
                 {
                     // The conversation belongs to the old leader's agent.
-                    Leader = null;
+                    (Leader, Session) = (null, string.Empty);
                     break;
                 }
 

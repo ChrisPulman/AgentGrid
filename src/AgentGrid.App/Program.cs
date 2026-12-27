@@ -8,6 +8,8 @@ using AgentGrid.Engine.Hosting;
 using AgentGrid.Engine.Updates;
 using Avalonia;
 
+[assembly: System.Runtime.CompilerServices.DisableRuntimeMarshalling]
+
 namespace AgentGrid.App;
 
 /// <summary>Starts the desktop application.</summary>

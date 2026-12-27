@@ -45,6 +45,7 @@ internal sealed record NodeServices(
     {
         WorkingDirectory = request.WorkingDirectory.Length > 0 || request.ProjectId != Guid.Empty ? request.WorkingDirectory : Settings.Current.DefaultFolder,
         MasterHostId = access.IsOwn && request.MasterHostId == Identity.Id ? Identity.Id : Guid.Empty,
+        Instructions = HostRules.AddTo(request.Instructions),
     };
 
     /// <summary>Drops from a task what the peer may not claim. Only the user of this host can say that they sit at it.</summary>

@@ -119,5 +119,16 @@ internal sealed class HostTests
         await Assert.That(await startup.IsNodeOnAsync()).IsTrue();
         await Assert.That(model.Message).Contains("takes over when you quit AgentGrid");
         await Assert.That(changes).IsEqualTo(1);
+        await Assert.That((model.HasRights, model.CanChangeRights)).IsEqualTo((false, true));
+
+        model.HasRights = true;
+        await Wait.UntilAsync(() => model.IsReady && model.Message == FakeStartup.RightsAnswer);
+        await Assert.That(await startup.HasRightsAsync()).IsTrue();
+        await Assert.That((model.HasRights, changes)).IsEqualTo((true, 1 + 1));
+
+        // Only the service can give these rights.
+        model.IsNodeOn = false;
+        await Wait.UntilAsync(() => model.IsReady && !model.IsNodeOn);
+        await Assert.That((model.HasRights, model.CanChangeRights)).IsEqualTo((false, false));
     }
 }

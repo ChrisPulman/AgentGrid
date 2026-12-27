@@ -29,9 +29,10 @@
                 </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ThreadViewModel">
-                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ToolTip.Tip="{Binding Title}">
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding Title}">
                       <v:StatusDot Tone="{Binding Tone}" Margin="0,0,9,0" />
-                      <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsRenaming}" />
+                      <TextBox Grid.Column="1" Classes="name" Text="{Binding Draft}" MaxLength="80" IsVisible="{Binding IsRenaming}" AutomationProperties.Name="Name of the task" />
                       <TextBlock Grid.Row="1" Grid.Column="1" Classes="quiet" Text="{Binding StateText}" TextTrimming="CharacterEllipsis" />
                     </Grid>
                   </DataTemplate>

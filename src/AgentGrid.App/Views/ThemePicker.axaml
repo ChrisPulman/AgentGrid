@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
              xmlns:vm="using:AgentGrid.App.ViewModels"
              x:Class="AgentGrid.App.Views.ThemePicker"
              x:ClassModifier="internal"
@@ -7,7 +8,7 @@
   <ListBox Classes="icons" SelectedIndex="{Binding ThemeIndex}" AutomationProperties.Name="Theme">
     <ListBox.ItemsPanel>
       <ItemsPanelTemplate>
-        <StackPanel Orientation="Horizontal" Spacing="2" />
+        <StackPanel Orientation="{Binding $parent[v:ThemePicker].Orientation}" Spacing="2" />
       </ItemsPanelTemplate>
     </ListBox.ItemsPanel>
     <ListBoxItem ToolTip.Tip="Same as the system" AutomationProperties.Name="System">

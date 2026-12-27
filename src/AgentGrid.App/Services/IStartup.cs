@@ -20,4 +20,13 @@ internal interface IStartup
     /// <param name="isOn">Whether it starts.</param>
     /// <returns>What happened, in words.</returns>
     Task<string> SetNodeAsync(bool isOn);
+
+    /// <summary>Checks whether agents have the rights of an administrator on this computer.</summary>
+    /// <returns>Whether they have.</returns>
+    Task<bool> HasRightsAsync();
+
+    /// <summary>Gives agents the rights of an administrator, or takes them back.</summary>
+    /// <param name="isOn">Whether they get them.</param>
+    /// <returns>What happened, in words.</returns>
+    Task<string> SetRightsAsync(bool isOn);
 }

@@ -16,8 +16,9 @@ namespace AgentGrid.Node.Service;
 /// node inside that user's session. A service set to log on as the user runs the node itself.
 /// </summary>
 /// <param name="userSid">The user whose agents the service runs.</param>
+/// <param name="isAdministrator">Whether they get all rights of that user.</param>
 [SupportedOSPlatform("windows")]
-internal sealed class WindowsNodeService(string userSid) : ServiceBase
+internal sealed class WindowsNodeService(string userSid, bool isAdministrator) : ServiceBase
 {
     /// <summary>How long the service may take to stop.</summary>
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(20);
@@ -36,7 +37,7 @@ internal sealed class WindowsNodeService(string userSid) : ServiceBase
     {
         using var identity = WindowsIdentity.GetCurrent();
         _work = identity.IsSystem
-            ? Task.Run(() => new UserSessionSupervisor(userSid).RunAsync(_stop.Token))
+            ? Task.Run(() => new UserSessionSupervisor(userSid, isAdministrator).RunAsync(_stop.Token))
             : Task.Run(RunNodeAsync);
         _ = ReportFailureAsync();
     }

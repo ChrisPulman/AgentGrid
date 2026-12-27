@@ -59,18 +59,52 @@ internal static class ServiceManager
         return OperatingSystem.IsLinux() ? SystemdInstaller.IsInstalledAsync() : Task.FromResult(LaunchdInstaller.IsInstalled());
     }
 
+    /// <summary>Shows or changes whether agents have the rights of an administrator, so that Windows does not ask for them during a task.</summary>
+    /// <param name="choice">The rights, or an empty string to show them.</param>
+    /// <param name="userSid">The Windows user whose agents the service runs, or an empty string for the current one.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success, or when agents have the rights of an administrator.</returns>
+    internal static async Task<int> SetRightsAsync(string choice, string userSid, TextWriter output)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            await output.WriteLineAsync("Only Windows asks for the rights of an administrator during a task.").ConfigureAwait(false);
+            return 1;
+        }
+
+        switch (choice)
+        {
+            case WindowsServiceInstaller.Administrator or "user":
+                return await WindowsServiceInstaller.SetRightsAsync(choice == WindowsServiceInstaller.Administrator, userSid, output).ConfigureAwait(false);
+
+            case "":
+                {
+                    var hasRights = await WindowsServiceInstaller.HasRightsAsync().ConfigureAwait(false);
+                    await output.WriteLineAsync(hasRights ? "Agents have the rights of an administrator." : "Agents have the usual rights of the user.").ConfigureAwait(false);
+                    return hasRights ? 0 : 1;
+                }
+
+            default:
+                {
+                    await output.WriteLineAsync("Choose user or administrator.").ConfigureAwait(false);
+                    return 1;
+                }
+        }
+    }
+
     /// <summary>Serves the Windows service manager. Only that manager calls this.</summary>
     /// <param name="userSid">The user whose agents the service runs.</param>
+    /// <param name="rights">The rights of the agents, or an empty string for the usual ones.</param>
     /// <returns>Zero on success.</returns>
     /// <exception cref="PlatformNotSupportedException">The operating system is not Windows.</exception>
-    internal static Task<int> RunServiceAsync(string userSid)
+    internal static Task<int> RunServiceAsync(string userSid, string rights)
     {
         if (!OperatingSystem.IsWindows())
         {
             throw new PlatformNotSupportedException();
         }
 
-        System.ServiceProcess.ServiceBase.Run(new WindowsNodeService(userSid));
+        System.ServiceProcess.ServiceBase.Run(new WindowsNodeService(userSid, rights == WindowsServiceInstaller.Administrator));
         return Task.FromResult(0);
     }
 }

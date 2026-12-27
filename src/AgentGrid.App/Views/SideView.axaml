@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.SideView"
+             x:ClassModifier="internal"
+             x:DataType="vm:MainViewModel">
+  <DockPanel Margin="12">
+    <Border DockPanel.Dock="Top" Classes="notice" Margin="0,0,0,10" DataContext="{Binding Release}"
+            IsVisible="{Binding IsShown}">
+      <StackPanel Spacing="8">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="plain" Content="Later" Command="{Binding Postpone}" VerticalAlignment="Top" Margin="6,-5,-6,-5" />
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+        <TextBlock Classes="quiet" Text="{Binding Text}" TextWrapping="Wrap" IsVisible="{Binding Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <WrapPanel ItemSpacing="6" LineSpacing="6">
+          <Button Classes="primary" Content="Update" Command="{Binding UpdateAsync}" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding !IsByHand}"
+                  ToolTip.Tip="Loads the signed version from GitHub. It is installed when no agent works on this computer." />
+          <HyperlinkButton Classes="small" NavigateUri="{x:Static vm:ReleaseViewModel.Page}" Content="Open the page" VerticalAlignment="Center" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+    <DockPanel DockPanel.Dock="Top">
+      <ToggleButton Name="Pin" DockPanel.Dock="Right" Classes="icon" Margin="6,0,0,0" IsChecked="{Binding Panel.IsPinned}" ToolTip.Tip="{Binding Panel.PinTip}"
+                    AutomationProperties.Name="Keep the panel open">
+        <PathIcon Data="{StaticResource PinIcon}" />
+      </ToggleButton>
+      <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="New task" Command="{Binding StartNew}" />
+    </DockPanel>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+      <v:ThemePicker DockPanel.Dock="Right" VerticalAlignment="Center" />
+      <Button Classes="plain" Command="{Binding Settings.Open}" HotKey="Ctrl+OemComma" ToolTip.Tip="Ctrl+," AutomationProperties.Name="Settings">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <PathIcon Data="{StaticResource SettingsIcon}" Width="15" Height="15" />
+          <TextBlock Text="Settings" />
+        </StackPanel>
+      </Button>
+    </DockPanel>
+    <Border DockPanel.Dock="Bottom" Classes="box" Padding="12,10" Margin="0,8,0,0" DataContext="{Binding OwnUpdate}" IsVisible="{Binding IsShown}">
+      <StackPanel Spacing="8">
+        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+        <Button Content="{Binding Action}" Command="{Binding ContinueAsync}" IsEnabled="{Binding IsReady}" ToolTip.Tip="Agents that work on this computer stop" />
+      </StackPanel>
+    </Border>
+    <Button DockPanel.Dock="Bottom" Classes="plain" Command="{Binding Settings.ShowSchedule}" Margin="0,8,0,0" ToolTip.Tip="Tasks that start at set times">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <PathIcon Data="{StaticResource ClockIcon}" Width="15" Height="15" />
+        <TextBlock Text="Scheduled tasks" />
+      </StackPanel>
+    </Button>
+    <DockPanel DockPanel.Dock="Top" Margin="4,16,0,6">
+      <Button Name="OpenProject" DockPanel.Dock="Right" Classes="plain" Content="Open" Command="{Binding Projects.Finder.Open}" ToolTip.Tip="Open a folder or clone a repository">
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedLeft">
+            <v:ProjectFinderView DataContext="{Binding Projects.Finder}" />
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+      <TextBlock Classes="section" Text="Project" VerticalAlignment="Center" />
+    </DockPanel>
+    <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Projects.Items}" SelectedItem="{Binding Projects.Selected}" HorizontalAlignment="Stretch"
+              AutomationProperties.Name="Project">
+      <ComboBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:ProjectViewModel">
+          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+    <TextBlock DockPanel.Dock="Top" Classes="section" Text="Tasks" Margin="4,16,0,6" />
+    <v:TaskListView Name="TaskList" DataContext="{Binding Tasks}" />
+  </DockPanel>
+</UserControl>

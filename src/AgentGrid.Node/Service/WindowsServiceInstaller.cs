@@ -16,6 +16,9 @@ internal static class WindowsServiceInstaller
     /// <summary>The name of the service.</summary>
     internal const string ServiceName = "AgentGridNode";
 
+    /// <summary>Tells the service to give the agents all rights of the user. It is part of the command of the service, which only administrators can change.</summary>
+    internal const string Administrator = "administrator";
+
     /// <summary>The name that people see in the list of services.</summary>
     private const string DisplayName = "AgentGrid Node";
 
@@ -24,6 +27,9 @@ internal static class WindowsServiceInstaller
 
     /// <summary>How long the old service may take to release its program.</summary>
     private const int CopyAttempts = 20;
+
+    /// <summary>How many seconds the service may take to stop before it starts again.</summary>
+    private const int StartAttempts = 60;
 
     /// <summary>Gets the service tool.</summary>
     private static string Tool => Path.Combine(Environment.SystemDirectory, "sc.exe");
@@ -113,6 +119,97 @@ internal static class WindowsServiceInstaller
     /// <returns>Whether it is.</returns>
     internal static async Task<bool> IsInstalledAsync() => (await CommandLine.TryRunAsync(Tool, "query", ServiceName).ConfigureAwait(false)).ExitCode == 0;
 
+    /// <summary>Checks whether the agents of the service have the rights of an administrator.</summary>
+    /// <returns>Whether they have.</returns>
+    internal static async Task<bool> HasRightsAsync()
+    {
+        var (exitCode, text) = await CommandLine.TryRunAsync(Tool, "qc", ServiceName).ConfigureAwait(false);
+        return exitCode == 0 && ReadRights(text, string.Empty);
+    }
+
+    /// <summary>Reads from the description of the service whether its agents have the rights of an administrator.</summary>
+    /// <param name="description">The description.</param>
+    /// <param name="userSid">The user the service must be for, or an empty string for any.</param>
+    /// <returns>Whether they have.</returns>
+    internal static bool ReadRights(string description, string userSid)
+    {
+        foreach (var line in description.EnumerateLines())
+        {
+            if (line.TrimEnd().EndsWith($" {Administrator}", StringComparison.Ordinal) && line.Contains($" service {userSid}", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Gives the agents of the service the rights of an administrator, or takes them back. Windows asks the owner once for this.</summary>
+    /// <param name="isOn">Whether they get them.</param>
+    /// <param name="userSid">The user whose agents the service runs, or an empty string for the current one.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success.</returns>
+    internal static async Task<int> SetRightsAsync(bool isOn, string userSid, TextWriter output)
+    {
+        if (!await IsInstalledAsync().ConfigureAwait(false))
+        {
+            await output.WriteLineAsync("The node is not installed as a service. Run agentgrid-node install first.").ConfigureAwait(false);
+            return 1;
+        }
+
+        using var current = WindowsIdentity.GetCurrent();
+        var user = new SecurityIdentifier(userSid.Length > 0 ? userSid : current.User!.Value);
+        var (_, description) = await CommandLine.TryRunAsync(Tool, "qc", ServiceName).ConfigureAwait(false);
+        if (!description.Contains($" service {user.Value}", StringComparison.Ordinal))
+        {
+            await output.WriteLineAsync("The service runs the agents of another user of this computer. Only that user can change this.").ConfigureAwait(false);
+            return 1;
+        }
+
+        var result = Environment.IsPrivilegedProcess
+            ? await SetRightsAsync(isOn, user).ConfigureAwait(false)
+            : await Elevation.RunAsync($"rights {(isOn ? Administrator : "user")} {user.Value}", output).ConfigureAwait(false);
+        await output.WriteLineAsync((result == 0, isOn) switch
+        {
+            (false, _) => "The rights were not changed, or the service did not start again.",
+            (_, true) => "Agents work as administrator now, when this user is one. Windows does not ask during a task any more.",
+            _ => "Agents have the usual rights of the user again.",
+        }).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary>Changes the command of the service and starts it again.</summary>
+    /// <param name="isOn">Whether agents get the rights of an administrator.</param>
+    /// <param name="user">The user whose agents the service runs.</param>
+    /// <returns>Zero on success.</returns>
+    private static async Task<int> SetRightsAsync(bool isOn, SecurityIdentifier user)
+    {
+        await CommandLine.RunAsync(Tool, "config", ServiceName, "binPath=", CreateCommand(Path.Combine(ProgramFolder, ProgramName), user, isOn)).ConfigureAwait(false);
+        _ = await CommandLine.TryRunAsync(Tool, "stop", ServiceName).ConfigureAwait(false);
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        for (var attempt = 0; attempt < StartAttempts; attempt++)
+        {
+            // The old service needs a moment to end its agents.
+            if ((await CommandLine.TryRunAsync(Tool, "start", ServiceName).ConfigureAwait(false)).ExitCode == 0)
+            {
+                return 0;
+            }
+
+            _ = await timer.WaitForNextTickAsync().ConfigureAwait(false);
+        }
+
+        return 1;
+    }
+
+    /// <summary>Writes the command of the service.</summary>
+    /// <param name="program">The program.</param>
+    /// <param name="user">The user whose agents the service runs.</param>
+    /// <param name="isAdministrator">Whether they get the rights of an administrator.</param>
+    /// <returns>The command.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static string CreateCommand(string program, SecurityIdentifier user, bool isAdministrator) =>
+        $"\"{program}\" service {user.Value}{(isAdministrator ? $" {Administrator}" : string.Empty)}";
+
     /// <summary>Installs and starts the service with the rights of an administrator.</summary>
     /// <param name="user">The user whose agents the service runs.</param>
     /// <param name="port">The port to open in the firewall, or zero.</param>
@@ -122,8 +219,8 @@ internal static class WindowsServiceInstaller
     {
         _ = await CommandLine.TryRunAsync(Tool, "stop", ServiceName).ConfigureAwait(false);
         var program = await CopyProgramAsync().ConfigureAwait(false);
-        var command = $"\"{program}\" service {user.Value}";
-        var (exitCode, _) = await CommandLine.TryRunAsync(Tool, "query", ServiceName).ConfigureAwait(false);
+        var (exitCode, text) = await CommandLine.TryRunAsync(Tool, "qc", ServiceName).ConfigureAwait(false);
+        var command = CreateCommand(program, user, ReadRights(text, user.Value));
         await CommandLine.RunAsync(Tool, exitCode == 0 ? "config" : "create", ServiceName, "binPath=", command, "start=", "auto", "DisplayName=", DisplayName).ConfigureAwait(false);
         await CommandLine.RunAsync(Tool, "description", ServiceName, "Runs AI agents for AgentGrid masters.").ConfigureAwait(false);
         await CommandLine.RunAsync(Tool, "failure", ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000").ConfigureAwait(false);

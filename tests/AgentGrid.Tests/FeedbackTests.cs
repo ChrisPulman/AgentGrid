@@ -168,7 +168,7 @@ internal sealed class FeedbackTests
         var window = new MainWindow { DataContext = main };
         window.Show();
         await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
-        var button = window.FindControl<Button>("OpenProject")!;
+        var button = window.FindControl<SideView>("Wide")!.FindControl<Button>("OpenProject")!;
         new ButtonAutomationPeer(button).Invoke();
         var finder = main.Projects.Finder;
         await Wait.UntilAsync(() => finder.Entries.Length > 0 && !finder.IsBusy);

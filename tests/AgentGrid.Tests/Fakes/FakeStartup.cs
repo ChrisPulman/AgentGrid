@@ -13,6 +13,12 @@ internal sealed class FakeStartup : IStartup
     /// <summary>What it says after a change.</summary>
     internal const string Answer = "The node starts with this computer.";
 
+    /// <summary>What it says after a change of the rights.</summary>
+    internal const string RightsAnswer = "Agents have other rights now.";
+
+    /// <summary>Whether agents have the rights of an administrator.</summary>
+    private bool _hasRights;
+
     /// <summary>Whether the node starts.</summary>
     private bool _isNodeOn;
 
@@ -27,6 +33,18 @@ internal sealed class FakeStartup : IStartup
     public Task<string> SetNodeAsync(bool isOn)
     {
         _isNodeOn = isOn;
+        _hasRights &= isOn;
         return Task.FromResult(Answer);
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Task<bool> HasRightsAsync() => Task.FromResult(_hasRights);
+
+    /// <inheritdoc/>
+    public Task<string> SetRightsAsync(bool isOn)
+    {
+        _hasRights = isOn;
+        return Task.FromResult(RightsAnswer);
     }
 }

@@ -15,6 +15,9 @@ namespace AgentGrid.App.Views;
 /// <summary>Shows the prompt and takes text, images and files from the clipboard, from other windows and from disk.</summary>
 internal sealed partial class ComposerView : UserControl
 {
+    /// <summary>Checks the prompt for spelling.</summary>
+    private readonly SpellingBox _spelling;
+
     /// <summary>Initializes a new instance of the <see cref="ComposerView"/> class.</summary>
     public ComposerView()
     {
@@ -22,6 +25,8 @@ internal sealed partial class ComposerView : UserControl
         PromptBox.AddHandler(KeyDownEvent, OnPromptKeyDown, RoutingStrategies.Tunnel);
         PromptBox.PastingFromClipboard += OnPasting;
         AttachButton.Click += OnAttachClick;
+        _spelling = new(PromptBox);
+        DataContextChanged += (_, _) => _spelling.Spelling = (DataContext as MainViewModel)?.Spelling;
         DragDrop.SetAllowDrop(Box, value: true);
         DragDrop.AddDragOverHandler(Box, OnDragOver);
         DragDrop.AddDropHandler(Box, OnDrop);
@@ -31,6 +36,9 @@ internal sealed partial class ComposerView : UserControl
     public static FuncValueConverter<bool, string> Hint { get; } = new(static isActive => isActive
         ? "Change the running task with Steer, or add the next one with Queue."
         : "Describe the task. Paste or drop images and files here.");
+
+    /// <summary>Gets what checks the prompt for spelling.</summary>
+    internal SpellingBox SpellCheck => _spelling;
 
     /// <summary>Gets what the user is about to send.</summary>
     private ComposerViewModel? Composer => (DataContext as MainViewModel)?.Composer;

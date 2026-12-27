@@ -128,6 +128,49 @@ internal sealed class ScheduleViewModel : ViewModel
         Keep();
     }
 
+    /// <summary>Lists the tasks of a project.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <returns>The tasks.</returns>
+    internal List<ScheduledTaskViewModel> ListOf(Guid projectId)
+    {
+        var items = new List<ScheduledTaskViewModel>();
+        foreach (var item in Items)
+        {
+            if (item.Task.ProjectId == projectId)
+            {
+                items.Add(item);
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>Removes the tasks of a project.</summary>
+    /// <param name="projectId">The project.</param>
+    internal void RemoveOf(Guid projectId)
+    {
+        foreach (var item in ListOf(projectId))
+        {
+            Remove(item);
+        }
+    }
+
+    /// <summary>Finds the scheduled task that a conversation carries out.</summary>
+    /// <param name="thread">The conversation.</param>
+    /// <returns>The task, or <see langword="null"/>.</returns>
+    internal ScheduledTaskViewModel? FindOrder(ThreadViewModel thread)
+    {
+        foreach (var item in Items)
+        {
+            if (thread.CarriesOut(item.Task.Id))
+            {
+                return item;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Starts a task now. Its times stay.</summary>
     /// <param name="item">The task.</param>
     internal void RunNow(ScheduledTaskViewModel item)

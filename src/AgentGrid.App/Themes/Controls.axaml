@@ -123,6 +123,32 @@
     <Setter Property="Background" Value="{DynamicResource BadBrush}" />
   </Style>
 
+  <Style Selector="Button.icon, ToggleButton.icon">
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Style Selector="^ PathIcon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+    </Style>
+  </Style>
+  <Style Selector="Button.icon.primary">
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.icon:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="SplitView#Side">
+    <Setter Property="PaneBackground" Value="{DynamicResource PanelBrush}" />
+  </Style>
+
   <Style Selector="Button">
     <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
     <Setter Property="CornerRadius" Value="6" />
@@ -225,6 +251,29 @@
   </Style>
   <Style Selector="ListBox.icons ListBoxItem:selected PathIcon">
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+
+  <Style Selector="PathIcon.state">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="Data" Value="{DynamicResource StoppedIcon}" />
+    <Setter Property="Foreground" Value="{DynamicResource IdleBrush}" />
+  </Style>
+  <Style Selector="PathIcon.state:busy">
+    <Setter Property="Data" Value="{DynamicResource WorkingIcon}" />
+    <Setter Property="Foreground" Value="{DynamicResource BusyBrush}" />
+  </Style>
+  <Style Selector="PathIcon.state:good">
+    <Setter Property="Data" Value="{DynamicResource DoneIcon}" />
+    <Setter Property="Foreground" Value="{DynamicResource GoodBrush}" />
+  </Style>
+  <Style Selector="PathIcon.state:warning">
+    <Setter Property="Data" Value="{DynamicResource AskIcon}" />
+    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+  </Style>
+  <Style Selector="PathIcon.state:bad">
+    <Setter Property="Data" Value="{DynamicResource FailedIcon}" />
+    <Setter Property="Foreground" Value="{DynamicResource BadBrush}" />
   </Style>
 
   <Style Selector="Button.close">
@@ -337,6 +386,11 @@
     <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
   </Style>
 
+  <Style Selector="TextBox.name">
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="4,1" />
+    <Setter Property="Margin" Value="-5,-2,0,0" />
+  </Style>
   <Style Selector="TextBox.bare">
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Background" Value="Transparent" />

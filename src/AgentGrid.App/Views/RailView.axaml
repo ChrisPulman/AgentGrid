@@ -1,0 +1,83 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.RailView"
+             x:ClassModifier="internal"
+             x:DataType="vm:MainViewModel">
+  <DockPanel Margin="0,12">
+    <StackPanel DockPanel.Dock="Top" Spacing="6">
+      <Button Classes="icon" Command="{Binding Panel.Open}" ToolTip.Tip="Show projects and tasks" AutomationProperties.Name="Show projects and tasks">
+        <PathIcon Data="{StaticResource PanelIcon}" />
+      </Button>
+      <Button Classes="icon primary" Command="{Binding StartNew}" ToolTip.Tip="New task" AutomationProperties.Name="New task">
+        <PathIcon Data="{StaticResource AddIcon}" />
+      </Button>
+      <Button Name="ProjectButton" Classes="icon" ToolTip.Tip="{Binding Projects.Selected.Name, StringFormat='Project: {0}'}" AutomationProperties.Name="Project">
+        <PathIcon Data="{StaticResource FolderIcon}" />
+        <Button.Flyout>
+          <Flyout Placement="RightEdgeAlignedTop">
+            <StackPanel Width="220" Spacing="6">
+              <TextBlock Classes="section" Text="Project" Margin="4,0" />
+              <ListBox Name="ProjectList" ItemsSource="{Binding Projects.Items}" SelectedItem="{Binding Projects.Selected}" MaxHeight="360" AutomationProperties.Name="Project">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ProjectViewModel">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Bottom" Spacing="6">
+      <Button Classes="icon" Command="{Binding Panel.Open}" IsVisible="{Binding Release.IsShown}" ToolTip.Tip="{Binding Release.Title}" AutomationProperties.Name="New version">
+        <PathIcon Data="{StaticResource UpdateIcon}" Foreground="{DynamicResource WarningBrush}" />
+      </Button>
+      <Button Classes="icon" Command="{Binding Panel.Open}" IsVisible="{Binding OwnUpdate.IsShown}" ToolTip.Tip="{Binding OwnUpdate.Text}" AutomationProperties.Name="Restart for an update">
+        <PathIcon Data="{StaticResource UpdateIcon}" Foreground="{DynamicResource WarningBrush}" />
+      </Button>
+      <Button Classes="icon" Command="{Binding Settings.ShowSchedule}" ToolTip.Tip="Scheduled tasks" AutomationProperties.Name="Scheduled tasks">
+        <PathIcon Data="{StaticResource ClockIcon}" />
+      </Button>
+      <Button Classes="icon" Command="{Binding Settings.Open}" ToolTip.Tip="Settings, Ctrl+," AutomationProperties.Name="Settings">
+        <PathIcon Data="{StaticResource SettingsIcon}" />
+      </Button>
+      <v:ThemePicker Orientation="Vertical" HorizontalAlignment="Center" />
+    </StackPanel>
+    <ScrollViewer Name="TaskIcons" Margin="0,10" VerticalScrollBarVisibility="Hidden">
+      <ItemsControl ItemsSource="{Binding Tasks.Groups}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:TaskGroupViewModel">
+            <StackPanel>
+              <Border Classes="rule" Height="1" Margin="12,6" Background="{DynamicResource LineBrush}" />
+              <ListBox Classes="icons" ItemsSource="{Binding Threads}" SelectedItem="{Binding Selected}" HorizontalAlignment="Center"
+                       ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding Name, StringFormat='Tasks of {0}'}">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Spacing="2" />
+                  </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ThreadViewModel">
+                    <Panel Width="28" Height="28" Background="Transparent" ToolTip.Placement="Right">
+                      <ToolTip.Tip>
+                        <StackPanel Spacing="2" MaxWidth="360">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Project.Name, FallbackValue='No project'}" IsVisible="{Binding IsProjectKnown}" />
+                          <TextBlock Text="{Binding StateText}" />
+                        </StackPanel>
+                      </ToolTip.Tip>
+                      <v:StateIcon Classes="state" Tone="{Binding Tone}" />
+                    </Panel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

@@ -16,6 +16,9 @@ namespace AgentGrid.Engine.Drivers;
 /// <summary>Owns a running agent that exchanges JSON lines over its standard streams.</summary>
 internal sealed class AgentProcess : IAsyncDisposable
 {
+    /// <summary>The variable that tells Windows with which rights to start programs.</summary>
+    internal const string RightsVariable = "__COMPAT_LAYER";
+
     /// <summary>The characters of error output to keep.</summary>
     private const int ErrorLimit = 2000;
 
@@ -126,6 +129,12 @@ internal sealed class AgentProcess : IAsyncDisposable
         foreach (var name in _inheritedMarkers)
         {
             _ = info.Environment.Remove(name);
+        }
+
+        if (OperatingSystem.IsWindows() && !Environment.IsPrivilegedProcess)
+        {
+            // A program that would ask for the rights of an administrator starts without them. The agent then reads an error instead of waiting for a click.
+            _ = info.Environment.TryAdd(RightsVariable, "RunAsInvoker");
         }
 
         foreach (var (name, value) in agent.Environment)

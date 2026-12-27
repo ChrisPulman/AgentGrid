@@ -21,11 +21,14 @@ internal sealed class UserLogon : IDisposable
     /// <summary>Asks what kind of administrator token a token is.</summary>
     private const int ElevationKind = 18;
 
-    /// <summary>Asks for the token without administrator rights.</summary>
+    /// <summary>Asks for the other token of an administrator.</summary>
     private const int LinkedToken = 19;
 
     /// <summary>The token has administrator rights and there is one without.</summary>
     private const int Elevated = 2;
+
+    /// <summary>The token has the usual rights and there is one with those of an administrator.</summary>
+    private const int Limited = 3;
 
     /// <summary>The 64-bit fields that name who signs the user in.</summary>
     private const int SourceFields = 2;
@@ -88,15 +91,16 @@ internal sealed class UserLogon : IDisposable
 
     /// <summary>Signs a user in and loads the user's profile.</summary>
     /// <param name="userSid">The user.</param>
+    /// <param name="isAdministrator">Whether to act with all rights of the user.</param>
     /// <returns>What acts for the user.</returns>
     /// <exception cref="Win32Exception">Windows refused, for example because this kind of account needs a password.</exception>
     /// <exception cref="IdentityNotMappedException">The domain of the user cannot be asked now.</exception>
-    internal static UserLogon Create(string userSid)
+    internal static UserLogon Create(string userSid, bool isAdministrator)
     {
         var account = new SecurityIdentifier(userSid).Translate(typeof(NTAccount)).Value;
         var slash = account.IndexOf('\\', StringComparison.Ordinal);
         var name = account[(slash + 1)..];
-        var token = DropAdministratorRights(SignIn(name, account[..Math.Max(slash, 0)]));
+        var token = ChooseRights(SignIn(name, account[..Math.Max(slash, 0)]), isAdministrator);
         try
         {
             return new(token, LoadProfile(token, name));
@@ -106,6 +110,24 @@ internal sealed class UserLogon : IDisposable
             token.Dispose();
             throw;
         }
+    }
+
+    /// <summary>Gives agents the rights the user normally has, or those of an administrator when the owner of this computer wants that. Windows has a token for each.</summary>
+    /// <param name="token">One of the tokens.</param>
+    /// <param name="isAdministrator">Whether to use all rights of the user.</param>
+    /// <returns>The token to use.</returns>
+    internal static SafeAccessTokenHandle ChooseRights(SafeAccessTokenHandle token, bool isAdministrator)
+    {
+        if (!NativeMethods.GetTokenInformation(token, ElevationKind, out var kind, sizeof(int), out _)
+            || kind != (isAdministrator ? Limited : Elevated)
+            || !NativeMethods.GetTokenInformation(token, LinkedToken, out var linked, nint.Size, out _))
+        {
+            // The token is the right one already, or the user is no administrator.
+            return token;
+        }
+
+        token.Dispose();
+        return new(linked);
     }
 
     /// <summary>Signs a user in.</summary>
@@ -208,22 +230,6 @@ internal sealed class UserLogon : IDisposable
         Marshal.WriteIntPtr(request, field * nint.Size, Describe(value.Length * sizeof(char)));
         Marshal.WriteIntPtr(request, (field + 1) * nint.Size, request + offset);
         Marshal.Copy(value.ToCharArray(), 0, request + offset, value.Length);
-    }
-
-    /// <summary>Gives agents the rights the user normally has, not those of an administrator.</summary>
-    /// <param name="token">The token.</param>
-    /// <returns>The token to use.</returns>
-    private static SafeAccessTokenHandle DropAdministratorRights(SafeAccessTokenHandle token)
-    {
-        if (!NativeMethods.GetTokenInformation(token, ElevationKind, out var kind, sizeof(int), out _)
-            || kind != Elevated
-            || !NativeMethods.GetTokenInformation(token, LinkedToken, out var linked, nint.Size, out _))
-        {
-            return token;
-        }
-
-        token.Dispose();
-        return new(linked);
     }
 
     /// <summary>Loads the profile, which holds the user's folders and variables.</summary>

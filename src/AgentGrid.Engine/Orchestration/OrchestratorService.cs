@@ -261,14 +261,18 @@ internal sealed class OrchestratorService : IAsyncDisposable
     {
         lock (_gate)
         {
-            if (_tasks.TryGetValue(taskId, out var task) && task.IsDone)
+            if (!_tasks.TryGetValue(taskId, out var task) || !task.IsDone)
             {
-                _store.DeleteTask(taskId);
-                _queues.Forget(taskId);
-                _ = _tasks.Remove(taskId);
-                task.Dispose();
+                return;
             }
+
+            _store.DeleteTask(taskId);
+            _queues.Forget(taskId);
+            _ = _tasks.Remove(taskId);
+            task.Dispose();
         }
+
+        Announce();
     }
 
     /// <summary>Removes a peer from every task.</summary>

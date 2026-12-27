@@ -24,6 +24,9 @@ internal sealed class UserProcess : IDisposable
     /// <summary>Asks for a token that can start a process.</summary>
     private const int PrimaryToken = 1;
 
+    /// <summary>The kind of token setting that names who owns new files.</summary>
+    private const int OwnerSetting = 4;
+
     /// <summary>Starts suspended and with a Unicode environment.</summary>
     private const uint CreationFlags = 0x0000_0004 | 0x0000_0400;
 
@@ -106,30 +109,55 @@ internal sealed class UserProcess : IDisposable
     /// <summary>Starts a process in a user's session.</summary>
     /// <param name="userSid">The user.</param>
     /// <param name="command">The command line.</param>
+    /// <param name="isAdministrator">Whether the process gets all rights of the user.</param>
     /// <returns>The process, or <see langword="null"/> when the user is not signed in.</returns>
-    internal static UserProcess? TryStart(string userSid, string command)
+    internal static UserProcess? TryStart(string userSid, string command, bool isAdministrator)
     {
-        using var token = FindToken(userSid);
-        return token is null ? null : Start(token, command, "winsta0\\default", null);
+        using var token = FindToken(userSid) is { } found ? UserLogon.ChooseRights(found, isAdministrator) : null;
+        return token is null ? null : Start(token, command, "winsta0\\default", null, isAdministrator);
     }
 
     /// <summary>Starts a process for a user who is not signed in.</summary>
     /// <param name="userSid">The user.</param>
     /// <param name="command">The command line.</param>
+    /// <param name="isAdministrator">Whether the process gets all rights of the user.</param>
     /// <returns>The process.</returns>
     /// <exception cref="Win32Exception">Windows does not allow it for this user.</exception>
-    internal static UserProcess StartAway(string userSid, string command)
+    internal static UserProcess StartAway(string userSid, string command, bool isAdministrator)
     {
-        var user = UserLogon.Create(userSid);
+        var user = UserLogon.Create(userSid, isAdministrator);
         try
         {
             // Without a name, Windows creates a desktop nobody sees.
-            return Start(user.Token, command, string.Empty, user);
+            return Start(user.Token, command, string.Empty, user, isAdministrator);
         }
         catch
         {
             user.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>Lets the files that a process creates belong to its user. With the rights of an administrator, they would belong to all administrators.</summary>
+    /// <param name="user">The user's token.</param>
+    /// <param name="token">The token of the process.</param>
+    /// <exception cref="Win32Exception">Windows refused.</exception>
+    internal static void OwnFiles(SafeAccessTokenHandle user, SafeAccessTokenHandle token)
+    {
+        var name = new SecurityIdentifier(WindowsIdentity.RunImpersonated(user, GetCurrentSid)!);
+        var bytes = new byte[name.BinaryLength];
+        name.GetBinaryForm(bytes, 0);
+        var owner = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        try
+        {
+            if (!NativeMethods.SetTokenInformation(token, OwnerSetting, owner.AddrOfPinnedObject(), nint.Size))
+            {
+                throw new Win32Exception();
+            }
+        }
+        finally
+        {
+            owner.Free();
         }
     }
 
@@ -213,9 +241,10 @@ internal sealed class UserProcess : IDisposable
     /// <param name="command">The command line.</param>
     /// <param name="desktop">The desktop.</param>
     /// <param name="user">The user to let go at the end, or <see langword="null"/>.</param>
+    /// <param name="isAdministrator">Whether the token may have all rights of the user.</param>
     /// <returns>The process.</returns>
     /// <exception cref="Win32Exception">Windows refused.</exception>
-    private static UserProcess Start(SafeAccessTokenHandle token, string command, string desktop, UserLogon? user)
+    private static UserProcess Start(SafeAccessTokenHandle token, string command, string desktop, UserLogon? user, bool isAdministrator)
     {
         if (!NativeMethods.DuplicateTokenEx(token, MaximumAllowed, 0, SecurityIdentification, PrimaryToken, out var primary))
         {
@@ -226,6 +255,11 @@ internal sealed class UserProcess : IDisposable
         nint environment = 0;
         try
         {
+            if (isAdministrator)
+            {
+                OwnFiles(token, primary);
+            }
+
             if (!NativeMethods.CreateEnvironmentBlock(out environment, primary, inherit: false))
             {
                 throw new Win32Exception();

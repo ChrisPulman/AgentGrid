@@ -29,6 +29,9 @@ internal static partial class NativeMethods
     /// <summary>The library that starts programs with other rights.</summary>
     private const string Shell = "shell32.dll";
 
+    /// <summary>The library with window calls.</summary>
+    private const string Windows = "user32.dll";
+
     /// <summary>The library that signs users in.</summary>
     private const string Authority = "secur32.dll";
 
@@ -103,6 +106,71 @@ internal static partial class NativeMethods
     [LibraryImport(Security, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetTokenInformation(SafeAccessTokenHandle token, int kind, out nint value, int size, out int needed);
+
+    /// <summary>Changes something about a token.</summary>
+    /// <param name="token">The token.</param>
+    /// <param name="kind">What to change.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="size">The size of the value.</param>
+    /// <returns>Whether the call succeeded.</returns>
+    [LibraryImport(Security, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SetTokenInformation(SafeAccessTokenHandle token, int kind, in nint value, int size);
+
+    /// <summary>Finds the desktop of the user.</summary>
+    /// <returns>Its window, or zero.</returns>
+    [LibraryImport(Windows)]
+    internal static partial nint GetShellWindow();
+
+    /// <summary>Finds the process of a window.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="process">The number of the process.</param>
+    /// <returns>The number of the thread.</returns>
+    [LibraryImport(Windows)]
+    internal static partial int GetWindowThreadProcessId(nint window, out int process);
+
+    /// <summary>Opens a process.</summary>
+    /// <param name="access">The rights to ask for.</param>
+    /// <param name="inherit">Whether new processes get the handle.</param>
+    /// <param name="process">The number of the process.</param>
+    /// <returns>The process, or zero.</returns>
+    [LibraryImport(Kernel, SetLastError = true)]
+    internal static partial nint OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, int process);
+
+    /// <summary>Lets go of something that was opened.</summary>
+    /// <param name="handle">The thing.</param>
+    /// <returns>Whether the call succeeded.</returns>
+    [LibraryImport(Kernel, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool CloseHandle(nint handle);
+
+    /// <summary>Prepares a list of settings for a new process.</summary>
+    /// <param name="list">The memory for the list, or zero to ask for its size.</param>
+    /// <param name="count">The number of settings.</param>
+    /// <param name="flags">Always zero.</param>
+    /// <param name="size">The size of the memory.</param>
+    /// <returns>Whether the call succeeded.</returns>
+    [LibraryImport(Kernel, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool InitializeProcThreadAttributeList(nint list, int count, int flags, ref nint size);
+
+    /// <summary>Adds a setting for a new process.</summary>
+    /// <param name="list">The list.</param>
+    /// <param name="flags">Always zero.</param>
+    /// <param name="kind">The kind of setting.</param>
+    /// <param name="value">The value, which has to stay where it is.</param>
+    /// <param name="size">The size of the value.</param>
+    /// <param name="previous">Always zero.</param>
+    /// <param name="needed">Not used, always zero.</param>
+    /// <returns>Whether the call succeeded.</returns>
+    [LibraryImport(Kernel, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool UpdateProcThreadAttribute(nint list, int flags, nint kind, nint value, nint size, nint previous, nint needed);
+
+    /// <summary>Lets go of a list of settings.</summary>
+    /// <param name="list">The list.</param>
+    [LibraryImport(Kernel)]
+    internal static partial void DeleteProcThreadAttributeList(nint list);
 
     /// <summary>Connects to the part of Windows that signs users in.</summary>
     /// <param name="name">The first field of the name of this program.</param>

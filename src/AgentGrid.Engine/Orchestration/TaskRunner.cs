@@ -387,7 +387,7 @@ internal sealed class TaskRunner(
             _ = _failed.Add(state.Active);
         }
 
-        while (FindNext() is { } next)
+        while (FindNext(end.Failure) is { } next)
         {
             if (await SwitchAsync(next, end, cancellationToken).ConfigureAwait(false))
             {
@@ -395,7 +395,7 @@ internal sealed class TaskRunner(
             }
         }
 
-        if (_failed.Count == state.Request.Orchestrators.Length)
+        if (IsLost(end.Failure))
         {
             return end;
         }
@@ -415,16 +415,41 @@ internal sealed class TaskRunner(
         return Task.Delay(RetryDelay, timeProvider, cancellationToken);
     }
 
+    /// <summary>Checks whether an orchestrator may take over. One on the same computer does so only when the leader has no usage left.</summary>
+    /// <param name="index">The orchestrator.</param>
+    /// <param name="failure">Why the leader stops.</param>
+    /// <returns>Whether it may.</returns>
+    private bool MayFollow(int index, RunFailure failure) =>
+        !_failed.Contains(index) && (failure == RunFailure.UsageLimit || state.Request.Orchestrators[index].HostId != state.Leader.HostId);
+
+    /// <summary>Checks whether no orchestrator can ever go on.</summary>
+    /// <param name="failure">Why the leader stops.</param>
+    /// <returns>Whether waiting makes no sense.</returns>
+    private bool IsLost(RunFailure failure)
+    {
+        for (var index = 0; index < state.Request.Orchestrators.Length; index++)
+        {
+            // Usage and disk space come back.
+            if (MayFollow(index, failure) || (index == state.Active && !_failed.Contains(index)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Finds the next orchestrator that is ready.</summary>
+    /// <param name="failure">Why the leader stops.</param>
     /// <returns>The orchestrator, or <see langword="null"/>.</returns>
-    private int? FindNext()
+    private int? FindNext(RunFailure failure)
     {
         var orchestrators = state.Request.Orchestrators;
         for (var step = 1; step < orchestrators.Length; step++)
         {
             var index = (state.Active + step) % orchestrators.Length;
             var candidate = orchestrators[index];
-            if (!_failed.Contains(index) && state.CanLead(candidate) && hosts.Find(candidate.HostId)?.DescribeProblem(candidate.InstallationId).Length == 0)
+            if (MayFollow(index, failure) && state.CanLead(candidate) && hosts.Find(candidate.HostId)?.DescribeProblem(candidate.InstallationId).Length == 0)
             {
                 return index;
             }

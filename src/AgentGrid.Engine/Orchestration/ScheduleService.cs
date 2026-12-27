@@ -152,16 +152,16 @@ internal sealed class ScheduleService(
             return task;
         }
 
-        var ready = Array.FindAll(own, node => isReady(node.InstallationId) == true);
-        if (own.Length == 0 || (ready.Length == 0 && own.Length == line.Length))
+        // Another agent of this host only takes over when the first one has no usage left, which the task finds out itself.
+        if (own.Length == 0 || (isReady(own[0].InstallationId) != true && own.Length == line.Length))
         {
             return task with { Problem = "Waits until an orchestrator is ready." };
         }
 
-        // This host always begins. When none of its agents can lead now, it gives the task to the next orchestrator.
-        var others = Array.FindAll(line, node => Array.IndexOf(ready, node) < 0);
-        var request = new TaskRequest(Guid.NewGuid(), task.Prompt, [.. ready, .. others], agenda.Workers, string.Empty, string.Empty);
-        start(request with { MasterHostId = agenda.MasterHostId, Project = project, IsGoal = task.IsGoal });
+        // This host always begins. When its first agent cannot lead now, it gives the task to the next host.
+        var others = Array.FindAll(line, node => node.HostId != selfId);
+        var request = new TaskRequest(Guid.NewGuid(), task.Prompt, [.. own, .. others], agenda.Workers, string.Empty, string.Empty);
+        start(request with { MasterHostId = agenda.MasterHostId, Project = project, IsGoal = task.IsGoal, OrderId = task.Id });
         return task with { Last = now, Next = SchedulePlan.FindNext(task, now, agenda.ReadZone()), Problem = string.Empty };
     }
 

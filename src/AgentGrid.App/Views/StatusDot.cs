@@ -21,6 +21,17 @@ internal sealed class StatusDot : Border
         set => SetValue(ToneProperty, value);
     }
 
+    /// <summary>Lets the styles of a control know how something is.</summary>
+    /// <param name="classes">The marks of the control.</param>
+    /// <param name="tone">How it is.</param>
+    internal static void Mark(IPseudoClasses classes, Tone tone)
+    {
+        classes.Set(":busy", tone == Tone.Busy);
+        classes.Set(":good", tone == Tone.Good);
+        classes.Set(":warning", tone == Tone.Warning);
+        classes.Set(":bad", tone == Tone.Bad);
+    }
+
     /// <inheritdoc/>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -30,9 +41,6 @@ internal sealed class StatusDot : Border
             return;
         }
 
-        PseudoClasses.Set(":busy", Tone == Tone.Busy);
-        PseudoClasses.Set(":good", Tone == Tone.Good);
-        PseudoClasses.Set(":warning", Tone == Tone.Warning);
-        PseudoClasses.Set(":bad", Tone == Tone.Bad);
+        Mark(PseudoClasses, Tone);
     }
 }

@@ -90,7 +90,7 @@ internal sealed class TaskListTests
 
         // A project that was taken off the list comes back with its task.
         await ClickAsync(window, second);
-        main.Projects.Remove();
+        main.Projects.Remove(second.Project!);
         await Assert.That(main.Projects.FindSame(second.Project!)).IsNull();
         await Assert.That(Describe(main)).IsEqualTo($"{ProjectViewModel.NoneName}: no project at all; {Site}: of the site; {Shop}: second of the shop, first of the shop");
         await ClickAsync(window, first);

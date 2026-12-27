@@ -1,0 +1,34 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using AgentGrid.App.ViewModels;
+using Avalonia.Controls;
+
+namespace AgentGrid.App.Views;
+
+/// <summary>Shows the projects and tasks, and the way to the settings.</summary>
+internal sealed partial class SideView : UserControl
+{
+    /// <summary>Initializes a new instance of the <see cref="SideView"/> class.</summary>
+    public SideView()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) => FollowFinder();
+    }
+
+    /// <summary>Lets the user write another name for a task.</summary>
+    /// <param name="thread">The task.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Rename(ThreadViewModel thread) => TaskList.Rename(thread);
+
+    /// <summary>Closes the list of folders when the user has opened a project, so that the project is in view.</summary>
+    private void FollowFinder()
+    {
+        if (DataContext is MainViewModel main)
+        {
+            main.Projects.Finder.OnAdded = () => OpenProject.Flyout?.Hide();
+        }
+    }
+}

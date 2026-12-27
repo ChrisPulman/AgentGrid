@@ -16,6 +16,9 @@ internal sealed class StartupViewModel(IStartup startup, bool isEmbedded, Action
     /// <summary>Whether the values are being read, so that they are not written back.</summary>
     private bool _isLoading;
 
+    /// <summary>Gets a value indicating whether Windows can ask for the rights of an administrator here.</summary>
+    public static bool IsWindows => OperatingSystem.IsWindows();
+
     /// <summary>Gets or sets a value indicating whether the node starts with this computer.</summary>
     public bool IsNodeOn
     {
@@ -42,6 +45,22 @@ internal sealed class StartupViewModel(IStartup startup, bool isEmbedded, Action
         }
     }
 
+    /// <summary>Gets or sets a value indicating whether agents have the rights of an administrator.</summary>
+    public bool HasRights
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value) && !_isLoading)
+            {
+                _ = ChangeRightsAsync(value);
+            }
+        }
+    }
+
+    /// <summary>Gets a value indicating whether these rights can be switched now. Only the service can give them.</summary>
+    public bool CanChangeRights { get; private set => Set(ref field, value); }
+
     /// <summary>Gets a value indicating whether the node can be switched now.</summary>
     public bool IsReady { get; private set => Set(ref field, value); }
 
@@ -57,13 +76,14 @@ internal sealed class StartupViewModel(IStartup startup, bool isEmbedded, Action
     /// <returns>A task that ends when the switches are right.</returns>
     internal async Task LoadAsync()
     {
-        IsReady = false;
+        (IsReady, CanChangeRights) = (false, false);
         var isOn = await startup.IsNodeOnAsync();
+        var hasRights = isOn && await startup.HasRightsAsync();
         _isLoading = true;
-        IsNodeOn = isOn;
+        (IsNodeOn, HasRights) = (isOn, hasRights);
         IsAppOn = startup.OpensAtSignIn;
         _isLoading = false;
-        IsReady = true;
+        (IsReady, CanChangeRights) = (true, isOn);
     }
 
     /// <summary>Changes whether the node starts with this computer.</summary>
@@ -76,6 +96,19 @@ internal sealed class StartupViewModel(IStartup startup, bool isEmbedded, Action
         var answer = await startup.SetNodeAsync(isOn);
         await LoadAsync();
         Message = isOn && IsNodeOn && isEmbedded ? $"{answer} It takes over when you quit AgentGrid." : answer;
+        onChanged();
+    }
+
+    /// <summary>Changes the rights of agents.</summary>
+    /// <param name="isOn">Whether they get the ones of an administrator.</param>
+    /// <returns>A task that ends when Windows has answered.</returns>
+    private async Task ChangeRightsAsync(bool isOn)
+    {
+        (IsReady, CanChangeRights) = (false, false);
+        Message = "Asking Windows…";
+        var answer = await startup.SetRightsAsync(isOn);
+        await LoadAsync();
+        Message = answer;
         onChanged();
     }
 

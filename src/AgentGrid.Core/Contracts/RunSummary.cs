@@ -28,6 +28,6 @@ internal sealed record RunSummary(
     /// <summary>Gets the task whose conversation it goes on with, or an empty identifier.</summary>
     public Guid PreviousId { get; init; }
 
-    /// <summary>Gets the queued task it carries out, or an empty identifier.</summary>
+    /// <summary>Gets the queued or scheduled task it carries out, or an empty identifier.</summary>
     public Guid OrderId { get; init; }
 }

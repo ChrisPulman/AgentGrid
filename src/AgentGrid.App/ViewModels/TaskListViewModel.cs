@@ -10,8 +10,8 @@ namespace AgentGrid.App.ViewModels;
 
 /// <summary>Shows the tasks under the names of their projects.</summary>
 /// <param name="projects">The user's projects, which give the order.</param>
-/// <param name="open">Shows a task and opens its project.</param>
-internal sealed class TaskListViewModel(ProjectListViewModel projects, Action<ThreadViewModel> open) : ViewModel
+/// <param name="owner">Does what the user chooses.</param>
+internal sealed class TaskListViewModel(ProjectListViewModel projects, ITaskOwner owner) : ViewModel
 {
     /// <summary>The group of each task.</summary>
     private readonly Dictionary<ThreadViewModel, TaskGroupViewModel> _places = [];
@@ -28,6 +28,9 @@ internal sealed class TaskListViewModel(ProjectListViewModel projects, Action<Th
     /// <summary>Gets a value indicating whether there is no task yet.</summary>
     public bool IsEmpty => Threads.Count == 0;
 
+    /// <summary>Gets what does the choices of the user.</summary>
+    public ITaskOwner Owner => owner;
+
     /// <summary>Shows a new task.</summary>
     /// <param name="thread">The task.</param>
     internal void Add(ThreadViewModel thread)
@@ -40,7 +43,57 @@ internal sealed class TaskListViewModel(ProjectListViewModel projects, Action<Th
     /// <summary>Shows a task and opens its project.</summary>
     /// <param name="thread">The task.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void Open(ThreadViewModel thread) => open(thread);
+    internal void Open(ThreadViewModel thread) => owner.Open(thread);
+
+    /// <summary>Ends the change of a name.</summary>
+    /// <param name="thread">The task.</param>
+    /// <param name="isKept">Whether to use what the user wrote.</param>
+    internal void EndRename(ThreadViewModel thread, bool isKept)
+    {
+        if (thread.EndRename(isKept))
+        {
+            owner.SaveTitle(thread);
+        }
+    }
+
+    /// <summary>Takes a task off the list.</summary>
+    /// <param name="thread">The task.</param>
+    internal void Remove(ThreadViewModel thread)
+    {
+        _ = Threads.Remove(thread);
+        if (_places.Remove(thread, out var group))
+        {
+            group.Remove(thread);
+        }
+
+        Raise(nameof(IsEmpty));
+        Arrange();
+    }
+
+    /// <summary>Removes the open project after a question.</summary>
+    internal void RemoveProject()
+    {
+        if (!projects.Selected.IsNone)
+        {
+            owner.Remove(projects.Selected.Info);
+        }
+    }
+
+    /// <summary>Lists the tasks of a project.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <returns>The tasks.</returns>
+    internal ThreadViewModel[] ListTasks(Guid projectId)
+    {
+        foreach (var group in Groups)
+        {
+            if (group.ProjectId == projectId)
+            {
+                return [.. group.Threads];
+            }
+        }
+
+        return [];
+    }
 
     /// <summary>Marks a task in its group.</summary>
     /// <param name="thread">The task, or <see langword="null"/>.</param>
@@ -144,7 +197,7 @@ internal sealed class TaskListViewModel(ProjectListViewModel projects, Action<Th
             }
         }
 
-        Groups.Add(new(projectId, open));
+        Groups.Add(new(projectId, owner.Open));
         return Groups[^1];
     }
 

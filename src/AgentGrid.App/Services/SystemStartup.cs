@@ -14,6 +14,9 @@ internal sealed class SystemStartup : IStartup
     /// <summary>The name of the entry of this program.</summary>
     private const string EntryName = "AgentGrid";
 
+    /// <summary>The command of the node program for the rights of agents.</summary>
+    private const string Rights = "rights";
+
     /// <summary>The key with the programs that Windows starts after the sign-in.</summary>
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -47,6 +50,12 @@ internal sealed class SystemStartup : IStartup
 
     /// <inheritdoc/>
     public async Task<string> SetNodeAsync(bool isOn) => (await NodeProgram.RunAsync(isOn ? "install" : "uninstall").ConfigureAwait(false)).Text;
+
+    /// <inheritdoc/>
+    public async Task<bool> HasRightsAsync() => OperatingSystem.IsWindows() && (await NodeProgram.RunAsync(Rights).ConfigureAwait(false)).IsDone;
+
+    /// <inheritdoc/>
+    public async Task<string> SetRightsAsync(bool isOn) => (await NodeProgram.RunAsync(Rights, isOn ? "administrator" : "user").ConfigureAwait(false)).Text;
 
     /// <summary>Writes the entry that opens this program after the sign-in on Linux.</summary>
     /// <param name="program">The program.</param>

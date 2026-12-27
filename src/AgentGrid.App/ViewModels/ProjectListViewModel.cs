@@ -123,16 +123,20 @@ internal sealed class ProjectListViewModel : ViewModel
         Selected = item;
     }
 
-    /// <summary>Takes the open project off the list. Its files stay.</summary>
-    internal void Remove()
+    /// <summary>Takes a project off the list. Its files stay.</summary>
+    /// <param name="info">The project.</param>
+    internal void Remove(ProjectInfo info)
     {
-        var project = Selected;
-        if (project.IsNone)
+        if (FindSame(info) is not { } project)
         {
             return;
         }
 
-        Selected = Items[0];
+        if (Selected == project)
+        {
+            Selected = Items[0];
+        }
+
         _ = Items.Remove(project);
         Save();
     }

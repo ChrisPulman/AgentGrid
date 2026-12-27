@@ -31,6 +31,9 @@ internal static class NodeCommands
           install                   Start the node now and every time this computer starts.
           uninstall                 Stop the node and do not start it with this computer any more.
           startup                   Show whether the node starts with this computer.
+          rights [administrator|user]
+                                    Let agents work as administrator, so that Windows never asks during a task. Only for a node that is installed
+                                    on Windows. Without a choice, it shows what they have now.
           awake <when>              Keep this computer from sleeping: working (while agents work), always or never.
           updates <choice>          Let masters update this node: automatic, ask (you agree each time) or never.
           update                    Install the version that waits for you to agree.
@@ -74,7 +77,7 @@ internal static class NodeCommands
         return command switch
         {
             "run" => NodeRunner.RunAsync(value, output),
-            "service" => ServiceManager.RunServiceAsync(value),
+            "service" => ServiceManager.RunServiceAsync(value, detail),
             "setup" => new SetupWizard(output, Console.In, new Tailscale()).RunAsync(),
             "agent" => AgentCommand.RunAsync(value, args.AsMemory(Math.Min(args.Length, UsageError)), output),
             "limit" => LimitAsync(value, detail, output),
@@ -83,6 +86,7 @@ internal static class NodeCommands
             "network" => new NetworkCommand(new Tailscale(), output).RunAsync(),
             "firewall" => FirewallCommand.RunAsync(args.AsMemory(1), output),
             "startup" => ShowStartupAsync(output),
+            "rights" => ServiceManager.SetRightsAsync(value, detail, output),
             "awake" => SetAwakeAsync(value, output),
             "updates" => UpdateCommand.ChooseAsync(value, output),
             "update" => UpdateCommand.InstallAsync(output),

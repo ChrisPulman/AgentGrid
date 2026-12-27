@@ -20,6 +20,15 @@ internal static class AppCaller
     /// <summary>Starts a process that does not end with the job of the service.</summary>
     private const uint LeaveJob = 0x0100_0000;
 
+    /// <summary>Starts a process with a list of further settings.</summary>
+    private const uint HasSettings = 0x0008_0000;
+
+    /// <summary>The right to be the parent of a new process.</summary>
+    private const uint CreateChildren = 0x0080;
+
+    /// <summary>The setting that names the parent of a new process.</summary>
+    private const nint ParentSetting = 0x0002_0000;
+
     /// <summary>The number of fields of the window settings that Windows expects.</summary>
     private const int StartupFields = 13;
 
@@ -41,7 +50,7 @@ internal static class AppCaller
         }
 
         var path = Path.Combine(program.Location, ProgramFolder.AppName);
-        if (OperatingSystem.IsWindows() && TryLeaveJob(path, program.Location))
+        if (OperatingSystem.IsWindows() && TryStartBesideNode(path, program.Location))
         {
             return true;
         }
@@ -52,7 +61,8 @@ internal static class AppCaller
             return true;
         }
 
-        return TryStart(path, [Background]);
+        // The window of the user must not get the rights of an administrator from the node.
+        return !(OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess) && TryStart(path, [Background]);
     }
 
     /// <summary>Starts a program.</summary>
@@ -91,20 +101,90 @@ internal static class AppCaller
         }
     }
 
-    /// <summary>Starts the program outside the job of the service, so that it stays when the service stops.</summary>
+    /// <summary>Starts the program so that it stays when the service stops, and with the usual rights of the user.</summary>
     /// <param name="path">The program.</param>
     /// <param name="folder">Its folder.</param>
-    /// <returns>Whether it has started. A job that does not allow this keeps the program inside.</returns>
+    /// <returns>Whether it has started.</returns>
     [SupportedOSPlatform("windows")]
-    private static bool TryLeaveJob(string path, string folder)
+    private static bool TryStartBesideNode(string path, string folder) =>
+        TryStartFromDesktop(path, folder) || (!Environment.IsPrivilegedProcess && TryCreate(path, folder, LeaveJob, 0));
+
+    /// <summary>Starts the program as if the user had clicked on it: with the rights of the desktop, and outside the job of the service.</summary>
+    /// <param name="path">The program.</param>
+    /// <param name="folder">Its folder.</param>
+    /// <returns>Whether it has started. There may be no desktop.</returns>
+    [SupportedOSPlatform("windows")]
+    private static bool TryStartFromDesktop(string path, string folder)
     {
-        Span<nint> startup = stackalloc nint[StartupFields];
+        if (NativeMethods.GetWindowThreadProcessId(NativeMethods.GetShellWindow(), out var number) == 0)
+        {
+            return false;
+        }
+
+        var desktop = NativeMethods.OpenProcess(CreateChildren, inherit: false, number);
+        if (desktop == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            return TryStartFrom(desktop, path, folder);
+        }
+        finally
+        {
+            _ = NativeMethods.CloseHandle(desktop);
+        }
+    }
+
+    /// <summary>Starts the program as a child of another process.</summary>
+    /// <param name="parent">That process.</param>
+    /// <param name="path">The program.</param>
+    /// <param name="folder">Its folder.</param>
+    /// <returns>Whether it has started.</returns>
+    [SupportedOSPlatform("windows")]
+    private static bool TryStartFrom(nint parent, string path, string folder)
+    {
+        nint size = 0;
+        _ = NativeMethods.InitializeProcThreadAttributeList(0, 1, 0, ref size);
+
+        // The list keeps the address of the parent, so both need a fixed place.
+        var memory = Marshal.AllocHGlobal(size + nint.Size);
+        var list = memory + nint.Size;
+        Marshal.WriteIntPtr(memory, parent);
+        var isReady = size > 0 && NativeMethods.InitializeProcThreadAttributeList(list, 1, 0, ref size);
+        try
+        {
+            return isReady && NativeMethods.UpdateProcThreadAttribute(list, 0, ParentSetting, memory, nint.Size, 0, 0) && TryCreate(path, folder, HasSettings, list);
+        }
+        finally
+        {
+            if (isReady)
+            {
+                NativeMethods.DeleteProcThreadAttributeList(list);
+            }
+
+            Marshal.FreeHGlobal(memory);
+        }
+    }
+
+    /// <summary>Starts the program with settings that .NET does not know.</summary>
+    /// <param name="path">The program.</param>
+    /// <param name="folder">Its folder.</param>
+    /// <param name="flags">How to start it.</param>
+    /// <param name="settings">The list of settings, or zero.</param>
+    /// <returns>Whether it has started.</returns>
+    [SupportedOSPlatform("windows")]
+    private static bool TryCreate(string path, string folder, uint flags, nint settings)
+    {
+        Span<nint> startup = stackalloc nint[StartupFields + 1];
         startup.Clear();
-        startup[0] = StartupFields * nint.Size;
+        startup[0] = (StartupFields + (settings == 0 ? 0 : 1)) * nint.Size;
+        startup[StartupFields] = settings;
         Span<nint> information = stackalloc nint[InformationFields];
         information.Clear();
         var line = $"\"{path}\" {Background}\0".ToCharArray();
-        if (!NativeMethods.CreateProcessW(null, ref line[0], 0, 0, inherit: false, LeaveJob, 0, folder, ref startup[0], ref information[0]))
+        if (!NativeMethods.CreateProcessW(null, ref line[0], 0, 0, inherit: false, flags, 0, folder, ref startup[0], ref information[0]))
         {
             Trace.TraceError(Marshal.GetLastPInvokeErrorMessage());
             return false;

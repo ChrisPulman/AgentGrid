@@ -68,6 +68,12 @@
       <TextBlock Classes="title" Text="Start-up" />
       <CheckBox IsChecked="{Binding IsNodeOn}" IsEnabled="{Binding IsReady}" Content="Run the node on start-up"
                 ToolTip.Tip="The node starts with this computer and runs without AgentGrid. Windows asks for the rights of an administrator." />
+      <StackPanel Spacing="2" IsVisible="{x:Static vm:StartupViewModel.IsWindows}">
+        <CheckBox IsChecked="{Binding HasRights}" IsEnabled="{Binding CanChangeRights}" Content="Let agents work as administrator"
+                  ToolTip.Tip="Needs the node on start-up. Windows asks you once now, and the node starts again, so agents that work here stop." />
+        <TextBlock Classes="quiet" Margin="28,0,0,0" TextWrapping="Wrap"
+                   Text="Windows then never holds a task with a question for the rights of an administrator. Every agent, and every program it starts, can change everything on this computer. Without this, agents get an error instead of that question and look for another way." />
+      </StackPanel>
       <CheckBox IsChecked="{Binding IsAppOn}" IsEnabled="{Binding IsReady}" Content="Start AgentGrid in the background when I sign in"
                 ToolTip.Tip="AgentGrid starts without its window and shows up next to the clock. It opens when you start it again." />
       <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
