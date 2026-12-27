@@ -21,6 +21,7 @@ internal static class Program
     [STAThread]
     internal static int Main(string[] args)
     {
+        var editorSettings = EditorBridgeSettings.TakeEnvironment();
         if (args is [Rehearsal.Command])
         {
             // A node asks this before it installs the program. It shows that the program starts here, also on a computer without a screen.
@@ -54,7 +55,7 @@ internal static class Program
         }
 
         App? app = null;
-        var code = AppBuilder.Configure(() => app = new() { Folder = folder, Began = start, Instance = instance })
+        var code = AppBuilder.Configure(() => app = new() { Folder = folder, Began = start, Instance = instance, EditorSettings = editorSettings })
             .UsePlatformDetect()
             .WithInterFont()
             .StartWithClassicDesktopLifetime(args);

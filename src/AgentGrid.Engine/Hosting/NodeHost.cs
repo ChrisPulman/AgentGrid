@@ -138,7 +138,7 @@ internal sealed class NodeHost : IAsyncDisposable
         _files = new(store.FilesPath, TimeProvider.System);
         _promptFiles = new(store.AttachedPath, _files, TimeProvider.System);
         _workspaces = new(store.ProjectsPath, store.WorkPath, _files);
-        var launcher = new RunLauncher(catalog, _workspaces, _promptFiles, new(store.Folder));
+        var launcher = new RunLauncher(catalog, _workspaces, _promptFiles, new(Path.Combine(store.Folder, "bundles")), new(store.Folder));
         var scheduler = new RunScheduler(launcher.LaunchAsync, launcher.Release, limits.Current.Value, TimeProvider.System, Environment.ProcessorCount);
         _endpoint = new([], settings.Port, CertificatePin.GetFingerprint(_certificate), store.LoadLocalToken());
         var grid = new GridDirectory(store) { Search = packaging.FindUpdate is null ? null : LocalNetwork.Shared };

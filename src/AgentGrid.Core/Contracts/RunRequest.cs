@@ -48,4 +48,7 @@ internal sealed record RunRequest(
 
     /// <summary>Gets where the attached files are on this host. The host sets it when the run starts.</summary>
     public string[] Files { get; init; } = [];
+
+    /// <summary>Gets node-owner-approved local plugin folders. These never cross the wire.</summary>
+    internal string[] BundleDirectories { get; init; } = [];
 }

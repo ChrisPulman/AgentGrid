@@ -1,0 +1,5 @@
+.tools/
+.gradle/
+.intellijPlatform/
+build/
+verification.log
