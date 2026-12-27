@@ -8,6 +8,7 @@ using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 using AgentGrid.Engine.Projects;
+using AgentGrid.Engine.Runs;
 using AgentGrid.Engine.Settings;
 using ReactiveUI.Primitives.Signals;
 
@@ -58,6 +59,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <summary>What comes after the tasks.</summary>
     private readonly QueueBook _queues;
 
+    /// <summary>The host owner enables this local journal outside project settings.</summary>
+    private readonly LifecycleHooks? _hooks;
+
     /// <summary>Initializes a new instance of the <see cref="OrchestratorService"/> class.</summary>
     /// <param name="self">This host.</param>
     /// <param name="selfEndpoint">Gets how to reach this host's own server.</param>
@@ -82,6 +86,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
         _timeProvider = timeProvider;
         _hosts = new(self, selfEndpoint, grid, OnPeerRuns, timeProvider);
         _queues = new(store);
+        _hooks = LifecycleHooks.Load(store.Folder);
     }
 
     /// <summary>Gets a signal that changes with the list of tasks.</summary>
@@ -94,6 +99,11 @@ internal sealed class OrchestratorService : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await SuspendAsync().ConfigureAwait(false);
+        if (_hooks is not null)
+        {
+            await _hooks.DrainAsync().ConfigureAwait(false);
+        }
+
         await _hosts.DisposeAsync().ConfigureAwait(false);
         lock (_gate)
         {
@@ -483,7 +493,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
             break;
         }
 
-        var task = new ActiveTask(state);
+        var task = new ActiveTask(state, _hooks);
         _tasks.Add(state.Request.TaskId, task);
         return task;
     }
