@@ -9,6 +9,7 @@
     <StackPanel DockPanel.Dock="Top" Margin="20,14,20,8" Spacing="2">
       <TextBlock Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
       <TextBlock Classes="quiet" Text="{Binding Main.Node, StringFormat='Led by {0}'}" />
+      <v:BranchView DataContext="{Binding Branching}" />
     </StackPanel>
 
     <ListBox DockPanel.Dock="Top" Classes="lanes" Margin="20,0,20,8" ItemsSource="{Binding Lanes}" SelectedItem="{Binding SelectedLane}"

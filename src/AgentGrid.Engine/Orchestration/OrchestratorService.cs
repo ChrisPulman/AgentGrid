@@ -398,6 +398,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
             Project = request.Project,
             Leader = DescribeLeader(task.State),
             PreviousId = request.PreviousId,
+            BranchSourceId = request.BranchSourceId,
             OrderId = request.OrderId,
         };
     }

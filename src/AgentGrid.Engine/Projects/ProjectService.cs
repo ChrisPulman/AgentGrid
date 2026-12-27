@@ -71,6 +71,7 @@ internal sealed class ProjectService(Func<string> defaultFolder)
         ProjectAction.ReadReference => await ReferenceFiles.ReadAsync(folder, command.Name, cancellationToken).ConfigureAwait(false),
         ProjectAction.Clone => await CloneAsync(folder, command, cancellationToken).ConfigureAwait(false),
         ProjectAction.Create => await CreateAsync(folder, cancellationToken).ConfigureAwait(false),
+        ProjectAction.CreateWorktree or ProjectAction.RemoveWorktree => await BranchWorktrees.RunAsync(folder, command, cancellationToken).ConfigureAwait(false),
         _ => await RunInRepositoryAsync(folder, command, cancellationToken).ConfigureAwait(false),
     };
 
