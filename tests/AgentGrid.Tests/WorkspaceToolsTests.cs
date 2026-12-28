@@ -50,7 +50,7 @@ internal sealed class WorkspaceToolsTests
 
         await cancellation.CancelAsync();
         await Assert.That(async () => await running).Throws<OperationCanceledException>();
-        Directory.Delete(working, recursive: true);
+        await WorkspaceFiles.DeleteFormatterFolderAsync(new(working));
         await Assert.That(Directory.Exists(working)).IsFalse();
     }
 
