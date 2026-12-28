@@ -15,7 +15,7 @@ internal sealed partial class PhoneView
     /// <summary>Shows the selected task answer, questions, changes and follow-up.</summary>
     private void Detail()
     {
-        _body.Children.Add(Action("← All tasks", PhoneAction.Back, () =>
+        _body.Children.Add(Action("All tasks", PhoneAction.Back, () =>
         {
             _selected = Guid.Empty;
             Render();
@@ -168,7 +168,7 @@ internal sealed partial class PhoneView
 
         _readingFile = true;
         _body.Children.Clear();
-        _body.Children.Add(Action("← Back to task", PhoneAction.Back, () =>
+        _body.Children.Add(Action("Back to task", PhoneAction.Back, () =>
         {
             _readingFile = false;
             Render();
