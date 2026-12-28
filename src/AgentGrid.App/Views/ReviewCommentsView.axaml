@@ -13,6 +13,7 @@
           <Button x:Name="ReviewAdd" Content="Add comment" Command="{Binding Add}" AutomationProperties.Name="Add review comment" />
           <Button x:Name="ReviewPrepare" Content="Review request" Command="{Binding Prepare}" />
         </StackPanel>
+        <Button Classes="small" Content="Dictate feedback" Click="OnVoice" />
         <TextBox x:Name="ReviewDraft" Text="{Binding Draft}" PlaceholderText="Feedback for these diff rows" AcceptsReturn="True" MaxHeight="85" AutomationProperties.Name="Review feedback" />
         <ItemsControl ItemsSource="{Binding Comments}">
           <ItemsControl.ItemTemplate>

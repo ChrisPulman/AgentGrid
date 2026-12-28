@@ -7,7 +7,10 @@
              x:DataType="vm:ThreadViewModel">
   <DockPanel>
     <StackPanel DockPanel.Dock="Top" Margin="20,14,20,8" Spacing="2">
-      <TextBlock Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="small" Content="Suggest title" Click="OnSuggestTitle" Margin="8,0,0,0" />
+        <TextBlock Classes="title" VerticalAlignment="Center" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
       <v:TaskUsageView DataContext="{Binding Main}" />
       <DockPanel>
         <Button Classes="small" DockPanel.Dock="Right" Content="CLI session" IsVisible="{Binding !IsActive}" Click="OnCli" ToolTip.Tip="Resume a local Codex or Claude Code session in its original project" />

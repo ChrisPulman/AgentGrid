@@ -67,7 +67,10 @@
                   <Button DockPanel.Dock="Right" Classes="small" Content="Browse…" Margin="8,0,0,0" Click="OnBrowse" />
                   <TextBox Text="{Binding Target, Mode=TwoWay}" PlaceholderText="Absolute path to a new or existing checkout" AutomationProperties.Name="Worktree absolute target folder" />
                 </DockPanel>
-                <TextBlock Classes="section" Text="Branch" />
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="small" Content="Suggest branch" Click="OnSuggestBranch" />
+                  <TextBlock Classes="section" Text="Branch" VerticalAlignment="Center" />
+                </DockPanel>
                 <TextBox Text="{Binding Branch, Mode=TwoWay}" PlaceholderText="Leave blank to generate a branch name" AutomationProperties.Name="Worktree branch; blank generates a name" />
                 <TextBlock Classes="section" Text="Base reference for a new checkout" />
                 <TextBox Text="{Binding BaseRef, Mode=TwoWay}" PlaceholderText="HEAD or another reference" AutomationProperties.Name="Worktree base reference" />

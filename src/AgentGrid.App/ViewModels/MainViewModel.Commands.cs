@@ -22,7 +22,7 @@ internal sealed partial class MainViewModel
     /// <returns>The command destination or null.</returns>
     private NodeViewModel? CommandOwner()
     {
-        var line = _line.Keep(_line.List(Projects.Selected), FindContinued());
+        var line = ComposerLine(FindContinued(), out _);
         return line.Length > 0 ? _line.FindNode(line[0]) : null;
     }
 
@@ -55,7 +55,8 @@ internal sealed partial class MainViewModel
     /// <exception cref="InvalidOperationException">Compaction cannot be applied to this draft.</exception>
     private void ValidateCompaction(AgentGrid.Core.Contracts.NodeProfile leader, ThreadViewModel? thread)
     {
-        if (!_line.HasLed(leader, thread) || thread?.Session.Length is not > 0)
+        var same = _line.HasLed(leader, thread, NextAccount is not null);
+        if (!same || thread?.Session.Length is not > 0)
         {
             throw new InvalidOperationException("Open a completed conversation with this Codex account before using /compact.");
         }

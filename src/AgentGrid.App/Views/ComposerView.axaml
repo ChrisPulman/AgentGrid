@@ -64,6 +64,13 @@
         </ScrollViewer>
       </StackPanel>
     </Border>
+    <DockPanel Margin="0,0,0,2">
+      <Button DockPanel.Dock="Right" Classes="small" Content="Clean up text" Click="OnCleanup" ToolTip.Tip="Review an edited copy of the draft or selected transcript" />
+      <Button DockPanel.Dock="Right" Classes="small" Content="Audio" Margin="0,0,6,0" Click="OnVoice" ToolTip.Tip="Record, review, transcribe or attach audio" />
+      <Button DockPanel.Dock="Left" Classes="small" Name="AccountButton" Content="{Binding AccountRoute}" Click="OnAccounts" MaxWidth="240"
+              IsEnabled="{Binding !IsSending}" ToolTip.Tip="Choose an installed account and model for one send" />
+      <TextBlock Classes="quiet" Text="{Binding AccountOwner}" VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding AccountOwner}" />
+    </DockPanel>
     <Border Name="Box" Classes="box" Padding="6">
       <DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="2,2,2,2">

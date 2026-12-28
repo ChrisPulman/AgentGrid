@@ -20,8 +20,20 @@ Install these tools **on the computer where you type**, even if your agents run 
 | Linux | Use FFmpeg with PulseAudio support. Start a PulseAudio session or the PipeWire PulseAudio service. Check the default source in sound settings. Set `AGENTGRID_MICROPHONE` to a source name from `pactl list short sources` to override it. |
 | macOS | Use FFmpeg with AVFoundation. Grant microphone permission to the requesting application under **Privacy & Security → Microphone**. The default input follows system settings. To select another, run `ffmpeg -f avfoundation -list_devices true -i ""` and set `AGENTGRID_MICROPHONE` to the audio index, such as `0`. |
 
-## Privacy and recovery
+## Quick dictation privacy and recovery
 
-FFmpeg captures audio only after you start recording. AgentGrid passes the samples in memory to the local Whisper process. It does not save an audio file or send audio to the grid. Once you submit the text it follows the same route as a typed prompt.
+With the composer microphone shortcut, FFmpeg captures audio only after you start recording. AgentGrid passes the samples in memory to the local Whisper process. It does not save an audio file or send audio to the grid. Once you submit the text it follows the same route as a typed prompt.
 
 If setup fails, check that both tools are available to the desktop user and the model file is readable. If the microphone fails, check the input level, close other applications using it exclusively and grant permission before choosing **Try again**. If transcription times out, use a shorter phrase or a smaller model. A failed attempt leaves your draft intact.
+
+## Review audio before adding it
+
+Choose **Audio** in the composer, **Dictate feedback** in a diff review, or **Dictate note** in the preview window. The dialog opens without starting the microphone. **Start recording** uses the device permissions above. Stop within two minutes, or choose **Import WAV** for an existing mono 16 kHz, 16-bit PCM recording up to two minutes long in a WAV file of at most 4 MiB. **Play clip** requires `ffplay` on the search path.
+
+The dialog keeps a temporary WAV for review. Discarding a clip, replacing it or closing the dialog removes its temporary copy. An imported original is left alone. Choose one outcome.
+
+- **Transcribe locally** runs the local Whisper model. Edit the text and optionally choose **Clean up transcript** to trim spaces and blank lines on this device. **Insert transcript** appends the text to the unchanged draft. The editor never posts a comment, submits a task or sends an annotation automatically.
+- **Remote transcription** uses an OpenAI-compatible multipart transcription endpoint. Enter the complete HTTPS URL, model identifier and optional name of a token environment variable beginning with `AGENTGRID_TRANSCRIPTION_`. Set the token before starting the Master. Never paste its value into the dialog. For a local service, HTTP is allowed with a literal loopback address such as `http://127.0.0.1:8080/v1/audio/transcriptions`. These settings apply only to the open dialog.
+- **Attach WAV** in the composer keeps a separate audio copy with the unsent prompt. Remove the attachment to delete that copy. Sending the task can upload it to participating nodes, even if you transcribed locally. Provider support for listening to attached files varies.
+
+**Review remote upload** shows the destination and recording details. **Send audio for transcription** sends the entire recording, including background sounds, and the model name. Check the provider's retention and pricing first. A provider must return a JSON object with a text field within three minutes and 64 KiB. Changing the destination or recording invalidates the review. Cancel stops pending processing but cannot recall a transmitted recording.

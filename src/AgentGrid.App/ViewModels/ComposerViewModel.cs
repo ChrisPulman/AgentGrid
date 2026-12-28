@@ -145,6 +145,23 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void AddFile(string path) => Add(path, isTemporary: false);
 
+    /// <summary>Copies an accepted WAV into the temporary attachment store.</summary>
+    /// <param name="source">Reviewed WAV.</param>
+    internal void AttachVoice(string source)
+    {
+        var path = CreatePath("voice", ".wav");
+        File.Copy(source, path);
+        try
+        {
+            Add(path, isTemporary: true);
+        }
+        catch
+        {
+            File.Delete(path);
+            throw;
+        }
+    }
+
     /// <summary>Adds a picture from the clipboard.</summary>
     /// <param name="picture">The picture.</param>
     internal void AddPicture(Bitmap picture)

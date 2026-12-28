@@ -76,9 +76,11 @@ internal sealed class OrchestratorLine(ObservableCollection<NodeViewModel> orche
     /// <summary>Checks whether an orchestrator led a conversation last, so that it knows what was said.</summary>
     /// <param name="node">The orchestrator.</param>
     /// <param name="thread">The conversation, or <see langword="null"/> for a new one.</param>
+    /// <param name="explicitAccount">Require a recorded installation instead of inferring it from display names.</param>
     /// <returns>Whether it did.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool HasLed(NodeProfile node, ThreadViewModel? thread) => thread is not null && FindLeader(thread)?.IsSameNode(node) == true;
+    internal bool HasLed(NodeProfile node, ThreadViewModel? thread, bool explicitAccount = false) =>
+        thread is not null && (explicitAccount ? thread.Leader : FindLeader(thread))?.IsSameNode(node) == true;
 
     /// <summary>Finds an orchestrator in the list.</summary>
     /// <param name="profile">What a task knows about it.</param>

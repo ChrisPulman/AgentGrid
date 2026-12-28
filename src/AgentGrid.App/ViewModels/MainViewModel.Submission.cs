@@ -29,10 +29,12 @@ internal sealed partial class MainViewModel
             return;
         }
 
-        var line = _line.Keep(_line.List(Projects.Selected), thread);
+        var project = Projects.Selected;
+        var account = NextAccount;
+        var line = ComposerLine(thread, out var problem);
         if (line.Length == 0)
         {
-            Error = _line.DescribeAbsence(Projects.Selected);
+            Error = problem;
             return;
         }
 
@@ -42,8 +44,14 @@ internal sealed partial class MainViewModel
             var command = ResolveCommand(ref line, thread);
 
             var task = await CreateTaskAsync(prompt, line);
-            if (Start(task, line, thread, Projects.Selected, command) is { } started)
+            if (!AccountStillValid(account, project, thread, line[0]))
             {
+                return;
+            }
+
+            if (Start(task, line, thread, project, command, account is not null) is { } started)
+            {
+                ConsumeAccount();
                 ShowStarted(started);
             }
             else

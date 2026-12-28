@@ -197,6 +197,7 @@ internal sealed class BrowserCompanionTests
         await Assert.That(anonymous.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
         using var page = await Http.GetAsync(new Uri(origin));
         await Assert.That(string.Join(' ', page.Headers.GetValues("Content-Security-Policy"))).Contains("frame-ancestors 'none'");
+        await Assert.That(page.Headers.ConnectionClose).IsTrue();
         Http.DefaultRequestHeaders.Add(nameof(HttpRequestHeader.Authorization), server.Grant.Secret);
         var ticket = await Http.GetStringAsync(stateUrl);
         Http.DefaultRequestHeaders.Add(OriginHeader, "https://untrusted.example");

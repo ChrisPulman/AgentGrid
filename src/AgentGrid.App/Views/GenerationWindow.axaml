@@ -1,0 +1,98 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        x:Class="AgentGrid.App.Views.GenerationWindow" x:ClassModifier="internal"
+        x:DataType="vm:GenerationViewModel"
+        Title="{Binding Heading}" Width="920" Height="840" MinWidth="620" MinHeight="520"
+        Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="16">
+    <StackPanel Spacing="6">
+      <TextBlock Classes="title" Text="{Binding Heading}" />
+      <TextBlock Classes="quiet" Text="{Binding Description}" TextWrapping="Wrap" />
+    </StackPanel>
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="16">
+        <Border Classes="box" Padding="16">
+          <StackPanel Spacing="12" IsEnabled="{Binding !Busy}">
+            <TextBlock Text="1. Choose how to draft" FontWeight="SemiBold" />
+            <CheckBox Content="Use offline suggestions" IsChecked="{Binding Offline, Mode=TwoWay}"
+                      AutomationProperties.Name="Use offline draft suggestions" />
+            <TextBlock Classes="quiet" Text="Offline suggestions stay on this device. External generation requires reviewing and sending a request below."
+                       TextWrapping="Wrap" />
+            <StackPanel Spacing="10" IsVisible="{Binding !Offline}">
+              <TextBlock Text="Endpoint" />
+              <TextBox Text="{Binding Endpoint, Mode=TwoWay}" PlaceholderText="https://provider.example/v1/chat/completions"
+                       AutomationProperties.Name="Generation endpoint" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Model" />
+                  <TextBox Text="{Binding Model, Mode=TwoWay}" AutomationProperties.Name="Generation model" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6">
+                  <TextBlock Text="Token environment variable name" />
+                  <TextBox Text="{Binding TokenVariable, Mode=TwoWay}" PlaceholderText="AGENTGRID_GENERATION_TOKEN"
+                           AutomationProperties.Name="Token environment variable name" />
+                </StackPanel>
+              </Grid>
+              <TextBlock Classes="quiet" Text="Enter the variable name only. Its secret value is never displayed in this dialog." TextWrapping="Wrap" />
+            </StackPanel>
+            <WrapPanel>
+              <Button Name="SaveDefaultsButton" Content="Save provider defaults" Margin="0,0,12,6"
+                      AutomationProperties.Name="Save generation provider defaults" />
+              <TextBlock Classes="quiet" Text="Saves provider settings only; input and drafts are excluded."
+                         TextWrapping="Wrap" VerticalAlignment="Center" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="box" Padding="16">
+          <StackPanel Spacing="10" IsEnabled="{Binding !Busy}">
+            <TextBlock Text="2. Describe what you need" FontWeight="SemiBold" />
+            <TextBox Text="{Binding Input, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="250"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Draft generation input" />
+            <WrapPanel>
+              <Button Name="SuggestButton" Content="Create offline suggestion" IsVisible="{Binding Offline}"
+                      Classes="primary" AutomationProperties.Name="Create offline draft suggestion" />
+              <Button Name="PreviewButton" Content="Review external request" IsVisible="{Binding !Offline}"
+                      AutomationProperties.Name="Preview exact external generation request" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="box" Padding="16" IsVisible="{Binding HasPreview}">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Review before sending" FontWeight="SemiBold" />
+            <TextBlock Classes="quiet" Text="The JSON below is the exact request body. Send request explicitly authorizes this external transmission."
+                       TextWrapping="Wrap" />
+            <TextBlock Text="Destination" FontWeight="SemiBold" />
+            <SelectableTextBlock Text="{Binding Destination}" TextWrapping="Wrap" AutomationProperties.Name="External request destination" />
+            <TextBlock Text="Authentication variable name" FontWeight="SemiBold" />
+            <SelectableTextBlock Text="{Binding TokenVariable}" TextWrapping="Wrap" AutomationProperties.Name="External request authentication variable name" />
+            <TextBox Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                     MinHeight="120" MaxHeight="300" FontFamily="Cascadia Code,Consolas,monospace"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Exact external request JSON" />
+            <Button Name="SendButton" Content="Send request" Classes="primary" IsEnabled="{Binding !Busy}"
+                    AutomationProperties.Name="Send reviewed external generation request" />
+          </StackPanel>
+        </Border>
+        <Border Classes="box" Padding="16">
+          <StackPanel Spacing="10">
+            <TextBlock Text="3. Review and edit your draft" FontWeight="SemiBold" />
+            <TextBlock Classes="quiet" Text="Edit the result before choosing Use draft. Your destination is updated only when you accept."
+                       TextWrapping="Wrap" />
+            <TextBox Text="{Binding Output, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="180" MaxHeight="400"
+                     IsEnabled="{Binding !Busy}" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Editable generated draft" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+    <StackPanel Grid.Row="2" Spacing="8">
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" Height="3" AutomationProperties.Name="Generating draft" />
+      <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Draft generation status"
+                           AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+      <Button Name="CancelButton" Content="Cancel" IsCancel="True" IsDefault="True" AutomationProperties.Name="Cancel draft generation" />
+      <Button Name="UseButton" Content="Use draft" Classes="primary" IsEnabled="{Binding CanApply}" IsVisible="{Binding !Busy}"
+              AutomationProperties.Name="Accept edited draft" />
+    </StackPanel>
+  </Grid>
+</Window>

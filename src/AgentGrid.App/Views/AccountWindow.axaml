@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AgentGrid.App.Views.AccountWindow" x:ClassModifier="internal"
+        Title="Account for next turn" Width="850" Height="700" MinWidth="640" MinHeight="570" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="16">
+    <StackPanel Spacing="8">
+      <TextBlock Classes="title" Text="Account for next turn" />
+      <TextBlock Name="CurrentOwner" TextWrapping="Wrap" />
+      <TextBlock Classes="quiet" TextWrapping="Wrap"
+                 Text="Applies once to the next manual idle or new turn. Running and queued work stay unchanged. Switching accounts transfers prior conversation text to the selected account." />
+    </StackPanel>
+    <Grid Grid.Row="1" ColumnDefinitions="230,*" ColumnSpacing="22">
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+        <TextBlock Text="Saved presets" FontWeight="SemiBold" />
+        <ListBox Grid.Row="1" Name="Presets" SelectionChanged="PresetChanged" AutomationProperties.Name="Saved account presets" />
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+          <Button Content="New preset" Click="NewPreset" />
+          <Button Name="DeleteButton" Content="Remove" Click="RemovePreset" />
+        </StackPanel>
+      </Grid>
+      <ScrollViewer Grid.Column="1">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Preset name" FontWeight="SemiBold" />
+          <TextBox Name="PresetName" MaxLength="80" PlaceholderText="For example, Work · careful" AutomationProperties.Name="Preset name" />
+          <TextBlock Text="Installed account" FontWeight="SemiBold" />
+          <ComboBox Name="Accounts" HorizontalAlignment="Stretch" SelectionChanged="AccountChanged" AutomationProperties.Name="Installed account" />
+          <TextBlock Name="Ownership" Classes="quiet" TextWrapping="Wrap" />
+          <TextBlock Text="Model" FontWeight="SemiBold" />
+          <ComboBox Name="Models" HorizontalAlignment="Stretch" SelectionChanged="ModelChanged" AutomationProperties.Name="Model for next turn" />
+          <TextBlock Text="Reasoning effort" FontWeight="SemiBold" />
+          <ComboBox Name="Efforts" HorizontalAlignment="Stretch" AutomationProperties.Name="Reasoning effort for next turn" />
+          <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Models and effort come from the selected provider. Agent's default follows that provider's advertised default." />
+          <Button Name="SaveButton" Content="Save preset" Click="SavePreset" HorizontalAlignment="Left" />
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+    <TextBlock Grid.Row="2" Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+      <Button Content="Clear next selection" Click="ClearSelection" HorizontalAlignment="Left" />
+      <Button Grid.Column="1" Content="Close" Click="Dismiss" IsCancel="True" />
+      <Button Grid.Column="2" Name="UseButton" Content="Use for next turn" Click="UseAccount" IsDefault="True" />
+    </Grid>
+  </Grid>
+</Window>

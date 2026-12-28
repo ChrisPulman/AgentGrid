@@ -70,6 +70,7 @@ internal sealed partial class MainViewModel
         }
 
         ApplyEnvironmentTheme();
+        Raise(nameof(AccountOwner));
         Raise(nameof(Board));
         _services?.Refresh();
     }

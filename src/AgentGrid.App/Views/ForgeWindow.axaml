@@ -89,7 +89,10 @@
               <Button DockPanel.Dock="Right" Content="Generate details" IsEnabled="{Binding Target, Converter={x:Static ObjectConverters.IsNotNull}}" Tag="generate" Click="OnAction" Margin="10,0,0,0" />
               <TextBox Text="{Binding Basis, Mode=TwoWay}" PlaceholderText="Target branch" AutomationProperties.Name="Target branch" />
             </DockPanel>
-            <TextBlock Grid.Row="2" Text="{Binding Publication.Branch, StringFormat='Source branch  {0}'}" FontWeight="SemiBold" />
+            <DockPanel Grid.Row="2">
+              <Button DockPanel.Dock="Right" Content="Draft with model…" IsEnabled="{Binding Publication, Converter={x:Static ObjectConverters.IsNotNull}}" Click="OnDraftRequest" />
+              <TextBlock Text="{Binding Publication.Branch, StringFormat='Source branch  {0}'}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
             <TextBox Grid.Row="3" Text="{Binding Title, Mode=TwoWay}" PlaceholderText="Change title" AutomationProperties.Name="Change title" />
             <TextBox Grid.Row="4" Text="{Binding Body, Mode=TwoWay}" PlaceholderText="Describe the changes and verification" TextWrapping="Wrap" AcceptsReturn="True" AutomationProperties.Name="Change details" />
             <Button Grid.Row="5" HorizontalAlignment="Right" Classes="primary" Content="Review publication…" Tag="publish" Click="OnAction"

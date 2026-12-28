@@ -10,4 +10,10 @@ internal sealed partial class ReviewCommentsView : UserControl
 {
     /// <summary>Initializes a new instance of the <see cref="ReviewCommentsView"/> class.</summary>
     public ReviewCommentsView() => InitializeComponent();
+
+    /// <summary>Reviews spoken feedback without submitting the comment.</summary>
+    /// <param name="sender">Invoking button.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnVoice(object? sender, Avalonia.Interactivity.RoutedEventArgs args) =>
+        await VoiceEditor.OpenAsync(ReviewDraft, "Dictate review feedback");
 }
