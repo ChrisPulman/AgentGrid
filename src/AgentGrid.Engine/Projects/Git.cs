@@ -72,6 +72,20 @@ internal static class Git
     internal static async Task<string> BuildAsync(string folder, string index, string[] arguments, CancellationToken cancellationToken) =>
         (await StartAsync("git", arguments, folder, index, cancellationToken).ConfigureAwait(false)).Require().TrimEnd('\n');
 
+    /// <summary>Runs a comparison with a private index and private writable object store.</summary>
+    /// <param name="root">Repository root.</param>
+    /// <param name="scratch">Private comparison directory.</param>
+    /// <param name="arguments">Git arguments.</param>
+    /// <param name="token">Cancels the command.</param>
+    /// <returns>The result without its final line break.</returns>
+    internal static async Task<string> CompareAsync(string root, DirectoryInfo scratch, string[] arguments, CancellationToken token)
+    {
+        var index = Path.Combine(scratch.FullName, "index");
+        var objects = Path.Combine(scratch.FullName, "objects");
+        var result = await StartAsync("git", [.. _options, .. arguments], root, index, token, objects).ConfigureAwait(false);
+        return result.Require().TrimEnd('\n');
+    }
+
     /// <summary>Runs the GitHub command line.</summary>
     /// <param name="folder">Where to run it.</param>
     /// <param name="arguments">The arguments.</param>
@@ -86,9 +100,10 @@ internal static class Git
     /// <param name="folder">Where to run it.</param>
     /// <param name="index">The list of what will be committed, or an empty string for the user's own.</param>
     /// <param name="cancellationToken">Stops the program.</param>
+    /// <param name="objects">Optional private object directory for a comparison.</param>
     /// <returns>How it ended.</returns>
     /// <exception cref="InvalidOperationException">The program is not installed.</exception>
-    private static async Task<GitResult> StartAsync(string program, string[] arguments, string folder, string index, CancellationToken cancellationToken)
+    private static async Task<GitResult> StartAsync(string program, string[] arguments, string folder, string index, CancellationToken cancellationToken, string? objects = null)
     {
         var start = new ProcessStartInfo(program, arguments)
         {
@@ -108,6 +123,11 @@ internal static class Git
         foreach (var (name, value) in _settings)
         {
             start.Environment[name] = value;
+        }
+
+        if (objects is not null)
+        {
+            start.Environment["GIT_OBJECT_DIRECTORY"] = objects;
         }
 
         if (index.Length > 0)
