@@ -1,0 +1,83 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        x:Class="AgentGrid.App.Views.VoiceWindow" x:ClassModifier="internal"
+        x:DataType="vm:VoiceViewModel"
+        Title="{Binding Heading}" Width="800" Height="840" MinWidth="460" MinHeight="480"
+        Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="16">
+    <StackPanel Spacing="6">
+      <TextBlock Classes="title" Text="{Binding Heading}" TextWrapping="Wrap" />
+      <TextBlock Classes="quiet" Text="Record or import a voice clip, listen back, then choose what to add to the current draft." TextWrapping="Wrap" />
+    </StackPanel>
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="16">
+        <Border Classes="box" Padding="16">
+          <StackPanel Spacing="10">
+            <TextBlock Text="1. Capture on this device" FontWeight="SemiBold" />
+            <TextBlock Classes="quiet" Text="Start recording authorizes microphone capture until you stop it or close this dialog. Recording and imported WAV files stay on this device until you explicitly send or attach them." TextWrapping="Wrap" />
+            <WrapPanel>
+              <Button Name="RecordButton" Content="Start recording" Classes="primary" IsEnabled="{Binding !Busy}" Margin="0,0,10,8" AutomationProperties.Name="Authorize microphone capture and start recording" />
+              <Button Name="StopButton" Content="Stop recording" IsEnabled="{Binding CanStop}" Margin="0,0,10,8" AutomationProperties.Name="Stop microphone recording" />
+              <Button Name="ImportButton" Content="Import WAV…" IsEnabled="{Binding !Busy}" Margin="0,0,0,8" AutomationProperties.Name="Choose a local WAV file" />
+            </WrapPanel>
+            <TextBlock Text="Microphone capture requested" IsVisible="{Binding Recording}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Assertive" />
+            <SelectableTextBlock Text="{Binding ClipDescription}" TextWrapping="Wrap" AutomationProperties.Name="Voice clip details" />
+            <WrapPanel IsVisible="{Binding HasClip}" IsEnabled="{Binding !Busy}">
+              <Button Name="PlayButton" Content="Play clip" Margin="0,0,10,8" AutomationProperties.Name="Listen to the current voice clip" />
+              <Button Name="DiscardButton" Content="Discard clip" Margin="0,0,0,8" AutomationProperties.Name="Discard the current voice clip" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="box" Padding="16">
+          <StackPanel Spacing="10" IsEnabled="{Binding !Busy}">
+            <TextBlock Text="2. Transcribe locally or review a remote request" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Classes="quiet" Text="Local transcription is the default. If local transcription is unavailable, you can still attach the WAV or edit the transcript yourself." TextWrapping="Wrap" />
+            <CheckBox Content="Use a remote transcription provider" IsChecked="{Binding Remote, Mode=TwoWay}" AutomationProperties.Name="Enable remote transcription instead of local transcription" />
+            <StackPanel Spacing="8" IsVisible="{Binding Remote}">
+              <TextBlock Classes="quiet" Text="Remote transcription sends the audio clip to the endpoint you specify, only after you review and choose Send audio below." TextWrapping="Wrap" />
+              <TextBlock Text="Endpoint" />
+              <TextBox Text="{Binding Endpoint, Mode=TwoWay}" PlaceholderText="https://provider.example/v1/audio/transcriptions" AutomationProperties.Name="Remote transcription endpoint" />
+              <TextBlock Text="Model" />
+              <TextBox Text="{Binding Model, Mode=TwoWay}" AutomationProperties.Name="Remote transcription model" />
+              <TextBlock Text="Token environment variable name" />
+              <TextBox Text="{Binding TokenVariable, Mode=TwoWay}" PlaceholderText="AGENTGRID_TRANSCRIPTION_TOKEN" AutomationProperties.Name="Transcription token environment variable name" />
+              <TextBlock Classes="quiet" Text="Enter only the environment variable name, never the secret token value." TextWrapping="Wrap" />
+            </StackPanel>
+            <WrapPanel IsEnabled="{Binding HasClip}">
+              <Button Name="TranscribeButton" Content="Transcribe locally" IsVisible="{Binding !Remote}" AutomationProperties.Name="Transcribe the voice clip on this device" />
+              <Button Name="ReviewButton" Content="Review remote upload" IsVisible="{Binding Remote}" AutomationProperties.Name="Review voice clip upload before sending" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="box" Padding="16" IsVisible="{Binding HasReview}">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Review before sending audio" FontWeight="SemiBold" />
+            <TextBlock Classes="quiet" Text="Send audio explicitly authorizes transmission of this clip to the destination shown below for transcription." TextWrapping="Wrap" />
+            <SelectableTextBlock Text="{Binding Review}" TextWrapping="Wrap" AutomationProperties.Name="Remote voice upload review and destination" />
+            <Button Name="SendButton" Content="Send audio for transcription" Classes="primary" IsEnabled="{Binding !Busy}" AutomationProperties.Name="Authorize and send the reviewed audio clip for remote transcription" />
+          </StackPanel>
+        </Border>
+        <Border Classes="box" Padding="16">
+          <StackPanel Spacing="10">
+            <TextBlock Text="3. Review your transcript" FontWeight="SemiBold" />
+            <TextBlock Classes="quiet" Text="Correct any transcription errors. Insert transcript adds only this text to the current draft." TextWrapping="Wrap" />
+            <TextBox Text="{Binding Transcript, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="150" MaxHeight="340" IsEnabled="{Binding !Busy}" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Editable voice transcript" />
+            <Button Name="CleanupButton" Content="Clean up transcript" IsEnabled="{Binding CanAccept}" ToolTip.Tip="Trim spaces and remove blank lines on this device" />
+            <TextBlock Classes="quiet" IsVisible="{Binding SupportsAttachments}" Text="Attach WAV adds the audio clip to your unsent message. Sending that message may share the audio with its configured destination." TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+    <StackPanel Grid.Row="2" Spacing="8">
+      <TextBlock Text="{Binding LimitMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" Height="3" AutomationProperties.Name="Voice operation in progress" />
+      <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Voice status" AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+    <WrapPanel Grid.Row="3" HorizontalAlignment="Right">
+      <Button Name="CancelButton" Content="Cancel" IsCancel="True" Margin="0,0,10,8" AutomationProperties.Name="Cancel voice input" />
+      <Button Name="AttachButton" Content="Attach WAV" IsVisible="{Binding SupportsAttachments}" IsEnabled="{Binding CanAttach}" Margin="0,0,10,8" AutomationProperties.Name="Attach reviewed WAV clip to the unsent message" />
+      <Button Name="InsertButton" Content="Insert transcript" Classes="primary" IsEnabled="{Binding CanAccept}" Margin="0,0,0,8" AutomationProperties.Name="Insert edited voice transcript into the unsent message" />
+    </WrapPanel>
+  </Grid>
+</Window>

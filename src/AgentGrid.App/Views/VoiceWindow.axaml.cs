@@ -1,0 +1,58 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using AgentGrid.App.ViewModels;
+using Avalonia.Controls;
+using Avalonia.Platform.Storage;
+
+namespace AgentGrid.App.Views;
+
+/// <summary>Reviews a voice clip and returns only an explicitly selected draft action.</summary>
+internal sealed partial class VoiceWindow : Window
+{
+    /// <summary>Initializes a new instance of the <see cref="VoiceWindow"/> class.</summary>
+    /// <param name="model">The isolated voice session for the destination editor.</param>
+    internal VoiceWindow(VoiceViewModel model)
+    {
+        InitializeComponent();
+        DataContext = model;
+        RecordButton.Click += async (_, _) => await model.RecordAsync();
+        StopButton.Click += (_, _) => model.Stop();
+        ImportButton.Click += async (_, _) =>
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Choose a voice WAV file",
+                AllowMultiple = false,
+                FileTypeFilter = [new FilePickerFileType("WAV audio") { Patterns = ["*.wav"], MimeTypes = ["audio/wav", "audio/x-wav"] }],
+            });
+            if (files.Count == 1 && files[0].TryGetLocalPath() is { } path)
+            {
+                await model.LoadAsync(path);
+            }
+        };
+        PlayButton.Click += async (_, _) => await model.PlayAsync();
+        CleanupButton.Click += (_, _) => model.Cleanup();
+        DiscardButton.Click += (_, _) => model.Discard();
+        TranscribeButton.Click += async (_, _) => await model.PrepareAsync();
+        ReviewButton.Click += async (_, _) => await model.PrepareAsync();
+        SendButton.Click += async (_, _) => await model.SendAsync();
+        CancelButton.Click += (_, _) => Close();
+        AttachButton.Click += (_, _) =>
+        {
+            if (model.CanAttach)
+            {
+                Close("attach");
+            }
+        };
+        InsertButton.Click += (_, _) =>
+        {
+            if (model.CanAccept)
+            {
+                Close("text");
+            }
+        };
+        Closing += (_, _) => model.Cancel();
+    }
+}

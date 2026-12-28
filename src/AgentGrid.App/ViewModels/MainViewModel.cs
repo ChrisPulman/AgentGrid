@@ -292,7 +292,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     }
 
     /// <summary>Gets what keeps a task from starting.</summary>
-    public string Error { get; private set => Set(ref field, value); } = string.Empty;
+    public string Error { get; internal set => Set(ref field, value); } = string.Empty;
 
     /// <summary>Gets who will work on the next task.</summary>
     public string Team { get; private set => Set(ref field, value); } = string.Empty;

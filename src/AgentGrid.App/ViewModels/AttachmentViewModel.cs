@@ -99,6 +99,7 @@ internal sealed class AttachmentViewModel : IDisposable
     /// <returns>The kind.</returns>
     private static string FindMediaType(string extension) => extension.ToUpperInvariant() switch
     {
+        ".WAV" => "audio/wav",
         ".PNG" => "image/png",
         ".JPG" or ".JPEG" => "image/jpeg",
         ".GIF" => "image/gif",

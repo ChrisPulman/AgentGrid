@@ -106,6 +106,7 @@ internal sealed partial class PreviewWindow : Window, IDisposable
         ConfigureNote();
         panel.Children.Add(new TextBlock { Text = "Requested change" });
         panel.Children.Add(_note);
+        panel.Children.Add(Button("Dictate note", () => VoiceEditor.OpenAsync(_note, "Dictate preview note")));
         panel.Children.Add(Button("Review selection", ReviewAsync));
         panel.Children.Add(Options());
         panel.Children.Add(new TextBlock { Text = "Annotation to add" });

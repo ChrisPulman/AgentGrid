@@ -36,6 +36,38 @@ internal sealed class GenerationTransportTests
     /// <summary>The selected test source text.</summary>
     private const string Input = "input";
 
+    /// <summary>Captures one real HTTP request and sends a deterministic response.</summary>
+    /// <param name="listener">The active loopback listener.</param>
+    /// <param name="status">The response status code.</param>
+    /// <param name="body">The response body.</param>
+    /// <returns>The captured request headers and body.</returns>
+    internal static async Task<(string Headers, string Body)> RespondAsync(TcpListener listener, int status, string body)
+    {
+        using var listenerLifetime = listener;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        using var client = await listener.AcceptTcpClientAsync(timeout.Token);
+        await using var stream = client.GetStream();
+        using var reader = new StreamReader(stream, Encoding.Latin1, false, ReaderBufferSize, true);
+        var headers = new StringBuilder();
+        var length = 0;
+        while (await reader.ReadLineAsync(timeout.Token) is { Length: > 0 } line)
+        {
+            _ = headers.AppendLine(line);
+            if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+            {
+                length = int.Parse(line.AsSpan(ContentLengthOffset), System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        var chars = new char[length];
+        _ = await reader.ReadBlockAsync(chars, timeout.Token);
+        var bytes = Encoding.UTF8.GetBytes(body);
+        var response = Encoding.ASCII.GetBytes($"HTTP/1.1 {status} Response\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n");
+        await stream.WriteAsync(response, timeout.Token);
+        await stream.WriteAsync(bytes, timeout.Token);
+        return (headers.ToString(), new string(chars));
+    }
+
     /// <summary>The exact preview is sent and the assistant content is returned unchanged.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -175,37 +207,5 @@ internal sealed class GenerationTransportTests
         {
             return exception.Message;
         }
-    }
-
-    /// <summary>Captures one real HTTP request and sends a deterministic response.</summary>
-    /// <param name="listener">The active loopback listener.</param>
-    /// <param name="status">The response status code.</param>
-    /// <param name="body">The response body.</param>
-    /// <returns>The captured request headers and body.</returns>
-    private static async Task<(string Headers, string Body)> RespondAsync(TcpListener listener, int status, string body)
-    {
-        using var listenerLifetime = listener;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
-        using var client = await listener.AcceptTcpClientAsync(timeout.Token);
-        await using var stream = client.GetStream();
-        using var reader = new StreamReader(stream, Encoding.UTF8, false, ReaderBufferSize, true);
-        var headers = new StringBuilder();
-        var length = 0;
-        while (await reader.ReadLineAsync(timeout.Token) is { Length: > 0 } line)
-        {
-            _ = headers.AppendLine(line);
-            if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
-            {
-                length = int.Parse(line.AsSpan(ContentLengthOffset), System.Globalization.CultureInfo.InvariantCulture);
-            }
-        }
-
-        var chars = new char[length];
-        _ = await reader.ReadBlockAsync(chars, timeout.Token);
-        var bytes = Encoding.UTF8.GetBytes(body);
-        var response = Encoding.ASCII.GetBytes($"HTTP/1.1 {status} Response\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n");
-        await stream.WriteAsync(response, timeout.Token);
-        await stream.WriteAsync(bytes, timeout.Token);
-        return (headers.ToString(), new string(chars));
     }
 }

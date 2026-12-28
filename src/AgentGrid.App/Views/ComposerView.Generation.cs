@@ -26,6 +26,17 @@ internal sealed partial class ComposerView
         _ = PromptBox.Focus();
     }
 
+    /// <summary>Reviews voice input before changing the unsent draft.</summary>
+    /// <param name="sender">Invoking button.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnVoice(object? sender, RoutedEventArgs args)
+    {
+        if (!IsDictating && DataContext is MainViewModel main)
+        {
+            await VoiceEditor.OpenAsync(PromptBox, "Review task audio", main);
+        }
+    }
+
     /// <summary>Stages a cleaned copy without rewriting the original conversation.</summary>
     /// <param name="sender">The invoking button.</param>
     /// <param name="args">Click event.</param>
