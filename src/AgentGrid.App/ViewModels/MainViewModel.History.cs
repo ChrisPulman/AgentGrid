@@ -33,6 +33,7 @@ internal sealed partial class MainViewModel
     /// <param name="item">The event.</param>
     private void OnEvent(FeedEvent item)
     {
+        _timing.Observe(item);
         if (item.Value is RunSummary[] runs)
         {
             OnRuns(item.HostId, FilterMachineRuns(item.HostId, runs));

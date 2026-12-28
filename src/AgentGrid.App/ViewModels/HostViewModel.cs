@@ -256,12 +256,12 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     }
 
     /// <summary>Lets the host look for agents again and shows what it finds.</summary>
-    /// <returns>A task that ends with the search.</returns>
-    internal async Task RefreshAsync()
+    /// <returns>Whether the search succeeded or was queued on an older host.</returns>
+    internal async Task<bool> RefreshAsync()
     {
         if (IsSearching)
         {
-            return;
+            return false;
         }
 
         (IsSearching, SearchText) = (true, "Looking for agents and asking each for its models…");
@@ -272,15 +272,19 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
             // On a busy computer the answer gets here before the list that came first.
             ShowAgents(_link.Agents);
             SearchText = DescribeSearch();
+            return true;
         }
         catch (InvalidOperationException exception) when (exception.Message == HostCalls.UnknownCall)
         {
             // An older version looks as well, but does not say when it is done.
-            SearchText = _link.RefreshCatalog() ? "The computer looks for agents now. New ones show up in the list of nodes." : "The computer was disconnected.";
+            var requested = _link.RefreshCatalog();
+            SearchText = requested ? "The computer looks for agents now. New ones show up in the list of nodes." : "The computer was disconnected.";
+            return requested;
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
             SearchText = exception.Message;
+            return false;
         }
         finally
         {

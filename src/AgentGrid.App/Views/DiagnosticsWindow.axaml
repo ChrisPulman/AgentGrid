@@ -1,0 +1,107 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        x:Class="AgentGrid.App.Views.DiagnosticsWindow" x:ClassModifier="internal"
+        x:DataType="vm:DiagnosticsViewModel"
+        Title="Diagnostics center" Width="940" Height="780" MinWidth="520" MinHeight="520"
+        Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="16">
+    <StackPanel Spacing="6">
+      <TextBlock Text="Diagnostics center" FontSize="26" FontWeight="SemiBold" />
+      <TextBlock Classes="quiet" Text="Inspect your grid, review safe repairs and prepare evidence for investigation." TextWrapping="Wrap" />
+      <TextBlock Classes="quiet" Text="{Binding Version}" TextWrapping="Wrap" />
+    </StackPanel>
+    <Grid Grid.Row="1" IsEnabled="{Binding !Busy}">
+      <TabControl IsEnabled="{Binding !Pending}" Padding="0,14,0,0">
+        <TabItem Header="Health &amp; repairs">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="16">
+              <Border Classes="box" Padding="16">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Grid health" FontSize="18" FontWeight="SemiBold" />
+                  <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" AutomationProperties.Name="Diagnostic health summary" />
+                  <Button Name="RefreshButton" Content="Refresh diagnostics" HorizontalAlignment="Left" />
+                </StackPanel>
+              </Border>
+              <StackPanel Spacing="6">
+                <TextBlock Text="Host" FontWeight="SemiBold" />
+                <ComboBox ItemsSource="{Binding Hosts}" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch" AutomationProperties.Name="Host to inspect or repair" />
+              </StackPanel>
+              <Border Classes="box" Padding="16">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Repair plan" FontSize="18" FontWeight="SemiBold" />
+                  <SelectableTextBlock Text="{Binding Plan}" TextWrapping="Wrap" AutomationProperties.Name="Proposed repair plan" />
+                  <TextBlock Classes="quiet" Text="Review the exact action before approving a repair. Only the selected host is targeted." TextWrapping="Wrap" />
+                  <Button Name="RepairButton" Content="Review repair…" IsEnabled="{Binding CanRepair}" HorizontalAlignment="Left" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Timings">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="12">
+              <TextBlock Text="Local performance timings" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Classes="quiet" Text="Use recorded timings to understand slow operations. Clearing resets the local timing history." TextWrapping="Wrap" />
+              <Button Name="ClearTimingsButton" Content="Clear local timings" HorizontalAlignment="Left" />
+              <Border Classes="box" Padding="16">
+                <SelectableTextBlock Text="{Binding Timings}" TextWrapping="Wrap" AutomationProperties.Name="Recorded performance timings" />
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Share &amp; investigate">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="16">
+              <TextBlock Text="Prepare evidence deliberately" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Classes="quiet" Text="Each action has its own preview and approval. Review the redacted evidence before choosing what to share." TextWrapping="Wrap" />
+              <Border Classes="box" Padding="16">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Export a local bundle" FontWeight="SemiBold" />
+                  <TextBlock Text="Choose a ZIP file on this computer. Export saves evidence locally; it does not upload or send it." TextWrapping="Wrap" />
+                  <Button Name="ExportButton" Content="Review ZIP export…" HorizontalAlignment="Left" />
+                </StackPanel>
+              </Border>
+              <Border Classes="box" Padding="16">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Investigate with an agent" FontWeight="SemiBold" />
+                  <TextBlock Text="Prepare an unsent investigation prompt. You review it in the conversation before sending it to an agent." TextWrapping="Wrap" />
+                  <Button Name="InvestigateButton" Content="Review investigation…" HorizontalAlignment="Left" />
+                </StackPanel>
+              </Border>
+              <Border Classes="box" Padding="16">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Prepare a GitHub issue" FontWeight="SemiBold" />
+                  <TextBlock Text="Copy a local draft to your clipboard and open a blank GitHub issue form. Paste and review it before choosing whether to submit." TextWrapping="Wrap" />
+                  <Button Name="IssueButton" Content="Review issue draft…" HorizontalAlignment="Left" />
+                </StackPanel>
+              </Border>
+              <TextBlock Text="Redacted evidence preview" FontWeight="SemiBold" />
+              <SelectableTextBlock Text="{Binding Evidence}" TextWrapping="Wrap" AutomationProperties.Name="Redacted diagnostic evidence" />
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
+    </Grid>
+    <Border Grid.Row="2" Classes="box" Padding="16" IsVisible="{Binding Pending}" AutomationProperties.Name="Action approval">
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" MaxHeight="240">
+        <TextBlock Text="Review before approving" FontSize="18" FontWeight="SemiBold" />
+        <ScrollViewer Grid.Row="1" MaxHeight="130" HorizontalScrollBarVisibility="Disabled">
+          <SelectableTextBlock Text="{Binding Approval}" TextWrapping="Wrap" AutomationProperties.Name="Exact action awaiting approval" />
+        </ScrollViewer>
+        <WrapPanel Grid.Row="2" IsEnabled="{Binding !Busy}">
+          <Button Name="CancelButton" Content="Cancel action" Margin="0,0,12,0" />
+          <Button Name="ConfirmButton" Content="Approve this action" Classes="primary" />
+        </WrapPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="6" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Diagnostic action status" />
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" Height="3" AutomationProperties.Name="Diagnostic action in progress" />
+      </StackPanel>
+      <Button Grid.Column="1" Name="CloseButton" Content="Close" IsEnabled="{Binding !Busy}" VerticalAlignment="Center" />
+    </Grid>
+  </Grid>
+</Window>
