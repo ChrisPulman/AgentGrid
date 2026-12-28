@@ -15,6 +15,7 @@ internal sealed partial class SideView : UserControl
     public SideView()
     {
         InitializeComponent();
+        UpdatesButton.Click += UpdateWindow.Open;
         DataContextChanged += (_, _) => FollowFinder();
     }
 

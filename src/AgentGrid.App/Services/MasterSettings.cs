@@ -28,6 +28,9 @@ internal sealed record MasterSettings
     /// <summary>Gets a value indicating whether the hosts get the version of this program when theirs is older.</summary>
     public bool UpdatesHosts { get; init; } = true;
 
+    /// <summary>Gets a value indicating whether release checks include preview builds.</summary>
+    public bool PreviewReleases { get; init; }
+
     /// <summary>Gets the paired hosts.</summary>
     public SavedHost[] Hosts { get; init; } = [];
 

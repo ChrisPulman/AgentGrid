@@ -47,6 +47,32 @@ internal sealed class UpdateUiTests
         await Assert.That(node.Programs.IsNew()).IsTrue();
     });
 
+    /// <summary>A signed preview never fans out to older hosts, even with automatic updates enabled.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task PreviewRequiresManualRollout() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new UpdatableNode();
+        using var publisher = new TestPublisher();
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var store = new MasterStore(folder.Path);
+        var package = publisher.Pack("99.1.0-preview.1", TestPrograms.Describe());
+        var library = Task.FromResult<UpdateLibrary?>(new(package, folder.Path, folder.Path, static (_, _) => throw new InvalidOperationException()));
+        var settings = new MasterSettings { Hosts = [Save(node.Remote, node.Settings.Id)] };
+        await using var main = new MainViewModel(store, settings, themes, null, AvaloniaScheduler.Instance, library);
+        var host = main.Hosts[0];
+        await Wait.UntilAsync(() => host.Update.CanStart && host.Nodes.Count > 0);
+        main.Composer.Prompt = "Retain this draft";
+        main.PreviewReleases = true;
+        await Assert.That(store.Load().PreviewReleases).IsTrue();
+        await Assert.That(main.UpdatesText).Contains("never sent automatically");
+        await Assert.That(host.Update.Status).IsEqualTo(UpdateStatus.None);
+        await Assert.That(main.Composer.Prompt).IsEqualTo("Retain this draft");
+        await Assert.That(node.Programs.IsOld()).IsTrue();
+    });
+
     /// <summary>When the user wants to decide, a computer waits for a click, and says why it waits after that.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -215,7 +241,12 @@ internal sealed class UpdateUiTests
         _ = await node.SendAsync(master);
         await Wait.UntilAsync(() => main.OwnUpdate.IsShown);
         await Assert.That(main.OwnUpdate.Action).IsEqualTo("Install");
+        await Assert.That(main.HasUpdate).IsTrue();
         await Pictures.SaveAsync(window, "update-own");
+        var center = new UpdateWindow(main);
+        center.Show();
+        await Pictures.SaveAsync(center, "update-install");
+        center.Close();
 
         var watch = restart.WatchAsync(local.Replaced, local.IsEmbedded, main.OwnUpdate.Refresh, CancellationToken.None);
         await main.OwnUpdate.ContinueAsync();

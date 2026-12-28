@@ -121,12 +121,8 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         var update = Hosts is [{ IsLocal: true } first, ..] ? first.Update : null;
         OwnUpdate = new(update, local, restart ?? new(static () => false, static () => false));
         Attention = new(settings.Notices, SaveNotices, Open);
-        Release = new(update, Attention.Tell) { IsAutomatic = settings.FindsUpdates };
-        if (update is not null)
-        {
-            update.PropertyChanged += (_, args) => RefreshOwnUpdate(args.PropertyName);
-        }
-
+        Release = new(update) { IsAutomatic = settings.FindsUpdates, Preview = settings.PreviewReleases };
+        FollowUpdates(update);
         Projects = CreateProjects();
         InitializePreferences();
         Tasks = CreateTasks();
@@ -248,6 +244,23 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         {
             Change(known => known with { QueuesByDefault = value });
             Raise(nameof(QueuesByDefault));
+        }
+    }
+
+    /// <summary>Gets or sets a value indicating whether signed previews are offered alongside stable releases.</summary>
+    public bool PreviewReleases
+    {
+        get => Release.Preview;
+        set
+        {
+            if (value == Release.Preview || Release.IsBusy)
+            {
+                return;
+            }
+
+            Change(known => known with { PreviewReleases = value });
+            Release.Preview = value;
+            Raise(nameof(PreviewReleases));
         }
     }
 
@@ -1025,9 +1038,18 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <summary>Shows whether this program can update hosts.</summary>
     /// <param name="library">Loads the files of this version.</param>
     /// <returns>A task that ends when that is known.</returns>
-    private async Task ShowLibraryAsync(Task<UpdateLibrary?> library) => UpdatesText = await library is { } files
-        ? $"A computer with an older version gets AgentGrid {files.Version} from here. It installs it when no agent works on it, and goes back to its old version when the new one does not work."
-        : "This AgentGrid does not come from a release, so it has no signed files for other computers.";
+    private async Task ShowLibraryAsync(Task<UpdateLibrary?> library)
+    {
+        if (await library is not { } files)
+        {
+            UpdatesText = "This AgentGrid does not come from a release, so it has no signed files for other computers.";
+            return;
+        }
+
+        UpdatesText = ReleaseSource.IsAllowed(files.Version, preview: false)
+            ? $"A computer with an older version gets AgentGrid {files.Version} from here. It installs it when no agent works on it, and goes back to its old version when the new one does not work."
+            : "Preview builds are never sent automatically. Review each host before requesting its update.";
+    }
 
     /// <summary>Finds the conversation that a new prompt continues. A prompt for another project, or for none, starts a task of its own.</summary>
     /// <returns>The conversation, or <see langword="null"/>.</returns>

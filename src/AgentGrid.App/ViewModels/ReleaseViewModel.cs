@@ -2,15 +2,16 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.Core.Updates;
+using AgentGrid.Core.Wire;
 
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Looks for new versions of AgentGrid and brings one to this computer when the user wants it.</summary>
 /// <param name="own">This computer, or <see langword="null"/> when it has no node.</param>
-/// <param name="tell">Tells the user about a version.</param>
-internal sealed class ReleaseViewModel(HostUpdateViewModel? own, Action<Notice> tell) : ViewModel, IDisposable
+internal sealed class ReleaseViewModel(HostUpdateViewModel? own) : ViewModel, IDisposable
 {
     /// <summary>How long to wait after the start, so that the hosts are there first.</summary>
     private static readonly TimeSpan _start = TimeSpan.FromSeconds(10);
@@ -31,13 +32,42 @@ internal sealed class ReleaseViewModel(HostUpdateViewModel? own, Action<Notice> 
     private bool _isLater;
 
     /// <summary>Gets the page of the newest release.</summary>
-    public static Uri Page => ReleaseSource.Latest;
+    public Uri Page => Preview ? new("https://github.com/ChrisPulman/AgentGrid/releases") : ReleaseSource.Latest;
 
     /// <summary>Gets or sets what finds and loads versions, or <see langword="null"/> when there is no way to them.</summary>
-    public ReleaseSource? Source { get; set; }
+    public ReleaseSource? Source
+    {
+        get;
+        set
+        {
+            field = value;
+            Raise(nameof(CanDiscover));
+        }
+    }
+
+    /// <summary>Gets a value indicating whether this desktop has a release source.</summary>
+    public bool CanDiscover => Source is not null;
 
     /// <summary>Gets or sets a value indicating whether to look without being asked.</summary>
     public bool IsAutomatic { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to include prereleases.</summary>
+    public bool Preview
+    {
+        get;
+        set
+        {
+            if (field == value || IsBusy)
+            {
+                return;
+            }
+
+            field = value;
+            Raise(nameof(Page));
+            Show(string.Empty);
+            Text = value ? "Preview and stable releases selected. Check now to refresh." : "Stable releases selected. Check now to refresh.";
+        }
+    }
 
     /// <summary>Gets a value indicating whether there is a newer version.</summary>
     public bool IsNewer => _version.Length > 0;
@@ -94,12 +124,20 @@ internal sealed class ReleaseViewModel(HostUpdateViewModel? own, Action<Notice> 
         (IsBusy, Text) = (true, "Looking for a new version…");
         try
         {
-            var version = await source.FindLatestAsync(_ending.Token);
-            Show(ReleaseVersion.IsNewer(version, ProgramVersion.Current) ? version : string.Empty);
+            var version = await source.FindLatestAsync(Preview, _ending.Token);
+            if (version.Length == 0)
+            {
+                Show(string.Empty);
+                Text = "No matching release was found. Try again later.";
+                return;
+            }
+
+            Present(version);
         }
-        catch (Exception exception) when (exception is IOException or OperationCanceledException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException or OperationCanceledException)
         {
-            Text = IsNewer ? string.Empty : exception.Message;
+            Show(string.Empty);
+            Text = exception.Message;
         }
         finally
         {
@@ -122,6 +160,12 @@ internal sealed class ReleaseViewModel(HostUpdateViewModel? own, Action<Notice> 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(_ending.Token);
             limit.CancelAfter(_patience);
             var library = await source.LoadAsync(_version, limit.Token);
+            if (!Compatible(library))
+            {
+                Text = "This release is incompatible with the selected channel or grid protocol. The installed version is unchanged.";
+                return;
+            }
+
             own.Compare(ProgramVersion.Current, library.Version);
             Text = $"Checking AgentGrid {_version}…";
             _ = await own.SendAsync(library, UpdateWish.Approve | UpdateWish.Retry, limit.Token);
@@ -156,23 +200,38 @@ internal sealed class ReleaseViewModel(HostUpdateViewModel? own, Action<Notice> 
         IsByHand = own.IsUnable || own.CanRetry;
     }
 
+    /// <summary>Checks the signed manifest before starting the transfer.</summary>
+    /// <param name="library">The verified package.</param>
+    /// <returns>Whether the current grid can use it.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool Compatible(UpdateLibrary library) => library.Package.List.Protocol == ProtocolLimits.Version && ReleaseSource.IsAllowed(library.Version, Preview);
+
+    /// <summary>Distinguishes the newest published release from a later installed build.</summary>
+    /// <param name="version">The selected channel result.</param>
+    private void Present(string version)
+    {
+        Show(ReleaseVersion.IsNewer(version, ProgramVersion.Current) ? version : string.Empty);
+        if (IsNewer)
+        {
+            return;
+        }
+
+        Text = $"{(Preview ? "Preview" : "Stable")} · The newest version is {version}. You’re running {ProgramVersion.Shorten(ProgramVersion.Current)}.";
+    }
+
     /// <summary>Shows what was found.</summary>
     /// <param name="version">The newer version, or an empty string.</param>
     private void Show(string version)
     {
-        Text = version.Length > 0 ? string.Empty : $"AgentGrid {ProgramVersion.Shorten(ProgramVersion.Current)} is the newest version.";
+        Text = string.Empty;
         if (version == _version)
         {
             return;
         }
 
-        (_version, _isLater) = (version, false);
+        (_version, _isLater, IsByHand) = (version, false, own is null);
         Raise(nameof(IsNewer));
         Raise(nameof(IsShown));
         Raise(nameof(Title));
-        if (IsNewer)
-        {
-            tell(new(Title, "Open AgentGrid to update it. The other computers follow by themselves.", static () => { }, IsUrgent: false));
-        }
     }
 }

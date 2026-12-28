@@ -40,17 +40,17 @@ internal sealed class ReleaseTests
     {
         using var publisher = new TestPublisher();
         var latest = "0.0.1";
-        var notices = new List<Notice>();
-        using var release = new ReleaseViewModel(null, notices.Add) { Source = new(string.Empty, (_, _) => Task.FromResult<Uri?>(new($"{Tag}{latest}")), Fail, publisher.Trust) };
+        using var release = new ReleaseViewModel(null) { Source = new(string.Empty, (_, _) => Task.FromResult<Uri?>(new($"{Tag}{latest}")), Fail, publisher.Trust) };
         await release.CheckAsync();
         await Assert.That(release.IsShown).IsFalse();
-        await Assert.That(release.Text).Contains("newest version");
+        await Assert.That(release.Text).Contains($"Stable · The newest version is {latest}.");
+        await Assert.That(release.Text).Contains(ProgramVersion.Shorten(ProgramVersion.Current));
 
         latest = TestPublisher.Newer;
         await release.CheckAsync();
         await release.CheckAsync();
         await Assert.That((release.IsShown, release.Title)).IsEqualTo((true, $"AgentGrid {TestPublisher.Newer} is available"));
-        await Assert.That(notices).HasSingleItem();
+        await Assert.That(release.IsShown).IsTrue();
         release.Postpone();
         await release.CheckAsync();
         await Assert.That((release.IsShown, release.IsNewer)).IsEqualTo((false, true));
@@ -62,7 +62,7 @@ internal sealed class ReleaseTests
     internal async Task NoInternetIsNoProblem()
     {
         using var publisher = new TestPublisher();
-        using var release = new ReleaseViewModel(null, static _ => { }) { Source = new(string.Empty, static (_, _) => throw new HttpRequestException("No line."), Fail, publisher.Trust) };
+        using var release = new ReleaseViewModel(null) { Source = new(string.Empty, static (_, _) => throw new HttpRequestException("No line."), Fail, publisher.Trust) };
         await release.CheckAsync();
         await Assert.That((release.IsShown, release.IsBusy, release.Text)).IsEqualTo((false, false, "GitHub cannot be reached."));
     }
@@ -110,7 +110,7 @@ internal sealed class ReleaseTests
         await master.ReadyAsync();
         var files = TestPrograms.Describe();
         using var own = new HostUpdateViewModel(master.Link, static (_, _) => { });
-        using var release = new ReleaseViewModel(own, static _ => { })
+        using var release = new ReleaseViewModel(own)
         {
             Source = new(
                 folder.Path,

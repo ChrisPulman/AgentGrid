@@ -16,6 +16,9 @@ namespace AgentGrid.App;
 /// <summary>Starts the desktop application.</summary>
 internal static class Program
 {
+    /// <summary>The preview arguments or temporary profile are invalid.</summary>
+    private const int InvalidPreview = 2;
+
     /// <summary>Starts the application.</summary>
     /// <param name="args">The command line.</param>
     /// <returns>Zero on success.</returns>
@@ -28,9 +31,9 @@ internal static class Program
             return authenticationCode;
         }
 
-        if (args is ["--usage-export", .. var export])
+        if (Alternate(args) is { } operation)
         {
-            return Services.Reporting.FleetHistory.Export(AgentGridPaths.Master, export);
+            return operation.GetAwaiter().GetResult();
         }
 
         var editorSettings = EditorBridgeSettings.TakeEnvironment();
@@ -79,5 +82,27 @@ internal static class Program
         }
 
         return code;
+    }
+
+    /// <summary>Selects a command that must bypass the installed instance and its update lifecycle.</summary>
+    /// <param name="args">The command line.</param>
+    /// <returns>The selected command or null for normal startup.</returns>
+    private static Task<int>? Alternate(string[] args) => args switch
+    {
+        ["--usage-export", .. var export] => Task.FromResult(Services.Reporting.FleetHistory.Export(AgentGridPaths.Master, export)),
+        ["--preview-frontend", var archive, var digest] => DevelopmentPreview.RunAsync(archive, digest),
+        ["--preview-frontend", ..] => Task.FromResult(InvalidPreview),
+        ["--isolated-frontend", ..] => Task.FromResult(RunPreview()),
+        _ => null,
+    };
+
+    /// <summary>Runs only the desktop under a new profile, without opening a node or entering the update lifecycle.</summary>
+    /// <returns>The desktop exit code.</returns>
+    private static int RunPreview()
+    {
+        var home = Environment.GetEnvironmentVariable(AgentGridPaths.HomeVariable);
+        return !string.IsNullOrWhiteSpace(home) && Path.IsPathFullyQualified(home) && Directory.Exists(home) && Directory.GetFileSystemEntries(home).Length == 0
+            ? AppBuilder.Configure(static () => new App { IsPreview = true }).UsePlatformDetect().WithInterFont().StartWithClassicDesktopLifetime([])
+            : InvalidPreview;
     }
 }
