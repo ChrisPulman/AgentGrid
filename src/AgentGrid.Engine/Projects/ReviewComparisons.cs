@@ -265,7 +265,7 @@ internal static class ReviewComparisons
             _ = start.Environment.Remove(name);
         }
 
-        start.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        GitInteraction.Configure(start);
         start.Environment["GIT_OPTIONAL_LOCKS"] = "0";
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Git could not start.");
         try

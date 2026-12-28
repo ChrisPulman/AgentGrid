@@ -22,6 +22,7 @@ internal static class Program
     [STAThread]
     internal static int Main(string[] args)
     {
+        AgentGrid.Engine.Projects.GitInteraction.Initialize();
         if (RemoteAskPass.TryRun(args, out var authenticationCode))
         {
             return authenticationCode;

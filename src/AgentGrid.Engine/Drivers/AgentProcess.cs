@@ -157,6 +157,7 @@ internal sealed class AgentProcess : IAsyncDisposable
         try
         {
             agent.Shield?.Apply(info);
+            GitInteraction.Configure(info, agent.IsCatalogCheck);
             var group = ProcessGroup.Start(info);
             LowerPriority(group.Process);
             return new(group, agent.Shield);

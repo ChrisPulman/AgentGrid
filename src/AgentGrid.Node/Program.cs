@@ -18,6 +18,7 @@ internal static class Program
     /// <returns>Zero on success.</returns>
     internal static async Task<int> Main(string[] args)
     {
+        AgentGrid.Engine.Projects.GitInteraction.Initialize();
         int code;
         await using (var output = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true })
         {

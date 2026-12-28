@@ -47,8 +47,19 @@ internal static partial class WorkspaceFiles
         deadline.CancelAfter(_blameDeadline);
         try
         {
-            using var group = ProcessGroup.Start(start);
+            ProcessGroup started;
+            try
+            {
+                started = ProcessGroup.Start(start);
+            }
+            catch (IOException)
+            {
+                throw new IOException("Git could not be started for this local history lookup.");
+            }
+
+            using var group = started;
             var process = group.Process;
+            process.StandardInput.Close();
             var output = ReadBlameOutputAsync(process.StandardOutput, MaximumBlameCharacters, deadline.Token);
             var errors = ReadBlameOutputAsync(process.StandardError, MaximumBlameErrorCharacters, deadline.Token);
             try
@@ -57,7 +68,7 @@ internal static partial class WorkspaceFiles
                 var status = await process.WaitForExitStatusAsync(deadline.Token).ConfigureAwait(false);
                 if (status.ExitCode != 0)
                 {
-                    throw new IOException($"Git blame is available for tracked files in an existing repository. {await errors.ConfigureAwait(false)}");
+                    throw new IOException("Git blame is available for tracked files in an existing repository.");
                 }
 
                 var result = await output.ConfigureAwait(false);
@@ -69,9 +80,9 @@ internal static partial class WorkspaceFiles
                 throw;
             }
         }
-        catch (Win32Exception exception)
+        catch (Win32Exception)
         {
-            throw new IOException("Git could not be started for this local history lookup.", exception);
+            throw new IOException("Git could not be started for this local history lookup.");
         }
         catch (OperationCanceledException exception) when (!token.IsCancellationRequested)
         {
@@ -119,7 +130,8 @@ internal static partial class WorkspaceFiles
     /// <returns>The bounded blame command.</returns>
     private static ProcessStartInfo CreateBlameStart(string root, string path, int lineCount)
     {
-        var start = new ProcessStartInfo("git") { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var start = new ProcessStartInfo("git") { WorkingDirectory = root, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        GitInteraction.Configure(start);
         string[] range = lineCount == 0 ? [] : ["-L", $"1,{Math.Min(lineCount, MaximumBlameLines).ToString(CultureInfo.InvariantCulture)}"];
         string[] arguments = ["--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "color.ui=false",
             "blame", "--no-textconv", "--date=short", .. range, "--", Path.GetRelativePath(root, path)];
@@ -133,7 +145,6 @@ internal static partial class WorkspaceFiles
             _ = start.Environment.Remove(name);
         }
 
-        start.Environment["GIT_TERMINAL_PROMPT"] = "0";
         start.Environment["GIT_NO_REPLACE_OBJECTS"] = "1";
         start.Environment["GIT_OPTIONAL_LOCKS"] = "0";
         start.Environment["LC_ALL"] = "C";
