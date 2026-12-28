@@ -14,6 +14,30 @@ internal sealed class WorkspaceTests
     /// <summary>The name of a file in a copy.</summary>
     private const string FileName = "file.txt";
 
+    /// <summary>Waits for a Windows sharing violation to clear and removes the entire checkout.</summary>
+    /// <returns>The deletion checks.</returns>
+    [Test]
+    internal async Task RemovesCheckoutAfterHandleRelease()
+    {
+        using var folder = new TestFolder();
+        var checkout = Directory.CreateDirectory(Path.Combine(folder.Path, "checkout"));
+        var marker = Path.Combine(checkout.FullName, "marker");
+        await File.WriteAllTextAsync(marker, "ready");
+        Task deletion;
+        await using (var locked = File.Open(Path.Combine(checkout.FullName, FileName), FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite))
+        {
+            deletion = Task.Run(() => Workspaces.DeleteFolder(checkout));
+            await Wait.UntilAsync(() => !File.Exists(marker) || deletion.IsCompleted);
+            if (OperatingSystem.IsWindows())
+            {
+                await Assert.That(deletion.IsCompleted).IsFalse();
+            }
+        }
+
+        await deletion;
+        await Assert.That(Directory.Exists(checkout.FullName)).IsFalse();
+    }
+
     /// <summary>A host that is asked for the states of a project while it creates the repository waits, and then knows the state.</summary>
     /// <returns>The test.</returns>
     [Test]

@@ -98,6 +98,23 @@ internal sealed class Workspaces(string projectsFolder, string workFolder, FileS
             }
         }
 
+        const int sharingViolation = unchecked((int)0x80070020);
+        const int attempts = 40;
+        const int intervalMilliseconds = 50;
+        for (var attempt = 1; attempt < attempts; attempt++)
+        {
+            try
+            {
+                folder.Delete(recursive: true);
+                return;
+            }
+            catch (IOException error) when (OperatingSystem.IsWindows() && error.HResult == sharingViolation)
+            {
+                // A terminated process can still have a pending close on its working directory.
+                Thread.Sleep(intervalMilliseconds);
+            }
+        }
+
         folder.Delete(recursive: true);
     }
 
