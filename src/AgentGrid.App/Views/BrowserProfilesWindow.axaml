@@ -1,0 +1,61 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AgentGrid.App.Views.BrowserProfilesWindow" x:ClassModifier="internal"
+        Title="Browser profiles" Width="880" Height="720" MinWidth="720" MinHeight="600"
+        WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto" RowSpacing="16">
+    <StackPanel Spacing="6">
+      <TextBlock Text="Browser profiles" FontSize="24" FontWeight="SemiBold" />
+      <TextBlock Text="Separate cookies and sign-ins for each profile. Changes apply while the browser is stopped." TextWrapping="Wrap" Classes="quiet" />
+    </StackPanel>
+    <Grid Grid.Row="1" ColumnDefinitions="230,*" ColumnSpacing="24">
+      <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10">
+        <TextBlock Text="YOUR PROFILES" FontWeight="SemiBold" />
+        <ListBox Grid.Row="1" Name="ProfileList" SelectionChanged="ProfileChanged">
+          <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{ReflectionBinding Name}" /></DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+        <TextBox Grid.Row="2" Name="ProfileName" PlaceholderText="New profile name" />
+        <Button Grid.Row="3" Content="Create profile" Click="CreateProfile" HorizontalAlignment="Stretch" />
+      </Grid>
+      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock Name="ProfileHeading" Text="Select a profile" FontSize="18" FontWeight="SemiBold" />
+          <TextBlock Name="Dimensions" Classes="quiet" />
+        </StackPanel>
+        <TabControl Grid.Row="1">
+          <TabItem Header="Bookmarks">
+            <Grid Margin="0,12,0,0" RowDefinitions="*,Auto,Auto" RowSpacing="10">
+              <ListBox Name="BookmarkList" />
+              <TextBox Grid.Row="1" Name="BookmarkAddress" PlaceholderText="https://example.com/path" />
+              <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+                <Button Name="AddBookmarkButton" Content="Add bookmark" Click="AddBookmark" />
+                <Button Name="RemoveBookmarkButton" Content="Remove selected" Click="RemoveBookmark" />
+              </StackPanel>
+            </Grid>
+          </TabItem>
+          <TabItem Header="Import settings">
+            <ScrollViewer>
+              <StackPanel Margin="0,12,0,0" Spacing="10">
+                <TextBlock Text="Paste settings JSON, then inspect the exact values below. Only bookmarks and window dimensions are imported; cookies and sign-ins are never imported." TextWrapping="Wrap" />
+                <TextBox Name="ImportJson" AcceptsReturn="True" MinHeight="100" MaxHeight="160" TextChanging="ImportEdited" PlaceholderText="Paste JSON here" />
+                <Button Name="ReviewImportButton" Content="Review import" Click="ReviewImport" />
+                <TextBox Name="ImportPreview" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="160" PlaceholderText="Reviewed values appear here as inert text" />
+                <CheckBox Name="ImportConsent" IsEnabled="False" IsCheckedChanged="ConsentChanged" Content="Import exactly these reviewed settings into this profile" />
+                <Button Name="ApplyImportButton" IsEnabled="False" Content="Import reviewed settings" Click="ApplyImport" />
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+        </TabControl>
+        <StackPanel Grid.Row="2" Spacing="8">
+          <CheckBox Name="DeleteConsent" Content="Delete this profile, including its cookies and sign-ins" />
+          <Button Name="DeleteProfileButton" Content="Delete profile permanently" Click="DeleteProfile" />
+        </StackPanel>
+      </Grid>
+    </Grid>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBlock Name="Status" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Content="Cancel" Click="Cancel" />
+      <Button Grid.Column="2" Name="UseProfileButton" Content="Use profile" Click="UseProfile" />
+    </Grid>
+  </Grid>
+</Window>

@@ -1,0 +1,103 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using AgentGrid.App.ViewModels;
+using AgentGrid.App.Views;
+using AgentGrid.Tests.Fakes;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+
+namespace AgentGrid.Tests;
+
+/// <summary>Checks that workspace browser controls expose explicit owner choices without launching a browser.</summary>
+[NotInParallel]
+internal sealed class WorkspaceBrowserWindowTests
+{
+    /// <summary>The idle window explains isolation and keeps optional panels closed.</summary>
+    /// <returns>The headless UI test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task StartsWithPrivateWelcomeAndOptionalTools() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        var model = new WorkspaceBrowserViewModel(folder.Path);
+        var window = new WorkspaceBrowserWindow(model);
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            await Assert.That(window.FindControl<StackPanel>("BrowserWelcome")!.IsVisible).IsTrue();
+            await Assert.That(window.FindControl<Border>("BrowserApproval")!.IsVisible).IsFalse();
+            await Assert.That(window.FindControl<Border>("BrowserDevTools")!.IsVisible).IsFalse();
+            await Assert.That(window.FindControl<Border>("BrowserSettings")!.IsVisible).IsFalse();
+            await Assert.That(window.FindControl<CheckBox>("BrowserHandleLinks")!.IsChecked).IsFalse();
+            await Assert.That(model.Running).IsFalse();
+            window.FindControl<ToggleButton>("BrowserTools")!.IsChecked = true;
+            await Assert.That(window.FindControl<Border>("BrowserDevTools")!.IsVisible).IsTrue();
+            await Assert.That(window.FindControl<TextBox>("BrowserConsole")!.IsReadOnly).IsTrue();
+            await Assert.That(window.FindControl<TextBox>("BrowserNetwork")!.IsReadOnly).IsTrue();
+        }
+        finally
+        {
+            window.Close();
+            await model.DisposeAsync();
+        }
+    });
+
+    /// <summary>Changing the address invalidates a pending approval before any process starts.</summary>
+    /// <returns>The scope checks.</returns>
+    [Test]
+    internal async Task EditedDestinationRequiresFreshReview()
+    {
+        using var folder = new TestFolder();
+        await using var model = new WorkspaceBrowserViewModel(folder.Path);
+        model.Address = "https://example.org:8443/one";
+        await model.GoAsync();
+        await Assert.That(model.PendingOrigin).IsEqualTo("https://example.org:8443");
+        model.Address = "https://example.org:8443/two";
+        await Assert.That(model.NeedsApproval).IsFalse();
+        await model.ApproveAsync();
+        await Assert.That(model.Running).IsFalse();
+        model.Address = "http://example.org/";
+        await model.NewTabAsync();
+        await Assert.That(model.NeedsApproval).IsFalse();
+        model.Address = "https://user@example.org/";
+        await model.NewTabAsync();
+        await Assert.That(model.NeedsApproval).IsFalse();
+        await Assert.That(model.Running).IsFalse();
+    }
+
+    /// <summary>Unsupported addresses cannot start Chromium and workspace link handling requires opt-in.</summary>
+    /// <returns>The headless UI test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task RejectsLocalFilesAndPersistsExplicitLinkChoice() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        var model = new WorkspaceBrowserViewModel(folder.Path);
+        var window = new WorkspaceBrowserWindow(model);
+        window.Show();
+        try
+        {
+            window.FindControl<ToggleButton>("BrowserSettingsToggle")!.IsChecked = true;
+            window.FindControl<CheckBox>("BrowserHandleLinks")!.IsChecked = true;
+            await Assert.That(model.HandleLinks).IsTrue();
+            model.Address = "file:///private-workspace.txt";
+            await model.GoAsync();
+            await Assert.That(model.Running).IsFalse();
+            await Assert.That(model.NeedsApproval).IsFalse();
+            await Assert.That(model.Tabs).IsEmpty();
+            await Assert.That(window.FindControl<Button>("BrowserStop")!.IsEnabled).IsFalse();
+            await Assert.That(window.FindControl<Button>("BrowserProfiles")!.IsEnabled).IsTrue();
+            window.FindControl<Button>("BrowserReload")!.RaiseEvent(new(Button.ClickEvent));
+            await Assert.That(model.Running).IsFalse();
+        }
+        finally
+        {
+            window.Close();
+            await model.DisposeAsync();
+        }
+    });
+}

@@ -27,6 +27,11 @@ internal sealed partial class MainViewModel
         Guests = new(() => Selected, Threads.Contains, DeliverGuestAsync),
     };
 
+    /// <summary>Creates the profile-scoped owner browser for this desktop.</summary>
+    /// <returns>The new browser controller.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal WorkspaceBrowserViewModel CreateWorkspaceBrowser() => new(_store.Folder);
+
     /// <summary>Validates every required answer before changing any desktop state.</summary>
     /// <param name="approval">The pending request.</param>
     /// <param name="fields">The answer form.</param>

@@ -100,9 +100,15 @@ internal sealed class RichText : SelectableTextBlock
         _pressed = string.Empty;
 
         // Someone who selects the text of a link does not want to open it.
-        if (link.Length > 0 && SelectionStart == SelectionEnd && link == FindLink(e.GetPosition(this)) && Uri.TryCreate(link, UriKind.Absolute, out var address))
+        if (link.Length == 0 || SelectionStart != SelectionEnd || link != FindLink(e.GetPosition(this)) || !Uri.TryCreate(link, UriKind.Absolute, out var address))
         {
-            _ = TopLevel.GetTopLevel(this)?.Launcher.LaunchUriAsync(address);
+            return;
+        }
+
+        var top = TopLevel.GetTopLevel(this);
+        if (top is not MainWindow owner || !owner.TryWorkspaceLink(address))
+        {
+            _ = top?.Launcher.LaunchUriAsync(address);
         }
     }
 
