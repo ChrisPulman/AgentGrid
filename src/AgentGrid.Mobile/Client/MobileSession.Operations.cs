@@ -201,11 +201,7 @@ internal sealed partial class MobileSession
             lock (_sync)
             {
                 Check(generation);
-                _store.Clear();
-                _state = new();
-                _generation++;
-                Online = false;
-                Status = "Device access was revoked. Cached data and credentials were cleared. Pair again.";
+                Revoke();
             }
 
             throw;
@@ -219,6 +215,23 @@ internal sealed partial class MobileSession
             }
 
             throw;
+        }
+    }
+
+    /// <summary>Drops active access even if local storage cannot remove the encrypted snapshot.</summary>
+    private void Revoke()
+    {
+        _state = new();
+        _generation++;
+        Online = false;
+        try
+        {
+            _store.Clear();
+            Status = "Device access was revoked. Cached data and credentials were cleared. Pair again.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Status = "Device access was revoked. Clear this app's local data before reopening it. The encrypted cache could not be removed.";
         }
     }
 }
