@@ -16,6 +16,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ReactiveUI.Primitives.Concurrency;
 
@@ -417,7 +418,7 @@ internal sealed class BrowserCompanionTests
             return;
         }
 
-        await Wait.UntilAsync(() => HasSteering(driver) && main.Selected?.Main.GetAnswer().Contains(SteeringText, StringComparison.Ordinal) == true);
+        await Wait.UntilAsync(() => HasSteering(driver) && Dispatcher.UIThread.Invoke(() => main.Selected?.Main.GetAnswer().Contains(SteeringText, StringComparison.Ordinal) == true));
         main.Stop();
     }
 
