@@ -43,11 +43,8 @@ internal sealed class LiveIosWorkspaceTests
             await model.ConnectAsync();
             await Wait.UntilAsync(() => model.Ready || !model.Connected);
             await Assert.That(model.Ready).IsTrue().Because(model.Status);
-            await model.InputAsync("portrait");
-            await Wait.UntilAsync(() => model.Frame is { } frame && frame.PixelSize.Height > frame.PixelSize.Width);
+            await VerifyGesturesAsync(model, id);
             await Pictures.SaveAsync(window, "ios-portrait");
-            await model.InputAsync("tap 100 150");
-            await model.InputAsync("swipe 400 800 400 400");
             await model.InputAsync("landscape");
             await Wait.UntilAsync(() => model.Frame is { } frame && frame.PixelSize.Width > frame.PixelSize.Height);
             await Pictures.SaveAsync(window, "ios-landscape");
@@ -63,4 +60,31 @@ internal sealed class LiveIosWorkspaceTests
         await Assert.That(model.Connected).IsFalse();
         await Assert.That(model.Frame).IsNull();
     });
+
+    /// <summary>Confirms receipt inside the simulator application after each gesture.</summary>
+    /// <param name="model">The connected Master.</param>
+    /// <param name="id">The newly created simulator.</param>
+    /// <returns>The two application-level gesture confirmations.</returns>
+    private static async Task VerifyGesturesAsync(TestDevicesViewModel model, string id)
+    {
+        const string Bundle = "org.agentgrid.simulatorprobe";
+        var container = await DeviceProcess.RunAsync("xcrun", ["simctl", "get_app_container", id, Bundle, "data"], CancellationToken.None);
+        var documents = Path.Combine(System.Text.Encoding.UTF8.GetString(container).Trim(), "Documents");
+        var tap = Path.Combine(documents, "tap");
+        var swipe = Path.Combine(documents, "swipe");
+        await Assert.That(File.Exists(tap) || File.Exists(swipe)).IsFalse();
+        _ = await DeviceProcess.RunAsync("xcrun", ["simctl", "launch", id, Bundle], CancellationToken.None);
+        var ready = Path.Combine(documents, "ready");
+        await Wait.UntilAsync(() => File.Exists(ready));
+        await model.InputAsync("portrait");
+        await Wait.UntilAsync(() => model.Frame is { } frame && frame.PixelSize.Height > frame.PixelSize.Width);
+        await model.InputAsync("tap 300 450");
+        await Wait.UntilAsync(() => File.Exists(tap));
+        await Assert.That(await File.ReadAllTextAsync(tap)).IsEqualTo("tap");
+        var previous = model.Frame;
+        await Wait.UntilAsync(() => model.Frame != previous && model.Ready);
+        await model.InputAsync("swipe 400 800 400 400");
+        await Wait.UntilAsync(() => File.Exists(swipe));
+        await Assert.That(await File.ReadAllTextAsync(swipe)).IsEqualTo("swipe");
+    }
 }
