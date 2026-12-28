@@ -1,0 +1,77 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        x:Class="AgentGrid.App.Views.PluginsWindow" x:ClassModifier="internal"
+        x:DataType="vm:PluginsViewModel"
+        Title="Application plugins" Width="1080" Height="850" MinWidth="800" MinHeight="650"
+        Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="16">
+    <StackPanel Spacing="5">
+      <TextBlock Classes="title" Text="Application plugins" />
+      <TextBlock Classes="quiet" Text="Add trusted capabilities to AgentGrid. Review each revision and its requested permissions before activation." TextWrapping="Wrap" />
+    </StackPanel>
+    <Grid Grid.Row="1" ColumnDefinitions="2*,3*" ColumnSpacing="20" IsEnabled="{Binding !Busy}">
+      <Grid RowDefinitions="Auto,*,Auto,2*,Auto" RowSpacing="10">
+        <TextBlock FontWeight="SemiBold" Text="Installed plugins" />
+        <Border Grid.Row="1" Classes="box" Padding="4">
+          <ListBox ItemsSource="{Binding Installed}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.Name="Installed application plugins" />
+        </Border>
+        <TextBlock Grid.Row="2" FontWeight="SemiBold" Text="Selected revision" />
+        <Border Grid.Row="3" Classes="box" Padding="12">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock Text="{Binding Details}" TextWrapping="Wrap" AutomationProperties.Name="Installed plugin details" />
+          </ScrollViewer>
+        </Border>
+        <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="8">
+          <Button Name="RollbackButton" Content="Review rollback" IsEnabled="{Binding CanRollback}" ToolTip.Tip="Review the previous revision and permissions before activating it" />
+          <Button Name="RevokeButton" Content="Revoke access" IsEnabled="{Binding CanRevoke}" ToolTip.Tip="Disable the selected plugin and revoke its permissions" />
+        </WrapPanel>
+      </Grid>
+      <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="10" Margin="0,0,8,0">
+          <TextBlock FontWeight="SemiBold" Text="1. Choose a source" />
+          <ComboBox SelectedIndex="{Binding Mode, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Plugin source type">
+            <ComboBoxItem Content="Local JSON or folder" />
+            <ComboBoxItem Content="Pinned HTTPS Git repository" />
+            <ComboBoxItem Content="Private JSON catalog" />
+          </ComboBox>
+          <TextBlock IsVisible="{Binding IsLocal}" Text="Local manifest JSON or plugin folder" />
+          <TextBlock IsVisible="{Binding IsGit}" Text="HTTPS Git repository URL" />
+          <TextBlock IsVisible="{Binding IsCatalog}" Text="Private catalog JSON path" />
+          <TextBox Text="{Binding Location, Mode=TwoWay}" PlaceholderText="Source location" AutomationProperties.Name="Plugin source location" />
+          <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding !IsGit}">
+            <Button Name="BrowseFileButton" Content="Browse JSON…" />
+            <Button Name="BrowseFolderButton" Content="Browse folder…" IsVisible="{Binding IsLocal}" />
+            <Button Name="LoadCatalogButton" Content="Load catalog" IsVisible="{Binding IsCatalog}" />
+          </WrapPanel>
+          <StackPanel Spacing="6" IsVisible="{Binding IsGit}">
+            <TextBlock Text="Pinned commit" />
+            <TextBox Text="{Binding Commit, Mode=TwoWay}" PlaceholderText="Full commit ID" AutomationProperties.Name="Pinned Git commit" />
+            <TextBlock Classes="quiet" Text="Use an immutable commit so the reviewed revision is the revision you activate." TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Spacing="6" IsVisible="{Binding IsCatalog}">
+            <TextBlock Text="Catalog entry" />
+            <ComboBox ItemsSource="{Binding Entries}" SelectedItem="{Binding Entry, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Private catalog plugin entry" />
+            <SelectableTextBlock Classes="quiet" Text="{Binding CatalogSource}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Name="ReviewButton" Content="Review plugin" HorizontalAlignment="Left" />
+          <TextBlock FontWeight="SemiBold" Text="2. Review permissions" Margin="0,12,0,0" />
+          <TextBlock Classes="quiet" Text="Installation and rollback both require a review. Activation grants the permissions shown below to the reviewed revision." TextWrapping="Wrap" />
+          <Border Classes="box" Padding="14" MinHeight="170">
+            <SelectableTextBlock Text="{Binding Review}" TextWrapping="Wrap" AutomationProperties.Name="Pending plugin permission review" />
+          </Border>
+          <Button Name="ActivateButton" Classes="primary" Content="Approve permissions and activate" IsEnabled="{Binding CanActivate}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+    <Border Grid.Row="2" Classes="box" Padding="12">
+      <StackPanel Spacing="8">
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" Height="3" />
+        <ScrollViewer MaxHeight="100">
+          <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Plugin operation status" AutomationProperties.LiveSetting="Polite" />
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
+    <Button Grid.Row="3" Name="CloseButton" Content="Close" HorizontalAlignment="Right" IsEnabled="{Binding !Busy}" />
+  </Grid>
+</Window>

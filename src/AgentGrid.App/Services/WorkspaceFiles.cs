@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Text;
+using AgentGrid.App.Plugins;
 using AgentGrid.Core.Security;
 
 namespace AgentGrid.App.Services;
@@ -785,11 +786,13 @@ internal static partial class WorkspaceFiles
     /// <returns>Whether the file can be listed.</returns>
     private static bool IsWorkspaceFile(string name) => IsTextName(name) || IsBinaryPreview(name);
 
-    /// <summary>Recognizes ordinary text formats and safe extensionless project files.</summary>
+    /// <summary>Recognizes ordinary text formats, active plugin formats and safe extensionless project files.</summary>
     /// <param name="name">The file name.</param>
     /// <returns>Whether strict UTF-8 decoding may be offered.</returns>
     private static bool IsTextName(string name) => _dotFiles.Contains(name) || _extensions.Contains(Path.GetExtension(name))
-        || name.ToUpperInvariant() is "DOCKERFILE" or "MAKEFILE" or "README" or "LICENSE" or "NOTICE";
+        || name.ToUpperInvariant() is "DOCKERFILE" or "MAKEFILE" or "README" or "LICENSE" or "NOTICE"
+        || (!IsBinaryPreview(name) && Array.Exists(PluginRuntime.Active, plugin => plugin.Extension.Length > 0
+            && string.Equals(plugin.Extension, Path.GetExtension(name), StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Rejects common credential file names regardless of capitalization.</summary>
     /// <param name="name">The component name.</param>

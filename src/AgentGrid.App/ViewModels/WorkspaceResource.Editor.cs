@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.App.Plugins;
 using AgentGrid.App.Services;
 
 namespace AgentGrid.App.ViewModels;
@@ -56,6 +57,42 @@ internal sealed partial class WorkspaceResource
     /// <summary>Gets the last explicit blame result.</summary>
     public string Blame { get; private set => Set(ref field, value); } = string.Empty;
 
+    /// <summary>Gets the active plugin language label for this text document.</summary>
+    public string PluginLanguage => EditorPlugin?.Language ?? string.Empty;
+
+    /// <summary>Gets whether an active plugin supplies a literal snippet for this text document.</summary>
+    public bool HasPluginSnippet => EditorPlugin is { Snippet.Length: > 0 };
+
+    /// <summary>Gets whether the user can append the currently authorized snippet.</summary>
+    public bool CanInsertPluginSnippet => Ready && !ReadOnly && HasPluginSnippet;
+
+    /// <summary>Gets the first active contribution matching this text file's extension.</summary>
+    private PluginManifest? EditorPlugin => Volatile.Read(ref _closed) == 0 && EditableText
+        ? Array.Find(_plugins(), plugin => string.Equals(plugin.Extension, Path.GetExtension(Tab.Target), StringComparison.OrdinalIgnoreCase))
+        : null;
+
+    /// <summary>Appends the current plugin's literal snippet as an unsaved edit after explicit user action.</summary>
+    internal void InsertPluginSnippet()
+    {
+        if (!Ready || ReadOnly || Volatile.Read(ref _closed) != 0 || Volatile.Read(ref _busy) != 0 || EditorPlugin is not { Snippet.Length: > 0 } plugin)
+        {
+            return;
+        }
+
+        EndPreview();
+        ShowingBlame = false;
+        Text += plugin.Snippet;
+        Status = "Plugin snippet appended. Review your edits before saving.";
+    }
+
+    /// <summary>Invalidates editor contributions when plugins are activated or revoked.</summary>
+    internal void RefreshPlugins()
+    {
+        Raise(nameof(PluginLanguage));
+        Raise(nameof(HasPluginSnippet));
+        Raise(nameof(CanInsertPluginSnippet));
+    }
+
     /// <summary>Updates a tab after a successful move.</summary>
     /// <param name="path">The new project-relative location.</param>
     internal void Relocate(string path)
@@ -63,6 +100,7 @@ internal sealed partial class WorkspaceResource
         _original = _original?.Relocate(path);
         EndPreview();
         Tab = Tab with { Target = path };
+        RefreshPlugins();
         Raise(nameof(Binary));
         Raise(nameof(EditableText));
         Raise(nameof(UsesBrowser));
@@ -151,4 +189,10 @@ internal sealed partial class WorkspaceResource
         Raise(nameof(Dirty));
         Raise(nameof(DiskFormat));
     }
+
+    /// <summary>Refreshes editor bindings after the active plugin snapshot changes.</summary>
+    /// <param name="sender">The runtime publisher.</param>
+    /// <param name="args">The snapshot notification.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private void OnPluginsChanged(object? sender, EventArgs args) => RefreshPlugins();
 }

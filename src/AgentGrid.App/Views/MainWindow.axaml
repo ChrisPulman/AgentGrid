@@ -1,4 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:plugins="using:AgentGrid.App.Plugins"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="using:AgentGrid.App.Views"
         xmlns:vm="using:AgentGrid.App.ViewModels"
@@ -52,13 +53,28 @@
                   <TextBlock Classes="quiet" Text="Computers and their agents" VerticalAlignment="Center" />
                 </DockPanel>
                 <ScrollViewer>
-                  <ItemsControl ItemsSource="{Binding Hosts}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:HostViewModel">
-                        <v:HostView />
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                  <StackPanel>
+                    <v:PluginPanels>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="plugins:PluginManifest">
+                          <Border Classes="box" Margin="0,0,0,10" Padding="12">
+                            <StackPanel Spacing="5">
+                              <TextBlock Classes="quiet" Text="{Binding Id, StringFormat='Plugin  ·  {0}'}" TextWrapping="Wrap" />
+                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                              <SelectableTextBlock Text="{Binding Panel}" TextWrapping="Wrap" />
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </v:PluginPanels>
+                    <ItemsControl ItemsSource="{Binding Hosts}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:HostViewModel">
+                          <v:HostView />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
                 </ScrollViewer>
               </DockPanel>
             </TabItem>
