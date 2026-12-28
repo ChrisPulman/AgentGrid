@@ -28,6 +28,8 @@ internal static class NodeCommands
 
           setup                     Set the node up by answering a few questions. Run it again to change something.
           run                       Run the node in this terminal.
+          remote <guid-N> <port> <create|resume>
+                                    Run an isolated loopback node until the remote session closes its input.
           install                   Start the node now and every time this computer starts.
           uninstall                 Stop the node and do not start it with this computer any more.
           startup                   Show whether the node starts with this computer.
@@ -107,6 +109,7 @@ internal static class NodeCommands
         return command switch
         {
             "mcp" => McpCommand.RunAsync(args, Console.In, output),
+            "remote" => RemoteCommand.RunAsync(args[1..], Console.In, output),
             "task" => TaskCommand.RunAsync(args[1..], Console.In, output),
             "terminal" => TerminalCommand.RunAsync(args[1..], Console.In, output),
             "policy" => ProjectPolicyCommand.RunAsync(args, output),

@@ -84,6 +84,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     {
         _store = store;
         _settings = settings;
+        Remotes = new(Add, id => FindHost(id)?.Saved);
 
         // Tasks from before version 0.4.1 have no number yet.
         _unclaimed = Array.ConvertAll(settings.Queue, static task => task.Id == Guid.Empty ? task with { Id = Guid.NewGuid() } : task);
@@ -114,6 +115,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         foreach (var host in settings.Hosts)
         {
             Hosts.Add(CreateHost(host, isLocal: false));
+            Remotes.Restore(host);
         }
 
         var update = Hosts is [{ IsLocal: true } first, ..] ? first.Update : null;
@@ -347,6 +349,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     public async ValueTask DisposeAsync()
     {
         _access?.Dispose();
+        Remotes.Dispose();
         StopWorkflows();
         await StopAutomationAsync();
         Inbox.Close();
@@ -458,6 +461,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <inheritdoc/>
     public void Remove(HostViewModel host)
     {
+        Remotes.Stop(host.Saved.Id);
         _ = Hosts.Remove(host);
         _settings = _settings with
         {
@@ -1237,20 +1241,6 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <param name="isLocal">Whether the host is this machine.</param>
     /// <returns>The host.</returns>
     private HostViewModel CreateHost(SavedHost saved, bool isLocal) => new(saved, isLocal, _inbox, _sequencer, this);
-
-    /// <summary>Adds a paired host. One that is known is replaced.</summary>
-    /// <param name="saved">The host.</param>
-    private void Add(SavedHost saved)
-    {
-        if (FindHost(saved.Id) is { IsLocal: false } known)
-        {
-            _ = Hosts.Remove(known);
-            _ = known.DisposeAsync().AsTask();
-        }
-
-        Change(known => known with { Hosts = [.. Array.FindAll(_settings.Hosts, host => host.Id != saved.Id), saved] });
-        Hosts.Add(CreateHost(saved, isLocal: false));
-    }
 
     /// <summary>Lists all nodes.</summary>
     /// <returns>The nodes.</returns>

@@ -61,6 +61,12 @@
         <TextBlock Text="Automation" />
       </StackPanel>
     </Button>
+    <Button Name="ShowRemotes" DockPanel.Dock="Bottom" Classes="plain" Click="OpenRemotes" ToolTip.Tip="Connect WSL distributions and SSH profiles" AutomationProperties.Name="Remote nodes">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <PathIcon Data="M2,3 H22 V16 H14 V20 H18 V22 H6 V20 H10 V16 H2 Z M4,5 V14 H20 V5 Z" Width="15" Height="15"/>
+        <TextBlock Text="Remote nodes"/>
+      </StackPanel>
+    </Button>
     <Button Name="ShowMcpAccess" DockPanel.Dock="Bottom" Classes="plain" Click="OpenMcpAccess" ToolTip.Tip="Grant and revoke external assistant access for this Master session"
             AutomationProperties.Name="Assistant MCP access">
       <StackPanel Orientation="Horizontal" Spacing="8">

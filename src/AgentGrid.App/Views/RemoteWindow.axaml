@@ -1,0 +1,86 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:AgentGrid.App.ViewModels"
+        x:Class="AgentGrid.App.Views.RemoteWindow" x:ClassModifier="internal" x:DataType="vm:RemoteViewModel" Title="Remote nodes"
+        Width="1000" Height="820" MinWidth="760" MinHeight="640" WindowStartupLocation="CenterOwner">
+  <Grid Margin="22" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+    <StackPanel Spacing="5">
+      <TextBlock Classes="title" Text="Remote nodes"/>
+      <TextBlock Classes="quiet" Text="Add a WSL distribution or connect through an existing SSH profile. Your node stays paired across Master sessions." TextWrapping="Wrap"/>
+    </StackPanel>
+    <TabControl Name="RemoteTabs" Grid.Row="1" AutomationProperties.Name="Remote node sections">
+      <TabItem Header="Add a node">
+        <Grid Margin="0,14,0,0" RowDefinitions="*,Auto" RowSpacing="12">
+          <ScrollViewer>
+            <StackPanel Spacing="12" Margin="0,0,12,0" IsEnabled="{Binding CanEdit}">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Connect using" FontWeight="SemiBold"/>
+                  <ComboBox Name="RemoteKind" SelectedIndex="{Binding Kind}" HorizontalAlignment="Stretch" AutomationProperties.Name="Remote connection type">
+                    <ComboBoxItem Content="WSL distribution" IsEnabled="{Binding SupportsWsl}"/>
+                    <ComboBoxItem Content="SSH profile"/>
+                  </ComboBox>
+                </StackPanel>
+                <Button Name="RemoteDiscover" Grid.Column="1" Content="Refresh available names" Click="OnDiscover" VerticalAlignment="Bottom"/>
+              </Grid>
+              <TextBlock Text="{Binding ConnectionHint}" Classes="quiet" TextWrapping="Wrap"/>
+              <StackPanel Spacing="6" IsVisible="{Binding HasChoices}">
+                <TextBlock Text="Available names" FontWeight="SemiBold"/>
+                <ComboBox Name="RemoteChoices" ItemsSource="{Binding Choices}" SelectedItem="{Binding Name}" HorizontalAlignment="Stretch" AutomationProperties.Name="Discovered remote targets"/>
+              </StackPanel>
+              <StackPanel Spacing="6">
+                <TextBlock Text="{Binding TargetLabel}" FontWeight="SemiBold"/>
+                <TextBox Name="RemoteName" Text="{Binding Name}" PlaceholderText="{Binding TargetHint}" MaxLength="200" AutomationProperties.Name="Remote profile or distribution name"/>
+                <TextBlock Classes="quiet" Text="Use a name from the list or enter an existing profile. SSH aliases are read from your OpenSSH configuration." TextWrapping="Wrap"/>
+              </StackPanel>
+              <Border Classes="box" Padding="14">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Node executable" FontWeight="SemiBold"/>
+                  <TextBlock Classes="quiet" Text="Leave this blank to use agentgrid-node already on the remote PATH. To install it for this profile, choose a trusted standalone executable built for the remote Linux or macOS system." TextWrapping="Wrap"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox Name="RemoteBinary" Text="{Binding Binary}" PlaceholderText="Optional absolute path to a native agentgrid-node executable" AutomationProperties.Name="Trusted remote node executable"/>
+                    <Button Name="RemoteBrowse" Grid.Column="1" Content="Browse…" Click="OnBrowse"/>
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <Border Classes="box" Padding="14">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Review before connecting" FontWeight="SemiBold"/>
+                  <TextBlock Text="AgentGrid creates an isolated profile on the target and starts its node through this connection. It saves pairing details and reconnects while the Master is open." TextWrapping="Wrap"/>
+                  <TextBlock Classes="quiet" Text="Removing the computer from Master settings stops its managed connection. Files on the remote computer are retained." TextWrapping="Wrap"/>
+                  <CheckBox Name="RemoteConsent" IsChecked="{Binding Consent}" IsEnabled="{Binding CanApprove}">
+                    <TextBlock Text="I approve creating this remote profile and starting its node, including copying the selected executable if supplied." TextWrapping="Wrap"/>
+                  </CheckBox>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+          <Button Name="RemoteConnect" Grid.Row="1" Content="Create profile and connect" Classes="primary" Click="OnConnect" HorizontalAlignment="Right" IsEnabled="{Binding CanConnect}"/>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Paired remote nodes">
+        <Grid Margin="0,14,0,0" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+          <TextBlock Classes="quiet" Text="No remote nodes are paired yet. Add a distribution or SSH profile to get started." IsVisible="{Binding !HasHosts}" TextWrapping="Wrap"/>
+          <ListBox Name="RemoteHosts" Grid.Row="1" ItemsSource="{Binding Hosts}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Paired remote nodes">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:HostViewModel">
+                <Grid Margin="6,9" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="5">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock Grid.Row="1" Text="{Binding Saved.RemoteName}" Classes="quiet" TextWrapping="Wrap"/>
+                  <TextBlock Grid.Row="2" Text="{Binding Summary}" TextWrapping="Wrap"/>
+                  <SelectableTextBlock Grid.Row="3" Text="{Binding Saved.RemoteProfile, StringFormat='Profile {0:N}'}" Classes="quiet"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <DockPanel Grid.Row="2">
+            <Button Name="RemoteReconnect" DockPanel.Dock="Right" Content="Reconnect selected node" Click="OnReconnect" IsEnabled="{Binding CanReconnect}"/>
+            <TextBlock Text="Manage or remove paired computers in Master settings." Classes="quiet" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
+          </DockPanel>
+        </Grid>
+      </TabItem>
+    </TabControl>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <SelectableTextBlock Name="RemoteStatus" Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="95" VerticalAlignment="Center" AutomationProperties.Name="Remote node connection result"/>
+      <Button Name="RemoteCancel" Grid.Column="1" Content="Cancel" Click="OnCancel" IsVisible="{Binding Busy}"/>
+    </Grid>
+  </Grid>
+</Window>

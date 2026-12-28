@@ -57,6 +57,21 @@ internal sealed partial class SideView : UserControl
         }
     }
 
+    /// <summary>Shows WSL discovery and SSH profile connections.</summary>
+    /// <param name="sender">Sidebar action.</param>
+    /// <param name="args">Click event.</param>
+    internal void OpenRemotes(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        if (DataContext is not MainViewModel main || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var model = new RemoteViewModel(main);
+        new RemoteWindow(model).Show(owner);
+        _ = model.DiscoverAsync();
+    }
+
     /// <summary>Shows explicit assistant permissions and active client access.</summary>
     /// <param name="sender">Sidebar action.</param>
     /// <param name="args">Click event.</param>
