@@ -37,7 +37,31 @@ internal static partial class WorkspaceFiles
         }
         finally
         {
-            folder.Delete(true);
+            await DeleteFormatterFolderAsync(folder).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Allows pending Windows handle closes to finish even when formatting was cancelled.</summary>
+    /// <param name="folder">The temporary formatter directory.</param>
+    /// <returns>The cleanup operation.</returns>
+    internal static async Task DeleteFormatterFolderAsync(DirectoryInfo folder)
+    {
+        const int sharingViolation = unchecked((int)0x80070020);
+        const int retries = 40;
+        const int delayMilliseconds = 50;
+        var attempt = 0;
+        while (true)
+        {
+            try
+            {
+                folder.Delete(recursive: true);
+                return;
+            }
+            catch (IOException error) when (OperatingSystem.IsWindows() && error.HResult == sharingViolation && attempt < retries)
+            {
+                attempt++;
+                await Task.Delay(delayMilliseconds).ConfigureAwait(false);
+            }
         }
     }
 
