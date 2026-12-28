@@ -61,6 +61,13 @@
         <TextBlock Text="Automation" />
       </StackPanel>
     </Button>
+    <Button Name="ShowMcpAccess" DockPanel.Dock="Bottom" Classes="plain" Click="OpenMcpAccess" ToolTip.Tip="Grant and revoke external assistant access for this Master session"
+            AutomationProperties.Name="Assistant MCP access">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <PathIcon Data="M4,7 H9 V3 H15 V7 H20 V17 H15 V21 H9 V17 H4 Z M7,10 V14 H17 V10 Z" Width="15" Height="15" />
+        <TextBlock Text="Assistant access" />
+      </StackPanel>
+    </Button>
     <Button Name="ShowInbox" DockPanel.Dock="Top" HorizontalAlignment="Stretch" Margin="0,8,0,0"
             Content="{Binding Inbox.Label}" Command="{Binding Inbox.Show}" AutomationProperties.Name="Activity inbox" ToolTip.Tip="{Binding Inbox.Summary}" />
     <DockPanel DockPanel.Dock="Top" Margin="4,16,0,6">

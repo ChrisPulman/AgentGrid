@@ -23,6 +23,10 @@ internal sealed record TaskRequest(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public Guid BotId { get; init; }
 
+    /// <summary>Gets the session grant under which a Master launches this external task.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid ExternalClient { get; init; }
+
     /// <summary>Gets the explicitly selected provider command, without its leading slash.</summary>
     public string ProviderCommand { get; init; } = string.Empty;
 

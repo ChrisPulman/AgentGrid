@@ -192,7 +192,7 @@ internal sealed class TaskState
     /// <returns>The task, or <see langword="null"/> when this one was not completed, is followed already or nothing waits.</returns>
     internal TaskState? CreateNext()
     {
-        if (!IsFinished || End.Phase != RunPhase.Completed || IsFollowed || Queue is not [var next, .. var rest])
+        if (!IsFinished || End.Phase != RunPhase.Completed || IsFollowed || Request.ExternalClient != Guid.Empty || Queue is not [var next, .. var rest])
         {
             return null;
         }

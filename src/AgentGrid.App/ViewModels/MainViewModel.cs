@@ -346,6 +346,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        _access?.Dispose();
         StopWorkflows();
         await StopAutomationAsync();
         Inbox.Close();
