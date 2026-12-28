@@ -8,6 +8,7 @@
       <StackPanel IsEnabled="{Binding !IsEnabled}" Spacing="8">
         <TextBlock Text="Browser origin" />
         <TextBox Text="{Binding Origin}" AutomationProperties.Name="Browser origin" />
+        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="If the default port is busy, choose a free local port such as http://127.0.0.1:8789. Private HTTPS tunnels still connect to port 8788." />
         <CheckBox IsChecked="{Binding Consents}" AutomationProperties.Name="I consent to sharing this task and its project diff">
           <TextBlock Text="Share this task and its project diff" TextWrapping="Wrap" Margin="0,0,6,0" />
         </CheckBox>

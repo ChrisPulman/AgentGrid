@@ -34,7 +34,7 @@ internal static class TaskCommand
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(DeadlineMinutes));
             if (args is ["project" or "environment", ..])
             {
-                return await TaskProfiles.RunAsync(args, output).ConfigureAwait(false);
+                return await TaskProfiles.RunAsync(args, output, input: input, cancellationToken: timeout.Token).ConfigureAwait(false);
             }
 
             if (args is ["approval", ..])
@@ -92,7 +92,7 @@ internal static class TaskCommand
             throw new ArgumentException("The owner credential file needs host addresses.");
         }
 
-        if (endpoint.Port is < 1 or > MaximumPort || string.IsNullOrWhiteSpace(endpoint.Fingerprint) || string.IsNullOrWhiteSpace(endpoint.Token))
+        if (endpoint.Port is < 1 or > MaximumPort || endpoint.RelayPort is < 0 or > MaximumPort || string.IsNullOrWhiteSpace(endpoint.Fingerprint) || string.IsNullOrWhiteSpace(endpoint.Token))
         {
             throw new ArgumentException("The owner credential file needs port, fingerprint and token.");
         }
@@ -141,6 +141,7 @@ internal static class TaskCommand
             return args switch
             {
                 ["catalog"] => await TaskCatalog.RunAsync(host, output, token).ConfigureAwait(false),
+                ["browse", ..] => await WorkspaceCatalog.RunAsync(host, args[1..], output, token).ConfigureAwait(false),
                 ["thread", ..] => await TaskThread.RunAsync(host, args[1..], output, token).ConfigureAwait(false),
                 ["worktree", ..] => await TaskWorktree.RunAsync(host, args[1..], output, token).ConfigureAwait(false),
                 ["result", "--id", var value, "--schema", var path] when Guid.TryParse(value, out var id) && id != Guid.Empty =>
@@ -159,7 +160,7 @@ internal static class TaskCommand
     /// <summary>Recognizes commands using their own option grammar.</summary>
     /// <param name="args">Command words.</param>
     /// <returns>Whether an extended handler is needed.</returns>
-    private static bool IsExtended(string[] args) => args is ["catalog" or "thread" or "worktree" or "result" or "follow-up" or "queue", ..];
+    private static bool IsExtended(string[] args) => args is ["catalog" or "browse" or "thread" or "worktree" or "result" or "follow-up" or "queue", ..];
 
     /// <summary>Loads a named or default connection.</summary>
     /// <param name="environment">Connection alias.</param>

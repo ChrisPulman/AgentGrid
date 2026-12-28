@@ -7,6 +7,36 @@ namespace AgentGrid.Node;
 /// <summary>Edits and renders profile snapshots.</summary>
 internal static partial class TaskProfiles
 {
+    /// <summary>Applies a local profile edit.</summary>
+    /// <param name="store">Private credential store.</param>
+    /// <param name="data">Current snapshot.</param>
+    /// <param name="kind">Profile kind.</param>
+    /// <param name="action">Operation.</param>
+    /// <param name="name">Profile name.</param>
+    /// <param name="values">Supplied options.</param>
+    /// <returns>The replacement snapshot.</returns>
+    private static TaskProfilesData Mutate(TaskProfilesStore store, TaskProfilesData data, string kind, string action, string name, Dictionary<string, string> values)
+    {
+        if (action == SetAction)
+        {
+            return Set(data, kind, name, values);
+        }
+
+        if (action is not (SelectAction or RemoveAction or ForgetAction))
+        {
+            return data;
+        }
+
+        var remove = action is RemoveAction or ForgetAction;
+        var next = Change(data, kind, name, remove);
+        if (remove && kind == EnvironmentKind)
+        {
+            store.Forget(Array.Find(data.Environments, item => item.Name == name)!);
+        }
+
+        return next;
+    }
+
     /// <summary>Adds or replaces a named target.</summary>
     /// <param name="data">Current snapshot.</param>
     /// <param name="kind">Target kind.</param>
@@ -21,7 +51,7 @@ internal static partial class TaskProfiles
             return SetEnvironment(data, name, values);
         }
 
-        if (values.ContainsKey("--config"))
+        if (values.ContainsKey("--config") || values.ContainsKey(RelayPortOption))
         {
             throw new ArgumentException("A project does not accept --config.");
         }
@@ -53,6 +83,11 @@ internal static partial class TaskProfiles
     /// <exception cref="ArgumentException">The credential path is missing.</exception>
     private static TaskProfilesData SetEnvironment(TaskProfilesData data, string name, Dictionary<string, string> values)
     {
+        if (Array.Exists(data.Environments, item => item.Name == name && item.Managed))
+        {
+            throw new ArgumentException("Forget the managed environment before replacing it.");
+        }
+
         if (values.Count != PairSize || !values.TryGetValue("--config", out var config) || !Path.IsPathFullyQualified(config) || !File.Exists(config))
         {
             throw new ArgumentException("Environment set requires --name and --config pointing to an existing absolute owner credential file.");
@@ -102,7 +137,7 @@ internal static partial class TaskProfiles
     {
         var projects = kind == Project ? data.Projects : [];
         var environments = kind == EnvironmentKind ? data.Environments : [];
-        if (action != ListAction && action != RemoveAction)
+        if (action != ListAction && action != RemoveAction && action != ForgetAction)
         {
             projects = Array.FindAll(projects, item => item.Name == name);
             environments = Array.FindAll(environments, item => item.Name == name);

@@ -117,6 +117,9 @@ internal sealed class NodeLink(
     /// <summary>Gets the address that worked last, or an empty string.</summary>
     public string Host { get; private set; } = string.Empty;
 
+    /// <summary>Gets a value indicating whether the last connection used the relay.</summary>
+    public bool Relayed { get; private set; }
+
     /// <summary>Gets the node's identity once it is known.</summary>
     public IObservable<NodeIdentity?> Identity => _identity;
 
@@ -496,6 +499,7 @@ internal sealed class NodeLink(
             var isOutdated = link.Acceptance.Protocol < ProtocolLimits.Version;
             _sender = isOutdated ? null : link.Sender;
             Host = link.Host;
+            Relayed = link.Relayed;
             _searchAfter = FirstSearch;
             SetEnding(link.Ending);
             _addresses = link.Acceptance.Node.Addresses;

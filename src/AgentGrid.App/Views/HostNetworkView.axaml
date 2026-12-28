@@ -7,6 +7,17 @@
              x:DataType="vm:HostNetworkViewModel">
   <StackPanel Spacing="12">
     <TextBlock Text="{Binding Route}" TextWrapping="Wrap" FontWeight="SemiBold" />
+    <SelectableTextBlock Classes="quiet" Text="{Binding DeviceId, StringFormat='Device ID · {0}'}" />
+    <Border Classes="box" Padding="12" IsVisible="{Binding AllowsRelay}">
+      <StackPanel Spacing="6">
+        <TextBlock Text="Fallback relay" FontWeight="SemiBold" />
+        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Enter the local port of an authenticated SSH tunnel to this node. AgentGrid tries direct routes first and verifies the node certificate on every connection. Use 0 to disable." />
+        <WrapPanel ItemSpacing="8" LineSpacing="6">
+          <NumericUpDown Value="{Binding RelayPort}" Minimum="0" Maximum="65535" FormatString="0" Width="134" AutomationProperties.Name="Relay loopback port" />
+          <Button Content="Save and reconnect" Command="{Binding ApplyRelay}" IsEnabled="{Binding IsReady}" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
     <TextBlock Classes="quiet" TextWrapping="Wrap" Text="With Tailscale the two computers reach each other from everywhere, also over the internet. AgentGrid installs it on both, opens the sign-in page for each and then switches. Do this while they are connected, and use the same Tailscale account twice." />
     <Grid ColumnDefinitions="*,*" ColumnSpacing="20">
       <StackPanel Spacing="6">

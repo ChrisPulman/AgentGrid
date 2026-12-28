@@ -27,9 +27,30 @@ internal static class HostFinder
     /// <exception cref="IOException">The host cannot be reached.</exception>
     internal static async Task<SecureChannel> FindAsync(NodeEndpoint endpoint, CancellationToken cancellationToken)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(endpoint.RelayPort);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(endpoint.RelayPort, IPEndPoint.MaxPort);
+        try
+        {
+            return await DirectAsync(endpoint, cancellationToken).ConfigureAwait(false);
+        }
+        catch (IOException) when (endpoint.RelayPort != 0 && !endpoint.Forwarded && !cancellationToken.IsCancellationRequested)
+        {
+            var fallback = endpoint with { Port = endpoint.RelayPort };
+            var channel = await OpenAsync(TimeSpan.Zero, endpoint.Hosts[0], IPAddress.Loopback, fallback, cancellationToken).ConfigureAwait(false);
+            channel.Relayed = true;
+            return channel;
+        }
+    }
+
+    /// <summary>Tries known addresses before connecting through a relay.</summary>
+    /// <param name="endpoint">Paired node.</param>
+    /// <param name="cancellationToken">Stops discovery.</param>
+    /// <returns>Certificate-verified connection.</returns>
+    private static async Task<SecureChannel> DirectAsync(NodeEndpoint endpoint, CancellationToken cancellationToken)
+    {
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         List<Task<SecureChannel>> attempts = [];
-        foreach (var host in endpoint.Hosts)
+        foreach (var host in endpoint.KeepOrder ? endpoint.Hosts : DeviceRoutes.Order(endpoint.Hosts))
         {
             var delay = HeadStart * attempts.Count;
             if (IPAddress.TryParse(host, out var address))

@@ -19,6 +19,9 @@ internal sealed class SecureChannel(TcpClient client, SslStream stream, string h
     /// <summary>Gets the name or number of the host that led to it.</summary>
     public string Host => host;
 
+    /// <summary>Gets or sets a value indicating whether direct addresses failed and the configured relay was used.</summary>
+    internal bool Relayed { get; set; }
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {

@@ -44,6 +44,9 @@ internal static class NodeCommands
                                     Task memory status, search, write or clear. Clear requires explicit confirmation.
           mcp                       Serve a session granted by the Master over standard input and output.
           task project|environment list|show|set|select|remove ...
+          task environment pair --name NAME [--relay-port PORT]   Read the full one-use ticket from stdin.
+          task environment forget --name NAME   Remove this local pairing. Revoke access separately on the node.
+          task [--environment NAME] browse [--directory PATH]   List project folders on the paired node.
           task [--environment NAME] submit --id UUID --project NAME [--model MODEL] [--thread true]
           task thread list|show [--id UUID]
           task queue|follow-up --id UUID --order UUID   Read the next prompt from stdin.
@@ -92,7 +95,8 @@ internal static class NodeCommands
           firewall close            Remove the rules of AgentGrid from Windows Firewall.
           pair [address]            Create a one-time code that lets a master use this node.
           masters                   List the masters that may use this node.
-          revoke <name>             Remove a master.
+          revoke <name>             Remove one uniquely named Master.
+          revoke --device ID        Revoke the device ID printed by masters.
           listen <address> [port]   Choose where masters can connect: 127.0.0.1 for this computer only, or 0.0.0.0.
           policy set <json-file>    Import owner project tool, path and network rules.
           policy preview <project-id> <tool|path|network> <target>
@@ -137,8 +141,8 @@ internal static class NodeCommands
             "update" => UpdateCommand.InstallAsync(output),
             "status" => StatusCommand.RunAsync(output),
             "pair" => PairAsync(value, output),
-            "masters" => ListMastersAsync(output),
-            "revoke" => RevokeAsync(value, output),
+            "masters" => DeviceCommand.ListAsync(AgentGridPaths.Node, output),
+            "revoke" => DeviceCommand.RevokeAsync(AgentGridPaths.Node, args[1..], output),
             "listen" => ListenAsync(value, detail, output),
             "allow" => AllowAsync(value, output),
             _ => RunInternalAsync(command, value, output),
@@ -226,34 +230,6 @@ internal static class NodeCommands
 
         await FirewallCommand.ShowAsync(settings, output).ConfigureAwait(false);
         return 0;
-    }
-
-    /// <summary>Lists the trusted masters.</summary>
-    /// <param name="output">Receives messages.</param>
-    /// <returns>Zero on success.</returns>
-    private static async Task<int> ListMastersAsync(TextWriter output)
-    {
-        foreach (var master in new NodeStore(AgentGridPaths.Node).LoadMasters())
-        {
-            await output.WriteLineAsync($"{master.Name}, paired {master.PairedAt.ToString("u", CultureInfo.InvariantCulture)}").ConfigureAwait(false);
-        }
-
-        return 0;
-    }
-
-    /// <summary>Removes a master.</summary>
-    /// <param name="name">The master's name.</param>
-    /// <param name="output">Receives messages.</param>
-    /// <returns>Zero when a master was removed.</returns>
-    private static async Task<int> RevokeAsync(string name, TextWriter output)
-    {
-        var store = new NodeStore(AgentGridPaths.Node);
-        var masters = store.LoadMasters();
-        var kept = Array.FindAll(masters, master => !string.Equals(master.Name, name, StringComparison.OrdinalIgnoreCase));
-        store.SaveMasters(kept);
-        var removed = masters.Length - kept.Length;
-        await output.WriteLineAsync($"Removed {removed}.").ConfigureAwait(false);
-        return removed > 0 ? 0 : 1;
     }
 
     /// <summary>Changes where the node listens.</summary>

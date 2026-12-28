@@ -20,7 +20,7 @@ internal sealed class BrowserSharingViewModel(
     Func<ThreadViewModel, string> revision,
     Func<ThreadViewModel, Dictionary<string, string>, Task<bool>> act) : ViewModel, IAsyncDisposable
 {
-    /// <summary>The fixed IPv4 loopback port.</summary>
+    /// <summary>The default IPv4 loopback port and local target for private HTTPS tunnels.</summary>
     internal const int Port = 8788;
 
     /// <summary>The explicitly enabled listener.</summary>
@@ -82,7 +82,8 @@ internal sealed class BrowserSharingViewModel(
             _thread = thread;
             _taskId = thread.TaskId;
             (_steering, _stopping, _answering) = (AllowsSteering, AllowsStopping, AllowsAnswering);
-            _companion = new(Port, Origin, ReadAsync, ActAsync);
+            var port = Uri.TryCreate(Origin, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttp ? uri.Port : Port;
+            _companion = new(port, Origin, ReadAsync, ActAsync);
             Secret = _companion.Grant.Secret;
             IsEnabled = true;
             Status = $"Sharing {thread.Title} for 30 minutes. Open {Origin} and enter the secret. Revoke before changing scope.";

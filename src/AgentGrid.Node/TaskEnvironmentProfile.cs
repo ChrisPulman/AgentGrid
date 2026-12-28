@@ -7,4 +7,11 @@ namespace AgentGrid.Node;
 /// <summary>Names an existing owner credential file.</summary>
 /// <param name="Name">Local identity.</param>
 /// <param name="Config">Absolute local file path.</param>
-internal sealed record TaskEnvironmentProfile(string Name, string Config);
+internal sealed record TaskEnvironmentProfile(string Name, string Config)
+{
+    /// <summary>Gets a value indicating whether the CLI owns this credential file.</summary>
+    public bool Managed { get; init; }
+
+    /// <summary>Gets the stable non-secret identity of the independently paired CLI device.</summary>
+    public string DeviceId { get; init; } = string.Empty;
+}

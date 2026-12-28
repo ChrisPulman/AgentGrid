@@ -38,6 +38,9 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     /// <summary>The peers that are connected.</summary>
     private readonly ConcurrentDictionary<CancellationTokenSource, PeerAccess> _peers = [];
 
+    /// <summary>The paired device sessions shared with local owner programs.</summary>
+    private readonly DevicePresenceWriter _presence = new(authority.Folder);
+
     /// <summary>The number of callers from other machines that have not presented credentials.</summary>
     private readonly StrongBox<int> _strangers = new();
 
@@ -61,7 +64,11 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Dispose() => _listener.Dispose();
+    public void Dispose()
+    {
+        _presence.Dispose();
+        _listener.Dispose();
+    }
 
     /// <summary>Starts listening. While this machine does not have the chosen address, only its own programs reach the node.</summary>
     internal void Start()
@@ -168,12 +175,22 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     {
         foreach (var (ending, access) in _peers)
         {
-            if (!authority.IsStillAllowed(access) && _peers.TryRemove(ending, out _))
+            if (authority.IsStillAllowed(access) || !_peers.TryRemove(ending, out _))
             {
-                _ = ending.CancelAsync();
+                continue;
             }
+
+            _presence.Remove(ending);
+            _ = ending.CancelAsync();
         }
+
+        _presence.Refresh();
     }
+
+    /// <summary>Checks whether a greeting belongs to a Master rather than a provider or grid peer.</summary>
+    /// <param name="access">The authenticated authority.</param>
+    /// <returns>Whether the session may use device-only greetings.</returns>
+    private static bool IsDevice(PeerAccess access) => access.Role == PeerRole.Master && !access.IsProviderLink;
 
     /// <summary>Checks whether a caller is a program on this machine.</summary>
     /// <param name="socket">The connection.</param>
@@ -234,28 +251,46 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
                 using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 if (await GreetAsync(stream, IsFromHere(client.Client) ? _neighbors : _strangers, ending).ConfigureAwait(false) is { } peer)
                 {
-                    if (peer.Preview)
-                    {
-                        _peers[ending] = peer.Access;
-                        try
-                        {
-                            await Previews.PreviewSession.RunAsync(authority.Folder, peer.Access.Hash, Port, stream, ending).ConfigureAwait(false);
-                        }
-                        finally
-                        {
-                            _ = _peers.TryRemove(ending, out _);
-                        }
-                    }
-                    else
-                    {
-                        await ServePeerAsync(peer.Access, peer.LinkId, stream, ending).ConfigureAwait(false);
-                    }
+                    await ServeAuthenticatedAsync(peer, client.Client, stream, ending).ConfigureAwait(false);
                 }
             }
         }
         catch (Exception exception) when (exception is IOException or SocketException or AuthenticationException or InvalidDataException or OperationCanceledException or ObjectDisposedException)
         {
             System.Diagnostics.Debug.WriteLine(exception.Message);
+        }
+    }
+
+    /// <summary>Tracks authenticated sessions until their streams close, including preview-only connections.</summary>
+    /// <param name="peer">The authenticated greeting.</param>
+    /// <param name="socket">The TCP path.</param>
+    /// <param name="stream">The TLS stream.</param>
+    /// <param name="ending">The session lifetime.</param>
+    /// <returns>The session task.</returns>
+    private async Task ServeAuthenticatedAsync((PeerAccess Access, Guid LinkId, bool Preview, bool Relay) peer, Socket socket, SslStream stream, CancellationTokenSource ending)
+    {
+        _peers[ending] = peer.Access;
+        _presence.Add(ending, peer.Access, socket, peer.Relay);
+        try
+        {
+            if (!authority.IsStillAllowed(peer.Access))
+            {
+                return;
+            }
+
+            if (peer.Preview)
+            {
+                await Previews.PreviewSession.RunAsync(authority.Folder, peer.Access.Hash, Port, stream, ending).ConfigureAwait(false);
+            }
+            else
+            {
+                await ServePeerAsync(peer.Access, peer.LinkId, stream, ending).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _presence.Remove(ending);
+            _ = _peers.TryRemove(ending, out _);
         }
     }
 
@@ -270,7 +305,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     /// <param name="strangers">The number of callers like this one.</param>
     /// <param name="ending">Ends the connection.</param>
     /// <returns>Who it is, or <see langword="null"/> when it was refused.</returns>
-    private async Task<(PeerAccess Access, Guid LinkId, bool Preview)?> GreetAsync(SslStream stream, StrongBox<int> strangers, CancellationTokenSource ending)
+    private async Task<(PeerAccess Access, Guid LinkId, bool Preview, bool Relay)?> GreetAsync(SslStream stream, StrongBox<int> strangers, CancellationTokenSource ending)
     {
         try
         {
@@ -293,7 +328,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     /// <param name="stream">The encrypted stream.</param>
     /// <param name="cancellationToken">Stops the exchange.</param>
     /// <returns>Who it is, or <see langword="null"/> when it was refused.</returns>
-    private async Task<(PeerAccess Access, Guid LinkId, bool Preview)?> IdentifyAsync(SslStream stream, CancellationToken cancellationToken)
+    private async Task<(PeerAccess Access, Guid LinkId, bool Preview, bool Relay)?> IdentifyAsync(SslStream stream, CancellationToken cancellationToken)
     {
         var (kind, payload) = await Handshake.ReadAsync(stream, cancellationToken).ConfigureAwait(false);
         if (kind == MessageKind.Who)
@@ -304,19 +339,21 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         }
 
         var preview = kind == MessageKind.PreviewHello;
-        if (!preview && kind != MessageKind.Hello)
+        var relay = kind == MessageKind.RelayHello;
+        if (kind is not (MessageKind.PreviewHello or MessageKind.RelayHello or MessageKind.Hello))
         {
             return null;
         }
 
         var greeting = WireCodec.ReadGreeting(payload);
-        if (preview && greeting.IsPairing)
+        var restricted = kind != MessageKind.Hello;
+        if (restricted && greeting.IsPairing)
         {
             return null;
         }
 
         var problem = authority.Check(greeting, out var grant, out var access);
-        if (preview && (access.Role != PeerRole.Master || access.IsProviderLink))
+        if (restricted && !IsDevice(access))
         {
             return null;
         }
@@ -332,7 +369,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         var identity = node.Identity with { Addresses = node.Addresses.Value };
         var acceptance = new Acceptance(identity, grant.Token, ProtocolLimits.Version) { Proof = grant.Proof };
         await Handshake.SendAsync(stream, MessageKind.Welcome, acceptance, WireCodec.WriteAcceptance, cancellationToken).ConfigureAwait(false);
-        return (access, greeting.LinkId, preview);
+        return (access, greeting.LinkId, preview, relay);
     }
 
     /// <summary>Reads and writes until either side ends, or the peer is silent for too long.</summary>
@@ -345,7 +382,6 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     {
         using var reader = new FrameReader(stream) { Watch = ending };
         using var sender = new FrameSender(stream);
-        _peers[ending] = access;
         try
         {
             ending.CancelAfter(ProtocolLimits.SilenceLimit);

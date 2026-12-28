@@ -138,21 +138,36 @@
       </StackPanel>
     </StackPanel>
 
-    <StackPanel DataContext="{Binding Masters}" Spacing="8" Margin="0,18,0,0">
-      <TextBlock Classes="title" Text="Masters that may use this computer" />
+    <StackPanel x:Name="TrustedDevices" DataContext="{Binding Masters}" Spacing="8" Margin="0,18,0,0">
+      <TextBlock Classes="title" Text="Trusted devices" />
+      <Border Classes="notice" Padding="14,10">
+        <TextBlock TextWrapping="Wrap" Text="Each trusted device has full Master privileges within this computer’s limits. Revoke a device to stop its Master access. Manage temporary browser sharing separately." />
+      </Border>
+      <DockPanel>
+        <Button Name="RefreshDevices" DockPanel.Dock="Right" Content="Refresh devices" Command="{Binding Refresh}" AutomationProperties.Name="Refresh trusted devices" />
+        <TextBlock Classes="section" Text="Devices with access" VerticalAlignment="Center" />
+      </DockPanel>
+      <TextBlock Classes="quiet" Text="No other devices are trusted yet." IsVisible="{Binding IsEmpty}" />
       <ItemsControl ItemsSource="{Binding Items}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:TrustedMasterViewModel">
-            <DockPanel Margin="0,0,0,6">
-              <Button DockPanel.Dock="Right" Content="Revoke" Command="{Binding Revoke}" />
-              <StackPanel>
-                <TextBlock Text="{Binding Name}" />
-                <TextBlock Classes="quiet" Text="{Binding Detail}" />
-              </StackPanel>
-            </DockPanel>
+            <Border Classes="box" Padding="12,10" Margin="0,0,0,6">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Revoke" Command="{Binding Revoke}" AutomationProperties.Name="{Binding DeviceId, StringFormat='Revoke {0}'}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                <StackPanel Spacing="3">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+                  <TextBlock Classes="quiet" Text="{Binding Detail}" />
+                  <TextBlock Classes="quiet" Text="{Binding DeviceId}" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Refresh to update connection status and transport." />
+      <TextBlock Classes="section" Text="Pair another device" Margin="0,8,0,0" />
+      <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Send the pairing code privately to the person using the other device. It can be used once and expires after 10 minutes." />
       <DockPanel>
         <Button DockPanel.Dock="Left" Content="Create pairing code" Command="{Binding CreateCodeAsync}" />
         <TextBox Text="{Binding Code, Mode=OneWay}" IsReadOnly="True" Margin="8,0,0,0" PlaceholderText="Paste the code into Settings, Computers on the other computer" AutomationProperties.Name="Pairing code of this computer" />
