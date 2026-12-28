@@ -1,0 +1,119 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:AgentGrid.App.Views" xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:c="clr-namespace:AgentGrid.Core.Contracts;assembly=AgentGrid.Core"
+        x:Class="AgentGrid.App.Views.BotWindow" x:ClassModifier="internal"
+        x:DataType="vm:BotManager" Title="Manage bots" Width="970" Height="750"
+        MinWidth="790" MinHeight="590" WindowStartupLocation="CenterOwner">
+  <Panel>
+    <Grid Margin="24" RowDefinitions="Auto,*,Auto" RowSpacing="12" IsEnabled="{Binding !Confirm.IsOpen}">
+      <DockPanel>
+        <Button Classes="plain" Content="Refresh" Click="OnAction" Tag="Refresh" DockPanel.Dock="Right" IsEnabled="{Binding !Busy}" />
+        <ComboBox Name="Computer" SelectionChanged="OnComputer" DockPanel.Dock="Right" Width="280" Margin="12,0" IsEnabled="{Binding !Busy}">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:HostViewModel"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBlock Text="Bots" Classes="title" VerticalAlignment="Center" />
+      </DockPanel>
+      <TabControl Name="Pages" SelectedIndex="{Binding Page}" Grid.Row="1">
+        <TabItem Header="Bots and runs">
+          <Grid ColumnDefinitions="240,*" RowDefinitions="*,Auto" Margin="0,14,0,0" ColumnSpacing="18" RowSpacing="16">
+            <Border Classes="box" Padding="6">
+              <Panel>
+                <TextBlock Text="No bots yet. Choose New bot to approve a task on this computer." Classes="quiet" TextWrapping="Wrap" Margin="10" IsVisible="{Binding !Cards.Length}" />
+                <ListBox ItemsSource="{Binding Cards}" SelectedItem="{Binding Selected}" Background="Transparent">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="c:BotCard">
+                      <StackPanel Margin="4">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="Retired" Classes="quiet" IsVisible="{Binding Revoked}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Panel>
+            </Border>
+            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <StackPanel Spacing="10">
+                <TextBlock Text="{Binding Selected.Name}" Classes="title" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Access}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ScheduleText}" Classes="quiet" IsVisible="{Binding Owned}" />
+                <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding !Busy}">
+                  <Button Content="Run now" Tag="Run" Classes="primary" Click="OnAction" IsEnabled="{Binding CanRun}" />
+                  <Button Content="Take over" Tag="TakeOver" Click="OnAction" IsVisible="{Binding CanStop}" />
+                  <Button Content="Revoke" Tag="Revoke" Click="OnAction" IsVisible="{Binding CanStop}" />
+                </StackPanel>
+                <StackPanel Spacing="10" IsVisible="{Binding Owned}">
+                  <Expander Header="{Binding Selected.Definition.Project.Name, StringFormat='Approved task · {0}'}" HorizontalAlignment="Stretch">
+                    <StackPanel Spacing="8">
+                      <SelectableTextBlock Text="{Binding Selected.Definition.Project.Folders[0].Path}" Classes="quiet" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Selected.Definition.Persona}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Selected.Definition.Prompt}" TextWrapping="Wrap" />
+                      <ItemsControl ItemsSource="{Binding Selected.Definition.Callers}" />
+                    </StackPanel>
+                  </Expander>
+                  <TextBlock Text="Run history" FontWeight="SemiBold" />
+                  <TextBlock Text="No runs yet" Classes="quiet" IsVisible="{Binding !Selected.Runs.Length}" />
+                  <ItemsControl ItemsSource="{Binding Selected.Runs}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="c:BotRun">
+                        <Border Classes="box" Padding="14" Margin="0,0,0,8">
+                          <StackPanel Spacing="6">
+                            <DockPanel>
+                              <Button DockPanel.Dock="Right" Content="Open checkout" Click="OnAction" Tag="Open" IsEnabled="{Binding !Active}" />
+                              <TextBlock Text="{Binding Status}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding Started, StringFormat='{}{0:u}'}" />
+                            <SelectableTextBlock Text="{Binding Caller}" TextWrapping="Wrap" Classes="quiet" />
+                            <SelectableTextBlock Text="{Binding Workspace}" TextWrapping="Wrap" Classes="quiet" />
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Spacing="4">
+              <TextBlock Text="Your caller ID on this computer" Classes="quiet" />
+              <SelectableTextBlock Text="{Binding Caller}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Grid>
+        </TabItem>
+        <TabItem Header="New bot">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="7" Margin="0,14,14,0" IsEnabled="{Binding !Busy}">
+              <TextBlock Text="Each run starts from committed HEAD in a separate Git worktree. Scheduled work can use credits while the Master is closed." Classes="quiet" TextWrapping="Wrap" />
+              <Expander Header="Import a JSON definition" HorizontalAlignment="Stretch">
+                <StackPanel Spacing="8">
+                  <TextBox Text="{Binding Json}" AcceptsReturn="True" MaxHeight="100" TextWrapping="Wrap" PlaceholderText="Paste JSON to preview the name, persona and task only" />
+                  <Button Content="Preview and reset permissions" Tag="Preview" Click="OnAction" />
+                </StackPanel>
+              </Expander>
+              <TextBlock FontWeight="SemiBold" Text="Name" />
+              <TextBox Text="{Binding Name}" PlaceholderText="Bot name" MaxLength="80" />
+              <TextBlock FontWeight="SemiBold" Text="Persona" />
+              <TextBox Text="{Binding Persona}" PlaceholderText="Persona and operating instructions" AcceptsReturn="True" MinHeight="68" MaxHeight="130" TextWrapping="Wrap" MaxLength="8000" />
+              <TextBlock FontWeight="SemiBold" Text="Fixed task" />
+              <TextBox Text="{Binding Prompt}" PlaceholderText="Fixed task to perform on each run" AcceptsReturn="True" MinHeight="64" MaxHeight="150" TextWrapping="Wrap" MaxLength="8000" />
+              <Grid ColumnDefinitions="*,*,160" ColumnSpacing="10">
+                <ComboBox ItemsSource="{Binding Projects}" SelectedItem="{Binding Project}" PlaceholderText="Git project" HorizontalAlignment="Stretch" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Agents}" SelectedItem="{Binding Agent}" PlaceholderText="Local agent" HorizontalAlignment="Stretch" />
+                <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:BotManager.Abilities}" SelectedItem="{Binding Ability}" HorizontalAlignment="Stretch" />
+              </Grid>
+              <CheckBox Content="Enable ReactiveMemory separately for each run" IsChecked="{Binding Memory}" />
+              <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+                <ComboBox ItemsSource="{x:Static vm:BotManager.Timers}" SelectedIndex="{Binding Repeat}" HorizontalAlignment="Stretch" />
+                <TextBox Grid.Column="1" Text="{Binding Start}" PlaceholderText="First run in UTC (yyyy-MM-dd HH:mm)" IsEnabled="{Binding Repeat}" />
+              </Grid>
+              <TextBlock Text="Additional callers · May start this task only" />
+              <TextBox PlaceholderText="Owner only by default. Paste one caller ID per line." Text="{Binding Grants}" AcceptsReturn="True" MaxHeight="100" TextWrapping="Wrap" />
+              <Button Content="Review bot" Tag="Review" Click="OnAction" Classes="primary" HorizontalAlignment="Right" />
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
+      <TextBlock Grid.Row="2" Text="{Binding Status}" TextWrapping="Wrap" />
+    </Grid>
+    <v:ConfirmView DataContext="{Binding Confirm}" IsVisible="{Binding IsOpen}" />
+  </Panel>
+</Window>
