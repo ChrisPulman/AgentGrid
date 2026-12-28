@@ -148,6 +148,9 @@ internal sealed class AndroidDriver : IDeviceDriver
         /// <summary>The adb remote shell verb.</summary>
         private const string Shell = "shell";
 
+        /// <summary>Android input service.</summary>
+        private const string Input = "input";
+
         /// <summary>The window-manager rotation command.</summary>
         private const string UserRotation = "user-rotation";
 
@@ -177,6 +180,19 @@ internal sealed class AndroidDriver : IDeviceDriver
                 return await RunAsync(["exec-out", "screencap", "-p"], token).ConfigureAwait(false);
             }
 
+            var key = command switch
+            {
+                "back" => "KEYCODE_BACK",
+                "home" => "KEYCODE_HOME",
+                "recents" => "KEYCODE_APP_SWITCH",
+                _ => null,
+            };
+            if (key is not null)
+            {
+                _ = await RunAsync([Shell, Input, "keyevent", key], token).ConfigureAwait(false);
+                return [];
+            }
+
             if (command is "portrait" or "landscape")
             {
                 if (_priorRotation is null)
@@ -190,7 +206,13 @@ internal sealed class AndroidDriver : IDeviceDriver
             }
 
             var parts = command.Split(' ');
-            _ = await RunAsync([Shell, "input", .. parts], token).ConfigureAwait(false);
+            if (parts[0] == "hold")
+            {
+                _ = await RunAsync([Shell, Input, "swipe", parts[1], parts[2], parts[1], parts[2], "650"], token).ConfigureAwait(false);
+                return [];
+            }
+
+            _ = await RunAsync([Shell, Input, .. parts], token).ConfigureAwait(false);
             return [];
         }
 

@@ -14,6 +14,16 @@ Choose a host, select **Discover devices**, choose the target, then **Connect**.
 
 The Master polls PNG screenshots with one outstanding capture at a time. Click the picture to tap, drag to swipe, or choose **Portrait** or **Landscape**. The view scales input to device pixels and ignores the margins. **Attach screenshot to draft** stages the displayed frame without sending it. Inspect it for sensitive information. **Disconnect** stops access and clears the live view.
 
+## Work with the live screen
+
+Connecting hides setup and fits the entire frame without stretching or cropping it. The toolbar moves between the left and top edges as the window or device rotates. **F11** toggles full screen. **Escape** restores the previous window. Open **Connection and agent access** to see the selected target or change sharing. A pending approval remains visible when the settings panel is closed.
+
+On Android, press and hold in place for half a second to send a long press. Use **Android back**, **Android home** and **Recent apps** to navigate without a hardware keyboard. Use the device’s on-screen keyboard for text. The image refreshes periodically and is intended for interaction checks, not frame-rate measurements. Use matching updated Master and node builds for Android navigation.
+
+## Local emulator awareness
+
+When a provider starts on the Master’s own node, AgentGrid checks the local ADB server on loopback port 5037 for authorized emulator transports. The provider receives the count and the current host consent state. The check skips cloud jobs, remote nodes, and runs without a verified local Master identity. It omits physical devices, serial numbers and credentials. A running emulator can still be booting or in use. Discovery grants no control.
+
 ## Give an agent temporary access
 
 Choose an online worker node and grant access for ten minutes. Copy the key and set `AGENTGRID_TEST_DEVICE` privately in the intended process on the worker node. Clear the clipboard. Keep the key out of prompts and shared logs. Any process running as the same user with that key can request an action.
@@ -25,6 +35,10 @@ agentgrid-node test-devices tap 160 300
 agentgrid-node test-devices swipe 200 400 200 100
 agentgrid-node test-devices portrait
 agentgrid-node test-devices landscape
+agentgrid-node test-devices back
+agentgrid-node test-devices home
+agentgrid-node test-devices recents
+agentgrid-node test-devices hold 160 300
 ```
 
 Status reports connectivity only. The Master pauses the displayed frame for each approval. Approving a frame shares exactly that image as base64 PNG. Large images can exceed the agent pipe limit. Approval of an input applies it to the live device, which might have changed while the picture was paused. Deny unexpected requests. **Stop agent access** cancels outstanding approvals without releasing your own connection. An action already delivered to the device cannot be undone.

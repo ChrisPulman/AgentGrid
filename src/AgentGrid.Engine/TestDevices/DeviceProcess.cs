@@ -4,6 +4,9 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 
 namespace AgentGrid.Engine.TestDevices;
 
@@ -13,13 +16,51 @@ internal static class DeviceProcess
     /// <summary>Maximum image or inventory size.</summary>
     private const int MaximumBytes = 12 * 1024 * 1024;
 
+    /// <summary>The standard loopback adb server port.</summary>
+    private const int AdbPort = 5037;
+
     /// <summary>Bounds the lifetime and output of one device tool.</summary>
     /// <param name="executable">Platform tool.</param>
     /// <param name="arguments">Individual arguments.</param>
     /// <param name="token">Connection lifetime.</param>
     /// <returns>Binary standard output.</returns>
     /// <exception cref="IOException">The tool failed or was unavailable.</exception>
-    internal static async Task<byte[]> RunAsync(string executable, string[] arguments, CancellationToken token)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Task<byte[]> RunAsync(string executable, string[] arguments, CancellationToken token) => RunCoreAsync(executable, arguments, false, token);
+
+    /// <summary>Queries only this host's adb server, independent of remote-server environment settings.</summary>
+    /// <param name="arguments">adb operation arguments.</param>
+    /// <param name="token">Discovery lifetime.</param>
+    /// <returns>The local adb reply.</returns>
+    /// <exception cref="IOException">The local adb server or platform tool is unavailable.</exception>
+    internal static async Task<byte[]> RunLocalAdbAsync(string[] arguments, CancellationToken token)
+    {
+        // A running emulator already has a server; discovery must not start a daemon on idle hosts.
+        var executable = Resolve("adb");
+        const int connectMilliseconds = 200;
+        using var probe = CancellationTokenSource.CreateLinkedTokenSource(token);
+        probe.CancelAfter(TimeSpan.FromMilliseconds(connectMilliseconds));
+        using var connection = new TcpClient(AddressFamily.InterNetwork);
+        try
+        {
+            await connection.ConnectAsync(IPAddress.Loopback, AdbPort, probe.Token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is SocketException or OperationCanceledException && !token.IsCancellationRequested)
+        {
+            throw new IOException("No local adb server is available.", error);
+        }
+
+        return await RunCoreAsync(executable, ["-H", "127.0.0.1", "-P", "5037", .. arguments], true, token).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs one bounded platform operation with an optional local-only adb environment.</summary>
+    /// <param name="executable">Platform tool.</param>
+    /// <param name="arguments">Individual arguments.</param>
+    /// <param name="localAdb">Whether remote adb environment overrides must be removed.</param>
+    /// <param name="token">Operation lifetime.</param>
+    /// <returns>Binary standard output.</returns>
+    /// <exception cref="IOException">The tool failed or was unavailable.</exception>
+    private static async Task<byte[]> RunCoreAsync(string executable, string[] arguments, bool localAdb, CancellationToken token)
     {
         const int seconds = 15;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -33,6 +74,13 @@ internal static class DeviceProcess
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        if (localAdb)
+        {
+            _ = start.Environment.Remove("ADB_SERVER_SOCKET");
+            _ = start.Environment.Remove("ANDROID_ADB_SERVER_ADDRESS");
+            _ = start.Environment.Remove("ANDROID_ADB_SERVER_PORT");
+        }
+
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);

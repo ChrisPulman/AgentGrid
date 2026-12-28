@@ -28,6 +28,10 @@ internal sealed class TestDevicesCommandTests
     [Arguments("tap 0 42", "device.tap 0 42")]
     [Arguments("swipe 0 1 2 3", "device.swipe 0 1 2 3")]
     [Arguments("frame", "device.frame")]
+    [Arguments("back", "device.back")]
+    [Arguments("home", "device.home")]
+    [Arguments("recents", "device.recents")]
+    [Arguments("hold 30 75", "device.hold 30 75")]
     [Arguments("portrait", "device.portrait")]
     [Arguments("landscape", "device.landscape")]
     internal async Task ValidCommandsReachTestDevice(string command, string expected)
