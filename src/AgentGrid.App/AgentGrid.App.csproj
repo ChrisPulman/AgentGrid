@@ -10,6 +10,7 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Desktop/WindowsDesktopHelper.ps1" LogicalName="AgentGrid.Desktop.WindowsDesktopHelper.ps1" />
     <AvaloniaResource Include="Assets/AgentGrid.ico" />
     <AvaloniaResource Include="Assets/AgentGrid.Light.ico" />
     <AvaloniaResource Include="Assets/AgentGrid.Dark.ico" />

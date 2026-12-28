@@ -29,19 +29,24 @@ internal sealed partial class MainViewModel
 
     /// <summary>Creates the profile-scoped owner browser for this desktop.</summary>
     /// <returns>The new browser controller.</returns>
-    internal WorkspaceBrowserViewModel CreateWorkspaceBrowser()
+    internal WorkspaceBrowserViewModel CreateWorkspaceBrowser() =>
+        new(_store.Folder) { ControlNodes = OnlineNodes() };
+
+    /// <summary>Snapshots the online endpoints for explicit grants.</summary>
+    /// <returns>Display names and pinned connections.</returns>
+    internal Dictionary<string, NodeEndpoint> OnlineNodes()
     {
         const int prefix = 8;
-        var model = new WorkspaceBrowserViewModel(_store.Folder);
+        var nodes = new Dictionary<string, NodeEndpoint>();
         foreach (var host in Hosts)
         {
             if (host.IsOnline)
             {
-                model.ControlNodes.Add($"{host.Name} · {host.Saved.Id.ToString("N")[..prefix]}", host.Saved.ToEndpoint());
+                nodes.Add($"{host.Name} · {host.Saved.Id.ToString("N")[..prefix]}", host.Saved.ToEndpoint());
             }
         }
 
-        return model;
+        return nodes;
     }
 
     /// <summary>Validates every required answer before changing any desktop state.</summary>

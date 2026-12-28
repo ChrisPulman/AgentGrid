@@ -45,6 +45,7 @@ internal static class NodeCommands
           mcp                       Serve a session granted by the Master over standard input and output.
           browser status|inspect|navigate <url>|click <x> <y>|type|screenshot
                                     Control this session's browser. Type reads stdin; screenshot writes base64 JPEG.
+          desktop status|invoke <id> Control this session's granted desktop.
           task project|environment list|show|set|select|remove ...
           task environment pair --name NAME [--relay-port PORT]   Read the full one-use ticket from stdin.
           task environment forget --name NAME   Remove this local pairing. Revoke access separately on the node.
@@ -121,6 +122,7 @@ internal static class NodeCommands
         {
             "mcp" => McpCommand.RunAsync(args, Console.In, output),
             "browser" => BrowserCommand.RunConsoleAsync(args[1..], output),
+            "desktop" => DesktopCommand.RunConsoleAsync(args[1..], output),
             "remote" => RemoteCommand.RunAsync(args[1..], Console.In, output),
             "task" => TaskCommand.RunAsync(args[1..], Console.In, output),
             "terminal" => TerminalCommand.RunAsync(args[1..], Console.In, output),

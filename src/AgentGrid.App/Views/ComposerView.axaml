@@ -96,6 +96,7 @@
           </StackPanel>
           <WrapPanel DockPanel.Dock="Left" ItemSpacing="2" LineSpacing="4" Margin="0,0,10,0">
             <Button Classes="plain" Content="Attach" Name="AttachButton" ToolTip.Tip="You can also paste or drop files and images" />
+            <Button Classes="plain" Content="Desktop…" Name="DesktopButton" ToolTip.Tip="Review a Windows window before sharing its screenshot and accessibility context" />
             <Button Name="DraftsButton" Classes="plain" Content="Drafts" AutomationProperties.Name="Saved drafts and prompt links">
               <Button.Flyout>
                 <Flyout Placement="TopEdgeAlignedLeft" Opened="OnDraftShelfOpened">
