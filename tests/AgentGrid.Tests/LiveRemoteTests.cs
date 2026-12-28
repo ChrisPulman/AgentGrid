@@ -46,7 +46,7 @@ internal sealed class LiveRemoteTests
             await CheckTerminalAsync(master.Link, saved, folder, token);
         }
 
-        manager.Stop(saved.Id);
+        await manager.StopAsync(saved.Id);
         await Wait.UntilAsync(() => master.State.State != LinkState.Online);
         manager.Restore(saved);
         await Wait.UntilAsync(() => master.State.State == LinkState.Online);

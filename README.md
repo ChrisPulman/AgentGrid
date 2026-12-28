@@ -71,6 +71,8 @@ Use [Workspace panes](docs/workspace-panes.md) to browse files, review replaceme
 
 [Remote nodes](docs/remote-nodes.md) connects the Master to WSL distributions and SSH profiles, with isolated setup and automatic reconnection.
 
+[Task machines](docs/task-machines.md) runs one supervised task on a temporary machine through a configured cloud provider. Review its total price and lifetime before launch, then track recovery and release.
+
 [Assistant access](docs/assistant-access.md) lets an external MCP client discover one project, follow a shared task or start and message read-only tasks with explicit permission.
 
 [Workflows](docs/workflows.md) runs named steps with delays, signals, approvals and cleanup. Reopen the Master to resume from a saved checkpoint and inspect child task output.

@@ -110,6 +110,20 @@ internal sealed class RemoteManager(Action<SavedHost> add, Func<Guid, SavedHost?
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal void Stop(Guid id) => _ = StopAsync(id);
 
+    /// <summary>Waits for a previous forward to release its port before a manual retry.</summary>
+    /// <param name="id">Managed host.</param>
+    /// <returns>Shutdown completion.</returns>
+    internal async Task StopAsync(Guid id)
+    {
+        if (!_running.Remove(id, out var session))
+        {
+            return;
+        }
+
+        await session.Stop.CancelAsync();
+        await session.Work;
+    }
+
     /// <summary>Asks the system for an unused loopback port.</summary>
     /// <returns>A candidate port for the forward.</returns>
     private static int AllocatePort()
@@ -204,20 +218,6 @@ internal sealed class RemoteManager(Action<SavedHost> add, Func<Guid, SavedHost?
         var limit = CancellationTokenSource.CreateLinkedTokenSource(token, _lifetime.Token);
         limit.CancelAfter(TimeSpan.FromMinutes(minutes));
         return limit;
-    }
-
-    /// <summary>Waits for a previous forward to release its port before a manual retry.</summary>
-    /// <param name="id">Managed host.</param>
-    /// <returns>Shutdown completion.</returns>
-    private async Task StopAsync(Guid id)
-    {
-        if (!_running.Remove(id, out var session))
-        {
-            return;
-        }
-
-        await session.Stop.CancelAsync();
-        await session.Work;
     }
 
     /// <summary>Begins supervising one approved route.</summary>

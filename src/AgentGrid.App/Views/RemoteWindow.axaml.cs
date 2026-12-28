@@ -13,11 +13,17 @@ namespace AgentGrid.App.Views;
 /// <summary>Reviews remote setup and shows paired WSL and SSH nodes.</summary>
 internal sealed partial class RemoteWindow : Window
 {
+    /// <summary>Opens the Master machine lifecycle service on demand.</summary>
+    private readonly Func<MachineViewModel>? _machines;
+
     /// <summary>Initializes a new instance of the <see cref="RemoteWindow"/> class.</summary>
     /// <param name="model">The remote connection editor.</param>
-    internal RemoteWindow(RemoteViewModel model)
+    /// <param name="machines">Creates the optional disposable machine editor.</param>
+    internal RemoteWindow(RemoteViewModel model, Func<MachineViewModel>? machines = null)
     {
         InitializeComponent();
+        _machines = machines;
+        ShowMachines.IsVisible = machines is not null;
         DataContext = model;
         Activated += (_, _) => model.Refresh();
         Closed += (_, _) => model.Dispose();
@@ -26,6 +32,31 @@ internal sealed partial class RemoteWindow : Window
 
     /// <summary>Gets the remote editor.</summary>
     private RemoteViewModel Model => (RemoteViewModel)DataContext!;
+
+    /// <summary>Opens disposable cloud task provisioning.</summary>
+    /// <param name="sender">Action control.</param>
+    /// <param name="args">Click details.</param>
+    internal void OnMachines(object? sender, RoutedEventArgs args)
+    {
+        MachineViewModel? model = null;
+        try
+        {
+            if (_machines is null)
+            {
+                return;
+            }
+
+            model = _machines();
+            new MachineWindow(model).Show(this);
+            MachineOpenError.IsVisible = false;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            model?.Dispose();
+            MachineOpenError.Text = $"Cannot open task machines. {error.Message}";
+            MachineOpenError.IsVisible = true;
+        }
+    }
 
     /// <summary>Refreshes distributions and configured SSH profile names.</summary>
     /// <param name="sender">Action control.</param>

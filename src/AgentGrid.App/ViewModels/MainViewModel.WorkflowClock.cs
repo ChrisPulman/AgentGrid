@@ -40,6 +40,7 @@ internal sealed partial class MainViewModel
     private void RestoreWorkspace()
     {
         RestoreConversations();
+        _ = RestoreMachinesAsync();
         if (File.Exists(Path.Combine(_store.Folder, "workflows.json")))
         {
             StartWorkflows();

@@ -349,6 +349,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     public async ValueTask DisposeAsync()
     {
         _access?.Dispose();
+        await StopMachinesAsync();
         Remotes.Dispose();
         StopWorkflows();
         await StopAutomationAsync();
@@ -409,6 +410,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <inheritdoc/>
     public void OnAgenda(HostViewModel host, ScheduledTask[] tasks, bool isFirst)
     {
+        if (_machinesByHost.ContainsKey(host.Saved.Id))
+        {
+            return;
+        }
+
         Schedule.Learn(host, tasks);
         if (isFirst)
         {
@@ -486,7 +492,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             }
         }
 
-        return null;
+        return _machinesByHost.GetValueOrDefault(hostId);
     }
 
     /// <inheritdoc/>
