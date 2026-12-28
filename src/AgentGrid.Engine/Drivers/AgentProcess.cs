@@ -137,6 +137,14 @@ internal sealed class AgentProcess : IAsyncDisposable
             info.Environment[name] = value;
         }
 
+        foreach (var key in new List<string>(info.Environment.Keys))
+        {
+            if (key.StartsWith("AGENTGRID_MCP_", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = info.Environment.Remove(key);
+            }
+        }
+
         try
         {
             var group = ProcessGroup.Start(info);

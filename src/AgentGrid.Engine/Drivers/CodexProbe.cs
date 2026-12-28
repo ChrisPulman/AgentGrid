@@ -81,6 +81,9 @@ internal sealed class CodexProbe(AgentProcess process, string folder = "")
     /// <summary>Gets the state of the account.</summary>
     public AccountReport Account => new(_limit.State, _limit.LimitedUntil == default ? 0 : _limit.LimitedUntil.ToUnixTimeSeconds()) { Usage = _usage };
 
+    /// <summary>Gets all configured MCP names, including disabled entries.</summary>
+    internal List<string> ConfiguredServers { get; } = [];
+
     /// <summary>Gets whether the owner has already configured the reserved memory server name.</summary>
     internal bool MemoryNameInUse { get; private set; }
 
@@ -309,7 +312,13 @@ internal sealed class CodexProbe(AgentProcess process, string folder = "")
             case SettingsId:
                 {
                     var config = result["config"u8];
-                    MemoryNameInUse = config["mcp_servers"u8]["agentgrid_memory"u8].Exists;
+                    var configured = config["mcp_servers"u8];
+                    MemoryNameInUse = configured["agentgrid_memory"u8].Exists;
+                    while (configured.MoveNext(out var name, out _))
+                    {
+                        ConfiguredServers.Add(name);
+                    }
+
                     (_ownModel, _ownEffort) = (config["model"u8].GetString(), config["model_reasoning_effort"u8].GetString());
                     _servers = ToolLists.ReadServers(config["mcp_servers"u8]);
                     break;

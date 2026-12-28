@@ -72,6 +72,9 @@ internal sealed class AgentCatalog(
     /// <summary>Gets what the agents offer.</summary>
     public IObservable<AgentInstallation[]> Installations => _installations;
 
+    /// <summary>Gets the current inventory for collision checks at launch.</summary>
+    internal AgentInstallation[] Inventory => _installations.Value;
+
     /// <inheritdoc/>
     public void Dispose()
     {

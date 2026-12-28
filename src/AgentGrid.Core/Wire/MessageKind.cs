@@ -150,4 +150,7 @@ internal enum MessageKind
 
     /// <summary>Paired Master discovers or exclusively controls an approved test device.</summary>
     DeviceRequest = 166,
+
+    /// <summary>Paired Master performs one shared-tool registry operation.</summary>
+    SharedToolRequest = 167,
 }

@@ -136,6 +136,7 @@
               <Button.Flyout>
                 <Flyout Placement="TopEdgeAlignedLeft">
                   <DockPanel Width="400" Height="380">
+                    <Button DockPanel.Dock="Bottom" Content="Manage project tools…" Click="OnManageProjectTools" Margin="0,8,0,0" HorizontalAlignment="Stretch" />
                     <TextBlock DockPanel.Dock="Top" Classes="title" Text="Skills and MCP servers" />
                     <TextBlock DockPanel.Dock="Top" Classes="quiet" TextWrapping="Wrap" Margin="0,4,0,8"
                                Text="Pick what the grid should use. Work goes to a node that has it, and nodes without it skip it." />

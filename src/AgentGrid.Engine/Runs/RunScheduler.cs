@@ -120,7 +120,7 @@ internal sealed class RunScheduler(
                 return;
             }
 
-            var run = new RunExecution(request, timeProvider) { HostId = hostId };
+            var run = new RunExecution(request, timeProvider) { HostId = hostId, ToolOwner = memoryOwner };
             run.Log.Attach(follower, 0);
             if (memoryOwner is not null)
             {

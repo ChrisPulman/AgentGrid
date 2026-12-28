@@ -6,6 +6,7 @@ using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Bundles;
 using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Projects;
+using AgentGrid.Engine.SharedTools;
 
 namespace AgentGrid.Engine.Runs;
 
@@ -15,7 +16,8 @@ namespace AgentGrid.Engine.Runs;
 /// <param name="files">The files of prompts.</param>
 /// <param name="bundles">The owner-approved bundles belonging to this node store.</param>
 /// <param name="policies">The policies of this node owner.</param>
-internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, PromptFiles files, BundleStore bundles, ProjectPolicies policies)
+/// <param name="node">Node profile for scoped tool permissions.</param>
+internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, PromptFiles files, BundleStore bundles, ProjectPolicies policies, string node)
 {
     /// <summary>Runs an agent to the end of its turn and records how it ended.</summary>
     /// <param name="run">The run.</param>
@@ -42,15 +44,13 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
             var request = await ContinueAsync(run).ConfigureAwait(false);
             request = request with { BundleDirectories = bundles.Prepare(run.Request.WorkingDirectory, agent.Kind, request.Permission, driver.IsCloud) };
             run.Stopping.ThrowIfCancellationRequested();
+            var installed = Array.Find(catalog.Inventory, entry => entry.Id == id);
+            await using var tools = new SharedToolTurn(node, run.ToolOwner);
+            request = tools.Prepare(request, installed, driver.IsCloud);
             var outcome = await SharedMemoryTurn.RunAsync(driver, agent, request, run).ConfigureAwait(false);
 
             // The limit is published before the run ends, so an orchestrator never picks the same node again by mistake.
-            if (request.SharedMemory)
-            {
-                _ = run.Servers.Remove(MemoryServer.Name);
-            }
-
-            catalog.SetServers(id, run.Servers);
+            PublishServers(request, run);
             if (outcome.Reason == RunFailure.UsageLimit)
             {
                 catalog.SetLimited(id, outcome.Account, outcome.ResetsAt);
@@ -113,6 +113,24 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
         {
             run.DeferredCompletion = completion;
         }
+    }
+
+    /// <summary>Excludes ephemeral overrides from the native provider inventory.</summary>
+    /// <param name="request">Prepared overrides.</param>
+    /// <param name="run">Observed server names.</param>
+    private void PublishServers(RunRequest request, RunExecution run)
+    {
+        if (request.SharedMemory)
+        {
+            _ = run.Servers.Remove(MemoryServer.Name);
+        }
+
+        foreach (var name in request.SharedServers.Keys)
+        {
+            _ = run.Servers.Remove(name);
+        }
+
+        catalog.SetServers(request.InstallationId, run.Servers);
     }
 
     /// <summary>Reuses a prepared workspace and resumes its conversation.</summary>

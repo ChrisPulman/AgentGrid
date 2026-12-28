@@ -350,6 +350,7 @@ internal sealed class TaskRunner(
             Attachments = [.. state.IsBriefed ? [] : state.Request.Attachments, .. state.SteeringAttachments],
             MasterHostId = state.Request.MasterHostId,
             IsUltracode = leader.IsUltracode,
+            ToolProjectId = state.Request.Project?.Id ?? Guid.Empty,
             MemoryBinding = state.Binding,
             SharedMemory = state.Request.SharedMemory,
             AllowCloudMemory = state.Request.AllowCloudMemory,

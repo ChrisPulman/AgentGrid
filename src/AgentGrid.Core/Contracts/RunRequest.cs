@@ -52,6 +52,9 @@ internal sealed record RunRequest(
     /// <summary>Gets the project, or an empty identifier when the agent works in <see cref="WorkingDirectory"/> itself.</summary>
     public Guid ProjectId { get; init; }
 
+    /// <summary>Gets the project for host-approved tools, including runs without a checkout.</summary>
+    public Guid ToolProjectId { get; init; }
+
     /// <summary>Gets the state of the project that the agent gets a copy of.</summary>
     public string Commit { get; init; } = string.Empty;
 
@@ -63,6 +66,9 @@ internal sealed record RunRequest(
 
     /// <summary>Gets node-owner-approved local plugin folders. These never cross the wire.</summary>
     internal string[] BundleDirectories { get; init; } = [];
+
+    /// <summary>Gets the approved per-turn MCP routes minted on this node only.</summary>
+    internal IReadOnlyDictionary<string, string> SharedServers { get; init; } = System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
 
     /// <summary>Gets the local, per-process MCP route. Never sent to another node.</summary>
     internal string MemoryEndpoint { get; init; } = string.Empty;

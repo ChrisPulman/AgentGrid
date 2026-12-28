@@ -72,6 +72,9 @@ internal sealed class MemoryBridge : IAsyncDisposable
     /// <summary>The serial connection processor.</summary>
     private readonly Task _loop;
 
+    /// <summary>Optional general MCP dispatcher.</summary>
+    private Func<JsonElement, CancellationToken, Task<string>>? _dispatch;
+
     /// <summary>Initializes a new instance of the <see cref="MemoryBridge"/> class.</summary>
     /// <param name="canWrite">Whether writes are granted.</param>
     /// <param name="invoke">The memory dispatcher.</param>
@@ -107,6 +110,15 @@ internal sealed class MemoryBridge : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(invoke);
         return new(canWrite, invoke);
+    }
+
+    /// <summary>Starts a bounded capability endpoint for a general MCP dispatcher.</summary>
+    /// <param name="dispatch">The request dispatcher.</param>
+    /// <returns>The running endpoint.</returns>
+    internal static MemoryBridge Start(Func<JsonElement, CancellationToken, Task<string>> dispatch)
+    {
+        ArgumentNullException.ThrowIfNull(dispatch);
+        return new(false, static (_, _, _) => Task.FromResult(string.Empty)) { _dispatch = dispatch };
     }
 
     /// <summary>Reads a bounded HTTP header block.</summary>
@@ -332,6 +344,12 @@ internal sealed class MemoryBridge : IAsyncDisposable
         await stream.ReadExactlyAsync(body, token);
         using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = DepthLimit });
         var root = document.RootElement;
+        if (_dispatch is not null)
+        {
+            await HandleDispatchAsync(stream, root, token);
+            return;
+        }
+
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("jsonrpc", out var version) || version.GetString() != "2.0"
             || !root.TryGetProperty("method", out var method) || method.ValueKind != JsonValueKind.String)
         {
@@ -363,6 +381,25 @@ internal sealed class MemoryBridge : IAsyncDisposable
         }
 
         await ReplyAsync(stream, HttpStatusCode.OK, output.ToArray(), token);
+    }
+
+    /// <summary>Forwards one general bounded MCP request.</summary>
+    /// <param name="stream">The local connection.</param>
+    /// <param name="root">The parsed request.</param>
+    /// <param name="token">The request lifetime.</param>
+    /// <returns>The response writing.</returns>
+    private async Task HandleDispatchAsync(NetworkStream stream, JsonElement root, CancellationToken token)
+    {
+        var response = await _dispatch!(root, token);
+        var bytes = Encoding.UTF8.GetBytes(response);
+        var status = bytes.Length == 0 ? HttpStatusCode.Accepted : HttpStatusCode.OK;
+        if (bytes.Length > BodyLimit)
+        {
+            await ReplyAsync(stream, HttpStatusCode.BadGateway, null, token);
+            return;
+        }
+
+        await ReplyAsync(stream, status, bytes, token);
     }
 
     /// <summary>Writes the result for supported MCP methods.</summary>
