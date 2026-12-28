@@ -63,6 +63,9 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <summary>The next ordered input sequence.</summary>
     private long _sequence = 1;
 
+    /// <summary>Current poll, so an explicit send can follow an in-flight read.</summary>
+    private Task _poll = Task.CompletedTask;
+
     /// <summary>Whether a call is outstanding.</summary>
     private int _busy;
 
@@ -121,6 +124,9 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
 
     /// <summary>Gets a value indicating whether the running session accepts actions.</summary>
     public bool CanSend => Volatile.Read(ref _busy) == 0 && !Detached && _started && !_closed && _pendingCommand is null;
+
+    /// <summary>Gets whether Send can run immediately or after the current read.</summary>
+    public bool CanSubmit => CanSend || (!_poll.IsCompleted && _started && !_closed && _pendingCommand is null && !Detached);
 
     /// <summary>Gets a value indicating whether a read can reconnect to the same session.</summary>
     public bool CanReconnect => Volatile.Read(ref _busy) == 0 && _attempted;
@@ -189,13 +195,31 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
 
     /// <summary>Reads new output or reconnects to the existing session without replaying input.</summary>
     /// <returns>The read request.</returns>
-    internal Task ReadAsync() => CanReconnect && !_closed && !Detached ? CallAsync("read") : Task.CompletedTask;
+    internal Task ReadAsync()
+    {
+        if (CanReconnect && !_closed && !Detached)
+        {
+            _poll = CallAsync("read");
+            Raise(nameof(CanSubmit));
+        }
+
+        return _poll;
+    }
 
     /// <summary>Sends the edited command with a terminal carriage return.</summary>
     /// <returns>The input request.</returns>
     internal async Task SendAsync()
     {
-        if (!CanSend || Input.Length == 0)
+        var command = Input;
+        var sequence = _sequence;
+        var session = _sessionId;
+        if (!CanSubmit || command.Length == 0)
+        {
+            return;
+        }
+
+        await _poll;
+        if (!CanSend || Input != command || session != _sessionId || sequence != _sequence)
         {
             return;
         }
@@ -397,6 +421,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     {
         Raise(nameof(CanStart));
         Raise(nameof(CanSend));
+        Raise(nameof(CanSubmit));
         Raise(nameof(CanReconnect));
     }
 }
