@@ -94,7 +94,16 @@ internal sealed partial class PhoneView : UserControl, IDisposable
 
     /// <summary>Displays the native notification registration result.</summary>
     /// <param name="message">The platform result.</param>
-    internal void AlertStatus(string message) => _status.Text = message;
+    internal void AlertStatus(string message)
+    {
+        if (!_session.Paired)
+        {
+            ShowPairing();
+            return;
+        }
+
+        _status.Text = message;
+    }
 
     /// <summary>Opens a notification destination only if it belongs to the paired task list.</summary>
     /// <param name="taskId">The task requested by a native notification.</param>
@@ -153,9 +162,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         }
         catch (System.Security.Authentication.AuthenticationException) when (!_session.Paired)
         {
-            ClearSelection();
-            Render();
-            _status.Text = _session.Status;
+            ShowPairing();
         }
         catch (Exception error)
         {
@@ -245,9 +252,11 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         _message.Text = _drafts.Remove(id, out var draft) ? draft : string.Empty;
     }
 
-    /// <summary>Removes drafts and navigation state on loss of the pairing.</summary>
-    private void ClearSelection()
+    /// <summary>Removes sensitive controls, drafts and pending confirmations on loss of pairing.</summary>
+    private void ShowPairing()
     {
+        _confirmDiscard = false;
+        _confirmForget = false;
         _drafts.Clear();
         _selected = Guid.Empty;
         _pendingTarget = Guid.Empty;
@@ -255,6 +264,8 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         _readingFile = false;
         _answerText = null;
         _revision = string.Empty;
+        Render();
+        _status.Text = _session.Status;
     }
 
     /// <summary>Rebuilds the current pairing, task list or review screen.</summary>
@@ -338,7 +349,8 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             if (_confirmForget)
             {
                 _session.Forget();
-                ClearSelection();
+                ShowPairing();
+                return;
             }
 
             _confirmForget = !_confirmForget;
