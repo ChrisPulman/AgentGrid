@@ -41,16 +41,16 @@ internal static partial class WorkspaceFiles
         }
     }
 
-    /// <summary>Runs the SDK whitespace formatter without loading a project.</summary>
-    /// <param name="folder">The temporary folder containing a single document.</param>
+    /// <summary>Runs a formatter invocation and waits for termination before releasing its working folder.</summary>
+    /// <param name="start">The formatter invocation.</param>
     /// <param name="token">Stops formatting.</param>
     /// <returns>The process completion.</returns>
     /// <exception cref="IOException">The SDK is unavailable, failed or timed out.</exception>
-    private static async Task RunFormatterAsync(string folder, CancellationToken token)
+    internal static async Task RunFormatterAsync(ProcessStartInfo start, CancellationToken token)
     {
-        var start = new ProcessStartInfo("dotnet", "format whitespace . --folder --verbosity quiet") { WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true };
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         const int deadlineSeconds = 30;
+        const int stopSeconds = 10;
         deadline.CancelAfter(TimeSpan.FromSeconds(deadlineSeconds));
         try
         {
@@ -66,6 +66,7 @@ internal static partial class WorkspaceFiles
             catch (OperationCanceledException)
             {
                 group.Stop();
+                await group.WaitForStoppedAsync(TimeSpan.FromSeconds(stopSeconds)).ConfigureAwait(false);
                 throw;
             }
         }
@@ -78,4 +79,12 @@ internal static partial class WorkspaceFiles
             throw new IOException("C# formatting timed out.", error);
         }
     }
+
+    /// <summary>Runs the SDK whitespace formatter without loading a project.</summary>
+    /// <param name="folder">The temporary folder containing a single document.</param>
+    /// <param name="token">Stops formatting.</param>
+    /// <returns>The process completion.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static Task RunFormatterAsync(string folder, CancellationToken token) =>
+        RunFormatterAsync(new ProcessStartInfo("dotnet", "format whitespace . --folder --verbosity quiet") { WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true }, token);
 }

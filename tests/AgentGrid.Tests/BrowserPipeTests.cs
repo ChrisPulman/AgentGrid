@@ -139,4 +139,31 @@ internal sealed class BrowserPipeTests
     [Test]
     internal async Task InvalidEndpointIsRejected() =>
         await Assert.That(static async () => await BrowserPipe.CallAsync("../pipe", Secrets.CreateToken(), "{}", CancellationToken.None)).Throws<ArgumentException>();
+
+    /// <summary>Immediate reconnects after refusal retain the reserved endpoint on every exchange.</summary>
+    /// <returns>The rejected and authenticated exchanges.</returns>
+    [Test]
+    internal async Task RepeatedRefusalsAllowImmediateAuthenticatedReconnects()
+    {
+        var pipe = Guid.NewGuid().ToString("N");
+        var secret = Secrets.CreateToken();
+        using var ending = new CancellationTokenSource(Wait.Patience);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var server = BrowserPipe.ServeAsync(pipe, secret, static (request, _) => Task.FromResult(request), () => ready.SetResult(), ending.Token);
+        try
+        {
+            await ready.Task.WaitAsync(ending.Token);
+            const int exchanges = 32;
+            for (var index = 0; index < exchanges; index++)
+            {
+                await Assert.That(() => BrowserPipe.CallAsync(pipe, Secrets.CreateToken(), "{}", ending.Token)).Throws<InvalidOperationException>();
+                await Assert.That(await BrowserPipe.CallAsync(pipe, secret, "{}", ending.Token)).IsEqualTo("{}");
+            }
+        }
+        finally
+        {
+            await ending.CancelAsync();
+            await server;
+        }
+    }
 }
