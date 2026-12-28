@@ -18,6 +18,22 @@ Quick commands fill the input for review. **Send** adds a carriage return. **Ctr
 
 **Reconnect** reads the same session. Closing the window requests closure of its sessions. To withdraw consent, repeat the original grant command with `revoke` in place of `allow`, including the same Master name if used. The node checks access on each operation and checks idle sessions every five seconds. Revoking access cannot undo commands already executed or stop detached processes.
 
+## Run another CLI
+
+Choose the project computer and open **CLI profiles**. With the same terminal grant, AgentGrid looks for `cursor-agent`, `gemini`, `hermes`, `codex` and `claude` on the node without running them. Select a result or enter a profile name, an executable name or absolute path on the node, and one literal argument per line. Blank lines are skipped. There is no implicit shell or variable expansion. Windows requires a native executable. For a script, choose the interpreter explicitly and supply the script path as an argument.
+
+**Save profile** stores up to 32 named profiles on this Master and replaces a matching name. **Remove** deletes the named profile. Do not put credentials in arguments. Check the computer, folder and arguments before choosing **Launch program**. These programs run with the node account's full terminal permissions. Discovery and profile creation do not register a structured provider or configure AgentGrid tools, delegation or shared memory.
+
+**Detach** suspends polling while the process continues. **Reconnect** reads the original session without resending input. The node reaps sessions after 15 minutes without client activity. **Stop program** and closing the window request termination. After expiration or node restart, launch a new process explicitly. Arbitrary CLI profiles cannot be converted into AgentGrid chats.
+
+## Continue a chat in the terminal
+
+For a finished local Codex or Claude Code task, choose **CLI session** and review the target before choosing **Resume session**. The original Master, node, provider installation, working folder, terminal grant and a native session UUID are required. Hosted jobs, bots and installations with custom startup arguments are unsupported. The provider must still have its own session history and be signed into the same account.
+
+This opens the provider's native resume command without a new prompt. AgentGrid reserves the session on that node so a structured chat turn and native handoff cannot run it simultaneously. Independent shells and separately launched programs are outside that reservation. The terminal has the node user's permissions and does not inherit AgentGrid chat approvals.
+
+Choose **Hibernate** when idle to stop the terminal and release the reservation. **Resume session** starts the provider again from its saved history. Unsaved input and process state cannot be restored. **Return to chat** requests shutdown without sending a prompt. Continue in the original conversation with a new message when ready. The chat does not import terminal output automatically. If disconnected, wait for the node to release the session before continuing.
+
 ## Script an approved session
 
 This PowerShell example uses the local owner's initialized node and an already approved working directory.

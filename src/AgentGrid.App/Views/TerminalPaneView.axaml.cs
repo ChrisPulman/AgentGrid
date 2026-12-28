@@ -97,4 +97,28 @@ internal sealed partial class TerminalPaneView : UserControl
     /// <param name="args">The click.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void OnUseOutput(object? sender, RoutedEventArgs args) => (DataContext as TerminalPaneViewModel)?.UseOutput(TerminalOutput.SelectedText);
+
+    /// <summary>Forwards terminal navigation without executing the input draft.</summary>
+    /// <param name="sender">Key button.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnKey(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not TerminalPaneViewModel model || sender is not Button { Content: string key })
+        {
+            return;
+        }
+
+        var sequence = key switch
+        {
+            "↑" => "\u001b[A",
+            "↓" => "\u001b[B",
+            "←" => "\u001b[D",
+            "→" => "\u001b[C",
+            "Tab" => "\t",
+            "Esc" => "\u001b",
+            "Enter" => "\r",
+            _ => string.Empty,
+        };
+        await model.KeyAsync(sequence);
+    }
 }

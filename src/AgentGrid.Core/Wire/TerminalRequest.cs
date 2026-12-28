@@ -14,6 +14,15 @@ internal sealed record TerminalRequest(string Operation)
     /// <summary>Gets the folder.</summary>
     public string Folder { get; init; } = string.Empty;
 
+    /// <summary>Gets the terminal-only program.</summary>
+    public CliProfile? Profile { get; init; }
+
+    /// <summary>Gets the completed native task to hand off.</summary>
+    public Guid TaskId { get; init; }
+
+    /// <summary>Gets the exact provider session to resume.</summary>
+    public string NativeSession { get; init; } = string.Empty;
+
     /// <summary>Gets the shell.</summary>
     public string Shell { get; init; } = "default";
 

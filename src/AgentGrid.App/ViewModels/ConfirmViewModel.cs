@@ -50,9 +50,15 @@ internal sealed class ConfirmViewModel : ViewModel
         }
 
         IsOpen = false;
-        _act();
+        var action = _act;
+        _act = static () => { };
+        action();
     }
 
     /// <summary>Does nothing.</summary>
-    internal void Cancel() => IsOpen = false;
+    internal void Cancel()
+    {
+        _act = static () => { };
+        IsOpen = false;
+    }
 }

@@ -87,6 +87,9 @@ internal sealed class RunScheduler(
         }
     }
 
+    /// <summary>Gets the conversation reservations shared with interactive CLI sessions.</summary>
+    internal SessionLeases Leases { get; } = new();
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -560,6 +563,15 @@ internal sealed class RunScheduler(
     /// <param name="run">The run.</param>
     private void Start(RunExecution run)
     {
+        var lease = Leases.TryAcquire(run.SessionId);
+        if (lease is null)
+        {
+            run.Stop(new(RunPhase.Failed, RunFailure.Refused, "This native conversation is already active on this node. Close its terminal or wait for its current turn."));
+            run.Log.SetPhase(0, run.StopReason);
+            return;
+        }
+
+        run.SessionClaim = sessionId => Leases.TryBind(lease, sessionId);
         run.Begin();
         _running.Add(run);
         _ = Task.Run(async () =>
@@ -570,6 +582,8 @@ internal sealed class RunScheduler(
             }
             finally
             {
+                run.SessionClaim = null;
+                lease.Dispose();
                 Finish(run);
             }
         });

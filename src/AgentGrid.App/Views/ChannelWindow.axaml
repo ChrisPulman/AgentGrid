@@ -1,0 +1,98 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:AgentGrid.App.Views" xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:s="using:AgentGrid.App.Services.Connectors"
+        x:Class="AgentGrid.App.Views.ChannelWindow" x:ClassModifier="internal"
+        x:DataType="vm:ChannelConnection" Title="Service connectors"
+        Width="1040" Height="760" MinWidth="890" MinHeight="610" WindowStartupLocation="CenterOwner">
+  <Panel>
+    <Grid Margin="22" ColumnDefinitions="170,*" ColumnSpacing="20" IsEnabled="{Binding !Confirm.IsOpen}">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="title" Text="Connectors" Margin="4,4,0,20" />
+        <TextBlock DockPanel.Dock="Bottom" Classes="quiet" TextWrapping="Wrap" Margin="4,12"
+                   Text="Closing this window disconnects every service. Task links stay on this computer." />
+        <ListBox Name="Services" SelectionChanged="OnService" Background="Transparent">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ChannelConnection">
+              <StackPanel Margin="4,6" Spacing="4">
+                <TextBlock Text="{Binding Kind}" FontWeight="SemiBold" />
+                <TextBlock Text="Connected" Classes="quiet" IsVisible="{Binding Connected}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
+        <DockPanel>
+          <Button Content="Disconnect" Click="OnAction" Tag="Disconnect" DockPanel.Dock="Right" IsVisible="{Binding Connected}" />
+          <Button Content="Refresh" Click="OnAction" Tag="Read" DockPanel.Dock="Right" Margin="8,0" IsEnabled="{Binding !Busy}" IsVisible="{Binding Connected}" />
+          <TextBlock Classes="title" VerticalAlignment="Center" Text="{Binding Kind}" />
+        </DockPanel>
+        <Border Grid.Row="1" Classes="box" Padding="14">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="quiet" TextWrapping="Wrap" Text="{Binding Notice}" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10" IsEnabled="{Binding !Connected}">
+              <TextBox Text="{Binding Target}" PlaceholderText="{Binding TargetHint}" MaxLength="256" />
+              <TextBox Grid.Column="1" Text="{Binding Sender}" PlaceholderText="{Binding SenderHint}" MaxLength="256" />
+            </Grid>
+            <DockPanel IsVisible="{Binding !Connected}">
+              <Button DockPanel.Dock="Right" Classes="primary" Content="Connect and read" Tag="Read" Click="OnAction" Margin="10,0,0,0" IsEnabled="{Binding !Busy}" />
+              <TextBox PasswordChar="●" Text="{Binding Credential}" PlaceholderText="Access token or API key for this session" />
+            </DockPanel>
+          </StackPanel>
+        </Border>
+        <Panel Grid.Row="2">
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8" IsVisible="{Binding !Posts.Length}" MaxWidth="460">
+            <TextBlock Text="No messages to review" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Classes="quiet" TextWrapping="Wrap" TextAlignment="Center" Text="Connect a source and refresh to check for matching messages. Tasks and replies require your approval." />
+          </StackPanel>
+          <Grid ColumnDefinitions="230,*" ColumnSpacing="16" IsVisible="{Binding Posts.Length}" IsEnabled="{Binding !Busy}">
+            <ListBox ItemsSource="{Binding Posts}" SelectedItem="{Binding Selected}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="s:ChannelPost">
+                  <StackPanel Spacing="5" Margin="3,6" Width="175">
+                    <TextBlock Text="{Binding Sender}" Classes="quiet" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="10" Margin="0,0,12,0">
+                <TextBlock Classes="quiet" Text="{Binding Selected.ThreadId, StringFormat='Thread · {0}'}" TextWrapping="Wrap" />
+                <Border Classes="box" Padding="12">
+                  <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Disabled">
+                    <SelectableTextBlock Text="{Binding Selected.Text}" TextWrapping="Wrap" />
+                  </ScrollViewer>
+                </Border>
+                <StackPanel Spacing="10" IsVisible="{Binding CanStart}">
+                  <TextBlock FontWeight="SemiBold" Text="Review with a read-only agent" />
+                  <ComboBox ItemsSource="{Binding Projects}" SelectedItem="{Binding Project}" PlaceholderText="Choose project" HorizontalAlignment="Stretch" />
+                  <ComboBox ItemsSource="{Binding Agents}" SelectedItem="{Binding Agent}" PlaceholderText="Choose an agent on that computer" HorizontalAlignment="Stretch" />
+                  <Button Classes="primary" Content="Review task" Tag="Start" Click="OnAction" />
+                </StackPanel>
+                <StackPanel Spacing="10" IsVisible="{Binding Linked, Converter={x:Static ObjectConverters.IsNotNull}}">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Open task" Tag="Open" Click="OnAction" />
+                    <TextBlock FontWeight="SemiBold" Text="{Binding Linked.StateText}" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <TextBlock Text="Reply" FontWeight="SemiBold" />
+                  <TextBox Text="{Binding Reply}" PlaceholderText="Write a reviewed result or draft a progress update" AcceptsReturn="True"
+                           TextWrapping="Wrap" MinHeight="92" MaxHeight="180" MaxLength="2000" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Draft progress" Tag="Progress" Click="OnAction" />
+                    <Button Classes="primary" Content="Review reply" Tag="Send" Click="OnAction" />
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+        </Panel>
+        <DockPanel Grid.Row="3">
+          <ProgressBar IsVisible="{Binding Busy}" IsIndeterminate="True" Width="80" DockPanel.Dock="Right" Margin="12,0,0,0" />
+          <TextBlock TextWrapping="Wrap" Text="{Binding Status}" />
+        </DockPanel>
+      </Grid>
+    </Grid>
+    <v:ConfirmView DataContext="{Binding Confirm}" IsVisible="{Binding IsOpen}" />
+  </Panel>
+</Window>

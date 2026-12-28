@@ -10,6 +10,9 @@ internal sealed record TerminalReply
     /// <summary>Gets the session id.</summary>
     public Guid SessionId { get; init; }
 
+    /// <summary>Gets terminal-only programs discovered on the authorized computer.</summary>
+    public CliProfile[] Programs { get; init; } = [];
+
     /// <summary>Gets the error.</summary>
     public string Error { get; init; } = string.Empty;
 

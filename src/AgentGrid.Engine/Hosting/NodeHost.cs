@@ -162,7 +162,7 @@ internal sealed class NodeHost : IAsyncDisposable
             Scheduler = scheduler,
             Bots = new(store.Folder, runtime),
             CanControlTask = orchestrator.AllowsTask,
-            Terminals = new(store.Folder),
+            Terminals = new(store.Folder, scheduler.Leases, new(identity.Id, orchestrator, catalog)),
             Notebooks = new(store.Folder, () => limits.Current.Value, () => scheduler.Status.Value, TimeProvider.System),
         };
         var schedule = new ScheduleService(store, identity.Id, StartScheduled, catalog.IsReady, authority.IsMaster, TimeProvider.System);
