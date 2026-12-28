@@ -110,7 +110,7 @@ internal sealed class ClaudeTests
     private static readonly AgentSpec _agent = new("id", AgentKind.Claude, "Claude", "claude", new Dictionary<string, string> { ["OWN"] = "x" });
 
     /// <summary>What the first answer has used.</summary>
-    private static readonly RunUsage _once = new(10, 1);
+    private static readonly RunUsage _once = new(10, 1, 3);
 
     /// <summary>What both answers have used together.</summary>
     private static readonly RunUsage _twice = new(35, 6);

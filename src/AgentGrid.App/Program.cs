@@ -27,6 +27,11 @@ internal static class Program
             return authenticationCode;
         }
 
+        if (args is ["--usage-export", .. var export])
+        {
+            return Services.Reporting.FleetHistory.Export(AgentGridPaths.Master, export);
+        }
+
         var editorSettings = EditorBridgeSettings.TakeEnvironment();
         if (args is [Rehearsal.Command])
         {

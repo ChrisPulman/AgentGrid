@@ -14,6 +14,9 @@ namespace AgentGrid.Tests;
 /// <summary>Tests Codex.</summary>
 internal sealed class CodexTests
 {
+    /// <summary>The provider notification carrying cumulative token counts.</summary>
+    private const string UsageUpdated = "thread/tokenUsage/updated";
+
     /// <summary>The conversation of a helper.</summary>
     private const string Helper = "helper";
 
@@ -466,6 +469,21 @@ internal sealed class CodexTests
         await Assert.That($"{sink.Used.InputTokens} {sink.Used.OutputTokens}").IsEqualTo(expected);
     }
 
+    /// <summary>Cache reads use the same resumed-thread baseline as other token counts.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task PreservesCacheReads()
+    {
+        const long Cached = 15;
+        const string Earlier = """{"threadId":"main","tokenUsage":{"total":{"inputTokens":100,"outputTokens":10,"cachedInputTokens":80}}}""";
+        const string Current = """{"threadId":"main","tokenUsage":{"total":{"inputTokens":120,"outputTokens":12,"cachedInputTokens":95},"""
+            + """ "last":{"inputTokens":20,"outputTokens":2,"cachedInputTokens":15}}}""";
+        var script = new CodexScript { Opening = [Note(UsageUpdated, Earlier)], Turn = [Start(), Note(UsageUpdated, Current), End()] };
+        var sink = new RecordingSink(true);
+        _ = await RunAsync(script, CreateRequest() with { SessionId = CodexScript.Main }, sink);
+        await Assert.That(sink.Used.CachedInputTokens).IsEqualTo(Cached);
+    }
+
     /// <summary>A failed turn says what went wrong, and what it means for the account.</summary>
     /// <param name="message">What Codex says.</param>
     /// <param name="kind">The kind of error.</param>
@@ -684,7 +702,7 @@ internal sealed class CodexTests
     {
         var parts = report.Split(' ');
         var (total, last) = (Count(parts[1]), Count(parts[^1]));
-        return Note("thread/tokenUsage/updated", $$$"""{"threadId":"{{{parts[0]}}}","turnId":"t","tokenUsage":{"total":{{{total}}},"last":{{{last}}}}}""");
+        return Note(UsageUpdated, $$$"""{"threadId":"{{{parts[0]}}}","turnId":"t","tokenUsage":{"total":{{{total}}},"last":{{{last}}}}}""");
     });
 
     /// <summary>Describes a number of tokens.</summary>

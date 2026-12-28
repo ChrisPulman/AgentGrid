@@ -7,4 +7,5 @@ namespace AgentGrid.Core.Contracts;
 /// <summary>Reports the tokens a run has used.</summary>
 /// <param name="InputTokens">The tokens read.</param>
 /// <param name="OutputTokens">The tokens written.</param>
-internal readonly record struct RunUsage(long InputTokens, long OutputTokens);
+/// <param name="CachedInputTokens">The reported cache reads, or null when unavailable.</param>
+internal readonly record struct RunUsage(long InputTokens, long OutputTokens, long? CachedInputTokens = null);

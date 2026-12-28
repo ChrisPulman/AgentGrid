@@ -737,10 +737,10 @@ internal sealed class SubTaskBoard(
         }
 
         var summary = TaskUsage.Describe(state.Usage, state.Request.Budget, id => hosts.Find(id)?.Member.Name ?? id.ToString("N"));
-        if (summary != _usageSummary)
+        if (changed || summary != _usageSummary)
         {
             _usageSummary = summary;
-            log.Activity(0, new(RunActivity.TaskUsage, summary));
+            log.Activity(0, new(RunActivity.TaskUsage, summary) { Samples = SnapshotUsage() });
         }
 
         changed |= ApplyBudgetDecision();
@@ -750,6 +750,40 @@ internal sealed class SubTaskBoard(
             save();
         }
     }
+
+    /// <summary>Captures only attribution and counters, without task prompts or session data.</summary>
+    /// <returns>One entry per physical attempt across the task.</returns>
+    private UsageSample[] SnapshotUsage()
+    {
+        var project = state.Request.Project;
+        var samples = new UsageSample[state.Usage.Count];
+        for (var index = 0; index < samples.Length; index++)
+        {
+            var entry = state.Usage[index];
+            samples[index] = new(
+                entry.RunId,
+                entry.HostId,
+                UsageHost(entry.HostId),
+                entry.InstallationId,
+                entry.AgentName,
+                entry.Model,
+                project?.Id ?? Guid.Empty,
+                project?.Name ?? string.Empty,
+                entry.Started,
+                entry.Reported,
+                entry.Usage?.InputTokens,
+                entry.Usage?.OutputTokens,
+                entry.Usage?.CachedInputTokens,
+                entry.IsFinished);
+        }
+
+        return samples;
+    }
+
+    /// <summary>Names an executing host even after it disconnects.</summary>
+    /// <param name="id">Host identity.</param>
+    /// <returns>Last known name or stable identifier.</returns>
+    private string UsageHost(Guid id) => hosts.Find(id)?.Member.Name ?? id.ToString("N");
 
     /// <summary>Updates pause and warning state from the configured limits.</summary>
     /// <returns>Whether policy state changed.</returns>

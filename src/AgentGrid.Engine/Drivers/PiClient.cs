@@ -147,8 +147,10 @@ internal sealed class PiClient(AgentProcess process, IRunSink? sink)
 
         // Each answer counts only its own tokens, and those from the cache not as input.
         var usage = message["usage"u8];
-        var input = usage[JsonNames.Input].GetInt64() + usage["cacheRead"u8].GetInt64() + usage["cacheWrite"u8].GetInt64();
-        _usage = new(_usage.InputTokens + input, _usage.OutputTokens + usage["output"u8].GetInt64());
+        var cacheRead = usage["cacheRead"u8];
+        var input = usage[JsonNames.Input].GetInt64() + cacheRead.GetInt64() + usage["cacheWrite"u8].GetInt64();
+        var cached = cacheRead.Token == JsonTokenType.Number ? (_usage == default ? 0 : _usage.CachedInputTokens) + cacheRead.GetInt64() : null;
+        _usage = new(_usage.InputTokens + input, _usage.OutputTokens + usage["output"u8].GetInt64(), cached);
         sink?.Usage(_usage);
     }
 

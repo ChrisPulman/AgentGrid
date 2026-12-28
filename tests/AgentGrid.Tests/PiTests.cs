@@ -136,6 +136,21 @@ internal sealed class PiTests
         await Assert.That(sink.Used).IsEqualTo(new(Input, Output));
     }
 
+    /// <summary>Explicit cache reads are retained while a missing field remains unknown.</summary>
+    /// <param name="cache">The optional cache field.</param>
+    /// <param name="expected">The reported cache reads.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(",\"cacheRead\":0", 0L)]
+    [Arguments(",\"cacheRead\":100", 100L)]
+    [Arguments("", null)]
+    internal async Task PreservesCacheReads(string cache, long? expected)
+    {
+        var answer = $$$$"""{"type":"message_end","message":{"role":"assistant","stopReason":"stop","usage":{"input":1,"output":2{{{{cache}}}}}}}""";
+        var (sink, _) = await RunAsync(answer, Settled);
+        await Assert.That(sink.Used.CachedInputTokens).IsEqualTo(expected);
+    }
+
     /// <summary>Only the end of the last answer counts, because Pi tries again by itself.</summary>
     /// <returns>The test.</returns>
     [Test]
