@@ -27,6 +27,8 @@ internal sealed class MobileAccessViewModel : ViewModel
     internal MobileAccessViewModel(MobileHost host, TimeProvider? clock = null)
     {
         _host = host;
+        AppleSetup = host.AppleSetup;
+        AndroidSetup = host.AndroidSetup;
         _clock = clock ?? TimeProvider.System;
         Addresses = MobileHost.Addresses;
         var fallback = Addresses.Length > 0 ? Addresses[0] : "127.0.0.1";
@@ -93,7 +95,13 @@ internal sealed class MobileAccessViewModel : ViewModel
     /// <summary>Gets action feedback.</summary>
     public string Status { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] private set => Set(ref field, value); } = string.Empty;
 
-    /// <summary>Gets the push delivery configuration status.</summary>
+    /// <summary>Gets the Apple setup snapshot when the editor opens.</summary>
+    public string AppleSetup { get; }
+
+    /// <summary>Gets the Android setup snapshot when the editor opens.</summary>
+    public string AndroidSetup { get; }
+
+    /// <summary>Gets the latest registration or delivery status.</summary>
     public string AlertStatus => _host.AlertStatus;
 
     /// <summary>Enables the selected interface after validating the port.</summary>

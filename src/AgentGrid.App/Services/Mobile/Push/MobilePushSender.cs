@@ -50,6 +50,12 @@ internal sealed class MobilePushSender : IDisposable
         _authorization = new(settings, _client, clock ?? TimeProvider.System);
     }
 
+    /// <summary>Gets the local Apple configuration hint.</summary>
+    internal string AppleSetup => _settings.AppleSetup;
+
+    /// <summary>Gets the local Firebase configuration hint.</summary>
+    internal string AndroidSetup => _settings.AndroidSetup;
+
     /// <summary>Disposes owned network and credential resources.</summary>
     public void Dispose()
     {

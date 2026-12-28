@@ -25,15 +25,29 @@
  <CheckBox Name="MobileAnswer" Content="Answer approval requests" IsChecked="{Binding MayAnswer}"/>
  <CheckBox Name="MobileQueue" Content="Queue follow-up messages" IsChecked="{Binding MayQueue}"/>
  <CheckBox Name="MobileAlerts" Content="Receive generic status alerts when push is configured" IsChecked="{Binding Alerts}"/>
- <TextBlock Classes="quiet" Text="{Binding AlertStatus}" TextWrapping="Wrap"/>
+ <StackPanel Spacing="6" Margin="28,0,0,4">
+  <WrapPanel ItemSpacing="18" LineSpacing="6">
+   <TextBlock Name="AppleSetup" Text="{Binding AppleSetup}" TextWrapping="Wrap"/>
+   <TextBlock Name="AndroidSetup" Text="{Binding AndroidSetup}" TextWrapping="Wrap"/>
+  </WrapPanel>
+  <TextBlock Name="DeliveryStatus" Classes="quiet" Text="{Binding AlertStatus}" TextWrapping="Wrap"/>
+  <Expander Header="Push notification setup" HorizontalAlignment="Stretch">
+   <StackPanel Spacing="8">
+    <TextBlock Text="Set these environment variables on the Master, then restart AgentGrid. Local settings alone do not confirm delivery." TextWrapping="Wrap"/>
+    <SelectableTextBlock Text="iOS · AGENTGRID_APNS_KEY_PATH, AGENTGRID_APNS_KEY_ID, AGENTGRID_APNS_TEAM_ID and AGENTGRID_APNS_TOPIC" TextWrapping="Wrap"/>
+    <SelectableTextBlock Text="Android · AGENTGRID_FCM_SERVICE_ACCOUNT_PATH" TextWrapping="Wrap"/>
+    <TextBlock Classes="quiet" Text="Use absolute paths to the Apple .p8 key or Firebase service account JSON. Keep these files private." TextWrapping="Wrap"/>
+   </StackPanel>
+  </Expander>
+ </StackPanel>
  <Button Name="MobileOffer"
-         ContentTemplate="{StaticResource Glyph-qrcode-plus}" ToolTip.Tip="Generate one-time pairing ticket" AutomationProperties.Name="Generate one-time pairing ticket" Content="Generate one-time pairing ticket" Click="OnOffer" IsEnabled="{Binding Enabled}" HorizontalAlignment="Left"/>
+         ContentTemplate="{StaticResource Caption-ticket-confirmation}" ToolTip.Tip="Generate one-time pairing ticket" AutomationProperties.Name="Generate one-time pairing ticket" Content="Create pairing ticket" Click="OnOffer" IsEnabled="{Binding Enabled}" HorizontalAlignment="Left"/>
  <StackPanel Name="MobileTicketPanel" IsVisible="{Binding HasTicket}" Spacing="8">
  <TextBlock Text="{Binding Expiry}" FontWeight="SemiBold"/>
  <TextBox Name="MobileTicket" Text="{Binding Ticket, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AutomationProperties.Name="One-time mobile pairing ticket"/>
  <WrapPanel ItemSpacing="8"><Button Name="MobileCopy"
-        ContentTemplate="{StaticResource Glyph-ticket-confirmation}" ToolTip.Tip="Copy ticket" AutomationProperties.Name="Copy ticket" Content="Copy ticket" Click="OnCopy"/><Button Name="MobileCancel"
-        ContentTemplate="{StaticResource Glyph-ticket-outline}" ToolTip.Tip="Cancel ticket" AutomationProperties.Name="Cancel ticket" Content="Cancel ticket" Click="OnCancel"/></WrapPanel>
+        ContentTemplate="{StaticResource Glyph-content-copy}" ToolTip.Tip="Copy ticket" AutomationProperties.Name="Copy ticket" Content="Copy ticket" Click="OnCopy"/><Button Name="MobileCancel"
+        ContentTemplate="{StaticResource Glyph-cancel}" ToolTip.Tip="Cancel ticket" AutomationProperties.Name="Cancel ticket" Content="Cancel ticket" Click="OnCancel"/></WrapPanel>
  </StackPanel></StackPanel></Border>
  <StackPanel Spacing="10"><TextBlock FontWeight="SemiBold" Text="Paired devices"/>
  <TextBlock Classes="quiet" Text="No devices are paired." IsVisible="{Binding IsEmpty}"/>

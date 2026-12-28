@@ -16,9 +16,27 @@ internal sealed partial class SideView
     /// <param name="args">Click event.</param>
     internal void OpenMobile(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is MainViewModel main && TopLevel.GetTopLevel(this) is Window owner)
+        if (DataContext is not MainViewModel main || TopLevel.GetTopLevel(this) is not Window owner)
         {
-            new MobileWindow(main.Mobile).Show(owner);
+            return;
         }
+
+        foreach (var child in owner.OwnedWindows)
+        {
+            if (child is not MobileWindow mobile)
+            {
+                continue;
+            }
+
+            if (mobile.WindowState == WindowState.Minimized)
+            {
+                mobile.WindowState = WindowState.Normal;
+            }
+
+            mobile.Activate();
+            return;
+        }
+
+        new MobileWindow(main.Mobile).Show(owner);
     }
 }

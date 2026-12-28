@@ -1641,6 +1641,12 @@
   <DataTemplate x:Key="Glyph-text-recognition" x:DataType="x:String">
     <PathIcon Width="16" Height="16" Data="{StaticResource Shape-text-recognition}" />
   </DataTemplate>
+  <DataTemplate x:Key="Caption-ticket-confirmation" x:DataType="x:String">
+    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+      <PathIcon Width="16" Height="16" Data="{StaticResource Shape-ticket-confirmation}" />
+      <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+  </DataTemplate>
   <DataTemplate x:Key="Glyph-ticket-confirmation" x:DataType="x:String">
     <PathIcon Width="16" Height="16" Data="{StaticResource Shape-ticket-confirmation}" />
   </DataTemplate>

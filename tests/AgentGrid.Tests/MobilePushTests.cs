@@ -3,10 +3,14 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AgentGrid.App.Services.Mobile;
 using AgentGrid.App.Services.Mobile.Push;
+using AgentGrid.Core.Mobile;
+using AgentGrid.Tests.Fakes;
 
 namespace AgentGrid.Tests;
 
@@ -18,6 +22,74 @@ internal sealed class MobilePushTests
 
     /// <summary>The generated service account signing key size.</summary>
     private const int RsaKeyBits = 2048;
+
+    /// <summary>Confirms setup hints do not expose paths or claim to have validated credentials.</summary>
+    /// <returns>The setup checks.</returns>
+    [Test]
+    internal async Task SetupHints()
+    {
+        using var folder = new TestFolder();
+        var path = Path.Combine(folder.Path, "private.json");
+        var settings = new MobilePushSettings { GoogleKeyPath = path, AppleKeyPath = path };
+        await Assert.That(settings.AndroidSetup).Contains("Set a Firebase");
+        await File.WriteAllTextAsync(path, "{}");
+        await Assert.That(settings.AndroidSetup).IsEqualTo("Android · Service account file found");
+        await Assert.That(settings.AppleSetup).Contains("Check APNs");
+        await Assert.That(AppleSettings(path).AppleSetup).IsEqualTo("iOS · Sandbox settings found");
+    }
+
+    /// <summary>Slow delivery must not hide a later transition or mask a partial failure.</summary>
+    /// <returns>The listener and provider checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SlowDelivery() => HeadlessApp.RunAsync(static async () =>
+    {
+        const int intervalMilliseconds = 50;
+        const int timeoutSeconds = 15;
+        using var folder = new TestFolder();
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var path = Path.Combine(folder.Path, "apple.p8");
+        await File.WriteAllTextAsync(path, key.ExportPkcs8PrivateKeyPem());
+        var handler = new SlowHandler();
+        var id = Guid.NewGuid();
+        var observed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reported = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var paired = false;
+        var baseline = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        MobileTask[] Tasks()
+        {
+            if (handler.Started.Task.IsCompleted)
+            {
+                _ = observed.TrySetResult();
+                return [new(id, "Test", "Done", false, false)];
+            }
+
+            _ = baseline.TrySetResult();
+            return [new(id, "Test", "Active", true, paired)];
+        }
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+        await using var host = new MobileHost(folder.Path, static (_, _, _) => Task.FromResult(new MobileReply()), Tasks, sender: new(AppleSettings(path), handler))
+        {
+            PollInterval = TimeSpan.FromMilliseconds(intervalMilliseconds),
+        };
+        host.Start(IPAddress.Loopback.ToString(), 0);
+        foreach (var suffix in "ab")
+        {
+            var phone = await MobileTransport.PairAsync(host.Offer(false, false, false, true), $"Phone {suffix}", deadline.Token);
+            var registration = new MobileRequest("push") { Platform = "ios", PushToken = new(suffix, AppleTokenLength) };
+            var reply = await MobileTransport.SendAsync(phone, registration, deadline.Token);
+            await Assert.That(reply.Error).IsEmpty();
+        }
+
+        host.Changed += (_, _) => reported.TrySetResult(host.AlertStatus);
+        await baseline.Task.WaitAsync(deadline.Token);
+        paired = true;
+        await observed.Task.WaitAsync(deadline.Token);
+        _ = handler.Release.TrySetResult();
+        await Assert.That(await reported.Task.WaitAsync(deadline.Token)).Contains("1 of 2");
+        await handler.Finished.Task.WaitAsync(deadline.Token);
+    });
 
     /// <summary>Apple sends generic category alerts and reports provider acceptance.</summary>
     /// <param name="status">The provider result.</param>
@@ -177,6 +249,37 @@ internal sealed class MobilePushTests
             HasBearer = request.Headers.Authorization?.Scheme == "bearer";
             Version = request.Version;
             return new(status) { Content = new StringContent("private-provider-response-do-not-display") };
+        }
+    }
+
+    /// <summary>Delays the first provider response and rejects the first destination.</summary>
+    private sealed class SlowHandler : HttpMessageHandler
+    {
+        /// <summary>Number of requests observed.</summary>
+        private int _calls;
+
+        /// <summary>Gets the first request signal.</summary>
+        internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Gets the provider release signal.</summary>
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Gets the signal for two transitions on both phones.</summary>
+        internal TaskCompletionSource Finished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <inheritdoc/>
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            const int expectedCalls = 4;
+            _ = Started.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+            _calls++;
+            if (_calls == expectedCalls)
+            {
+                _ = Finished.TrySetResult();
+            }
+
+            return new(_calls == 1 ? HttpStatusCode.Gone : HttpStatusCode.OK);
         }
     }
 }

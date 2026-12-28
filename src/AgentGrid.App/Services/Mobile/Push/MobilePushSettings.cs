@@ -30,6 +30,19 @@ internal sealed class MobilePushSettings
     /// <summary>Gets the Firebase service account path.</summary>
     internal string GoogleKeyPath { get; init; } = string.Empty;
 
+    /// <summary>Gets a local setup hint without disclosing credentials or claiming delivery.</summary>
+    internal string AppleSetup => Supports("ios")
+        ? AppleEnvironment
+        : "iOS · Check APNs key, team and topic";
+
+    /// <summary>Gets the Firebase file presence without inspecting its contents.</summary>
+    internal string AndroidSetup => Supports("android")
+        ? "Android · Service account file found"
+        : "Android · Set a Firebase service account file";
+
+    /// <summary>Gets the selected Apple environment.</summary>
+    private string AppleEnvironment => AppleSandbox ? "iOS · Sandbox settings found" : "iOS · Production settings found";
+
     /// <summary>Reads owner-provided environment configuration.</summary>
     /// <returns>The configuration.</returns>
     internal static MobilePushSettings FromEnvironment() => new()

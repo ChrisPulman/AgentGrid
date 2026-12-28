@@ -3,18 +3,53 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using AgentGrid.App.Services;
 using AgentGrid.App.Services.Mobile;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
 using AgentGrid.Core.Mobile;
 using AgentGrid.Tests.Fakes;
+using Avalonia;
 using Avalonia.Controls;
+using ReactiveUI.Primitives.Concurrency;
 
 namespace AgentGrid.Tests;
 
 /// <summary>Exercises explicit mobile access controls without showing live pairing credentials.</summary>
 internal sealed class MobileMasterTests
 {
+    /// <summary>Reopening mobile settings must preserve the current editor and ticket.</summary>
+    /// <returns>The sidebar checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SinglePairingEditor() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var side = new SideView { DataContext = main };
+        var owner = new Window { Content = side };
+        owner.Show();
+        try
+        {
+            var button = side.FindControl<Button>("ShowMobile")!;
+            button.RaiseEvent(new(Button.ClickEvent));
+            await Assert.That(owner.OwnedWindows.Count).IsEqualTo(1);
+            var editor = (MobileWindow)owner.OwnedWindows[0];
+            button.RaiseEvent(new(Button.ClickEvent));
+            await Assert.That(owner.OwnedWindows.Count).IsEqualTo(1);
+            await Assert.That(ReferenceEquals(editor, owner.OwnedWindows[0])).IsTrue();
+            editor.Close();
+            button.RaiseEvent(new(Button.ClickEvent));
+            await Assert.That(owner.OwnedWindows.Count).IsEqualTo(1);
+            await Assert.That(ReferenceEquals(editor, owner.OwnedWindows[0])).IsFalse();
+        }
+        finally
+        {
+            owner.Close();
+        }
+    });
+
     /// <summary>Requires an explicit listener start and keeps optional access off by default.</summary>
     /// <returns>The window checks.</returns>
     [Test]
@@ -34,6 +69,9 @@ internal sealed class MobileMasterTests
             await Assert.That(model.MayAnswer).IsFalse();
             await Assert.That(model.MayQueue).IsFalse();
             await Assert.That(model.Alerts).IsFalse();
+            await Assert.That(window.FindControl<TextBlock>("AppleSetup")!.Text).IsEqualTo(host.AppleSetup);
+            await Assert.That(window.FindControl<TextBlock>("AndroidSetup")!.Text).IsEqualTo(host.AndroidSetup);
+            await Assert.That(window.FindControl<TextBlock>("DeliveryStatus")!.Text).IsEqualTo(host.AlertStatus);
             await Assert.That(window.FindControl<Button>("MobileOffer")!.IsEnabled).IsFalse();
             await Assert.That(window.FindControl<Button>("MobileRevoke")!.IsEnabled).IsFalse();
             model.Offer();

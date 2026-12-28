@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Threading.Channels;
 using AgentGrid.Core.Mobile;
 using Avalonia.Threading;
 
@@ -12,6 +13,9 @@ internal sealed partial class MobileHost
 {
     /// <summary>Task polling interval in seconds.</summary>
     private const int AlertPollSeconds = 5;
+
+    /// <summary>Gets the task observation interval.</summary>
+    internal TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(AlertPollSeconds);
 
     /// <summary>Detects a new question or the transition from an active task to a finished task.</summary>
     /// <param name="task">The current summary.</param>
@@ -53,39 +57,75 @@ internal sealed partial class MobileHost
     /// <returns>The monitor operation.</returns>
     private async Task MonitorAsync(CancellationToken token)
     {
-        var previous = new Dictionary<Guid, (bool Active, bool NeedsAnswer)>();
-        var initialized = false;
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(AlertPollSeconds));
+        const int capacity = 64;
+        var queue = Channel.CreateBounded<(Guid TaskId, MobileRegistration[] Devices)>(new BoundedChannelOptions(capacity) { SingleReader = true, SingleWriter = true });
+        var delivery = SendPendingAsync(queue.Reader, token);
         try
         {
-            while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
+            await ObserveAsync(queue.Writer, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The listener has stopped.
+        }
+        finally
+        {
+            _ = queue.Writer.TryComplete();
+            await delivery.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Delivers queued transitions in order while the monitor keeps sampling.</summary>
+    /// <param name="reader">Bounded in-memory alerts.</param>
+    /// <param name="token">The listener lifetime.</param>
+    /// <returns>The delivery loop.</returns>
+    private async Task SendPendingAsync(ChannelReader<(Guid TaskId, MobileRegistration[] Devices)> reader, CancellationToken token)
+    {
+        try
+        {
+            await foreach (var alert in reader.ReadAllAsync(token).ConfigureAwait(false))
             {
-                var registrations = AlertRegistrations();
-                if (registrations.Length == 0)
-                {
-                    previous.Clear();
-                    initialized = false;
-                    continue;
-                }
-
-                var tasks = await Dispatcher.UIThread.InvokeAsync(_tasks, DispatcherPriority.Background, token);
-                var current = new Dictionary<Guid, (bool Active, bool NeedsAnswer)>();
-                foreach (var task in tasks)
-                {
-                    current[task.TaskId] = (task.Active, task.NeedsAnswer);
-                    if (initialized && AlertTransition(task, previous))
-                    {
-                        await DeliverAlertAsync(task.TaskId, registrations, token).ConfigureAwait(false);
-                    }
-                }
-
-                previous = current;
-                initialized = true;
+                await DeliverAlertAsync(alert.TaskId, alert.Devices, token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            // Listener shutdown also cancels provider requests.
+            // Discard pending alerts on shutdown.
+        }
+    }
+
+    /// <summary>Records transitions with the set of destinations authorized at observation time.</summary>
+    /// <param name="writer">Pending alerts, with backpressure at capacity.</param>
+    /// <param name="token">The listener lifetime.</param>
+    /// <returns>The polling loop.</returns>
+    private async Task ObserveAsync(ChannelWriter<(Guid TaskId, MobileRegistration[] Devices)> writer, CancellationToken token)
+    {
+        var previous = new Dictionary<Guid, (bool Active, bool NeedsAnswer)>();
+        var initialized = false;
+        using var timer = new PeriodicTimer(PollInterval);
+        while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
+        {
+            var registrations = AlertRegistrations();
+            if (registrations.Length == 0)
+            {
+                previous.Clear();
+                initialized = false;
+                continue;
+            }
+
+            var tasks = await Dispatcher.UIThread.InvokeAsync(_tasks, DispatcherPriority.Background, token);
+            var current = new Dictionary<Guid, (bool Active, bool NeedsAnswer)>();
+            foreach (var task in tasks)
+            {
+                current[task.TaskId] = (task.Active, task.NeedsAnswer);
+                if (initialized && AlertTransition(task, previous))
+                {
+                    await writer.WriteAsync((task.TaskId, registrations), token).ConfigureAwait(false);
+                }
+            }
+
+            previous = current;
+            initialized = true;
         }
     }
 
@@ -175,6 +215,8 @@ internal sealed partial class MobileHost
     /// <returns>The delivery operation.</returns>
     private async Task DeliverAlertAsync(Guid taskId, MobileRegistration[] registrations, CancellationToken token)
     {
+        var attempted = 0;
+        var accepted = 0;
         foreach (var registration in registrations)
         {
             token.ThrowIfCancellationRequested();
@@ -183,8 +225,19 @@ internal sealed partial class MobileHost
                 continue;
             }
 
-            var accepted = await _push.SendAsync(registration.Platform, registration.Destination, registration.Device.Id, taskId, token).ConfigureAwait(false);
-            AlertStatus = accepted ? "Notification accepted by the provider." : "Notification could not be delivered.";
+            attempted++;
+            if (await _push.SendAsync(registration.Platform, registration.Destination, registration.Device.Id, taskId, token).ConfigureAwait(false))
+            {
+                accepted++;
+            }
         }
+
+        if (attempted == 0 || token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        AlertStatus = $"Last alert · Providers accepted {accepted} of {attempted} notifications.";
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 }
