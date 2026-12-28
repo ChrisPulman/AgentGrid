@@ -2,6 +2,8 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics;
+using System.Globalization;
 using AgentGrid.App.Services;
 using AgentGrid.Tests.Fakes;
 
@@ -73,14 +75,31 @@ internal sealed class WorktreeScriptTests
         await Assert.That(output.Length).IsLessThan(outputLength);
     }
 
-    /// <summary>A cancelled request does not leave its shell running.</summary>
+    /// <summary>A cancelled request waits for its shell and Windows child to exit.</summary>
     /// <returns>The test.</returns>
     [Test]
     internal async Task CancellationStopsTheScript()
     {
         using var folder = new TestFolder();
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-        var script = OperatingSystem.IsWindows() ? "Start-Sleep -Seconds 30" : "sleep 30";
-        await Assert.That(async () => await WorktreeScript.RunAsync(folder.Path, script, approved: true, cancellation.Token)).Throws<OperationCanceledException>();
+        const int cancellationSeconds = 20;
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(cancellationSeconds));
+        var script = OperatingSystem.IsWindows()
+            ? "$child = Start-Process -WindowStyle Hidden -FilePath \"$PSHOME\\powershell.exe\" "
+                + "-ArgumentList '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep 30' -PassThru; "
+                + "[IO.File]::WriteAllText('started.tmp', \"$PID,$($child.Id)\"); Move-Item started.tmp started; Start-Sleep 30"
+            : "printf '%s' \"$$\" > started.tmp; mv started.tmp started; sleep 30";
+        var running = WorktreeScript.RunAsync(folder.Path, script, approved: true, cancellation.Token);
+        var started = Path.Combine(folder.Path, "started");
+        await Wait.UntilAsync(() => File.Exists(started));
+        var identifiers = (await File.ReadAllTextAsync(started)).Split(',');
+        using var shell = Process.GetProcessById(int.Parse(identifiers[0], CultureInfo.InvariantCulture));
+        using var child = OperatingSystem.IsWindows() ? Process.GetProcessById(int.Parse(identifiers[1], CultureInfo.InvariantCulture)) : null;
+        await cancellation.CancelAsync();
+        await Assert.That(async () => await running).Throws<OperationCanceledException>();
+        await Assert.That(shell.HasExited).IsTrue();
+        if (child is not null)
+        {
+            await Assert.That(child.HasExited).IsTrue();
+        }
     }
 }

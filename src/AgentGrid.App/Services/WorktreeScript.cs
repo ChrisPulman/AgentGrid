@@ -26,6 +26,9 @@ internal static class WorktreeScript
     /// <summary>The maximum duration of an approved script.</summary>
     private static readonly TimeSpan Deadline = TimeSpan.FromMinutes(1);
 
+    /// <summary>The maximum time allowed for stopped processes to exit.</summary>
+    private static readonly TimeSpan StopDeadline = TimeSpan.FromSeconds(10);
+
     /// <summary>Gets the platform shell displayed with the script before approval.</summary>
     internal static string Shell => OperatingSystem.IsWindows() ? "Windows PowerShell" : "/bin/sh";
 
@@ -81,6 +84,7 @@ internal static class WorktreeScript
             group.Stop();
             await deadline.CancelAsync().ConfigureAwait(false);
             await ((Task)Task.WhenAll(output, errors)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await group.WaitForStoppedAsync(StopDeadline).ConfigureAwait(false);
         }
     }
 
