@@ -68,11 +68,40 @@ internal static class ProjectSearch
     {
         try
         {
-            return WorkspaceFiles.IsBinaryPreview(path) ? (null, 0) : (await WorkspaceFiles.OpenAsync(root, path, token).ConfigureAwait(false), 0);
+            return WorkspaceFiles.IsBinaryPreview(path) ? (null, 0) : (await ReadSnapshotAsync(root, path, token).ConfigureAwait(false), 0);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             return (null, 1);
+        }
+    }
+
+    /// <summary>Allows a briefly locked file to finish closing before classifying the search as incomplete.</summary>
+    /// <param name="root">The project root.</param>
+    /// <param name="path">The relative file.</param>
+    /// <param name="token">Stops waiting and reading.</param>
+    /// <returns>A fully revalidated snapshot.</returns>
+    private static async Task<WorkspaceDocument> ReadSnapshotAsync(string root, string path, CancellationToken token)
+    {
+        const int sharingViolation = unchecked((int)0x80070020);
+        const int linuxWouldBlock = 11;
+        const int macWouldBlock = 35;
+        const int retries = 4;
+        const int delay = 50;
+        var wouldBlock = OperatingSystem.IsMacOS() ? macWouldBlock : linuxWouldBlock;
+        var lockError = OperatingSystem.IsWindows() ? sharingViolation : wouldBlock;
+        var attempt = 0;
+        while (true)
+        {
+            try
+            {
+                return await WorkspaceFiles.OpenAsync(root, path, token).ConfigureAwait(false);
+            }
+            catch (IOException error) when (error.HResult == lockError && attempt < retries)
+            {
+                attempt++;
+                await Task.Delay(delay, token).ConfigureAwait(false);
+            }
         }
     }
 

@@ -35,6 +35,27 @@ internal sealed class ProjectExplorerTests
     /// <summary>The replacement text.</summary>
     private const string Replacement = "Release";
 
+    /// <summary>A transient sharing violation must not silently exclude a matching file from project search.</summary>
+    /// <returns>The search checks.</returns>
+    [Test]
+    internal async Task SearchRecoversFromBriefFileLock()
+    {
+        using var folder = new TestFolder();
+        var file = Path.Combine(folder.Path, TestRepository.FileName);
+        await File.WriteAllTextAsync(file, Query);
+        Task<(ProjectHit[] Hits, int Skipped, bool Limited)> pending;
+        await using (var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            pending = ProjectSearch.FindAsync(folder.Path, Query, StringComparison.Ordinal, CancellationToken.None);
+            const int milliseconds = 30;
+            await Task.Delay(milliseconds);
+        }
+
+        var result = await pending;
+        await Assert.That(result.Hits).HasSingleItem();
+        await Assert.That(result.Skipped).IsZero();
+    }
+
     /// <summary>Checks live tab movement, format conversion, explicit search approval and blame.</summary>
     /// <returns>The Master test.</returns>
     [Test]
@@ -188,8 +209,9 @@ internal sealed class ProjectExplorerTests
         await Assert.That(explorer.Hits.Length).IsEqualTo(1);
         explorer.Hit = explorer.Hits[0];
         await Pictures.SaveAsync(window, "project-explorer");
+        await Assert.That(explorer.CanReplaceAll).IsTrue().Because(explorer.Message);
         explorer.ReplaceAll();
-        await Assert.That(main.Confirm.IsOpen).IsTrue();
+        await Assert.That(main.Confirm.IsOpen).IsTrue().Because(explorer.Message);
         main.Confirm.Cancel();
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(root, Target))).Contains(Query);
         explorer.ReplaceFile();
