@@ -44,6 +44,8 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
             }
 
             Raise(nameof(IsSlashCommand));
+            Raise(nameof(HasSecrets));
+            Raise(nameof(SecretStatus));
         }
     } = string.Empty;
 
@@ -157,7 +159,7 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
     /// <returns>Whether it became a file.</returns>
     internal bool TryAddText(string text)
     {
-        if (text.Length < LongText)
+        if (text.Length < LongText || DraftSecrets.Contains(text))
         {
             return false;
         }
@@ -218,6 +220,7 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
     /// <returns>What the prompt says about the files.</returns>
     internal async Task<Attachment[]> SendFilesAsync(List<NodeLink> links)
     {
+        ValidateSecrets();
         var sent = new Attachment[Attachments.Count];
         for (var index = 0; index < sent.Length; index++)
         {

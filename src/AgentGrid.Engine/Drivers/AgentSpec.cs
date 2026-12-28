@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Credentials;
 
 namespace AgentGrid.Engine.Drivers;
 
@@ -24,4 +25,7 @@ internal sealed record AgentSpec(
 
     /// <summary>Gets the environment in the cloud of the maker where the agent works, or an empty string when it works on this machine.</summary>
     public string Cloud { get; init; } = string.Empty;
+
+    /// <summary>Gets the resolved credential shield for this invocation.</summary>
+    internal SecretShield? Shield { get; init; }
 }

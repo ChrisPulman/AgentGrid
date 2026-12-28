@@ -276,7 +276,7 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
     internal void Tell(Guid taskId, string text, Attachment[]? files = null)
     {
         // The master keeps the text until it sees it among the events of the task.
-        if ((text.Length == 0 && files is not { Length: > 0 }) || Find(taskId) is not { IsDone: false } task)
+        if (DraftSecrets.Contains(text) || (text.Length == 0 && files is not { Length: > 0 }) || Find(taskId) is not { IsDone: false } task)
         {
             return;
         }
@@ -298,6 +298,11 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
     /// <param name="queue">What to do next.</param>
     internal void SetQueue(Guid taskId, QueuedTask[] queue)
     {
+        if (Array.Exists(queue, static task => DraftSecrets.Contains(task.Prompt)))
+        {
+            return;
+        }
+
         ActiveTask? task;
         lock (_gate)
         {

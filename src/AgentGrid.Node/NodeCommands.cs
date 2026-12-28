@@ -47,6 +47,10 @@ internal static class NodeCommands
                                     Control this session's browser. Type reads stdin; screenshot writes base64 JPEG.
           desktop status|invoke <id> Control this session's granted desktop.
           shared-tools allow|revoke [paired-master-name]  Manage project tool access for this Master.
+          secrets allow <project-guid> <AGENTGRID_SECRET_NAME> <keychain|aws|op> <reference> <minutes> [master-name]
+          secrets revoke <project-guid> <NAME> [master-name]
+          secrets list <project-guid> [master-name]
+                                    Register time-limited project credential references locally as the node owner.
           test-devices allow|revoke [paired-master-name]   Explicit node-local approval, including local access.
           test-devices status|frame|tap <x> <y>|swipe <x> <y> <x2> <y2>|portrait|landscape
                                     Control this session's granted device. Frame writes base64 PNG.
@@ -128,6 +132,7 @@ internal static class NodeCommands
             "browser" => BrowserCommand.RunConsoleAsync(args[1..], output),
             "desktop" => DesktopCommand.RunConsoleAsync(args[1..], output),
             "shared-tools" => SharedToolsCommand.RunAsync(args[1..], output),
+            "secrets" => SecretCommand.RunAsync(args[1..], output),
             "test-devices" => TestDevicesCommand.RunOwnerOrConsoleAsync(args[1..], output),
             "remote" => RemoteCommand.RunAsync(args[1..], Console.In, output),
             "task" => TaskCommand.RunAsync(args[1..], Console.In, output),

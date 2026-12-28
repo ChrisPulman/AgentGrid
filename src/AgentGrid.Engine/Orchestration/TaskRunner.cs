@@ -489,6 +489,11 @@ internal sealed class TaskRunner(
     /// <returns>How the task ends when no orchestrator is left, or <see langword="null"/> to go on.</returns>
     private async Task<PhaseChange?> RecoverAsync(PhaseChange end, CancellationToken cancellationToken)
     {
+        if (end.Failure == RunFailure.CredentialRefused)
+        {
+            return end;
+        }
+
         if (MayRepeat(end.Failure))
         {
             // A busy host gets better, and an agent that crashed gets one more chance.

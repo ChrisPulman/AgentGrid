@@ -65,6 +65,28 @@ internal sealed partial class ComposerView : UserControl
         window.Show(owner);
     }
 
+    /// <summary>Inserts a public alias into the current project draft without requesting a value.</summary>
+    /// <param name="sender">The request button.</param>
+    /// <param name="args">The activation event.</param>
+    internal async void OnRequestSecret(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not MainViewModel main || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var project = main.Projects.Selected.Info;
+        var marker = await new SecretRequestWindow(project).ShowDialog<string?>(owner);
+        if (marker is null || main.Projects.Selected.Info.Id != project.Id)
+        {
+            return;
+        }
+
+        main.Composer.Prompt = $"{main.Composer.Prompt.TrimEnd()} {marker}".TrimStart();
+        _ = PromptBox.Focus();
+        PromptBox.CaretIndex = main.Composer.Prompt.Length;
+    }
+
     /// <summary>Inserts a command without submitting the draft.</summary>
     /// <param name="sender">Chosen provider command.</param>
     /// <param name="args">Activation event.</param>

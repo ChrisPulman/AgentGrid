@@ -4,6 +4,7 @@
 
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Bundles;
+using AgentGrid.Engine.Credentials;
 using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.SharedTools;
@@ -47,7 +48,7 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
             var installed = Array.Find(catalog.Inventory, entry => entry.Id == id);
             await using var tools = new SharedToolTurn(node, run.ToolOwner);
             request = tools.Prepare(request, installed, driver.IsCloud);
-            var outcome = await SharedMemoryTurn.RunAsync(driver, agent, request, run).ConfigureAwait(false);
+            var outcome = await SecretTurn.RunAsync(node, driver, agent, request, run).ConfigureAwait(false);
 
             // The limit is published before the run ends, so an orchestrator never picks the same node again by mistake.
             PublishServers(request, run);

@@ -27,4 +27,7 @@ internal enum RunFailure
 
     /// <summary>The host has no disk space left.</summary>
     DiskFull = 6,
+
+    /// <summary>A credential request cannot be retried or redirected to another provider.</summary>
+    CredentialRefused = 7,
 }

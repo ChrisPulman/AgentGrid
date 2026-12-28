@@ -516,6 +516,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             return "Waits until an orchestrator is ready.";
         }
 
+        if (RejectSecrets(task.Prompt))
+        {
+            return ComposerViewModel.SecretWarning;
+        }
+
         var host = FindHost(line[0].HostId)!;
         var request = CreateRequest(task.Prompt, line, null, project, out var summary) with { IsGoal = task.IsGoal, Budget = task.Budget, OrderId = task.Id };
         summary = summary with { OrderId = task.Id };
@@ -745,6 +750,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     internal async Task QueueAsync()
     {
         var prompt = Composer.GetPrompt();
+        if (RejectSecrets(prompt))
+        {
+            return;
+        }
+
         if (FindContinued() is not { IsActive: true } thread)
         {
             await SendAsync();
@@ -775,59 +785,6 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
 
         // The task before may have ended while the files were on their way.
         Advance(thread);
-    }
-
-    /// <summary>Gives the text of the prompt to the grid.</summary>
-    /// <returns>A task that ends when the grid has it.</returns>
-    internal async Task SendAsync()
-    {
-        var prompt = Composer.GetPrompt();
-        var thread = FindContinued();
-        if (prompt.Length == 0 || IsSending)
-        {
-            return;
-        }
-
-        if (thread is { IsActive: true })
-        {
-            if (!RejectActiveCommand())
-            {
-                await SteerAsync(thread, prompt);
-            }
-
-            return;
-        }
-
-        var line = _line.Keep(_line.List(Projects.Selected), thread);
-        if (line.Length == 0)
-        {
-            Error = _line.DescribeAbsence(Projects.Selected);
-            return;
-        }
-
-        IsSending = true;
-        try
-        {
-            var command = ResolveCommand(ref line, thread);
-
-            var task = await CreateTaskAsync(prompt, line);
-            if (Start(task, line, thread, Projects.Selected, command) is { } started)
-            {
-                ShowStarted(started);
-            }
-            else
-            {
-                Error = $"{FindHost(line[0].HostId)?.Name} was disconnected.";
-            }
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
-        {
-            Error = $"The task was not sent: {exception.Message}";
-        }
-        finally
-        {
-            IsSending = false;
-        }
     }
 
     /// <summary>Lists the skills and MCP servers of the grid.</summary>
@@ -996,6 +953,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         text = includeAnswers ? thread.Questions.AddAnswers(thread.Main, text) : text;
+        if (RejectSecrets(text))
+        {
+            return false;
+        }
+
         (IsSending, Error, _told) = (true, string.Empty, text);
         _arrival = new(TaskCreationOptions.RunContinuationsAsynchronously);
         try
@@ -1115,6 +1077,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <returns>The conversation, or <see langword="null"/> when the host cannot be reached.</returns>
     private ThreadViewModel? Start(QueuedTask task, NodeProfile[] line, ThreadViewModel? shown, ProjectViewModel place, string command = "")
     {
+        if (RejectSecrets(task.Prompt))
+        {
+            return null;
+        }
+
         var host = FindHost(line[0].HostId)!;
         var request = CreateRequest(task.Prompt, line, shown, place, out var summary) with
         {
