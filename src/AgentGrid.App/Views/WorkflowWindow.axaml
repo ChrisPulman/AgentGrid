@@ -1,0 +1,137 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:w="using:AgentGrid.App.Services.Workflows"
+        x:Class="AgentGrid.App.Views.WorkflowWindow" x:ClassModifier="internal"
+        x:DataType="vm:WorkflowViewModel" Title="Workflows"
+        Width="1180" Height="800" MinWidth="900" MinHeight="620" WindowStartupLocation="CenterOwner">
+  <Grid Margin="22" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+    <StackPanel Spacing="5">
+      <TextBlock Classes="title" Text="Workflows"/>
+      <TextBlock Classes="quiet" Text="Review each step and its output. Runs continue while this Master is open." TextWrapping="Wrap"/>
+    </StackPanel>
+    <TabControl Name="WorkflowTabs" Grid.Row="1">
+      <TabItem Header="Runs &amp; timeline">
+        <Grid ColumnDefinitions="260,*" ColumnSpacing="18" Margin="0,14,0,0">
+          <Grid RowDefinitions="Auto,*" RowSpacing="8">
+            <TextBlock Text="Saved on this Master" FontWeight="SemiBold"/>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Runs}" SelectedItem="{Binding SelectedRun}" AutomationProperties.Name="Durable workflows">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="w:WorkflowRun">
+                  <StackPanel Spacing="4" Margin="4,6">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Phase}" Classes="quiet"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+          <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding Scope}" Classes="quiet" TextWrapping="Wrap"/>
+              <SelectableTextBlock Text="{Binding Status}" FontSize="16" TextWrapping="Wrap"/>
+              <ScrollViewer MaxHeight="90" IsVisible="{Binding CanApprove}">
+                <SelectableTextBlock Text="{Binding Instructions}" TextWrapping="Wrap"/>
+              </ScrollViewer>
+            </StackPanel>
+            <StackPanel Grid.Row="1" Spacing="9" IsVisible="{Binding HasRun}">
+              <WrapPanel Orientation="Horizontal">
+                <Button Content="Approve step" Click="OnApprove" Classes="primary" IsVisible="{Binding CanApprove}" Margin="0,0,8,6"/>
+                <Button Content="Decline step" Click="OnDecline" IsVisible="{Binding CanApprove}" Margin="0,0,8,6"/>
+                <Button Content="Retry failed step" Click="OnRetry" IsVisible="{Binding CanRetry}" Margin="0,0,8,6"/>
+                <Button Content="Resume after policy review" Click="OnResume" IsVisible="{Binding CanResume}" Margin="0,0,8,6"/>
+                <Button Content="Cancel workflow" Click="OnCancel" IsVisible="{Binding CanCancel}" Margin="0,0,8,6"/>
+              </WrapPanel>
+              <StackPanel Spacing="6" IsVisible="{Binding CanSignal}">
+                <TextBlock Text="Required signal (exact match)" FontWeight="SemiBold"/>
+                <SelectableTextBlock Text="{Binding ExpectedSignal}" TextWrapping="Wrap"/>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBox Text="{Binding Signal}" MaxLength="80" PlaceholderText="Enter the exact signal" AutomationProperties.Name="Signal value"/>
+                  <Button Grid.Column="1" Content="Deliver signal" Click="OnSignal"/>
+                </Grid>
+              </StackPanel>
+              <StackPanel Spacing="6" IsVisible="{Binding CanConfirmAbsent}">
+                <TextBlock Text="The child task could not be found. Verify on the target node that it did not run before confirming. An incorrect confirmation can duplicate work." TextWrapping="Wrap"/>
+                <CheckBox IsChecked="{Binding ConfirmAbsent}" Content="I verified that this child task did not run"/>
+                <Button Content="Confirm child did not run" IsEnabled="{Binding ConfirmAbsent}" Click="OnAbsent"/>
+              </StackPanel>
+            </StackPanel>
+            <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto,*" RowSpacing="8" IsVisible="{Binding HasRun}">
+              <TextBlock Text="Timeline" FontWeight="SemiBold"/>
+              <ListBox Grid.Row="1" ItemsSource="{Binding Events}" SelectedItem="{Binding SelectedEvent}" AutomationProperties.Name="Workflow timeline">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:WorkflowEventRow">
+                    <Grid ColumnDefinitions="145,*,155" ColumnSpacing="10" Margin="3,5">
+                      <TextBlock Text="{Binding Time}" Classes="quiet"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Step}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Step}"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Item.Phase}" FontWeight="SemiBold"/>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <DockPanel Grid.Row="2">
+                <Button DockPanel.Dock="Right" Content="Open child conversation" Click="OnOpenChild" IsEnabled="{Binding CanOpenChild}"/>
+                <TextBlock Text="Event detail &amp; output" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </DockPanel>
+              <TextBox Grid.Row="3" Text="{Binding EventDetail, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Selected event detail and output"/>
+            </Grid>
+            <TextBlock Grid.Row="3" Classes="quiet" Text="Cancellation skips remaining work and runs cleanup. Retrying a failed child can repeat changes." TextWrapping="Wrap" IsVisible="{Binding HasRun}"/>
+          </Grid>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Create workflow">
+        <Grid Margin="0,14,0,0" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+          <StackPanel Spacing="6">
+            <TextBlock Text="New workflow" FontWeight="SemiBold"/>
+            <TextBox Text="{Binding Name}" MaxLength="100" PlaceholderText="Workflow name" AutomationProperties.Name="Workflow name"/>
+            <TextBlock Classes="quiet" Text="Starting captures the currently selected orchestrator and project. Each prompt runs as a child conversation. Put cleanup steps last." TextWrapping="Wrap"/>
+          </StackPanel>
+          <Grid Grid.Row="1" ColumnDefinitions="250,*" ColumnSpacing="18">
+            <Grid RowDefinitions="*,Auto" RowSpacing="8">
+              <ListBox ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}" AutomationProperties.Name="Ordered workflow steps">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:WorkflowStepRow">
+                    <StackPanel Margin="4,6" Spacing="3">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                      <TextBlock Text="Cleanup" IsVisible="{Binding Cleanup}" Classes="quiet"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <WrapPanel Grid.Row="1">
+                <Button Content="Add" Click="OnAdd" Margin="0,0,6,6"/>
+                <Button Content="Remove" Click="OnRemove" Margin="0,0,6,6"/>
+                <Button Content="↑" Click="OnUp" AutomationProperties.Name="Move step up" Margin="0,0,6,6"/>
+                <Button Content="↓" Click="OnDown" AutomationProperties.Name="Move step down" Margin="0,0,6,6"/>
+              </WrapPanel>
+            </Grid>
+            <ScrollViewer Grid.Column="1">
+              <StackPanel DataContext="{Binding SelectedStep}" x:DataType="vm:WorkflowStepRow" Spacing="9" Margin="0,0,10,0">
+                <TextBlock Text="Step name" FontWeight="SemiBold"/>
+                <TextBox Text="{Binding Name}" MaxLength="100" AutomationProperties.Name="Step name"/>
+                <TextBlock Text="Child task prompt" FontWeight="SemiBold"/>
+                <TextBox Text="{Binding Prompt}" MaxLength="8000" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="130" MaxHeight="240" PlaceholderText="Instructions for this step" AutomationProperties.Name="Step prompt"/>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="Wait before step (seconds)"/>
+                    <NumericUpDown Value="{Binding WaitSeconds}" Minimum="0" Maximum="604800" Increment="1" FormatString="0" AutomationProperties.Name="Wait seconds"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="6">
+                    <TextBlock Text="Automatic retries (0–5)"/>
+                    <NumericUpDown Value="{Binding Retries}" Minimum="0" Maximum="5" Increment="1" FormatString="0" AutomationProperties.Name="Automatic retry count"/>
+                  </StackPanel>
+                </Grid>
+                <TextBlock Text="Wait for signal (optional, exact text)"/>
+                <TextBox Text="{Binding Signal}" MaxLength="80" PlaceholderText="Leave empty to continue without a signal" AutomationProperties.Name="Required signal"/>
+                <CheckBox Content="Require approval before this step" IsChecked="{Binding Approval}"/>
+                <CheckBox Content="Cleanup step · place after all regular steps" IsChecked="{Binding Cleanup}"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+          <Button Grid.Row="2" Content="Start workflow" Classes="primary" Click="OnCreate" HorizontalAlignment="Right"/>
+        </Grid>
+      </TabItem>
+    </TabControl>
+    <SelectableTextBlock Grid.Row="2" Text="{Binding Message}" TextWrapping="Wrap" MaxHeight="90"/>
+  </Grid>
+</Window>

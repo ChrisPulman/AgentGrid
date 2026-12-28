@@ -1,0 +1,101 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:a="using:AgentGrid.App.Services.Automation"
+        x:Class="AgentGrid.App.Views.AutomationWindow" x:ClassModifier="internal"
+        x:DataType="vm:AutomationViewModel" Title="Automations"
+        Width="1100" Height="800" MinWidth="850" MinHeight="620" WindowStartupLocation="CenterOwner">
+  <Grid Margin="22" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+    <StackPanel Spacing="5">
+      <TextBlock Classes="title" Text="Automations"/>
+      <TextBlock Classes="quiet" Text="Turn schedules and repository events into child conversations. Automations run while this Master is open." TextWrapping="Wrap"/>
+      <SelectableTextBlock Text="{Binding ListenerStatus}" IsVisible="{Binding HasHook}" TextWrapping="Wrap"/>
+    </StackPanel>
+    <TabControl Name="AutomationTabs" Grid.Row="1">
+      <TabItem Header="Automations &amp; history">
+        <Grid Margin="0,14,0,0" ColumnDefinitions="260,*" ColumnSpacing="18">
+          <Grid RowDefinitions="Auto,*" RowSpacing="8">
+            <TextBlock Text="Saved on this Master" FontWeight="SemiBold"/>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Routes}" SelectedItem="{Binding SelectedRoute}" AutomationProperties.Name="Saved automations">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="a:AutomationRoute">
+                  <StackPanel Margin="4,6" Spacing="4">
+                    <TextBlock Text="{Binding Rule.Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Rule.Trigger}" Classes="quiet"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+          <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*,Auto,*" RowSpacing="10">
+            <SelectableTextBlock Text="{Binding RouteSummary}" TextWrapping="Wrap"/>
+            <StackPanel Grid.Row="1" Spacing="5" IsVisible="{Binding HasRoute}">
+              <TextBlock IsVisible="{Binding HasHook}" Text="Webhook URL · select to copy" Classes="quiet"/>
+              <TextBox IsVisible="{Binding HasHook}" Text="{Binding HookUrl, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Webhook URL"/>
+              <Button Content="{Binding ToggleLabel}" Click="OnToggle" HorizontalAlignment="Left"/>
+            </StackPanel>
+            <TextBlock Grid.Row="2" Text="Delivery history · newest first" FontWeight="SemiBold"/>
+            <ListBox Grid.Row="3" ItemsSource="{Binding History}" SelectedItem="{Binding SelectedDelivery}" AutomationProperties.Name="Automation delivery history">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="a:AutomationDelivery">
+                  <Grid ColumnDefinitions="175,130,*" ColumnSpacing="10" Margin="4,6">
+                    <TextBlock Text="{Binding At, StringFormat='{}{0:g}'}" Classes="quiet"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Status}" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Source}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Source}"/>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <WrapPanel Grid.Row="4">
+              <Button Content="Open child conversation" Click="OnOpen" IsEnabled="{Binding CanOpen}" Margin="0,0,8,0"/>
+              <Button Content="Retry delivery" Click="OnRetry" IsEnabled="{Binding CanRetry}"/>
+            </WrapPanel>
+            <TextBox Grid.Row="5" Text="{Binding DeliveryDetail, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Delivery result"/>
+          </Grid>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Create automation">
+        <Grid Margin="0,14,0,0" RowDefinitions="*,Auto" RowSpacing="12">
+          <ScrollViewer>
+            <StackPanel Spacing="9" Margin="0,0,12,0">
+              <TextBlock Classes="quiet" Text="Creating a rule pins the currently selected project and orchestrator. Future deliveries use that selection." TextWrapping="Wrap"/>
+              <TextBlock Text="Name" FontWeight="SemiBold"/>
+              <TextBox Text="{Binding Name}" MaxLength="100" PlaceholderText="Weekday repository review" AutomationProperties.Name="Automation name"/>
+              <TextBlock Text="Child task prompt" FontWeight="SemiBold"/>
+              <TextBox Text="{Binding Prompt}" MaxLength="8000" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="220" AutomationProperties.Name="Automation prompt"/>
+              <TextBlock Text="Trigger" FontWeight="SemiBold"/>
+              <ComboBox ItemsSource="{Binding Triggers}" SelectedItem="{Binding Trigger}" HorizontalAlignment="Stretch" AutomationProperties.Name="Automation trigger"/>
+              <Grid IsVisible="{Binding IsCron}" ColumnDefinitions="*,*" ColumnSpacing="14">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Cron · minute hour day month weekday"/>
+                  <TextBox Text="{Binding Cron}" PlaceholderText="0 9 * * 1-5" AutomationProperties.Name="Five field cron expression"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6">
+                  <TextBlock Text="Time zone · explicit system identifier"/>
+                  <TextBox Text="{Binding Zone}" PlaceholderText="UTC" AutomationProperties.Name="Schedule time zone"/>
+                </StackPanel>
+              </Grid>
+              <StackPanel IsVisible="{Binding IsHook}" Spacing="8">
+                <TextBlock Text="Repository · exact owner/name"/>
+                <TextBox Text="{Binding Repository}" PlaceholderText="owner/repository" AutomationProperties.Name="Webhook repository"/>
+                <TextBlock Text="Action · exact match"/>
+                <TextBox Text="{Binding HookAction}" PlaceholderText="opened" AutomationProperties.Name="Webhook action"/>
+                <StackPanel IsVisible="{Binding IsPullRequest}" Spacing="6">
+                  <TextBlock Text="Required check_run name · optional exact match"/>
+                  <TextBox Text="{Binding Check}" PlaceholderText="Leave empty to run without a required check" AutomationProperties.Name="Required check name"/>
+                </StackPanel>
+                <TextBlock Text="Webhook secret · at least 32 UTF-8 bytes"/>
+                <TextBox Text="{Binding Secret}" PasswordChar="●" AutomationProperties.Name="New webhook secret"/>
+                <TextBlock Classes="quiet" Text="Use this same secret when configuring your webhook sender. The URL appears after creation; saved secrets are never displayed." TextWrapping="Wrap"/>
+              </StackPanel>
+              <CheckBox Content="Reuse the previous successful session" IsChecked="{Binding Reuse}"/>
+              <CheckBox Content="Require a clean Git working tree before dispatch" IsChecked="{Binding RequireClean}"/>
+            </StackPanel>
+          </ScrollViewer>
+          <Button Grid.Row="1" Content="Create automation" Classes="primary" Click="OnCreate" HorizontalAlignment="Right"/>
+        </Grid>
+      </TabItem>
+    </TabControl>
+    <SelectableTextBlock Grid.Row="2" Text="{Binding Message}" TextWrapping="Wrap" MaxHeight="90"/>
+  </Grid>
+</Window>

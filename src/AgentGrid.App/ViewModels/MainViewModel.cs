@@ -135,8 +135,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         Spelling = new(settings.Spelling, spelling => Change(known => known with { Spelling = spelling }));
         Settings.OnOpened = Spelling.Check;
         Schedule = CreateSchedule();
-        RestoreConversations();
-        Inbox.Refresh();
+        RestoreWorkspace();
     }
 
     /// <summary>Gets the name of the program with its version.</summary>
@@ -347,6 +346,8 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        StopWorkflows();
+        await StopAutomationAsync();
         Inbox.Close();
         await CloseBoardsAsync();
 

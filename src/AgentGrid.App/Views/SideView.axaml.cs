@@ -23,6 +23,40 @@ internal sealed partial class SideView : UserControl
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Rename(ThreadViewModel thread) => TaskList.Rename(thread);
 
+    /// <summary>Shows workflow planning and the saved timeline.</summary>
+    /// <param name="sender">Sidebar action.</param>
+    /// <param name="args">Click event.</param>
+    internal void OpenWorkflows(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        if (DataContext is not MainViewModel main || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        main.StartWorkflows();
+        if (main.Workflows is { } coordinator)
+        {
+            new WorkflowWindow(coordinator, main).Show(owner);
+        }
+    }
+
+    /// <summary>Shows recurring schedules and signed event routes.</summary>
+    /// <param name="sender">Sidebar action.</param>
+    /// <param name="args">Click event.</param>
+    internal void OpenAutomation(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        if (DataContext is not MainViewModel main || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        main.StartAutomation();
+        if (main.Automation is { } coordinator)
+        {
+            new AutomationWindow(coordinator).Show(owner);
+        }
+    }
+
     /// <summary>Closes the list of folders when the user has opened a project, so that the project is in view.</summary>
     private void FollowFinder()
     {

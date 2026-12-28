@@ -49,6 +49,18 @@
         <TextBlock Text="Scheduled tasks" />
       </StackPanel>
     </Button>
+    <Button DockPanel.Dock="Bottom" Classes="plain" Click="OpenWorkflows" ToolTip.Tip="Run multi-step tasks with checkpoints, approvals and retries">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <PathIcon Data="M2,2 H8 V8 H2 Z M16,16 H22 V22 H16 Z M9,4 H20 V15 H18 V6 H9 Z" Width="15" Height="15" />
+        <TextBlock Text="Workflows" />
+      </StackPanel>
+    </Button>
+    <Button DockPanel.Dock="Bottom" Classes="plain" Click="OpenAutomation" ToolTip.Tip="Schedule recurring tasks and receive signed GitHub events">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <PathIcon Data="M13,1 L4,14 H10 L9,23 L20,9 H13 Z" Width="15" Height="15" />
+        <TextBlock Text="Automation" />
+      </StackPanel>
+    </Button>
     <Button Name="ShowInbox" DockPanel.Dock="Top" HorizontalAlignment="Stretch" Margin="0,8,0,0"
             Content="{Binding Inbox.Label}" Command="{Binding Inbox.Show}" AutomationProperties.Name="Activity inbox" ToolTip.Tip="{Binding Inbox.Summary}" />
     <DockPanel DockPanel.Dock="Top" Margin="4,16,0,6">

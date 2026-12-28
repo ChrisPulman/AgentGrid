@@ -1,0 +1,168 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:AgentGrid.App.Views"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:s="using:AgentGrid.App.Services"
+        x:Class="AgentGrid.App.Views.TrackerWindow" x:ClassModifier="internal"
+        x:DataType="vm:TrackerBoard" Title="Project planning"
+        Width="1180" Height="766" MinWidth="860" MinHeight="580" WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <Style Selector="Button.currentIssue">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+  </Window.Styles>
+  <Panel>
+    <Grid Name="Planning" Margin="20" RowDefinitions="Auto,*,Auto" RowSpacing="14" IsEnabled="{Binding !Confirm.IsOpen}">
+      <DockPanel>
+        <ComboBox Name="Services" DockPanel.Dock="Right" SelectionChanged="OnService" MinWidth="180" AutomationProperties.Name="Issue service">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:TrackerBoard"><TextBlock Text="{Binding Kind}" /></DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button DockPanel.Dock="Right" Margin="0,0,10,0" Content="All trackers" Click="OnOverview" />
+        <StackPanel>
+          <TextBlock Classes="title" Text="Project planning" />
+          <TextBlock Classes="quiet" Text="{Binding Project}" />
+        </StackPanel>
+      </DockPanel>
+      <ScrollViewer Grid.Row="1" IsVisible="{Binding !Connected}" IsEnabled="{Binding !Busy}">
+        <Border Classes="box" Padding="24" MaxWidth="540" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <StackPanel Spacing="12">
+            <TextBlock FontSize="19" FontWeight="SemiBold" Text="{Binding Kind, StringFormat='Connect to {0}'}" />
+            <TextBlock Text="Browse and search work items, save local drafts and link issues to task worktrees. You review each change before it is sent." TextWrapping="Wrap" />
+            <TextBox IsVisible="{Binding Jira}" Text="{Binding Site}" PlaceholderText="HTTPS Jira site, including any context path" AutomationProperties.Name="Jira site" MaxLength="500" />
+            <TextBox IsVisible="{Binding Cloud}" Text="{Binding User}" PlaceholderText="Atlassian account email" AutomationProperties.Name="Account email" MaxLength="256" />
+            <TextBlock Classes="quiet" Text="{Binding Hint}" />
+            <TextBox Text="{Binding Target}" PlaceholderText="Target" AutomationProperties.Name="Tracker target" MaxLength="256" />
+            <TextBox PasswordChar="●" Text="{Binding Credential}" PlaceholderText="API token or personal access key" AutomationProperties.Name="Access key" MaxLength="8192" />
+            <Button Classes="primary" Content="Connect and load issues" Click="OnAction" Tag="Read" />
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+      <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="12" IsVisible="{Binding Connected}" IsEnabled="{Binding !Busy}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+            <Button Content="Refresh" Click="OnAction" Tag="Read" />
+            <Button Content="Disconnect" Click="OnAction" Tag="Clear" />
+            <Button Classes="primary" Content="New issue" Click="OnAction" Tag="New" />
+          </StackPanel>
+          <TextBlock Text="{Binding Scope}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="*,336" ColumnSpacing="16">
+          <Grid RowDefinitions="Auto,*" RowSpacing="10">
+            <DockPanel>
+              <ToggleButton DockPanel.Dock="Right" IsChecked="{Binding Board}" Content="Board" Margin="8,0,0,0" />
+              <ToggleButton DockPanel.Dock="Right" IsChecked="{Binding !Board}" Content="List" Margin="8,0,0,0" />
+              <TextBox Text="{Binding Search}" PlaceholderText="Search key, title, description or state" AutomationProperties.Name="Search issues" />
+            </DockPanel>
+            <ScrollViewer Grid.Row="1" IsVisible="{Binding Board}" HorizontalScrollBarVisibility="Auto">
+              <ItemsControl ItemsSource="{Binding Columns}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TrackerColumn">
+                    <Border Classes="box" Padding="10" Width="236" VerticalAlignment="Top">
+                      <StackPanel Spacing="10">
+                        <DockPanel>
+                          <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="{Binding Items.Length}" />
+                          <TextBlock Text="{Binding State}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding Items}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TrackerCard">
+                              <Button Classes.currentIssue="{Binding Active}" Click="OnItem" Margin="0,0,0,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10">
+                                <StackPanel Spacing="6">
+                                  <TextBlock Classes="quiet" Text="{Binding Item.Key}" />
+                                  <TextBlock Text="{Binding Item.Title}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                              </Button>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <ScrollViewer Grid.Row="1" IsVisible="{Binding !Board}">
+              <ItemsControl ItemsSource="{Binding Cards}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TrackerCard">
+                    <Button Classes.currentIssue="{Binding Active}" Click="OnItem" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                      <Grid ColumnDefinitions="90,*,112" ColumnSpacing="12">
+                        <TextBlock Classes="quiet" Text="{Binding Item.Key}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding Item.Title}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{Binding Item.Status}" TextTrimming="CharacterEllipsis" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <TextBlock Grid.Row="1" Classes="quiet" Text="No matching issues. Clear the search or refresh this tracker." TextWrapping="Wrap"
+                       IsVisible="{Binding Empty}" Margin="8,24" HorizontalAlignment="Center" />
+          </Grid>
+          <Border Grid.Column="1" Classes="box" Padding="14">
+            <ScrollViewer>
+              <StackPanel Spacing="9" Margin="0,0,8,0">
+                <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" FontSize="16" />
+                <SelectableTextBlock Text="{Binding Selected.Url}" TextWrapping="Wrap" Classes="quiet" IsVisible="{Binding Existing}" />
+                <TextBox Text="{Binding Title}" TextWrapping="Wrap" PlaceholderText="Issue title" AutomationProperties.Name="Issue title" />
+                <TextBox Text="{Binding Body}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="106" MaxHeight="190" PlaceholderText="Description" AutomationProperties.Name="Issue description" />
+                <WrapPanel>
+                  <Button Content="Save draft" Click="OnAction" Tag="Save" Margin="0,0,6,6" />
+                  <Button Content="Discard draft" Click="OnAction" Tag="Discard" Margin="0,0,0,6" />
+                </WrapPanel>
+                <Button Classes="primary" Content="Review tracker change" Click="OnAction" Tag="Review" />
+                <StackPanel IsVisible="{Binding Existing}" Spacing="8">
+                  <TextBlock Margin="0,5,0,0" FontWeight="SemiBold" Text="Local worktree" />
+                  <ComboBox ItemsSource="{Binding Trees}" SelectedItem="{Binding Tree}" PlaceholderText="Project checkout" HorizontalAlignment="Stretch" AutomationProperties.Name="Task worktree">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="s:WorktreeEntry"><TextBlock Text="{Binding Branch}"/></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Content="Save link" Tag="Link" Click="OnAction" />
+                    <Button Content="Unlink" Tag="Unlink" Click="OnAction" />
+                  </StackPanel>
+                  <ComboBox ItemsSource="{Binding Agents}" SelectedItem="{Binding Agent}" PlaceholderText="Select an orchestrator" HorizontalAlignment="Stretch" AutomationProperties.Name="Planning agent">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:NodeViewModel"><TextBlock Text="{Binding FullName}" /></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <Button Content="Review planning task" Tag="Task" Click="OnAction" />
+                  <SelectableTextBlock Classes="quiet" Text="{Binding Link}" TextWrapping="Wrap" />
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+      </Grid>
+      <TextBlock Grid.Row="2" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Planning status" />
+    </Grid>
+    <Border Name="Overview" IsVisible="False" Classes="box" Margin="12" Padding="18" x:DataType="vm:TrackerOverview">
+      <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Back" Click="OnBack" />
+          <TextBlock Classes="title" Text="All connected trackers" />
+        </DockPanel>
+        <TextBlock Grid.Row="1" Classes="quiet" Text="Search the loaded issues from each connected account. Open an issue to work in its original project." TextWrapping="Wrap" />
+        <TextBox Grid.Row="2" Text="{Binding Search}" PlaceholderText="Search all issues" AutomationProperties.Name="Search all trackers" />
+        <ScrollViewer Grid.Row="3">
+          <ItemsControl ItemsSource="{Binding Matches}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TrackerMatch">
+                <Button Click="OnMatch" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,6">
+                  <Grid ColumnDefinitions="126,100,*,140" ColumnSpacing="12">
+                    <TextBlock Text="{Binding Owner.Kind}" Classes="quiet" />
+                    <TextBlock Grid.Column="1" Text="{Binding Item.Key}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding Item.Title}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="3" Text="{Binding Item.Status}" TextTrimming="CharacterEllipsis" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+    <v:ConfirmView DataContext="{Binding Confirm}" IsVisible="{Binding IsOpen}" />
+  </Panel>
+</Window>

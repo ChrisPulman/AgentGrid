@@ -67,6 +67,12 @@ Use [Task worktrees](docs/task-worktrees.md) to create or import a linked Git ch
 
 Use [Workspace panes](docs/workspace-panes.md) to browse files, review replacements, format code and inspect Git blame. Preview documents, diagrams, images and media or edit CSV and TSV cells beside the conversation. [Review Jupyter notebooks](docs/notebooks.md) and run approved cells on a selected node.
 
+[Automation](docs/automation-routes.md) starts tasks on recurring schedules or signed GitHub events, with checkout prechecks, optional session reuse and a delivery history.
+
+[Workflows](docs/workflows.md) runs named steps with delays, signals, approvals and cleanup. Reopen the Master to resume from a saved checkpoint and inspect child task output.
+
+[Project planning](docs/project-planning.md) brings GitHub Projects, Linear and Jira issues into the Master with local drafts, worktree links and reviewed task launches.
+
 [Project terminals](docs/project-terminals.md) let a trusted Master open an interactive shell in a project folder after the node owner grants access.
 
 Type `/` to choose a provider command or use **Drafts** to save a prompt for later. [Drafts and replies](docs/draft-workflow.md) covers prompt links, command support and reviewed file attachments.
