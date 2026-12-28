@@ -29,8 +29,20 @@ internal sealed partial class MainViewModel
 
     /// <summary>Creates the profile-scoped owner browser for this desktop.</summary>
     /// <returns>The new browser controller.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal WorkspaceBrowserViewModel CreateWorkspaceBrowser() => new(_store.Folder);
+    internal WorkspaceBrowserViewModel CreateWorkspaceBrowser()
+    {
+        const int prefix = 8;
+        var model = new WorkspaceBrowserViewModel(_store.Folder);
+        foreach (var host in Hosts)
+        {
+            if (host.IsOnline)
+            {
+                model.ControlNodes.Add($"{host.Name} · {host.Saved.Id.ToString("N")[..prefix]}", host.Saved.ToEndpoint());
+            }
+        }
+
+        return model;
+    }
 
     /// <summary>Validates every required answer before changing any desktop state.</summary>
     /// <param name="approval">The pending request.</param>

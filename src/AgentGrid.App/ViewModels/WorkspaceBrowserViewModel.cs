@@ -58,6 +58,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ViewModel, IAsyncDispo
                 return;
             }
 
+            RevokeControl();
             ClearFrame?.Invoke();
             Address = value?.Url ?? string.Empty;
             ClearApproval();
@@ -134,6 +135,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ViewModel, IAsyncDispo
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        RevokeControl();
         HandleLinks = false;
         await StopAsync();
     }

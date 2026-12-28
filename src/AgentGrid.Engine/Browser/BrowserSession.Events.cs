@@ -41,6 +41,12 @@ internal sealed partial class BrowserSession
                     break;
                 }
 
+            case "Page.fileChooserOpened":
+                {
+                    tab.Blocked = true;
+                    break;
+                }
+
             case "Page.javascriptDialogOpening":
                 {
                     _ = RespondAsync(tab, "Page.handleJavaScriptDialog", new() { ["accept"] = false });

@@ -23,6 +23,12 @@ internal static class PreviewSession
     {
         var token = ending.Token;
         var request = await Handshake.ReadAsync(stream, token).ConfigureAwait(false);
+        if (request.Kind == MessageKind.BrowserRequest)
+        {
+            await ServeBrowserAsync(request.Payload, stream, ending).ConfigureAwait(false);
+            return;
+        }
+
         if (request.Kind != MessageKind.PreviewRequest)
         {
             return;
@@ -49,6 +55,25 @@ internal static class PreviewSession
         }
 
         await ForwardAsync(node, hash, folder, port, stream, ending).ConfigureAwait(false);
+    }
+
+    /// <summary>Validates browser setup before reserving a node-local listener.</summary>
+    /// <param name="payload">Browser setup frame.</param>
+    /// <param name="stream">Authenticated Master stream.</param>
+    /// <param name="ending">Connection lifetime.</param>
+    /// <returns>The browser relay lifetime.</returns>
+    private static async Task ServeBrowserAsync(byte[] payload, Stream stream, CancellationTokenSource ending)
+    {
+        var setup = new WireReader(payload);
+        var pipe = setup.ReadString();
+        var secret = setup.ReadString();
+        if (setup.HasMore || !Guid.TryParseExact(pipe, "N", out _) || secret.Length > McpPipeFrame.MaximumToken || string.IsNullOrWhiteSpace(secret))
+        {
+            return;
+        }
+
+        ending.CancelAfter(Timeout.InfiniteTimeSpan);
+        await BrowserRelay.ServeNodeAsync(stream, pipe, secret, ending.Token).ConfigureAwait(false);
     }
 
     /// <summary>Revalidates approval for the lifetime of a stream.</summary>

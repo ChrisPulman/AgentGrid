@@ -59,12 +59,19 @@ internal sealed class NodeLimitsPolicy : IDisposable
         }
     }
 
-    /// <summary>Applies limits the owner may have changed. The owner's new word replaces what a master chose before.</summary>
-    /// <param name="limits">The owner's limits.</param>
-    internal void SetOwner(NodeLimits limits)
+    /// <summary>Reads and applies owner changes under the same gate as local and paired writes.</summary>
+    /// <param name="settings">The live settings of this node.</param>
+    /// <returns>Whether the node should refresh its other settings.</returns>
+    internal bool ReloadOwner(OwnerSettings settings)
     {
         lock (_gate)
         {
+            if (!settings.Reload())
+            {
+                return false;
+            }
+
+            var limits = settings.Current.Limits;
             if (limits != _owner)
             {
                 _owner = limits;
@@ -72,6 +79,7 @@ internal sealed class NodeLimitsPolicy : IDisposable
             }
 
             _current.Value = limits.Tighten(_store.LoadMasterLimits() ?? limits);
+            return true;
         }
     }
 }
