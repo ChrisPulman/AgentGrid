@@ -5,6 +5,7 @@
 using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace AgentGrid.App.Services;
 
@@ -16,6 +17,7 @@ internal sealed class PreviewBrowser : IDisposable
         (() => {
           window.__agentGridCancel?.();
           window.__agentGridSelection = null;
+          window.__agentGridElement = null;
           const region = REGION_MODE, documentId = crypto.randomUUID();
           let start;
           const stop = () => {
@@ -36,7 +38,8 @@ internal sealed class PreviewBrowser : IDisposable
             e.preventDefault(); e.stopImmediatePropagation();
             if (!start) return;
             const el = e.target;
-            if (!(el instanceof Element) || el.closest('input,textarea,select,[contenteditable],iframe')) { stop(); return; }
+            const sensitive='input,textarea,select,[contenteditable],iframe,[data-private],[data-sensitive],[data-secret],[data-no-share],[data-agentgrid-private]';
+            if (!(el instanceof Element) || el.closest(sensitive)) { stop(); return; }
             let target = 'region', x = Math.min(start[0],e.clientX), y = Math.min(start[1],e.clientY);
             let width = Math.abs(start[0]-e.clientX), height = Math.abs(start[1]-e.clientY);
             if (!region) {
@@ -47,6 +50,7 @@ internal sealed class PreviewBrowser : IDisposable
               }
               target=path.join(' > ');
             }
+            window.__agentGridElement = region ? null : el;
             window.__agentGridSelection = {page:location.href,document:documentId,target,x,y,width,height};
             document.addEventListener('click',click,true);
             setTimeout(() => document.removeEventListener('click',click,true),500);
@@ -56,13 +60,25 @@ internal sealed class PreviewBrowser : IDisposable
           document.addEventListener('pointerdown',down,true);
           document.addEventListener('pointerup',up,true);
           document.addEventListener('keydown',key,true);
-          const invalidate = () => { window.__agentGridSelection=null; stop(); };
+          const invalidate = () => { window.__agentGridSelection=null; window.__agentGridElement=null; stop(); };
           for (const event of ['pagehide','popstate','hashchange']) {
             if (window.__agentGridInvalidate) window.removeEventListener(event,window.__agentGridInvalidate);
             window.addEventListener(event,invalidate);
           }
           window.__agentGridInvalidate=invalidate;
           return true;
+        })()
+        """;
+
+    /// <summary>Rejects a replaced element even if the DOM path and the address still match.</summary>
+    private const string Identity = """
+        (() => {
+          const selection = window.__agentGridSelection, el = window.__agentGridElement;
+          if (!selection || selection.page !== location.href) return false;
+          if (selection.target === 'region') return el === null;
+          if (!el?.isConnected || document.querySelector(selection.target) !== el) return false;
+          const r = el.getBoundingClientRect();
+          return r.x === selection.x && r.y === selection.y && r.width === selection.width && r.height === selection.height;
         })()
         """;
 
@@ -80,6 +96,9 @@ internal sealed class PreviewBrowser : IDisposable
 
     /// <summary>The largest accepted protocol response.</summary>
     private const int ResponseLimit = 16_384;
+
+    /// <summary>Maximum encoded screenshot message including protocol overhead.</summary>
+    private const int ImageLimit = 6 * 1024 * 1024;
 
     /// <summary>The shared client for owned loopback debugging endpoints.</summary>
     private static readonly HttpClient _client = new() { Timeout = TimeSpan.FromSeconds(RequestSeconds) };
@@ -227,7 +246,7 @@ internal sealed class PreviewBrowser : IDisposable
     /// <exception cref="InvalidOperationException">The selection changed after review.</exception>
     internal async Task ValidateAsync(PreviewSelection selection)
     {
-        if (await ReadAsync() != selection)
+        if (await ReadAsync() != selection || !(await EvaluateAsync(Identity)).GetBoolean())
         {
             throw new InvalidOperationException("The page or selection changed. Select and review it again.");
         }
@@ -238,6 +257,17 @@ internal sealed class PreviewBrowser : IDisposable
     /// <returns>The resulting primitive.</returns>
     /// <exception cref="InvalidOperationException">The owned target is missing or its response is invalid.</exception>
     internal async Task<JsonElement> EvaluateAsync(string expression)
+    {
+        var envelope = await CommandAsync("Runtime.evaluate", new() { [nameof(expression)] = expression, ["returnByValue"] = true, ["awaitPromise"] = true });
+        return envelope.GetProperty("result").GetProperty("value").Clone();
+    }
+
+    /// <summary>Sends a bounded command to the owned preview.</summary>
+    /// <param name="method">Protocol operation.</param>
+    /// <param name="parameters">Operation parameters.</param>
+    /// <returns>The result envelope.</returns>
+    /// <exception cref="InvalidOperationException">The owned target is unavailable or returned an invalid response.</exception>
+    internal async Task<JsonElement> CommandAsync(string method, JsonObject parameters)
     {
         if (_target is null)
         {
@@ -252,17 +282,14 @@ internal sealed class PreviewBrowser : IDisposable
         {
             writer.WriteStartObject();
             writer.WriteNumber("id", 1);
-            writer.WriteString("method", "Runtime.evaluate");
-            writer.WriteStartObject("params");
-            writer.WriteString("expression", expression);
-            writer.WriteBoolean("returnByValue", true);
-            writer.WriteBoolean("awaitPromise", true);
-            writer.WriteEndObject();
+            writer.WriteString("method", method);
+            writer.WritePropertyName("params");
+            parameters.WriteTo(writer);
             writer.WriteEndObject();
         }
 
         await socket.SendAsync(stream.ToArray().AsMemory(), WebSocketMessageType.Text, true, timeout.Token);
-        var buffer = new byte[ResponseLimit];
+        var buffer = new byte[method == "Page.captureScreenshot" ? ImageLimit : ResponseLimit];
         var count = 0;
         ValueWebSocketReceiveResult received;
         do
@@ -282,7 +309,7 @@ internal sealed class PreviewBrowser : IDisposable
             throw new InvalidOperationException("The preview could not read the selection. Reopen it and try again.");
         }
 
-        return envelope.GetProperty("result").GetProperty("value").Clone();
+        return envelope.Clone();
     }
 
     /// <summary>Checks exact page identity before touching the document.</summary>

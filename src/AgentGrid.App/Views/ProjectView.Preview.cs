@@ -25,7 +25,7 @@ internal sealed partial class ProjectView
         new ServicesWindow(new(main.Services)).Show(owner);
     }
 
-    /// <summary>Opens a local preview that adds only reviewed metadata to the composer.</summary>
+    /// <summary>Opens a local preview that adds reviewed annotations and attachments to the composer.</summary>
     /// <param name="sender">The button.</param>
     /// <param name="args">The event.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -40,7 +40,7 @@ internal sealed partial class ProjectView
             return;
         }
 
-        using var preview = new PreviewWindow(text => main.Composer.Prompt += $"\n\n{text}");
+        using var preview = new PreviewWindow(main.Composer.AddPreview);
         await preview.ShowDialog(window);
     }
 }
