@@ -163,6 +163,12 @@ internal sealed class NodeHost : IAsyncDisposable
             Bots = new(store.Folder, runtime),
             CanControlTask = orchestrator.AllowsTask,
             Conversations = orchestrator,
+            ExternalTasks = (master, request) => orchestrator.StartExternal(
+                ExternalTaskPolicy.Require(
+                    request,
+                    identity.Id,
+                    id => catalog.IsReady(id) == true && catalog.TryFind(id, out var agent, out _) && agent.Cloud.Length == 0),
+                master),
             Terminals = new(store.Folder, scheduler.Leases, new(identity.Id, orchestrator, catalog)),
             Notebooks = new(store.Folder, () => limits.Current.Value, () => scheduler.Status.Value, TimeProvider.System),
         };

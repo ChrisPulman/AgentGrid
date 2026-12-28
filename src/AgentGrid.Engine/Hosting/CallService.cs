@@ -68,6 +68,9 @@ internal sealed class CallService(
     /// <summary>Gets the authoritative conversation queue.</summary>
     public Orchestration.OrchestratorService? Conversations { get; init; }
 
+    /// <summary>Gets the fixed-policy external task launcher.</summary>
+    public Action<string, TaskRequest>? ExternalTasks { get; init; }
+
     /// <summary>Gets the task owner check for provider child operations.</summary>
     public Func<Guid, string, bool> CanControlTask { get; init; } = static (_, _) => true;
 
@@ -157,7 +160,7 @@ internal sealed class CallService(
     /// <param name="call">The call.</param>
     /// <returns>Whether it is.</returns>
     private static bool IsMasterCall(HostCall call) =>
-        call is HostCall.ContinueThread or HostCall.Bots or HostCall.Terminal or HostCall.Notebook or HostCall.Memory or HostCall.NativeChild
+        call is HostCall.StartExternal or HostCall.ContinueThread or HostCall.Bots or HostCall.Terminal or HostCall.Notebook or HostCall.Memory or HostCall.NativeChild
             || IsSetupCall(call);
 
     /// <summary>Checks Master-only installation and network operations.</summary>
@@ -425,6 +428,9 @@ internal sealed class CallService(
             case HostCall.ContinueThread:
                 return ContinueThread(access.Hash, body);
 
+            case HostCall.StartExternal:
+                return StartExternal(access.Hash, body);
+
             case HostCall.Memory:
                 {
                     return await AnswerMemoryAsync(access.Hash, body, cancellationToken).ConfigureAwait(false);
@@ -438,6 +444,28 @@ internal sealed class CallService(
             default:
                 return await AnswerSetupAsync(call, body, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Requires current project authorization before the fixed policy is applied.</summary>
+    /// <param name="master">Authenticated Master.</param>
+    /// <param name="body">Encoded task.</param>
+    /// <returns>An empty acknowledgement.</returns>
+    /// <exception cref="InvalidOperationException">The launcher or project is absent.</exception>
+    private byte[] StartExternal(string master, byte[] body)
+    {
+        var request = Read(body, ControlJsonContext.Default.TaskRequest);
+        if (ExternalTasks is not { } launch || request.Project is not { } project)
+        {
+            throw new InvalidOperationException("External task access is unavailable.");
+        }
+
+        foreach (var folder in project.Folders)
+        {
+            RequireWorkspace(master, folder.Path);
+        }
+
+        launch(master, request);
+        return [];
     }
 
     /// <summary>Checks the retained workspace before appending an authenticated turn.</summary>

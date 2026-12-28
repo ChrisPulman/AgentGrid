@@ -177,44 +177,12 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
     /// <exception cref="InvalidOperationException">Bot continuations require their approved policy.</exception>
     internal void Start(TaskRequest request, FrameSender? follower, string master = "")
     {
-        RequireNormalContinuation(request);
-        request = request with { MemoryBinding = default };
-        var state = new TaskState { Request = request, Active = FindOwn(request), Session = request.SessionId, MemoryMaster = master };
-        new ProjectPolicies(_store.Folder).RequireSupported(request.Project?.Id ?? Guid.Empty, request.Project?.FindFolder(_selfId) ?? string.Empty);
-        ActiveTask task;
-        lock (_gate)
+        if (request.ExternalClient != Guid.Empty)
         {
-            if (_tasks.TryGetValue(request.TaskId, out var existing))
-            {
-                if (follower is not null && CanAttach(existing.State, master))
-                {
-                    existing.Log.Attach(follower, 0);
-                }
-
-                return;
-            }
-
-            ContinueMemory(state);
-            task = Add(state);
-            if (follower is not null)
-            {
-                task.Log.Attach(follower, 0);
-            }
+            throw new InvalidOperationException("Launch external tasks through their fixed policy.");
         }
 
-        if (state.Active < 0)
-        {
-            state.IsFinished = true;
-            state.End = new(RunPhase.Failed, RunFailure.Refused, "None of the orchestrators is on this host.");
-            task.Work = Task.CompletedTask;
-            task.Log.SetPhase(0, state.End);
-        }
-        else
-        {
-            Launch(task);
-        }
-
-        Announce();
+        StartCore(request, follower, master);
     }
 
     /// <summary>Accepts the state of a task from its leader. This host starts when the state names it as the new leader.</summary>
@@ -334,7 +302,7 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
         lock (_gate)
         {
             task = _tasks.GetValueOrDefault(taskId);
-            if (task is null || task.State.IsFollowed)
+            if (task is null || task.State.IsFollowed || task.State.Request.ExternalClient != Guid.Empty)
             {
                 // The master learns about the task that follows and sends the rest of its queue for that one.
                 return;
@@ -581,7 +549,7 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
         foreach (var state in _store.LoadTasks())
         {
             state.MemoryMaster = _store.LoadTaskMaster(state.Request.TaskId);
-            if (BotGuard.Recover(state))
+            if (BotGuard.Recover(state) || ExternalTaskPolicy.Recover(state))
             {
                 RestoreBot(state);
                 continue;
@@ -691,13 +659,15 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
     /// <summary>Prevents peer checkpoints from creating or replacing local bot work.</summary>
     /// <param name="state">Incoming task checkpoint.</param>
     /// <returns>Whether the peer can transfer the checkpoint.</returns>
-    private bool AcceptsCheckpoint(TaskState state) => state.Request.BotId == Guid.Empty && !IsBotTask(state.Request.TaskId) && AcceptsMemory(state);
+    private bool AcceptsCheckpoint(TaskState state) =>
+        state.Request.BotId == Guid.Empty && state.Request.ExternalClient == Guid.Empty && !IsBotTask(state.Request.TaskId) && AcceptsMemory(state);
 
     /// <summary>Requires fresh policy evaluation for every bot run.</summary>
     /// <param name="request">Proposed task.</param>
     /// <exception cref="InvalidOperationException">A normal task tries to reuse a bot.</exception>
     private void RequireNormalContinuation(TaskRequest request)
     {
+        RequireExternalContinuation(request);
         if (IsBotTask(request.PreviousId) || IsBotTask(request.BranchSourceId) || (request.BotId == Guid.Empty && IsBotTask(request.TaskId)))
         {
             throw new InvalidOperationException("Start bot runs through their approved bot policy.");
@@ -829,7 +799,7 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
     /// <returns>The task.</returns>
     private ActiveTask Add(TaskState state)
     {
-        if (state.Request.BotId != Guid.Empty)
+        if (state.Request.BotId != Guid.Empty || state.Request.ExternalClient != Guid.Empty)
         {
             _botOwners[state.Request.TaskId] = state.MemoryMaster;
         }
@@ -906,7 +876,7 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
     /// <param name="task">The task.</param>
     private void GoOn(ActiveTask task)
     {
-        if (task.State.Request.BotId != Guid.Empty)
+        if (task.State.Request.BotId != Guid.Empty || task.State.Request.ExternalClient != Guid.Empty)
         {
             return;
         }
@@ -981,7 +951,7 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
     /// <param name="host">The host.</param>
     private void Send(ActiveTask task, PeerHost? host)
     {
-        if (task.State.Request.BotId != Guid.Empty || host is null || host.Member.HostId == _selfId || !CanSend(task.State, host))
+        if (task.State.Request.BotId != Guid.Empty || task.State.Request.ExternalClient != Guid.Empty || host is null || host.Member.HostId == _selfId || !CanSend(task.State, host))
         {
             return;
         }

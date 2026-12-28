@@ -18,6 +18,7 @@ internal sealed partial class MainViewModel
     private void TrackActivity(ThreadViewModel thread, in FeedEvent item, (bool IsActive, bool IsPaused) before)
     {
         Inbox.Track(thread, item);
+        _access?.Track(thread, item);
         if (item.Kind == FeedKind.Approval || !Inbox.IsQuiet(thread))
         {
             Attention.Follow(thread, item, before, () => Selected == thread && !Settings.IsOpen && !Inbox.IsOpen);

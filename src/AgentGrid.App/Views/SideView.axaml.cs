@@ -57,6 +57,17 @@ internal sealed partial class SideView : UserControl
         }
     }
 
+    /// <summary>Shows explicit assistant permissions and active client access.</summary>
+    /// <param name="sender">Sidebar action.</param>
+    /// <param name="args">Click event.</param>
+    internal void OpenMcpAccess(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        if (DataContext is MainViewModel main && TopLevel.GetTopLevel(this) is Window owner)
+        {
+            new McpWindow(main.Access).Show(owner);
+        }
+    }
+
     /// <summary>Closes the list of folders when the user has opened a project, so that the project is in view.</summary>
     private void FollowFinder()
     {

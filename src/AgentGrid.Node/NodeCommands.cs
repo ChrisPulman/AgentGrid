@@ -40,6 +40,7 @@ internal static class NodeCommands
           task <action> --id <uuid> Submit from stdin, status, events or cancel with JSON output. See docs/issue-11.md.
           task memory <action> --id <uuid> [--text <text>] [--confirm true]
                                     Task memory status, search, write or clear. Clear requires explicit confirmation.
+          mcp                       Serve a session granted by the Master over standard input and output.
           task project|environment list|show|set|select|remove ...
           task [--environment NAME] submit --id UUID --project NAME [--model MODEL] [--thread true]
           task thread list|show [--id UUID]
@@ -105,6 +106,7 @@ internal static class NodeCommands
         var detail = args.Length > UsageError ? args[UsageError] : string.Empty;
         return command switch
         {
+            "mcp" => McpCommand.RunAsync(args, Console.In, output),
             "task" => TaskCommand.RunAsync(args[1..], Console.In, output),
             "terminal" => TerminalCommand.RunAsync(args[1..], Console.In, output),
             "policy" => ProjectPolicyCommand.RunAsync(args, output),

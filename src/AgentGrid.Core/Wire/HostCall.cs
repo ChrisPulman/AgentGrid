@@ -66,4 +66,7 @@ internal enum HostCall
 
     /// <summary>Appends a uniquely identified turn to a conversation owned by this Master.</summary>
     ContinueThread = 19,
+
+    /// <summary>Starts a read-only task for a consented external client.</summary>
+    StartExternal = 20,
 }

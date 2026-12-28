@@ -450,7 +450,7 @@ internal sealed class TaskRunner(
         var problem = PlanParser.Read(answer, state, out var tasks, out var questions, out var stops);
         board.Stop(stops);
         _questions.Add(questions.Length > 0 ? questions : WrittenQuestions.Read(answer));
-        if (IsAtLimit() || (tasks is null && problem.Length == 0 && stops.Length == 0))
+        if (!MayDelegate() || (tasks is null && problem.Length == 0 && stops.Length == 0))
         {
             return false;
         }
@@ -467,6 +467,10 @@ internal sealed class TaskRunner(
         save();
         return true;
     }
+
+    /// <summary>Limits delegation to ordinary tasks with rounds remaining.</summary>
+    /// <returns>Whether to accept more work.</returns>
+    private bool MayDelegate() => state.Request.ExternalClient == Guid.Empty && !IsAtLimit();
 
     /// <summary>Checks whether the same orchestrator tries a turn again.</summary>
     /// <param name="failure">Why it failed.</param>

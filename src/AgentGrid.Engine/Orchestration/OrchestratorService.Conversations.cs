@@ -81,7 +81,7 @@ internal sealed partial class OrchestratorService
     /// <returns>Whether it can be continued.</returns>
     private bool IsOwnedThread(TaskState state, string master) =>
         state.Active >= 0 && SameMaster(master, state.MemoryMaster)
-        && state.Request.BotId == Guid.Empty && state.Request.Orchestrators.Length == 1
+        && state.Request.BotId == Guid.Empty && state.Request.ExternalClient == Guid.Empty && state.Request.Orchestrators.Length == 1
         && state.Request.Workers.Length == 0 && state.Leader.HostId == _selfId
         && state.Leader.Permission is PermissionLevel.ReadOnly or PermissionLevel.Supervised;
 

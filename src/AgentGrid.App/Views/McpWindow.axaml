@@ -1,0 +1,101 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:m="using:AgentGrid.App.Services.Mcp"
+        x:Class="AgentGrid.App.Views.McpWindow" x:ClassModifier="internal"
+        x:DataType="vm:McpAccessViewModel" Title="Assistant access"
+        Width="1080" Height="820" MinWidth="850" MinHeight="650" WindowStartupLocation="CenterOwner">
+  <Grid Margin="22" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+    <StackPanel Spacing="5">
+      <TextBlock Classes="title" Text="Assistant access"/>
+      <TextBlock Classes="quiet" Text="Connect an external assistant through MCP. You choose its project and permissions for this Master session." TextWrapping="Wrap"/>
+    </StackPanel>
+    <TabControl Name="McpTabs" Grid.Row="1" AutomationProperties.Name="Assistant access sections">
+      <TabItem Header="Grant access">
+        <Grid Margin="0,14,0,0" RowDefinitions="*,Auto" RowSpacing="12">
+          <ScrollViewer>
+            <StackPanel Spacing="12" Margin="0,0,12,0">
+              <Border Classes="box" Padding="14">
+                <StackPanel Spacing="5">
+                  <TextBlock Text="Project and orchestrator" FontWeight="SemiBold"/>
+                  <SelectableTextBlock Name="McpScope" Text="{Binding Scope}" TextWrapping="Wrap" AutomationProperties.Name="Assistant access scope"/>
+                  <TextBlock Classes="quiet" IsVisible="{Binding HasTarget}" Text="The client can discover this project. Quitting the Master ends its access." TextWrapping="Wrap"/>
+                  <TextBlock Classes="quiet" IsVisible="{Binding !HasTarget}" Text="Choose a project in the sidebar, then return here to review permissions." TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="Assistant name" FontWeight="SemiBold"/>
+              <TextBox Name="McpClientName" Text="{Binding Name}" MaxLength="60" PlaceholderText="Repository reviewer" AutomationProperties.Name="Assistant name"/>
+              <DockPanel>
+                <Button Name="McpReadOnly" DockPanel.Dock="Right" Content="Use read-only access" Click="OnReadOnly"/>
+                <TextBlock Text="Allowed actions" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </DockPanel>
+              <StackPanel Spacing="8">
+                <CheckBox Name="McpLaunch" Content="Launch read-only tasks in this project" IsChecked="{Binding Launch}"/>
+                <CheckBox Name="McpMessageTasks" Content="Send follow-up messages to tasks this client launched" IsChecked="{Binding MessageTasks}"/>
+                <CheckBox Name="McpEvents" Content="Inspect events and final answers from tasks this client can access" IsChecked="{Binding Events}"/>
+                <Border Classes="box" Padding="12" IsVisible="{Binding HasSelectedTask}">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="quiet" Text="Selected conversation"/>
+                    <TextBlock Text="{Binding SelectedTask}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    <CheckBox Name="McpIncludeSelected" Content="Also share this conversation's events and final answers" IsChecked="{Binding IncludeSelected}" IsEnabled="{Binding Events}"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+              <CheckBox Name="McpConsent" IsEnabled="{Binding HasTarget}" IsChecked="{Binding Consent}">
+                <TextBlock Text="I approve these permissions for this assistant in the current Master session." TextWrapping="Wrap"/>
+              </CheckBox>
+              <Border Name="McpConfigurationPanel" Classes="box" Padding="14" IsVisible="{Binding HasConfiguration}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Connection configuration" FontWeight="SemiBold"/>
+                  <TextBlock Classes="quiet" Text="Copy this configuration into the assistant's MCP settings. Its credential is shown here once and cannot be reopened." TextWrapping="Wrap"/>
+                  <TextBox Name="McpConfiguration" Text="{Binding Configuration, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="130" MaxHeight="220"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="New assistant connection configuration"/>
+                  <WrapPanel ItemSpacing="8">
+                    <Button Name="McpCopyConfiguration" Content="Copy configuration" Click="OnCopy"/>
+                    <Button Name="McpHideConfiguration" Content="Hide configuration" Click="OnHide"/>
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+          <Button Name="McpGrant" Grid.Row="1" Content="Grant session access" Classes="primary" Click="OnGrant" HorizontalAlignment="Right" IsEnabled="{Binding Consent}"/>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Clients &amp; audit">
+        <Grid Margin="0,14,0,0" ColumnDefinitions="*,*" ColumnSpacing="18">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+            <TextBlock Text="Active clients" FontWeight="SemiBold"/>
+            <TextBlock Grid.Row="1" Text="No assistant has access in this session." Classes="quiet" IsVisible="{Binding IsEmpty}" TextWrapping="Wrap"/>
+            <ListBox Name="McpClients" Grid.Row="2" ItemsSource="{Binding Clients}" SelectedItem="{Binding SelectedClient}" AutomationProperties.Name="Active assistant clients">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="m:McpClientInfo">
+                  <StackPanel Margin="5,7" Spacing="5">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Scope}" Classes="quiet" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Permissions}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Button Name="McpRevoke" Grid.Row="3" Content="Revoke selected client" Click="OnRevoke" IsEnabled="{Binding CanRevoke}" HorizontalAlignment="Left"/>
+          </Grid>
+          <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+            <TextBlock Text="Access audit · newest first" FontWeight="SemiBold"/>
+            <TextBlock Grid.Row="1" Text="Requests appear here after a client connects." Classes="quiet" IsVisible="{Binding !HasAudit}" TextWrapping="Wrap"/>
+            <ListBox Name="McpAudit" Grid.Row="2" ItemsSource="{Binding Audit}" AutomationProperties.Name="Assistant access audit">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="m:McpAuditItem">
+                  <StackPanel Margin="5,7" Spacing="4" ToolTip.Tip="{Binding Record}">
+                    <TextBlock Text="{Binding Action}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Detail}" Classes="quiet" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </Grid>
+      </TabItem>
+    </TabControl>
+    <SelectableTextBlock Name="McpStatus" Grid.Row="2" Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="80" AutomationProperties.Name="Assistant access result"/>
+  </Grid>
+</Window>

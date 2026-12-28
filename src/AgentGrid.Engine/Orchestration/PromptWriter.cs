@@ -90,6 +90,11 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
     /// <returns>The instructions.</returns>
     internal string WriteInstructions()
     {
+        if (state.Request.ExternalClient != Guid.Empty)
+        {
+            return "Complete this read-only task yourself. AgentGrid delegation and transfers are disabled for this external client. Ask the desktop user if a decision is needed.";
+        }
+
         var text = new StringBuilder(Rules).AppendLine().AppendLine(HasCopies ? ProjectRules : FolderRules);
         if (Command.Length > 0)
         {
