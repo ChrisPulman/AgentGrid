@@ -135,7 +135,8 @@
             <Button Classes="plain" Content="Skills and MCP" Command="{Binding ShowTools}">
               <Button.Flyout>
                 <Flyout Placement="TopEdgeAlignedLeft">
-                  <DockPanel Width="400" Height="380">
+                  <DockPanel Width="400" Height="430">
+                    <Button DockPanel.Dock="Bottom" Content="Request a project secret…" Click="OnRequestSecret" Margin="0,6,0,0" HorizontalAlignment="Stretch" />
                     <Button DockPanel.Dock="Bottom" Content="Manage project tools…" Click="OnManageProjectTools" Margin="0,8,0,0" HorizontalAlignment="Stretch" />
                     <TextBlock DockPanel.Dock="Top" Classes="title" Text="Skills and MCP servers" />
                     <TextBlock DockPanel.Dock="Top" Classes="quiet" TextWrapping="Wrap" Margin="0,4,0,8"
@@ -189,6 +190,10 @@
           <TextBlock Classes="quiet" Text="{Binding Team}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" ToolTip.Tip="{Binding Team}" />
         </DockPanel>
 
+        <StackPanel DockPanel.Dock="Bottom" IsVisible="{Binding Composer.HasSecrets}" Spacing="4" Margin="4">
+          <TextBlock Text="{Binding Composer.SecretStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          <Button Content="Redact suspected secrets" Command="{Binding Composer.RedactSecrets}" ToolTip.Tip="Replaces detected credentials in the prompt and removes affected source excerpts. Review before sending." />
+        </StackPanel>
         <TextBlock DockPanel.Dock="Bottom" Classes="quiet" Text="Enter to send · Shift+Enter for a new line" Margin="4,0,0,4" />
 
         <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="110">

@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Credentials;
 using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Memory;
 
@@ -96,7 +97,7 @@ internal static class SharedMemoryTurn
     private static async Task<RunOutcome> RunMemoryAsync(IAgentDriver driver, AgentSpec agent, RunRequest request, RunExecution run)
     {
         var canWrite = request.Permission != PermissionLevel.ReadOnly;
-        var access = new MemoryAccess(run, canWrite);
+        var access = new MemoryAccess(run, canWrite, agent.Shield);
         await using var bridge = driver.IsCloud ? null : MemoryBridge.Start(canWrite, access.InvokeAsync);
         var context = await access.InvokeAsync(RecallOperation, Bound(request.Prompt), run.Stopping).ConfigureAwait(false);
         var original = request.Instructions;
@@ -291,7 +292,8 @@ internal static class SharedMemoryTurn
     /// <summary>Shares the permission and call budget across protocol and MCP access.</summary>
     /// <param name="run">The authenticated run.</param>
     /// <param name="canWrite">Whether the leader authorized writes.</param>
-    private sealed class MemoryAccess(RunExecution run, bool canWrite)
+    /// <param name="shield">Optional credential filter for this process.</param>
+    private sealed class MemoryAccess(RunExecution run, bool canWrite, SecretShield? shield)
     {
         /// <summary>Bounds all MCP and structured requests in the turn.</summary>
         private const int MaximumCalls = 8;
@@ -314,14 +316,15 @@ internal static class SharedMemoryTurn
                 return "Memory request budget exhausted.";
             }
 
-            if (!IsAllowedOperation(operation, canWrite))
+            if (!IsAllowedOperation(operation, canWrite) || shield?.Contains(text) == true)
             {
                 return "Memory operation refused.";
             }
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, run.Stopping);
             timeout.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
-            return Bound(await run.MemoryCallAsync(operation, Bound(text), timeout.Token).ConfigureAwait(false));
+            var result = await run.MemoryCallAsync(operation, Bound(text), timeout.Token).ConfigureAwait(false);
+            return Bound(shield?.Scrub(result) ?? result);
         }
     }
 }

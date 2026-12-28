@@ -4,6 +4,7 @@
 
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using AgentGrid.App.Plugins;
 using AgentGrid.App.Services;
 using Avalonia.Threading;
 
@@ -27,6 +28,9 @@ internal sealed partial class WorkspaceResource : ViewModel, IAsyncDisposable
     /// <summary>The draft destination for explicitly selected terminal output.</summary>
     private readonly Action<string> _draft;
 
+    /// <summary>Reads the currently authorized declarative editor contributions.</summary>
+    private readonly Func<PluginManifest[]> _plugins;
+
     /// <summary>The terminal read timer.</summary>
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(ReadIntervalMilliseconds) };
 
@@ -48,13 +52,20 @@ internal sealed partial class WorkspaceResource : ViewModel, IAsyncDisposable
     /// <param name="localRoot">The local root, when the project is available on this computer.</param>
     /// <param name="local">The active local host.</param>
     /// <param name="draft">Adds reviewed output to the prompt draft.</param>
-    internal WorkspaceResource(WorkspaceTab tab, ProjectViewModel project, string? localRoot, HostViewModel? local, Action<string> draft)
+    /// <param name="plugins">Reads active editor contributions, or uses the application runtime.</param>
+    internal WorkspaceResource(WorkspaceTab tab, ProjectViewModel project, string? localRoot, HostViewModel? local, Action<string> draft, Func<PluginManifest[]>? plugins = null)
     {
         Tab = tab;
         Project = project;
         _localRoot = localRoot;
         _draft = draft;
         _local = local;
+        _plugins = plugins ?? (static () => PluginRuntime.Active);
+        if (IsFile)
+        {
+            PluginRuntime.Changed += OnPluginsChanged;
+        }
+
         if (local is not null && IsFile)
         {
             local.PropertyChanged += OnPermissionChanged;
@@ -88,7 +99,17 @@ internal sealed partial class WorkspaceResource : ViewModel, IAsyncDisposable
     public bool ReadOnly => !_writable || _local is not { IsOnline: true, AllowsLocalEdits: true };
 
     /// <summary>Gets a value indicating whether the file was loaded successfully.</summary>
-    public bool Ready { get; private set => Set(ref field, value); }
+    public bool Ready
+    {
+        get;
+        private set
+        {
+            if (Set(ref field, value))
+            {
+                Raise(nameof(CanInsertPluginSnippet));
+            }
+        }
+    }
 
     /// <summary>Gets a value indicating whether the reviewed URL can be opened.</summary>
     public bool CanOpen => Address is not null;
@@ -251,6 +272,8 @@ internal sealed partial class WorkspaceResource : ViewModel, IAsyncDisposable
             _local.PropertyChanged -= OnPermissionChanged;
         }
 
+        PluginRuntime.Changed -= OnPluginsChanged;
+        RefreshPlugins();
         EndPreview();
         _timer.Stop();
         _timer.Tick -= OnRead;
@@ -320,6 +343,7 @@ internal sealed partial class WorkspaceResource : ViewModel, IAsyncDisposable
 
         _writable = WorkspaceFiles.CanWrite(_localRoot, Tab.Target);
         Raise(nameof(ReadOnly));
+        Raise(nameof(CanInsertPluginSnippet));
         if (Dirty)
         {
             Status = "Newer edits retained. Revert before reloading.";
@@ -358,10 +382,13 @@ internal sealed partial class WorkspaceResource : ViewModel, IAsyncDisposable
     /// <param name="args">Changed host property.</param>
     private void OnPermissionChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName is nameof(HostViewModel.IsOnline) or nameof(HostViewModel.AllowsLocalEdits))
+        if (args.PropertyName is not (nameof(HostViewModel.IsOnline) or nameof(HostViewModel.AllowsLocalEdits)))
         {
-            Raise(nameof(ReadOnly));
+            return;
         }
+
+        Raise(nameof(ReadOnly));
+        Raise(nameof(CanInsertPluginSnippet));
     }
 
     /// <summary>Reads output from an explicitly started shell.</summary>

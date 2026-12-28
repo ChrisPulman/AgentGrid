@@ -199,6 +199,7 @@ internal sealed class DraftShelfViewModel : ViewModel
     /// <exception cref="IOException">A file exceeds the limit or cannot be copied.</exception>
     private void SaveCurrent()
     {
+        _composer.ValidateSecrets();
         if (Items.Length >= MaximumDrafts)
         {
             throw new InvalidOperationException("The shelf holds twelve drafts. Delete one before stashing another.");

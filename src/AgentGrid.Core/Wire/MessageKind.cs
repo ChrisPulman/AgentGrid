@@ -153,4 +153,7 @@ internal enum MessageKind
 
     /// <summary>Paired Master performs one shared-tool registry operation.</summary>
     SharedToolRequest = 167,
+
+    /// <summary>Paired Master reads effective managed project settings.</summary>
+    ManagedSettingsRequest = 168,
 }

@@ -207,7 +207,7 @@ internal sealed class SubTaskBoard(
         task.OpenSince = null;
         task.Failures++;
         task.Excluded.Add(task.Worker!);
-        if (task.Failures < MaxFailures)
+        if (end.Failure != RunFailure.CredentialRefused && task.Failures < MaxFailures)
         {
             return;
         }

@@ -69,15 +69,7 @@ internal sealed class TaskRunner(
         {
             if (state.Request.SharedMemory)
             {
-                save();
-                if (state.Memory is not { } memory)
-                {
-                    throw new IOException("The shared memory owner is unavailable. Reconnect to the original orchestrator.");
-                }
-
-                log.Activity(0, new("ReactiveMemory", $"Preparing the private memory server on {state.Leader.Name}. First use downloads the pinned tool and runtime."));
-                _ = await memory.ExecuteAsync("status", string.Empty, "Leader", cancellationToken).ConfigureAwait(false);
-                log.Activity(0, new("ReactiveMemory", $"Shared task memory ready on {state.Leader.Name}."));
+                await PrepareMemoryAsync(cancellationToken).ConfigureAwait(false);
             }
 
             project = await ProjectExchange.OpenAsync(state, files, Policies, cancellationToken).ConfigureAwait(false);
@@ -154,6 +146,29 @@ internal sealed class TaskRunner(
             board?.StopAll();
             Finish(new(RunPhase.Cancelled));
         }
+    }
+
+    /// <summary>Validates managed settings before installing or starting the memory service.</summary>
+    /// <param name="token">Task lifetime.</param>
+    /// <returns>The completed memory setup.</returns>
+    /// <exception cref="IOException">The policy or service is unavailable.</exception>
+    private async Task PrepareMemoryAsync(CancellationToken token)
+    {
+        var report = await Policies.Management.InspectAsync(state.Request.Project?.Id ?? Guid.Empty, state.ProjectFolder, token).ConfigureAwait(false);
+        if (!report.Success || Array.Exists(report.Settings, static item => item.Name == Managed.ManagedRules.Memory && item.Value == bool.FalseString))
+        {
+            throw new IOException(report.Success ? "Shared memory is disabled by managed settings." : report.Status);
+        }
+
+        save();
+        if (state.Memory is not { } memory)
+        {
+            throw new IOException("The shared memory owner is unavailable. Reconnect to the original orchestrator.");
+        }
+
+        log.Activity(0, new("ReactiveMemory", $"Preparing the private memory server on {state.Leader.Name}. First use downloads the pinned tool and runtime."));
+        _ = await memory.ExecuteAsync("status", string.Empty, "Leader", token).ConfigureAwait(false);
+        log.Activity(0, new("ReactiveMemory", $"Shared task memory ready on {state.Leader.Name}."));
     }
 
     /// <summary>Alternates between turns of the leader and the work of the nodes.</summary>
@@ -489,6 +504,11 @@ internal sealed class TaskRunner(
     /// <returns>How the task ends when no orchestrator is left, or <see langword="null"/> to go on.</returns>
     private async Task<PhaseChange?> RecoverAsync(PhaseChange end, CancellationToken cancellationToken)
     {
+        if (end.Failure == RunFailure.CredentialRefused)
+        {
+            return end;
+        }
+
         if (MayRepeat(end.Failure))
         {
             // A busy host gets better, and an agent that crashed gets one more chance.

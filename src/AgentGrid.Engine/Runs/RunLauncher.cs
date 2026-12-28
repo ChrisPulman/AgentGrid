@@ -4,7 +4,9 @@
 
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Bundles;
+using AgentGrid.Engine.Credentials;
 using AgentGrid.Engine.Drivers;
+using AgentGrid.Engine.Managed;
 using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.SharedTools;
 
@@ -41,22 +43,25 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
         {
             run.DeniedTools = policies.Authorize(run.Request, driver.Kind, driver.IsCloud);
             run.IsCloud = driver.IsCloud;
-            var request = await ContinueAsync(run).ConfigureAwait(false);
+            var prepared = await ContinueAsync(run).ConfigureAwait(false);
+            if (await AdmitAsync(run, prepared).ConfigureAwait(false) is not { } admission)
+            {
+                return;
+            }
+
+            var (request, enableTools) = admission;
             request = request with { BundleDirectories = bundles.Prepare(run.Request.WorkingDirectory, agent.Kind, request.Permission, driver.IsCloud) };
             run.Stopping.ThrowIfCancellationRequested();
             var installed = Array.Find(catalog.Inventory, entry => entry.Id == id);
             await using var tools = new SharedToolTurn(node, run.ToolOwner);
-            request = tools.Prepare(request, installed, driver.IsCloud);
-            var outcome = await SharedMemoryTurn.RunAsync(driver, agent, request, run).ConfigureAwait(false);
-
-            // The limit is published before the run ends, so an orchestrator never picks the same node again by mistake.
-            PublishServers(request, run);
-            if (outcome.Reason == RunFailure.UsageLimit)
+            if (enableTools)
             {
-                catalog.SetLimited(id, outcome.Account, outcome.ResetsAt);
+                request = tools.Prepare(request, installed, driver.IsCloud);
             }
 
-            Complete(run, new(outcome.Reason == RunFailure.None ? RunPhase.Completed : RunPhase.Failed, outcome.Reason, outcome.Message));
+            var outcome = await SecretTurn.RunAsync(node, driver, agent, request, run).ConfigureAwait(false);
+
+            FinishProvider(request, run, outcome);
         }
         catch (OperationCanceledException)
         {
@@ -113,6 +118,39 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
         {
             run.DeferredCompletion = completion;
         }
+    }
+
+    /// <summary>Checks managed limits before starting any provider.</summary>
+    /// <param name="run">The approved node run.</param>
+    /// <param name="request">The prepared checkout.</param>
+    /// <returns>The effective request, or null after a refusal.</returns>
+    private async Task<(RunRequest Request, bool Tools)?> AdmitAsync(RunExecution run, RunRequest request)
+    {
+        try
+        {
+            return await new ManagedPolicy(node).AuthorizeAsync(request, run.IsCloud, run.Stopping).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException error)
+        {
+            Complete(run, new(RunPhase.Failed, RunFailure.Refused, error.Message));
+            Release(run.Request);
+            return null;
+        }
+    }
+
+    /// <summary>Publishes provider availability before reporting the result to the orchestrator.</summary>
+    /// <param name="request">The effective turn.</param>
+    /// <param name="run">The active execution.</param>
+    /// <param name="outcome">The result.</param>
+    private void FinishProvider(RunRequest request, RunExecution run, in RunOutcome outcome)
+    {
+        PublishServers(request, run);
+        if (outcome.Reason == RunFailure.UsageLimit)
+        {
+            catalog.SetLimited(request.InstallationId, outcome.Account, outcome.ResetsAt);
+        }
+
+        Complete(run, new(outcome.Reason == RunFailure.None ? RunPhase.Completed : RunPhase.Failed, outcome.Reason, outcome.Message));
     }
 
     /// <summary>Excludes ephemeral overrides from the native provider inventory.</summary>

@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Authentication;
 using System.Text.Json;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Security;
 using AgentGrid.Core.Updates;
 using AgentGrid.Core.Wire;
 using ReactiveUI.Primitives.Signals;
@@ -245,13 +246,21 @@ internal sealed class NodeLink(
     /// <param name="taskId">The task.</param>
     /// <param name="text">The message.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void Tell(Guid taskId, string text) => ResolveApproval(taskId, 0, new(IsAllowed: true, [text]));
+    internal void Tell(Guid taskId, string text)
+    {
+        if (DraftSecrets.Contains(text))
+        {
+            return;
+        }
+
+        ResolveApproval(taskId, 0, new(IsAllowed: true, [text]));
+    }
 
     /// <summary>Sends a steering message with files already uploaded to the grid.</summary>
     /// <param name="taskId">The task.</param>
     /// <param name="text">The message.</param>
     /// <param name="files">The files.</param>
-    internal void Tell(Guid taskId, string text, Attachment[] files) => _ = _outbox.Send(
+    internal void Tell(Guid taskId, string text, Attachment[] files) => _ = !DraftSecrets.Contains(text) && _outbox.Send(
         MessageKind.ResolveApproval,
         (taskId, text, files),
         static (buffer, state) =>
@@ -279,7 +288,7 @@ internal sealed class NodeLink(
 
     /// <summary>Tells the host what comes after a task. This waits while the host cannot be reached.</summary>
     /// <param name="queue">The queue, which replaces the one from before.</param>
-    internal void SetQueue(TaskQueue queue) => _ = _outbox.Send(
+    internal void SetQueue(TaskQueue queue) => _ = !Array.Exists(queue.Tasks, static task => DraftSecrets.Contains(task.Prompt)) && _outbox.Send(
         MessageKind.SetQueue,
         JsonSerializer.SerializeToUtf8Bytes(queue, ControlJsonContext.Default.TaskQueue),
         static (buffer, bytes) => buffer.WriteRaw(bytes),
@@ -299,7 +308,7 @@ internal sealed class NodeLink(
     /// <param name="request">The task.</param>
     /// <returns>Whether the host is connected.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool StartTask(TaskRequest request) => _outbox.Send(
+    internal bool StartTask(TaskRequest request) => !DraftSecrets.Contains(request.Prompt) && _outbox.Send(
         MessageKind.StartTask,
         JsonSerializer.SerializeToUtf8Bytes(request, ControlJsonContext.Default.TaskRequest),
         static (buffer, bytes) => buffer.WriteRaw(bytes),

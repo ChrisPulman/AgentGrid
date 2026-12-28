@@ -20,6 +20,7 @@
             <StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Left">
               <TextBlock Classes="title" Text="Appearance" />
               <v:ThemePicker HorizontalAlignment="Left" />
+              <Button Content="Manage plugins" Click="OnPlugins" ToolTip.Tip="Review panels, themes, editor actions and languages" />
               <TextBlock Classes="title" Text="Window" Margin="0,18,0,0" />
               <CheckBox IsChecked="{Binding StaysOpen}" Content="Keep working in the background when I close the window"
                         ToolTip.Tip="AgentGrid stays next to the clock and tells you when a task needs you. Quit in its menu closes it." />

@@ -15,6 +15,7 @@
           <Button Name="PreviewPage" Content="Preview local web page" AutomationProperties.Name="Preview local web page" />
           <Button Content="Workspace services" Click="OnServices" AutomationProperties.Name="Discover and forward workspace services" />
         </WrapPanel>
+        <Button Content="Effective settings" Click="OnManaged" AutomationProperties.Name="Inspect effective managed settings and winning sources" />
         <Button Content="Project groups" Click="OnGroups" AutomationProperties.Name="Group projects and align task branches" />
         <Button Content="Project planning" Click="OnPlanning" AutomationProperties.Name="Browse GitHub Projects, Linear and Jira issues" />
         <Button Content="Task worktrees" Click="OnWorktrees" AutomationProperties.Name="Manage local task worktrees" />

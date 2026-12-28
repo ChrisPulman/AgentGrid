@@ -62,7 +62,11 @@ internal sealed class App : Application, IDisposable
     public void Dispose() => _ending.Dispose();
 
     /// <inheritdoc/>
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        Plugins.PluginRuntime.Refresh();
+    }
 
     /// <inheritdoc/>
     public override void OnFrameworkInitializationCompleted()

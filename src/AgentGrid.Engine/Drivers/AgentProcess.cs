@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using AgentGrid.Engine.Credentials;
 using AgentGrid.Engine.Projects;
 
 namespace AgentGrid.Engine.Drivers;
@@ -40,6 +41,9 @@ internal sealed class AgentProcess : IAsyncDisposable
     /// <summary>Allows one writer at a time.</summary>
     private readonly SemaphoreSlim _writing = new(1, 1);
 
+    /// <summary>The credential redactor for this child.</summary>
+    private readonly SecretShield? _shield;
+
     /// <summary>The last error output.</summary>
     private readonly StringBuilder _errors = new();
 
@@ -52,17 +56,22 @@ internal sealed class AgentProcess : IAsyncDisposable
     /// <summary>Initializes a new instance of the <see cref="AgentProcess"/> class for an agent that runs somewhere else.</summary>
     /// <param name="input">The agent's input.</param>
     /// <param name="output">The agent's output.</param>
-    internal AgentProcess(Stream input, Stream output)
+    /// <param name="shield">The credential redactor.</param>
+    /// <param name="errors">Optional error output for a remote agent.</param>
+    internal AgentProcess(Stream input, Stream output, SecretShield? shield = null, StreamReader? errors = null)
     {
+        _shield = shield;
         _input = input;
         _output = new(output);
-        _readingErrors = Task.CompletedTask;
+        _readingErrors = errors is null ? Task.CompletedTask : ReadErrorsAsync(errors);
     }
 
     /// <summary>Initializes a new instance of the <see cref="AgentProcess"/> class.</summary>
     /// <param name="group">The started agent.</param>
-    private AgentProcess(ProcessGroup group)
+    /// <param name="shield">The credential redactor.</param>
+    private AgentProcess(ProcessGroup group, SecretShield? shield)
     {
+        _shield = shield;
         var process = group.Process;
         _group = group;
         _input = process.StandardInput.BaseStream;
@@ -71,7 +80,7 @@ internal sealed class AgentProcess : IAsyncDisposable
     }
 
     /// <summary>Gets the current line of output.</summary>
-    public ReadOnlyMemory<byte> Line => _output.Line;
+    public ReadOnlyMemory<byte> Line => _shield is null ? _output.Line : Encoding.UTF8.GetBytes(_shield.ScrubMessage(Encoding.UTF8.GetString(_output.Line.Span)));
 
     /// <summary>Gets a value indicating whether the current line is a message and not a note for people.</summary>
     public bool IsMessage => Line.Span.TrimStart(" \t\r"u8).StartsWith("{"u8);
@@ -139,7 +148,7 @@ internal sealed class AgentProcess : IAsyncDisposable
 
         foreach (var key in new List<string>(info.Environment.Keys))
         {
-            if (key.StartsWith("AGENTGRID_MCP_", StringComparison.OrdinalIgnoreCase))
+            if (IsPrivateVariable(key))
             {
                 _ = info.Environment.Remove(key);
             }
@@ -147,15 +156,26 @@ internal sealed class AgentProcess : IAsyncDisposable
 
         try
         {
+            agent.Shield?.Apply(info);
             var group = ProcessGroup.Start(info);
             LowerPriority(group.Process);
-            return new(group);
+            return new(group, agent.Shield);
         }
         catch (Win32Exception exception)
         {
             throw new InvalidOperationException($"{agent.Name} could not be started: {exception.Message}", exception);
         }
     }
+
+    /// <summary>Identifies host-only credentials and connection settings.</summary>
+    /// <param name="name">The environment name.</param>
+    /// <returns>Whether the child must not inherit it.</returns>
+    internal static bool IsPrivateVariable(string name) =>
+        name.StartsWith("AGENTGRID_MCP_", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("AGENTGRID_SECRET_", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("OP_SERVICE_ACCOUNT_TOKEN", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("AWS_SECRET_ACCESS_KEY", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("AWS_SESSION_TOKEN", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Lets a program and those that it starts run without a question of Windows for the rights of an administrator, which nobody may see.</summary>
     /// <param name="info">The program.</param>
@@ -225,7 +245,7 @@ internal sealed class AgentProcess : IAsyncDisposable
         var length = 0;
         while (await ReadLineAsync(cancellationToken).ConfigureAwait(false))
         {
-            var header = Line.Span.Trim(" \r"u8);
+            var header = _output.Line.Span.Trim(" \r"u8);
             if (header.IsEmpty && length > 0)
             {
                 return await _output.ReadAsync(length, cancellationToken).ConfigureAwait(false);
@@ -372,7 +392,7 @@ internal sealed class AgentProcess : IAsyncDisposable
         {
             lock (_errors)
             {
-                _ = _errors.Append(line).Append('\n');
+                _ = _errors.Append(_shield?.ScrubMessage(line) ?? line).Append('\n');
                 if (_errors.Length > ErrorLimit)
                 {
                     _ = _errors.Remove(0, _errors.Length - ErrorLimit);

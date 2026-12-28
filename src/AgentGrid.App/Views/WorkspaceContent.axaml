@@ -5,7 +5,14 @@
              x:Class="AgentGrid.App.Views.WorkspaceContent" x:ClassModifier="internal"
              x:DataType="vm:WorkspaceResource">
   <Grid RowDefinitions="Auto,*" Margin="6" RowSpacing="6">
-    <TextBlock Classes="quiet" Text="{Binding Status}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
+    <Grid ColumnDefinitions="*,Auto,Auto">
+      <TextBlock Classes="quiet" Text="{Binding Status}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
+      <TextBlock Grid.Column="1" Classes="quiet" Text="{Binding PluginLanguage}" MaxWidth="128" TextTrimming="CharacterEllipsis"
+                 ToolTip.Tip="{Binding PluginLanguage}" VerticalAlignment="Center" AutomationProperties.Name="Plugin language" />
+      <Button Grid.Column="2" Margin="6,0,0,0" Classes="small" Content="Append snippet" Command="{Binding InsertPluginSnippet}"
+              IsVisible="{Binding HasPluginSnippet}" IsEnabled="{Binding CanInsertPluginSnippet}"
+              ToolTip.Tip="Append this plugin's text to the editor. Review it before saving." AutomationProperties.Name="Append plugin snippet" />
+    </Grid>
     <Grid Grid.Row="1" IsVisible="{Binding IsFile}" RowDefinitions="Auto,Auto,*" RowSpacing="5">
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
         <StackPanel Orientation="Horizontal" Spacing="5">

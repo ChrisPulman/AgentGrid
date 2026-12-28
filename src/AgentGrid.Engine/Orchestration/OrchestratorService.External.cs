@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Security;
 using AgentGrid.Core.Wire;
 using AgentGrid.Engine.Projects;
 
@@ -42,6 +43,17 @@ internal sealed partial class OrchestratorService
         known.ExternalClient == request.ExternalClient && known.Prompt == request.Prompt && known.Budget == request.Budget
         && known.Project?.Id == request.Project?.Id && known.Orchestrators is [var leader] && request.Orchestrators is [var retry] && leader == retry;
 
+    /// <summary>Protects task persistence before admission.</summary>
+    /// <param name="request">Proposed task.</param>
+    /// <exception cref="InvalidOperationException">A likely credential was detected.</exception>
+    private static void RequireSafeDraft(TaskRequest request)
+    {
+        if (DraftSecrets.Contains(request.Prompt))
+        {
+            throw new InvalidOperationException("Remove the suspected credential and request a project secret by name.");
+        }
+    }
+
     /// <summary>Rejects ordinary branches and queued turns originating in external work.</summary>
     /// <param name="request">Proposed task.</param>
     /// <exception cref="InvalidOperationException">The proposal inherits an external scope.</exception>
@@ -62,8 +74,10 @@ internal sealed partial class OrchestratorService
     /// <param name="request">Validated task.</param>
     /// <param name="follower">Optional event subscriber.</param>
     /// <param name="master">Authenticated Master.</param>
+    /// <exception cref="InvalidOperationException">The prompt contains a likely credential.</exception>
     private void StartCore(TaskRequest request, FrameSender? follower, string master)
     {
+        RequireSafeDraft(request);
         RequireNormalContinuation(request);
         request = request with { MemoryBinding = default };
         var state = new TaskState { Request = request, Active = FindOwn(request), Session = request.SessionId, MemoryMaster = master };
