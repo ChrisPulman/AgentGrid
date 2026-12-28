@@ -126,9 +126,13 @@ internal sealed class MobilePushTests
     }
 
     /// <summary>Google assertions use the fixed OAuth audience and FCM receives only navigation data.</summary>
+    /// <param name="platform">Legacy token or installation identifier registration.</param>
+    /// <param name="field">The matching Firebase HTTP v1 destination.</param>
     /// <returns>The test operation.</returns>
     [Test]
-    internal async Task FirebaseUsesFixedOriginsAndPrivateData()
+    [Arguments("android", "token")]
+    [Arguments("android-fid", "fid")]
+    internal async Task FirebaseUsesFixedOriginsAndPrivateData(string platform, string field)
     {
         using var key = RSA.Create(RsaKeyBits);
         var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
@@ -146,11 +150,13 @@ internal sealed class MobilePushTests
             var handler = new PushHandler(HttpStatusCode.OK);
             using var sender = new MobilePushSender(new MobilePushSettings { GoogleKeyPath = path }, handler);
             var taskId = Guid.NewGuid();
-            await Assert.That(await sender.SendAsync("android", "registration-token", "device-two", taskId, CancellationToken.None)).IsTrue();
+            await Assert.That(await sender.SendAsync(platform, "registration-token", "device-two", taskId, CancellationToken.None)).IsTrue();
             await Assert.That(handler.OAuthAddress).IsEqualTo("https://oauth2.googleapis.com/token");
             await Assert.That(handler.Address).IsEqualTo("https://fcm.googleapis.com/v1/projects/test-project/messages:send");
             using var payload = JsonDocument.Parse(handler.Body);
             var message = payload.RootElement.GetProperty("message");
+            await Assert.That(message.GetProperty(field).GetString()).IsEqualTo("registration-token");
+            await Assert.That(message.TryGetProperty(field == "fid" ? "token" : "fid", out _)).IsFalse();
             await Assert.That(message.TryGetProperty("notification", out _)).IsFalse();
             await Assert.That(message.GetProperty("android").GetProperty("priority").GetString()).IsEqualTo("HIGH");
             await Assert.That(message.GetProperty("data").GetProperty(nameof(taskId)).GetString()).IsEqualTo(taskId.ToString("D"));

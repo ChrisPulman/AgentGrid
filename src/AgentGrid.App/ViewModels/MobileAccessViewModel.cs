@@ -83,6 +83,9 @@ internal sealed class MobileAccessViewModel : ViewModel
     /// <summary>Gets or sets permission for generic push notifications.</summary>
     public bool Alerts { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] set => Set(ref field, value); }
 
+    /// <summary>Gets or sets whether the owner explicitly revealed this ticket.</summary>
+    public bool RevealTicket { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] set => Set(ref field, value); }
+
     /// <summary>Gets the current one-time connection ticket.</summary>
     public string Ticket { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] private set => Set(ref field, value); } = string.Empty;
 
@@ -155,8 +158,9 @@ internal sealed class MobileAccessViewModel : ViewModel
 
         try
         {
+            RevealTicket = false;
             Ticket = _host.Offer(MayReview, MayAnswer, MayQueue, Alerts);
-            Status = "Pair only a device you trust. Anyone with this ticket can use it once.";
+            Status = "Keep this ticket private. Cancel it to change permissions.";
         }
         catch (InvalidOperationException error)
         {
@@ -200,9 +204,16 @@ internal sealed class MobileAccessViewModel : ViewModel
     /// <summary>Refreshes public state and removes expired or consumed tickets.</summary>
     internal void Refresh()
     {
+        var previous = Devices.Length;
         Devices = _host.Devices;
         if (!HasTicket)
         {
+            RevealTicket = false;
+            if (Ticket.Length > 0)
+            {
+                Status = Devices.Length > previous ? "Device paired." : "Ticket expired or used.";
+            }
+
             Ticket = string.Empty;
         }
 

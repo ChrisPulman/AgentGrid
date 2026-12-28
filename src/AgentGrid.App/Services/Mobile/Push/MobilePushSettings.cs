@@ -91,7 +91,7 @@ internal sealed class MobilePushSettings
     internal bool Supports(string platform) => platform switch
     {
         "ios" => LocalFile(AppleKeyPath) && Identifier(AppleKeyId) && Identifier(AppleTeamId) && Identifier(AppleTopic),
-        "android" => LocalFile(GoogleKeyPath),
+        "android" or "android-fid" => LocalFile(GoogleKeyPath),
         _ => false,
     };
 

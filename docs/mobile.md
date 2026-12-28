@@ -24,3 +24,7 @@ Configure [push delivery](mobile-push.md) on the Master and grant alerts during 
 ## Widget preview evaluation
 
 Keep agent-defined home widgets out of the initial release. A future preview could offer an owner-approved count of tasks needing attention, with a tap opening the authenticated inbox. Exclude agent HTML, scripts, titles and actions. Before enabling the preview, verify stale-state expiry, device revocation, lock-screen privacy and platform background refresh budgets on physical devices.
+
+## Pairing controls
+
+In **Mobile devices**, choose permissions before creating a ticket. The ticket actions stay below the scrolling settings. Copy the ticket directly or use the eye button to show it in private. Cancel a ticket before changing permissions. Expired, consumed and cancelled tickets are cleared, and a new ticket starts hidden. The status below the actions confirms pairing.

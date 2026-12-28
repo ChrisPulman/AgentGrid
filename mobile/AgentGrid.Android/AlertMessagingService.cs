@@ -24,7 +24,7 @@ public sealed class AlertMessagingService : FirebaseMessagingService
     private static bool RequiresNotificationPermission => OperatingSystem.IsAndroidVersionAtLeast(NotificationPermissionApi);
 
     /// <inheritdoc />
-    public override void OnNewToken(string token) => AndroidPush.Register(this, token);
+    public override void OnRegistered(string installationId) => AndroidPush.Register(this, installationId);
 
     /// <inheritdoc />
     public override void OnMessageReceived(RemoteMessage message)

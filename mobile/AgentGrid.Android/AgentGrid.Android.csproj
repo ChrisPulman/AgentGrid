@@ -16,6 +16,8 @@
     <PackageReference Include="Xamarin.AndroidX.Lifecycle.ViewModelSavedState" />
     <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData.Core" />
     <PackageReference Include="Xamarin.AndroidX.Lifecycle.Process" />
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.Runtime.Ktx" />
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.ViewModel.Ktx" />
     <AndroidAsset Include="firebase-options.local.json" Condition="Exists('firebase-options.local.json')" />
   </ItemGroup>
 </Project>

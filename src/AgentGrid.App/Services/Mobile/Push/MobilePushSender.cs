@@ -69,7 +69,7 @@ internal sealed class MobilePushSender : IDisposable
     /// <returns>Whether the token is bounded and correctly encoded.</returns>
     internal static bool ValidToken(string platform, string value)
     {
-        if (platform is not "ios" and not "android")
+        if (platform is not "ios" and not "android" and not "android-fid")
         {
             return false;
         }
@@ -119,15 +119,15 @@ internal sealed class MobilePushSender : IDisposable
     }
 
     /// <summary>Creates generic native alerts and bounded navigation data.</summary>
-    /// <param name="ios">Whether this targets Apple.</param>
+    /// <param name="platform">The registration type reported by the client.</param>
     /// <param name="pushToken">The registration token.</param>
     /// <param name="deviceId">The device identifier.</param>
     /// <param name="taskId">The task identifier.</param>
     /// <returns>The provider payload.</returns>
-    private static JsonObject Payload(bool ios, string pushToken, string deviceId, Guid taskId)
+    private static JsonObject Payload(string platform, string pushToken, string deviceId, Guid taskId)
     {
         var alert = new JsonObject { ["title"] = "AgentGrid", ["body"] = "A task needs your attention." };
-        return ios ? new JsonObject
+        return platform == "ios" ? new JsonObject
             {
                 ["aps"] = new JsonObject { [nameof(alert)] = alert, ["sound"] = "default", ["category"] = "AGENTGRID_TASK" },
                 [nameof(deviceId)] = deviceId,
@@ -136,7 +136,7 @@ internal sealed class MobilePushSender : IDisposable
         {
             ["message"] = new JsonObject
             {
-                ["token"] = pushToken,
+                [platform == "android-fid" ? "fid" : "token"] = pushToken,
                 ["android"] = new JsonObject { ["priority"] = "HIGH" },
                 ["data"] = new JsonObject { [nameof(deviceId)] = deviceId, [nameof(taskId)] = taskId.ToString("D") },
             },
@@ -184,7 +184,7 @@ internal sealed class MobilePushSender : IDisposable
         var ios = platform == "ios";
         var host = _settings.AppleSandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com";
         var endpoint = ios ? $"https://{host}/3/device/{pushToken}" : _authorization.FirebaseEndpoint;
-        var payload = Payload(ios, pushToken, deviceId, taskId);
+        var payload = Payload(platform, pushToken, deviceId, taskId);
         var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
             Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),

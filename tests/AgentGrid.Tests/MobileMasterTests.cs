@@ -86,15 +86,19 @@ internal sealed class MobileMasterTests
     });
 
     /// <summary>Checks ticket cancellation, stopping and safe window cleanup.</summary>
+    /// <param name="width">The editor width.</param>
+    /// <param name="height">The editor height.</param>
     /// <returns>The window checks.</returns>
     [Test]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal Task TicketLifecycle() => HeadlessApp.RunAsync(static async () =>
+    [Arguments(640, 550)]
+    [Arguments(820, 800)]
+    internal Task TicketLifecycle(int width, int height) => HeadlessApp.RunAsync(async () =>
     {
         using var folder = new TestFolder();
         await using var host = new MobileHost(folder.Path, static (_, _, _) => Task.FromResult(new MobileReply()), static () => []);
         host.Start("127.0.0.1", 0);
-        var window = new MobileWindow(host);
+        var window = new MobileWindow(host) { Width = width, Height = height };
         window.Show();
         try
         {
@@ -103,7 +107,22 @@ internal sealed class MobileMasterTests
             await Assert.That(window.FindControl<ComboBox>("MobileAddress")!.IsEnabled).IsFalse();
             model.Offer();
             await Assert.That(model.HasTicket).IsTrue();
+            var ticket = window.FindControl<TextBox>("MobileTicket")!;
+            await Assert.That(ticket.IsVisible).IsFalse();
+            model.RevealTicket = true;
+            window.UpdateLayout();
+            await Assert.That(ticket.IsEffectivelyVisible).IsTrue();
+            var settings = window.FindControl<ScrollViewer>("MobileSettings")!;
+            var panel = window.FindControl<StackPanel>("MobileTicketPanel")!;
+            var status = window.FindControl<TextBlock>("MobileStatus")!;
+            var top = panel.TranslatePoint(default, window)!.Value.Y;
+            await Assert.That(settings.TranslatePoint(default, window)!.Value.Y + settings.Bounds.Height).IsLessThanOrEqualTo(top);
+            var bottom = top + panel.Bounds.Height;
+            var statusTop = status.TranslatePoint(default, window)!.Value.Y;
+            await Assert.That(bottom).IsLessThanOrEqualTo(statusTop);
+            await Assert.That(statusTop + status.Bounds.Height).IsLessThanOrEqualTo(window.ClientSize.Height);
             model.Cancel();
+            await Assert.That(model.RevealTicket).IsFalse();
             await Assert.That(model.Ticket).IsEmpty();
             await Assert.That(model.HasTicket).IsFalse();
             model.Offer();

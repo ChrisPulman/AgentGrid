@@ -46,7 +46,7 @@ internal static class AndroidPush
     {
         if (Enabled(context) && !string.IsNullOrWhiteSpace(token))
         {
-            PhoneRuntime.RegisterPush("android", token);
+            PhoneRuntime.RegisterPush("android-fid", token);
         }
     }
 
@@ -63,7 +63,7 @@ internal static class AndroidPush
             }
 
             FirebaseMessaging.Instance.AutoInitEnabled = true;
-            _ = FirebaseMessaging.Instance.GetToken().AddOnCompleteListener(new TokenListener(context));
+            _ = FirebaseMessaging.Instance.Register().AddOnCompleteListener(new RegistrationListener());
         }
         catch (Exception)
         {
@@ -98,17 +98,12 @@ internal static class AndroidPush
     }
 
     /// <summary>Forwards asynchronous registration without exposing native errors.</summary>
-    /// <param name="context">The Android context.</param>
-    private sealed class TokenListener(Context context) : Java.Lang.Object, IOnCompleteListener
+    private sealed class RegistrationListener : Java.Lang.Object, IOnCompleteListener
     {
         /// <inheritdoc />
         public void OnComplete(global::Android.Gms.Tasks.Task task)
         {
-            if (task.IsSuccessful && task.Result?.ToString() is { Length: > 0 } token)
-            {
-                Register(context, token);
-            }
-            else
+            if (!task.IsSuccessful)
             {
                 PhoneRuntime.AlertError("Android alert registration failed. You can retry enabling alerts.");
             }
