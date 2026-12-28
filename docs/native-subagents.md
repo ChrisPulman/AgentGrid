@@ -1,5 +1,11 @@
 # Native subagents
 
+The Activity bar shows the orchestrator immediately and adds a card for each delegated assignment. A badge such as **n2** identifies the worker in the orchestrator’s plan. **me** means the orchestrator took the assignment itself. Multiple cards can share a worker. Older records without a node label show the assignment number, such as **#2**.
+
+Match the badge to the same label in the Grid for the selected task. Selecting a worker shows its assignment ID and host next to the branch controls. Use the calculator button to expand task usage and estimated cost.
+
+Roll the mouse wheel over the cards to move left or right without changing the selected conversation. Select a card to open its transcript. Hover to see the full task, assignment ID, provider, host, model, status, time, usage and last step when available.
+
 Select the orchestrator or a delegated worker in the Master. When that provider reports its own children, expand **Native subagents** below the task cards. Select a name to inspect its parent, latest state, visible messages, tool calls and reported token counts. A native child runs inside its provider session. Only delegated AgentGrid runs get separate task cards.
 
 | Provider | Information available | Controls |

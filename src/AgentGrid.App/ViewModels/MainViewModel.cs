@@ -191,6 +191,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             Raise(nameof(IsStart));
             Error = string.Empty;
             Tasks.Select(value);
+            ShowWorkerLabels();
             _memory?.SelectionChanged();
         }
     }
@@ -417,6 +418,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
 
         RankOrchestrators();
         Settings.SetNodes(ListNodes());
+        ShowWorkerLabels();
         SaveNodes();
         ShowTeam();
         ShareSchedule();

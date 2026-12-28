@@ -53,7 +53,8 @@ internal sealed class ConversationHistoryTests
         var thread = new ThreadViewModel(first, host, static (_, _) => { }, new NoQueues());
         var worker = new LaneKey(first.RunId, 1);
         thread.Apply(new(host, FeedKind.Answer, new(first.RunId, 0), 0, new("first answer"), null) { Sequence = 1 });
-        thread.Apply(new(host, FeedKind.Lane, worker, 0, null, new LaneInfo("worker", "node", "host", "model", "work")) { Sequence = LaneSequence });
+        var info = new LaneInfo("worker", "node", "host", "model", "work") { WorkerLabel = "n2", AssignmentId = "review" };
+        thread.Apply(new(host, FeedKind.Lane, worker, 0, null, info) { Sequence = LaneSequence });
         thread.Apply(new(host, FeedKind.Answer, worker, 0, new("worker answer"), null) { Sequence = WorkerSequence });
         var next = Summary("follow up");
         thread.Begin(next, host);
@@ -65,6 +66,8 @@ internal sealed class ConversationHistoryTests
         await Assert.That(restored.Lanes.Count).IsEqualTo(Both);
         await Assert.That(Flatten(restored.Main)).Contains("first answer");
         await Assert.That(Flatten(restored.Main)).Contains("latest answer");
+        await Assert.That(restored.Lanes[1].Badge).IsEqualTo("n2");
+        await Assert.That(restored.Lanes[1].Assignment).Contains("review");
         await Assert.That(Flatten(restored.Lanes[1])).Contains("worker answer");
         await Assert.That(restored.GetLastSequence()).IsEqualTo(LatestSequence);
         await Assert.That(restored.MustRestart(next, host)).IsFalse();

@@ -127,8 +127,28 @@ internal sealed class NodeViewModel : ViewModel
     /// <summary>Gets a value indicating whether the user can say that the account has usage again. An older host does not listen to that.</summary>
     public bool CanUseAgain => IsUsedUp && _agent.Account != AccountState.Unknown;
 
+    /// <summary>Gets the orchestrator's worker label for the selected task.</summary>
+    public string ActivityLabel
+    {
+        get;
+        internal set
+        {
+            if (Set(ref field, value))
+            {
+                Raise(nameof(Label));
+            }
+        }
+    } = string.Empty;
+
     /// <summary>Gets the name and the state, for a screen reader.</summary>
-    public string Label => Usage is { IsShown: true, IsKnown: true } ? $"{Name}, {Summary}, {Usage.Percent}% used" : $"{Name}, {Summary}";
+    public string Label
+    {
+        get
+        {
+            var name = ActivityLabel.Length > 0 ? $"{ActivityLabel}, {Name}" : Name;
+            return Usage is { IsShown: true, IsKnown: true } ? $"{name}, {Summary}, {Usage.Percent}% used" : $"{name}, {Summary}";
+        }
+    }
 
     /// <summary>Gets how much of its limits the account has used.</summary>
     public UsageViewModel Usage { get; } = new();

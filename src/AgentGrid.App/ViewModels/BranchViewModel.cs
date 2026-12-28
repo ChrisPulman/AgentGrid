@@ -26,6 +26,9 @@ internal sealed class BranchViewModel(ThreadViewModel thread) : ViewModel
     /// <summary>The provider session offered at the time of account selection.</summary>
     private string _resume = string.Empty;
 
+    /// <summary>Gets the source conversation for the selected activity summary.</summary>
+    public ThreadViewModel Conversation => thread;
+
     /// <summary>Gets independent alternatives for this source conversation.</summary>
     public ComparisonViewModel Comparison { get; } = new(thread);
 

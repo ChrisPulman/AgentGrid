@@ -30,6 +30,34 @@ internal sealed partial class LaneViewModel(LaneKey key, LaneInfo info) : ViewMo
     /// <summary>Gets the title.</summary>
     public string Title => info.Title;
 
+    /// <summary>Gets the plan label, falling back to an assignment number for older recordings.</summary>
+    public string Badge
+    {
+        get
+        {
+            if (Key.Lane == 0)
+            {
+                return string.Empty;
+            }
+
+            return info.WorkerLabel.Length > 0 ? info.WorkerLabel : $"#{Key.Lane}";
+        }
+    }
+
+    /// <summary>Gets the plan assignment and the selected node, including the host.</summary>
+    public string Assignment => info.AssignmentId.Length > 0 ? $"{Badge} · {info.AssignmentId} · {Place}" : $"{Badge} {Place}".Trim();
+
+    /// <summary>Gets the compact provider and model description without an installation path.</summary>
+    public string Provider
+    {
+        get
+        {
+            var path = Node.IndexOf(" (", StringComparison.Ordinal);
+            var name = path > 0 ? Node[..path] : Node;
+            return info.Model.Length > 0 ? $"{name} · {info.Model}" : name;
+        }
+    }
+
     /// <summary>Gets the node.</summary>
     public string Node { get; private set => Set(ref field, value); } = info.Node;
 
@@ -89,6 +117,9 @@ internal sealed partial class LaneViewModel(LaneKey key, LaneInfo info) : ViewMo
     /// <summary>Gets the time and usage.</summary>
     public string Footer { get; private set => Set(ref field, value); } = string.Empty;
 
+    /// <summary>Gets the recorded worker identity for matching the Grid.</summary>
+    internal (Guid Host, string Installation) Worker => (info.WorkerHostId, info.InstallationId);
+
     /// <summary>Gets or sets the time the agent has worked.</summary>
     private TimeSpan Elapsed { get; set; }
 
@@ -97,7 +128,7 @@ internal sealed partial class LaneViewModel(LaneKey key, LaneInfo info) : ViewMo
 
     /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
     /// <returns>The words to read.</returns>
-    public override string ToString() => $"{Title}, {Place}, {PhaseText}";
+    public override string ToString() => $"{Title}, {Assignment}, {PhaseText}";
 
     /// <summary>Shows a request.</summary>
     /// <param name="lane">The part of the task that answers it.</param>
@@ -121,6 +152,8 @@ internal sealed partial class LaneViewModel(LaneKey key, LaneInfo info) : ViewMo
     {
         Node = node;
         Raise(nameof(Place));
+        Raise(nameof(Provider));
+        Raise(nameof(Assignment));
     }
 
     /// <summary>Collects the answer to the current request, for a follow-up.</summary>

@@ -78,6 +78,7 @@ internal sealed class UiTests
             await Assert.That(cards.ItemCount).IsEqualTo(1);
             await Assert.That(cards.SelectedItem).IsSameReferenceAs(thread.Main);
             thread.Apply(new(host, FeedKind.Lane, new(summary.RunId, 1), 0, null, new LaneInfo("Build", "Worker", Server, "model", "Build project")));
+            await Assert.That(thread.Lanes[1].Badge).IsEqualTo("#1");
             const int both = 2;
             await Assert.That(cards.ItemCount).IsEqualTo(both);
             await Assert.That(cards.SelectedItem).IsSameReferenceAs(thread.Main);
@@ -118,6 +119,8 @@ internal sealed class UiTests
         await Assert.That(thread.Main.Phase).IsEqualTo(RunPhase.Completed);
         await Assert.That(thread.Lanes.Count).IsEqualTo(main.Hosts.Count + 1);
         LaneViewModel[] lanes = [.. thread.Lanes];
+        await Assert.That(main.Hosts[1].Nodes[0].ActivityLabel).IsEqualTo("n2");
+        await Assert.That(Array.Exists(lanes, static lane => lane.Badge == "n2" && lane.Assignment.Contains("api", StringComparison.Ordinal))).IsTrue();
         await Assert.That(Array.Exists(lanes, static lane => lane.Place.Contains(Server, StringComparison.Ordinal))).IsTrue();
         await Assert.That(Array.Exists(lanes, static lane => lane.GetAnswer().Contains("GET /health", StringComparison.Ordinal))).IsTrue();
         await Pictures.SaveAsync(window, "task-light");
@@ -129,6 +132,10 @@ internal sealed class UiTests
         await Assert.That(isDark).IsTrue();
         await Assert.That(window.ActualThemeVariant).IsEqualTo(ThemeVariant.Dark);
         await Pictures.SaveAsync(window, "task-dark");
+        main.Selected = null;
+        await Assert.That(main.Hosts[1].Nodes[0].ActivityLabel).IsEmpty();
+        main.Selected = thread;
+        await Assert.That(main.Hosts[1].Nodes[0].ActivityLabel).IsEqualTo("n2");
         await Assert.That(store.Load().Theme).IsEqualTo(ThemeChoice.Dark);
         await Assert.That(store.Load().Nodes.Length).IsEqualTo(main.Hosts.Count);
         window.Close();

@@ -6,36 +6,36 @@
              x:ClassModifier="internal"
              x:DataType="vm:ThreadViewModel">
   <DockPanel>
-    <StackPanel DockPanel.Dock="Top" Margin="20,14,20,8" Spacing="2">
+    <StackPanel DockPanel.Dock="Top" Margin="20,6,20,4" Spacing="3">
       <DockPanel>
         <Button DockPanel.Dock="Right" Classes="small"
                 ContentTemplate="{StaticResource Glyph-format-title}" ToolTip.Tip="Suggest title" AutomationProperties.Name="Suggest title" Content="Suggest title" Click="OnSuggestTitle" Margin="8,0,0,0" />
-        <TextBlock Classes="title" VerticalAlignment="Center" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-      </DockPanel>
-      <v:TaskUsageView DataContext="{Binding Main}" />
-      <DockPanel>
+        <ToggleButton Name="ShowUsage" DockPanel.Dock="Right" Padding="8,4" Margin="6,0,0,0"
+                      ContentTemplate="{StaticResource Glyph-calculator}" Content="Task usage and estimated cost"
+                      AutomationProperties.Name="Task usage and estimated cost" ToolTip.Tip="Task usage and estimated cost" />
         <Button Classes="small" DockPanel.Dock="Right"
                 ContentTemplate="{StaticResource Glyph-console}" AutomationProperties.Name="CLI session" Content="CLI session" IsVisible="{Binding !IsActive}" Click="OnCli" ToolTip.Tip="Resume a local Codex or Claude Code session in its original project" />
-        <TextBlock VerticalAlignment="Center" Classes="quiet" Text="{Binding Main.Node, StringFormat='Led by {0}'}" />
+        <TextBlock Classes="title" VerticalAlignment="Center" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
       </DockPanel>
+      <v:TaskUsageView DataContext="{Binding Main}" IsVisible="{Binding #ShowUsage.IsChecked}" />
       <v:BranchView Name="BranchActions" DataContext="{Binding Branching}" />
     </StackPanel>
 
-    <ListBox IsVisible="{Binding !Branching.Comparison.IsOpen}" DockPanel.Dock="Top" Classes="lanes" Margin="20,0,20,8" ItemsSource="{Binding Lanes}" SelectedItem="{Binding SelectedLane}"
+    <ListBox IsVisible="{Binding !Branching.Comparison.IsOpen}" DockPanel.Dock="Top" Classes="lanes" Margin="20,0,20,4" ItemsSource="{Binding Lanes}" SelectedItem="{Binding SelectedLane}"
              x:Name="TaskLanes" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
              AutomationProperties.Name="Orchestrator and sub-tasks">
       <ListBox.ItemsPanel>
         <ItemsPanelTemplate>
-          <StackPanel Orientation="Horizontal" Margin="0,0,0,14" />
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,8" />
         </ItemsPanelTemplate>
       </ListBox.ItemsPanel>
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:LaneViewModel">
-          <StackPanel Width="190" Spacing="2" Background="Transparent" ToolTip.ShowDelay="300">
+          <StackPanel Width="168" Spacing="2" Background="Transparent" ToolTip.ShowDelay="300">
             <ToolTip.Tip>
               <StackPanel Spacing="6" MaxWidth="460" Margin="2">
                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding Place}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Assignment}" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding Model, StringFormat='Model: {0}'}" TextWrapping="Wrap" IsVisible="{Binding HasRequest}" />
                 <TextBlock Text="{Binding PhaseText, StringFormat='State: {0}'}" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding Footer}" IsVisible="{Binding Footer, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -45,13 +45,18 @@
               </StackPanel>
             </ToolTip.Tip>
             <DockPanel>
-              <v:StatusDot Tone="{Binding Tone}" Margin="0,0,8,0" />
-              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <Border Background="{DynamicResource RaisedBrush}" CornerRadius="4" Padding="5,1" Margin="0,0,6,0"
+                      IsVisible="{Binding Badge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <TextBlock Text="{Binding Badge}" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource AccentBrush}" />
+              </Border>
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
-            <TextBlock Classes="quiet" Text="{Binding Place}" TextTrimming="CharacterEllipsis" />
             <DockPanel>
-              <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="{Binding Footer}" Margin="8,0,0,0" />
-              <TextBlock Classes="quiet" Text="{Binding PhaseText}" TextTrimming="CharacterEllipsis" />
+              <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="6,0,0,0" Spacing="4">
+                <v:StatusDot Tone="{Binding Tone}" />
+                <TextBlock Classes="quiet" Text="{Binding PhaseText}" MaxWidth="72" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <TextBlock Classes="quiet" Text="{Binding Provider}" TextTrimming="CharacterEllipsis" />
             </DockPanel>
           </StackPanel>
         </DataTemplate>
