@@ -296,9 +296,14 @@ internal sealed partial class WorkspaceServices : IAsyncDisposable
     /// <summary>Raises UI notifications on the Master dispatcher.</summary>
     private void Notify()
     {
+        if (Changed is not { } changed)
+        {
+            return;
+        }
+
         if (Dispatcher.UIThread.CheckAccess())
         {
-            Changed?.Invoke(this, EventArgs.Empty);
+            changed(this, EventArgs.Empty);
             return;
         }
 
