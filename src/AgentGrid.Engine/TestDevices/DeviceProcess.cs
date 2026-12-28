@@ -62,7 +62,9 @@ internal static class DeviceProcess
     /// <exception cref="IOException">The tool failed or was unavailable.</exception>
     private static async Task<byte[]> RunCoreAsync(string executable, string[] arguments, bool localAdb, CancellationToken token)
     {
-        const int seconds = 15;
+        const int toolSeconds = 15;
+        const int simulatorSeconds = 45;
+        var seconds = executable == "xcrun" ? simulatorSeconds : toolSeconds;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
         var start = new ProcessStartInfo(Resolve(executable))

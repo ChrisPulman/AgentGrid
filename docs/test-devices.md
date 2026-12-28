@@ -42,3 +42,7 @@ agentgrid-node test-devices hold 160 300
 ```
 
 Status reports connectivity only. The Master pauses the displayed frame for each approval. Approving a frame shares exactly that image as base64 PNG. Large images can exceed the agent pipe limit. Approval of an input applies it to the live device, which might have changed while the picture was paused. Deny unexpected requests. **Stop agent access** cancels outstanding approvals without releasing your own connection. An action already delivered to the device cannot be undone.
+
+## Verify a disposable iOS simulator
+
+In the **ci** workflow, select **Run workflow** and enable **Exercise a disposable iOS simulator with Appium on macOS**. The existing Mac job installs Appium and XCUITest in a temporary directory, creates an iPad simulator using an installed Xcode runtime, installs a dedicated touch test app and starts Appium on loopback. The Master connects through an isolated paired node. The check verifies tap and upward swipe receipts written by the app, captures portrait and landscape views, and disconnects. The runner deletes the simulator and publishes the two screenshots as the **ios-workspace** artifact. Normal pull request checks leave this option off.

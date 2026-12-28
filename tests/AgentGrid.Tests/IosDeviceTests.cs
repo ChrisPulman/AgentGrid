@@ -67,6 +67,22 @@ internal sealed class IosDeviceTests
         await Assert.That(async () => await driver.OpenAsync("ios:invalid", CancellationToken.None)).Throws<ArgumentException>();
     }
 
+    /// <summary>Separates simulator inventory failures from local automation service failures.</summary>
+    /// <returns>The discovery diagnostics.</returns>
+    [Test]
+    internal async Task IdentifiesFailedPrerequisite()
+    {
+        using var handler = new AppiumHandler();
+        using var client = CreateClient(handler);
+        var unavailable = new IosDriver(client, static (_, _, _) => throw new IOException(), true);
+        var timedOut = new IosDriver(client, static (_, _, _) => throw new IOException("Timeout", new OperationCanceledException()), true);
+        var malformed = new IosDriver(client, static (_, _, _) => Task.FromResult("{}"u8.ToArray()), true);
+        await Assert.That((await unavailable.DiscoverAsync(default)).Notice).Contains("xcrun");
+        await Assert.That((await timedOut.DiscoverAsync(default)).Notice).Contains("timed out");
+        await Assert.That((await malformed.DiscoverAsync(default)).Notice).Contains("unreadable");
+        await Assert.That(handler.SessionBody).IsEmpty();
+    }
+
     /// <summary>Session capabilities preserve the chosen simulator and cleanup deletes its session.</summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -79,6 +95,7 @@ internal sealed class IosDeviceTests
         using var sessionReply = JsonDocument.Parse(handler.SessionBody);
         var match = sessionReply.RootElement.GetProperty("capabilities").GetProperty("alwaysMatch");
         await Assert.That(match.GetProperty("appium:udid").GetString()).IsEqualTo(Udid);
+        await Assert.That(match.GetProperty("appium:screenshotQuality").GetInt32()).IsEqualTo(0);
         await Assert.That(match.GetProperty("appium:noReset").GetBoolean()).IsTrue();
         await Assert.That(match.GetProperty("appium:automationName").GetString()).IsEqualTo("XCUITest");
         await session.DisposeAsync();

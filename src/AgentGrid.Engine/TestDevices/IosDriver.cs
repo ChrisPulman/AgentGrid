@@ -50,23 +50,25 @@ internal sealed class IosDriver : IDeviceDriver
             return new([], "iOS simulators require macOS, Xcode and local Appium with the XCUITest driver on port 4723.");
         }
 
+        DeviceTarget[] targets;
         try
         {
-            var data = await _run("xcrun", ["simctl", "list", "devices", "-j"], token).ConfigureAwait(false);
+            var data = await _run("xcrun", ["simctl", "list", "devices", "booted", "-j"], token).ConfigureAwait(false);
             using var devices = JsonDocument.Parse(data);
-            var targets = ReadTargets(devices.RootElement);
-            using var status = await IosSession.SendAsync(_client, HttpMethod.Get, "status", null, token).ConfigureAwait(false);
-            if (!IsReady(status.RootElement))
-            {
-                return new([], "Local Appium is not ready. Start Appium with the XCUITest driver on port 4723.");
-            }
-
-            return new(targets, targets.Length == 0 ? "Boot an iOS simulator in Xcode. Appium XCUITest must be installed locally." : string.Empty);
+            targets = ReadTargets(devices.RootElement);
         }
-        catch (Exception exception) when (exception is IOException or HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException)
+        catch (IOException exception)
         {
-            return new([], "iOS unavailable. Install Xcode tools and run local Appium with the XCUITest driver on port 4723.");
+            return new([], exception.InnerException is OperationCanceledException
+                ? "Xcode simulator discovery timed out. Wait for the simulator to finish booting and retry."
+                : "Xcode could not list booted simulators. Check xcrun simctl list devices booted -j on this Mac.");
         }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException)
+        {
+            return new([], "Xcode returned an unreadable simulator list. Check the selected Xcode tools.");
+        }
+
+        return await CheckAppiumAsync(targets, token).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
@@ -93,7 +95,7 @@ internal sealed class IosDriver : IDeviceDriver
 
         var udid = id[Prefix.Length..];
         var body = $$$$"""
-            {"capabilities":{"alwaysMatch":{"platformName":"iOS","appium:automationName":"XCUITest","appium:udid":"{{{{udid}}}}","appium:noReset":true}}}
+            {"capabilities":{"alwaysMatch":{"platformName":"iOS","appium:automationName":"XCUITest","appium:udid":"{{{{udid}}}}","appium:noReset":true,"appium:screenshotQuality":0}}}
             """;
         using var response = await IosSession.SendAsync(_client, HttpMethod.Post, "session", body, token).ConfigureAwait(false);
         var sessionId = response.RootElement.GetProperty("value").GetProperty("sessionId").GetString();
@@ -128,9 +130,8 @@ internal sealed class IosDriver : IDeviceDriver
     /// <returns>The bounded transport.</returns>
     private static HttpClient CreateClient()
     {
-        const int timeoutSeconds = 30;
         var handler = new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, CheckCertificateRevocationList = true };
-        return new(handler) { BaseAddress = new("http://127.0.0.1:4723/"), Timeout = TimeSpan.FromSeconds(timeoutSeconds) };
+        return new(handler) { BaseAddress = new("http://127.0.0.1:4723/"), Timeout = Timeout.InfiniteTimeSpan };
     }
 
     /// <summary>Checks the Appium readiness status.</summary>
@@ -158,6 +159,28 @@ internal sealed class IosDriver : IDeviceDriver
             }
 
             targets.Add(new($"{Prefix}{udid}", device.GetProperty("name").GetString() ?? "iOS simulator"));
+        }
+    }
+
+    /// <summary>Checks the local automation service after Xcode has returned its inventory.</summary>
+    /// <param name="targets">Booted Xcode simulators.</param>
+    /// <param name="token">Discovery lifetime.</param>
+    /// <returns>Usable simulators or local service guidance.</returns>
+    private async Task<DeviceInventory> CheckAppiumAsync(DeviceTarget[] targets, CancellationToken token)
+    {
+        try
+        {
+            using var status = await IosSession.SendAsync(_client, HttpMethod.Get, "status", null, token).ConfigureAwait(false);
+            if (!IsReady(status.RootElement))
+            {
+                return new([], "Local Appium is not ready. Start Appium with the XCUITest driver on port 4723.");
+            }
+
+            return new(targets, targets.Length == 0 ? "Boot an iOS simulator in Xcode. Appium XCUITest must be installed locally." : string.Empty);
+        }
+        catch (Exception exception) when (exception is IOException or HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException)
+        {
+            return new([], "Cannot reach Appium. Start Appium with the XCUITest driver on port 4723 on this Mac.");
         }
     }
 }
