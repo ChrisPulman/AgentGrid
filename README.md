@@ -67,6 +67,8 @@ Use [Task worktrees](docs/task-worktrees.md) to create or import a linked Git ch
 
 Use [Workspace panes](docs/workspace-panes.md) to browse files, review replacements, format code and inspect Git blame. Preview documents, diagrams, images and media or edit CSV and TSV cells beside the conversation. [Review Jupyter notebooks](docs/notebooks.md) and run approved cells on a selected node.
 
+Open [Workspace services](docs/workspace-services.md) to list approved development servers on a project node, forward one to a free local port and open its preview. Run `agentgrid-node service status` on the Master to check active mappings.
+
 [Automation](docs/automation-routes.md) starts tasks on recurring schedules or signed GitHub events, with checkout prechecks, optional session reuse and a delivery history.
 
 [Remote nodes](docs/remote-nodes.md) connects the Master to WSL distributions and SSH profiles, with isolated setup and automatic reconnection.

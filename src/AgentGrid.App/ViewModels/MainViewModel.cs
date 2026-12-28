@@ -354,6 +354,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         StopWorkflows();
         await StopAutomationAsync();
         Inbox.Close();
+        if (_services is not null)
+        {
+            await _services.DisposeAsync();
+        }
+
         await CloseBoardsAsync();
 
         if (_editorBridge is not null)
@@ -401,6 +406,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <inheritdoc/>
     public void OnHostOnline()
     {
+        _services?.Refresh();
         ReplayCheckpointDeletions();
         ShareGrid();
         ShowTeam();
@@ -464,21 +470,6 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         ShareGrid();
     }
 
-    /// <inheritdoc/>
-    public void Remove(HostViewModel host)
-    {
-        Remotes.Stop(host.Saved.Id);
-        _ = Hosts.Remove(host);
-        _settings = _settings with
-        {
-            Hosts = Array.FindAll(_settings.Hosts, item => item.Id != host.Saved.Id),
-            Nodes = Array.FindAll(_settings.Nodes, item => item.HostId != host.Saved.Id),
-        };
-        OnNodesChanged();
-        ShareGrid();
-        _ = host.DisposeAsync().AsTask();
-    }
-
     /// <summary>Finds a host.</summary>
     /// <param name="hostId">The host.</param>
     /// <returns>The host, or <see langword="null"/>.</returns>
@@ -499,6 +490,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     public void SaveProjects(ProjectInfo[] projects, Guid selected)
     {
         Change(known => known with { Projects = projects, ProjectId = selected });
+        _services?.Refresh();
         Tasks.Arrange();
         ShowTeam();
         ShareSchedule();

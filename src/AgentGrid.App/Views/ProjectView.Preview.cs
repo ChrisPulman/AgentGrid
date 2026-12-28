@@ -12,6 +12,19 @@ namespace AgentGrid.App.Views;
 /// <summary>Connects reviewed local previews to the task draft.</summary>
 internal sealed partial class ProjectView
 {
+    /// <summary>Opens workspace service discovery for the selected project.</summary>
+    /// <param name="sender">Service action.</param>
+    /// <param name="args">Click event.</param>
+    internal void OnServices(object? sender, RoutedEventArgs args)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window { DataContext: MainViewModel main } owner)
+        {
+            return;
+        }
+
+        new ServicesWindow(new(main.Services)).Show(owner);
+    }
+
     /// <summary>Opens a local preview that adds only reviewed metadata to the composer.</summary>
     /// <param name="sender">The button.</param>
     /// <param name="args">The event.</param>

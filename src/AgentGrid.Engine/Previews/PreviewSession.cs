@@ -1,0 +1,113 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Net;
+using System.Net.Sockets;
+using AgentGrid.Core.Client;
+using AgentGrid.Core.Wire;
+
+namespace AgentGrid.Engine.Previews;
+
+/// <summary>Serves a paired Master on a dedicated TLS stream.</summary>
+internal static class PreviewSession
+{
+    /// <summary>Checks owner permissions before listing or accessing loopback.</summary>
+    /// <param name="node">Node profile.</param>
+    /// <param name="hash">Authenticated Master identity.</param>
+    /// <param name="controlPort">Excluded node protocol listener.</param>
+    /// <param name="stream">Secure stream.</param>
+    /// <param name="ending">Connection lifetime.</param>
+    /// <returns>The session lifetime.</returns>
+    internal static async Task RunAsync(string node, string hash, int controlPort, Stream stream, CancellationTokenSource ending)
+    {
+        var token = ending.Token;
+        var request = await Handshake.ReadAsync(stream, token).ConfigureAwait(false);
+        if (request.Kind != MessageKind.PreviewRequest)
+        {
+            return;
+        }
+
+        var reader = new WireReader(request.Payload);
+        var folder = reader.ReadString();
+        var port = reader.ReadNumber();
+        if (reader.HasMore || port == controlPort || port > IPEndPoint.MaxPort)
+        {
+            return;
+        }
+
+        var ports = PreviewGrants.List(node, folder, hash);
+        if (port == 0)
+        {
+            await ReplyAsync(stream, Array.FindAll(ports, value => value != controlPort), token).ConfigureAwait(false);
+            return;
+        }
+
+        if (Array.IndexOf(ports, port) < 0)
+        {
+            return;
+        }
+
+        await ForwardAsync(node, hash, folder, port, stream, ending).ConfigureAwait(false);
+    }
+
+    /// <summary>Revalidates approval for the lifetime of a stream.</summary>
+    /// <param name="node">Node profile.</param>
+    /// <param name="hash">Authenticated Master identity.</param>
+    /// <param name="folder">Selected workspace.</param>
+    /// <param name="port">Approved listener.</param>
+    /// <param name="stream">Secure stream.</param>
+    /// <param name="ending">Connection lifetime.</param>
+    /// <returns>The relay lifetime.</returns>
+    private static async Task ForwardAsync(string node, string hash, string folder, int port, Stream stream, CancellationTokenSource ending)
+    {
+        var token = ending.Token;
+        using var service = new TcpClient(AddressFamily.InterNetwork);
+        await service.ConnectAsync(IPAddress.Loopback, port, token).ConfigureAwait(false);
+        if (!PreviewGrants.Allows(node, folder, hash, port))
+        {
+            return;
+        }
+
+        await ReplyAsync(stream, [], token).ConfigureAwait(false);
+        ending.CancelAfter(Timeout.InfiniteTimeSpan);
+        var relay = PreviewClient.RelayAsync(service.GetStream(), stream, token);
+        try
+        {
+            while (!relay.IsCompleted)
+            {
+                var delay = Task.Delay(TimeSpan.FromSeconds(1), token);
+                if (await Task.WhenAny(relay, delay).ConfigureAwait(false) == relay || token.IsCancellationRequested || !PreviewGrants.Allows(node, folder, hash, port))
+                {
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            await ending.CancelAsync().ConfigureAwait(false);
+            await relay.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Confirms the request before switching protocols.</summary>
+    /// <param name="stream">Secure stream.</param>
+    /// <param name="ports">Approved listeners.</param>
+    /// <param name="token">Stops the exchange.</param>
+    /// <returns>Completion of the reply.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static Task ReplyAsync(Stream stream, int[] ports, CancellationToken token) =>
+        Handshake.SendAsync(
+            stream,
+            MessageKind.PreviewReady,
+            ports,
+            static (buffer, values) =>
+            {
+                buffer.WriteCount(values.Length);
+                foreach (var value in values)
+                {
+                    buffer.WriteCount(value);
+                }
+            },
+            token);
+}

@@ -28,6 +28,9 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
     /// <summary>The hash of the secret for programs of the same user.</summary>
     private readonly string _localHash = Secrets.Hash(store.LoadLocalToken());
 
+    /// <summary>Gets the node profile holding owner approvals.</summary>
+    internal string Folder => store.Folder;
+
     /// <summary>Gets the process-only credential used by the local orchestrator.</summary>
     internal string ProviderToken { get; } = Secrets.CreateToken();
 

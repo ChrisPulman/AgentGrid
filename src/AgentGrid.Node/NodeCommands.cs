@@ -60,6 +60,11 @@ internal static class NodeCommands
           terminal resize --id <uuid> --columns <20..300> --rows <5..100> [--local true]
           terminal close --id <uuid> [--local true]
                                     Use AGENTGRID_TERMINAL_CONFIG or --config <file> for a paired Master profile. Task credentials are never used.
+          service allow|revoke --directory <absolute-folder> --port <number> [--master <paired-name>]
+                                    Register or revoke an exact workspace service for the local or named Master.
+          service list --directory <absolute-folder> [--master <paired-name>]
+                                    List approved IPv4 loopback services currently listening on this node.
+          service status            Show active loopback previews in this computer's Master profile.
           status                    Show the node's load and agents.
           agent list                List the agents of this machine.
           bundle                    Review and manage owner-approved project skill and MCP bundles.
@@ -114,6 +119,7 @@ internal static class NodeCommands
             "terminal" => TerminalCommand.RunAsync(args[1..], Console.In, output),
             "policy" => ProjectPolicyCommand.RunAsync(args, output),
             "run" => NodeRunner.RunAsync(value, output),
+            "service" when ServicesCommand.Handles(value) => ServicesCommand.RunAsync(args[1..], output),
             "service" => ServiceManager.RunServiceAsync(value, detail),
             "setup" => new SetupWizard(output, Console.In, new Tailscale()).RunAsync(),
             "agent" => AgentCommand.RunAsync(value, args.AsMemory(Math.Min(args.Length, UsageError)), output),

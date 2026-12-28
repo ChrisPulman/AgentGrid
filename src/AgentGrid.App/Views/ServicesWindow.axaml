@@ -1,0 +1,92 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:forwarding="using:AgentGrid.App.Services.Forwarding" xmlns:client="using:AgentGrid.Core.Client"
+        x:Class="AgentGrid.App.Views.ServicesWindow" x:ClassModifier="internal" x:DataType="vm:ServicesViewModel" Title="Workspace services"
+        Width="980" Height="800" MinWidth="760" MinHeight="640" WindowStartupLocation="CenterOwner">
+  <Grid Margin="22" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+    <StackPanel Spacing="5">
+      <TextBlock Classes="title" Text="Workspace services"/>
+      <TextBlock Classes="quiet" Text="Preview a service on a connected node through an approved loopback forward." TextWrapping="Wrap"/>
+    </StackPanel>
+    <TabControl Name="ServicesTabs" Grid.Row="1" AutomationProperties.Name="Workspace service sections">
+      <TabItem Header="Available services">
+        <Grid Margin="0,14,0,0" RowDefinitions="*,Auto" RowSpacing="12">
+          <ScrollViewer>
+            <StackPanel Spacing="14" Margin="0,0,12,0">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Node and workspace" FontWeight="SemiBold"/>
+                <ComboBox Name="ServicesTarget" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" HorizontalAlignment="Stretch" AutomationProperties.Name="Service node and workspace">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="forwarding:WorkspaceTarget">
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding HostName}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Folder}" Classes="quiet" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Text="Open a project with a connected node and a mapped workspace to discover its services." Classes="quiet" TextWrapping="Wrap" IsVisible="{Binding !HasTargets}"/>
+              </StackPanel>
+              <Border Classes="box" Padding="14">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Find an approved listener" FontWeight="SemiBold"/>
+                  <TextBlock Text="The node owner authorizes each workspace and port. Refresh checks which approved services are listening now." Classes="quiet" TextWrapping="Wrap"/>
+                  <Button Name="ServicesRefresh" Content="Refresh services" Click="OnList" HorizontalAlignment="Left" IsEnabled="{Binding CanList}"/>
+                  <TextBlock Text="No approved services are listed for this workspace." Classes="quiet" TextWrapping="Wrap" IsVisible="{Binding !HasPorts}"/>
+                  <Grid ColumnDefinitions="*,*" ColumnSpacing="16" IsVisible="{Binding HasPorts}">
+                    <StackPanel Spacing="6">
+                      <TextBlock Text="Remote loopback port" FontWeight="SemiBold"/>
+                      <ComboBox Name="ServicesPort" ItemsSource="{Binding Ports}" SelectedItem="{Binding RemotePort}" HorizontalAlignment="Stretch" AutomationProperties.Name="Remote service port"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="6">
+                      <TextBlock Text="Local port" FontWeight="SemiBold"/>
+                      <TextBox Name="ServicesLocalPort" Text="{Binding LocalPort}" MaxLength="5" AutomationProperties.Name="Requested local forward port"/>
+                      <TextBlock Text="Use 0 to choose an available port." Classes="quiet" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <Border Classes="box" Padding="14">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Authorize a service on the node" FontWeight="SemiBold"/>
+                  <TextBlock Text="Start the service in its native workspace. Run the following as its owner, substituting the directory, port and paired Master name." TextWrapping="Wrap"/>
+                  <SelectableTextBlock Text="agentgrid-node service allow --directory &quot;&lt;native-path&gt;&quot; --port &lt;port&gt; --master &quot;&lt;Master-name&gt;&quot;" TextWrapping="Wrap"/>
+                  <TextBlock Text="For this computer's local Master, omit --master. Revoke with service revoke using the same options. Revocation and workspace removal close the affected forwards." Classes="quiet" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="Forward exposes the selected service only on this computer's loopback interface. Existing forwards stay open when this window closes." Classes="quiet" TextWrapping="Wrap"/>
+            </StackPanel>
+          </ScrollViewer>
+          <Button Name="ServicesOpen" Grid.Row="1" Content="Forward selected service" Classes="primary" Click="OnOpen" HorizontalAlignment="Right" IsEnabled="{Binding CanOpen}"/>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Active forwards">
+        <Grid Margin="0,14,0,0" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+          <TextBlock Text="No services are forwarded in this project. Choose an approved service to open a preview." Classes="quiet" IsVisible="{Binding !HasActive}" TextWrapping="Wrap"/>
+          <ListBox Name="ServicesActive" Grid.Row="1" ItemsSource="{Binding Active}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Active workspace forwards">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="client:PreviewMapping">
+                <StackPanel Margin="8,10" Spacing="6">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <TextBlock Text="{Binding HostName}" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="1" Text="{Binding RemotePort, StringFormat='Remote port {0}'}" FontWeight="SemiBold"/>
+                  </Grid>
+                  <TextBlock Text="{Binding Folder}" Classes="quiet" TextWrapping="Wrap"/>
+                  <SelectableTextBlock Text="{Binding Url}" TextWrapping="Wrap"/>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <WrapPanel Grid.Row="2" ItemSpacing="10" LineSpacing="10">
+            <Button Name="ServicesPreview" Content="Open preview" Click="OnPreview" Classes="primary" IsEnabled="{Binding CanPreview}"/>
+            <Button Name="ServicesClose" Content="Stop selected forward" Click="OnClose" IsEnabled="{Binding CanClose}"/>
+            <Button Content="Refresh forwards" Click="OnRefresh"/>
+          </WrapPanel>
+        </Grid>
+      </TabItem>
+    </TabControl>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <SelectableTextBlock Name="ServicesStatus" Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="95" VerticalAlignment="Center" AutomationProperties.Name="Workspace service result"/>
+      <Button Grid.Column="1" Content="Cancel request" Click="OnCancel" IsVisible="{Binding Busy}"/>
+    </Grid>
+  </Grid>
+</Window>

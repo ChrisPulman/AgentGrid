@@ -132,4 +132,13 @@ internal enum MessageKind
 
     /// <summary>Master to node applies reviewed limits to a paused task and resumes it.</summary>
     SetTaskBudget = 160,
+
+    /// <summary>Paired Master requests a dedicated preview connection.</summary>
+    PreviewHello = 161,
+
+    /// <summary>Requests a workspace inventory or approved port.</summary>
+    PreviewRequest = 162,
+
+    /// <summary>Returns inventory or switches the stream to service traffic.</summary>
+    PreviewReady = 163,
 }
