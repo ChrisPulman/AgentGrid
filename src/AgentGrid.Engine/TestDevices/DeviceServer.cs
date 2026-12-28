@@ -13,6 +13,9 @@ internal static class DeviceServer
     /// <summary>Default inactivity limit.</summary>
     private static readonly TimeSpan _idleTimeout = TimeSpan.FromSeconds(120);
 
+    /// <summary>Allows for simulator discovery and a cold WebDriverAgent build.</summary>
+    private static readonly TimeSpan _simulatorStartup = TimeSpan.FromMinutes(7);
+
     /// <summary>Discovers devices or reserves and serves one target.</summary>
     /// <param name="node">Node profile.</param>
     /// <param name="hash">Authenticated paired identity.</param>
@@ -36,8 +39,9 @@ internal static class DeviceServer
         }
 
         var driver = options?.Driver ?? new DeviceDriver();
-        var idle = options?.IdleTimeout ?? _idleTimeout;
-        ending.CancelAfter(idle);
+        var requested = options?.IdleTimeout;
+        var idle = requested ?? _idleTimeout;
+        ending.CancelAfter(StartupTimeout(id, requested));
         var watch = WatchAsync(allows, ending);
         try
         {
@@ -55,6 +59,13 @@ internal static class DeviceServer
             await watch.ConfigureAwait(false);
         }
     }
+
+    /// <summary>Allows simulator setup to finish before measuring inactivity.</summary>
+    /// <param name="id">Selected target or empty for discovery.</param>
+    /// <param name="timeout">Optional explicit session deadline.</param>
+    /// <returns>The initial time budget.</returns>
+    internal static TimeSpan StartupTimeout(string id, TimeSpan? timeout) =>
+        timeout ?? (id.StartsWith("ios:", StringComparison.Ordinal) ? _simulatorStartup : _idleTimeout);
 
     /// <summary>Reads only a complete bounded target selector for an authenticated identity.</summary>
     /// <param name="payload">Request data.</param>
@@ -85,6 +96,7 @@ internal static class DeviceServer
         }
 
         await using var session = await driver.OpenAsync(id, ending.Token).ConfigureAwait(false);
+        ending.CancelAfter(idle);
         if (!allows())
         {
             return;

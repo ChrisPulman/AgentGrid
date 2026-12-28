@@ -41,6 +41,18 @@ internal sealed class IosDeviceTests
         {"name":"TV","udid":"11111111-2222-3333-4444-777777777777","state":"Booted","isAvailable":true}]}}
         """u8.ToArray();
 
+    /// <summary>Only simulator setup gets the longer cold-start deadline.</summary>
+    /// <returns>The setup limit checks.</returns>
+    [Test]
+    internal async Task SimulatorStartupBudget()
+    {
+        var standard = DeviceServer.StartupTimeout(string.Empty, null);
+        const string simulator = $"ios:{Udid}";
+        await Assert.That(DeviceServer.StartupTimeout(simulator, null)).IsGreaterThan(standard);
+        await Assert.That(DeviceServer.StartupTimeout("android:device", null)).IsEqualTo(standard);
+        await Assert.That(DeviceServer.StartupTimeout(simulator, TimeSpan.Zero)).IsEqualTo(TimeSpan.Zero);
+    }
+
     /// <summary>Discovery excludes shutdown simulators and other Apple platforms.</summary>
     /// <returns>The test task.</returns>
     [Test]

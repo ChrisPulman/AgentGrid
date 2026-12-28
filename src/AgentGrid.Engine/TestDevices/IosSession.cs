@@ -97,7 +97,7 @@ internal sealed class IosSession(HttpClient client, string sessionId) : IDeviceS
             }
 
             // XCUITest may have to build and launch WebDriverAgent on first use.
-            const int setupSeconds = 100;
+            const int setupSeconds = 330;
             const int commandSeconds = 30;
             var timeoutSeconds = method == HttpMethod.Post && path == "session" ? setupSeconds : commandSeconds;
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);

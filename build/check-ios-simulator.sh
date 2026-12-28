@@ -28,7 +28,6 @@ read -r runtime type < <(xcrun simctl list devices available -j | jq -r '
    select(.deviceTypeIdentifier != null) | [$runtime,.deviceTypeIdentifier]]
   | last | @tsv')
 id=$(xcrun simctl create AgentGrid-CI "$type" "$runtime")
-xcrun simctl bootstatus "$id" -b
 app="$tools/SimulatorProbe.app"
 mkdir "$app"
 cat >"$app/Info.plist" <<'PLIST'
@@ -56,10 +55,11 @@ PLIST
 xcrun --sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios17.0-simulator \
   -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" build/SimulatorProbe.swift -o "$app/SimulatorProbe"
 codesign --sign - "$app"
+xcrun simctl bootstatus "$id" -b
 xcrun simctl install "$id" "$app"
 xcrun simctl list devices booted -j | jq -e --arg id "$id" \
   '.devices[][] | select(.udid == $id and .state == "Booted" and .isAvailable) | {name,state,isAvailable}'
-"$appium" --address 127.0.0.1 --port 4723 --log-level info >"$tools/appium.log" 2>&1 &
+"$appium" --address 127.0.0.1 --port 4723 --log-timestamp --log-level info >"$tools/appium.log" 2>&1 &
 server=$!
 for attempt in {1..30}; do
   if curl -fs --max-time 2 http://127.0.0.1:4723/status | jq -e '.value.ready == true' >/dev/null; then

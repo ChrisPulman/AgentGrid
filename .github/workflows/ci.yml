@@ -60,7 +60,7 @@ jobs:
 
       - name: Verify live iOS simulator
         if: runner.os == 'macOS' && inputs.ios_simulator
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash build/check-ios-simulator.sh
 
       - name: Upload simulator workspace views
