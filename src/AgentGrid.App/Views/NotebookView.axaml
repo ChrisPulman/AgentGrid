@@ -1,0 +1,85 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.NotebookView" x:ClassModifier="internal"
+             x:DataType="vm:NotebookPane">
+  <Grid RowDefinitions="Auto,*" RowSpacing="6" Margin="6">
+    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
+      <ComboBox ItemsSource="{Binding Labels}" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
+                HorizontalAlignment="Stretch" IsEnabled="{Binding !Running}" PlaceholderText="Choose a cell"
+                AutomationProperties.Name="Notebook cell" />
+      <Button Grid.Column="1" Classes="small primary" Content="Run cell…" Click="OnRun" IsEnabled="{Binding CanRun}"
+              AutomationProperties.Name="Review consent to run selected notebook cell"
+              ToolTip.Tip="Review the host, folder and interpreter before approving this cell." />
+      <Button Grid.Column="2" Classes="small" Content="Stop" Click="OnStop" AutomationProperties.Name="Stop notebook kernel session">
+        <Button.IsEnabled>
+          <MultiBinding Converter="{x:Static BoolConverters.Or}">
+            <Binding Path="Running" />
+            <Binding Path="HasSession" />
+          </MultiBinding>
+        </Button.IsEnabled>
+      </Button>
+      <Button Grid.Column="3" Classes="small" Content="Apply result" Click="OnApply" IsEnabled="{Binding CanApply}"
+              AutomationProperties.Name="Apply reviewed notebook result to editor buffer"
+              ToolTip.Tip="Update the notebook buffer with the reviewed result. Save the file separately." />
+    </Grid>
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="8" Margin="0,0,4,6">
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Notebook execution status" AutomationProperties.LiveSetting="Polite"
+                   IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <ProgressBar Height="3" IsIndeterminate="True" IsVisible="{Binding Running}" AutomationProperties.Name="Notebook cell is running" />
+        <Expander Header="Execution settings" IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                  IsEnabled="{Binding !Running}" AutomationProperties.Name="Notebook kernel and execution host settings">
+          <StackPanel Spacing="6" Margin="0,6,0,2">
+            <TextBlock Classes="quiet" Text="Settings are locked while a kernel session exists. Stop the session to choose another host or interpreter."
+                       TextWrapping="Wrap" IsVisible="{Binding HasSession}" />
+            <StackPanel Spacing="6" IsEnabled="{Binding !HasSession}">
+              <TextBlock Classes="section" Text="Host and working folder" />
+              <ComboBox ItemsSource="{Binding Places}" SelectedItem="{Binding Place, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Notebook execution host and working folder">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PlaceViewModel">
+                    <StackPanel Spacing="1" ToolTip.Tip="{Binding Path}">
+                      <TextBlock Text="{Binding HostName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="quiet" Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock Classes="section" Text="Python interpreter on this host" />
+              <TextBox Text="{Binding Interpreter, Mode=TwoWay}" PlaceholderText="Absolute path to the Python interpreter"
+                       AutomationProperties.Name="Absolute Python interpreter path on selected host" />
+              <TextBlock Classes="section" Text="Kernel" />
+              <TextBox Text="{Binding Kernel, Mode=TwoWay}" PlaceholderText="python3" AutomationProperties.Name="Notebook kernel name" />
+            </StackPanel>
+          </StackPanel>
+        </Expander>
+        <StackPanel Spacing="5">
+          <TextBlock Classes="section" Text="Selected cell source" />
+          <v:CodeEditor Text="{Binding Source, Mode=OneWay}" FilePath="cell.py" IsReadOnly="True" Height="96"
+                        AutomationProperties.Name="Selected notebook cell source (read only)" />
+        </StackPanel>
+        <Expander Header="Saved output" IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                  IsVisible="{Binding Saved, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.Name="Notebook saved output (text)">
+          <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
+            <SelectableTextBlock Text="{Binding Saved}" TextWrapping="Wrap" FontSize="12"
+                                 FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" />
+          </ScrollViewer>
+        </Expander>
+        <Border Classes="box" Padding="8" IsVisible="{Binding HasResult}">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="section" Text="Pending result · review before applying" />
+            <TextBlock Classes="quiet" Text="Apply updates the buffer. Save writes the file."
+                       TextWrapping="Wrap" />
+            <ScrollViewer MaxHeight="220" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+              <SelectableTextBlock Text="{Binding Result}" TextWrapping="Wrap" FontSize="12"
+                                   FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace"
+                                   AutomationProperties.Name="Pending notebook result for review" />
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

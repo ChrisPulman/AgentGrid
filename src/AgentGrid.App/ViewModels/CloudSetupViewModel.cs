@@ -15,7 +15,13 @@ internal sealed class CloudSetupViewModel(ITailnet tailnet) : ViewModel
     /// <summary>The identifier of the new node.</summary>
     private Guid _id = Guid.NewGuid();
 
-    /// <summary>Gets Tailscale on this computer, without which it does not reach the cloud.</summary>
+    /// <summary>Gets whether the local Codex configuration is available.</summary>
+    public bool CanConfigureCodex => ConfigureCodex is not null;
+
+    /// <summary>Gets the hosted job form, available with a local node.</summary>
+    public CodexCloudSetupViewModel? Codex { get; internal set; }
+
+    /// <summary>Gets the Tailscale connection for independently paired hosts.</summary>
     public TailnetViewModel Network { get; } = new(tailnet, TailnetViewModel.ThisComputer, OperatingSystem.IsLinux);
 
     /// <summary>Gets a value indicating whether the steps are shown.</summary>
@@ -36,6 +42,13 @@ internal sealed class CloudSetupViewModel(ITailnet tailnet) : ViewModel
 
     /// <summary>Gets the task for the agent in the cloud.</summary>
     public string Task => CloudSession.WriteTask(CloudSession.WriteCommand(_id, Name ?? string.Empty));
+
+    /// <summary>Gets the local node settings navigation callback.</summary>
+    internal Action? ConfigureCodex { get; init; }
+
+    /// <summary>Opens the local Codex profile form without running a cloud job.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void ShowCodex() => ConfigureCodex?.Invoke();
 
     /// <summary>Shows or hides the steps. Each time is for another node.</summary>
     /// <returns>A task that ends when the state of the network is known.</returns>

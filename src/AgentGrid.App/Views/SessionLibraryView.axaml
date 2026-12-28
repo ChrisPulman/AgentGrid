@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels" xmlns:s="using:AgentGrid.App.Services"
+             x:Class="AgentGrid.App.Views.SessionLibraryView" x:ClassModifier="internal" x:DataType="vm:SessionLibraryViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="10" MaxWidth="680" HorizontalAlignment="Left" Margin="0,0,20,24">
+      <TextBlock Classes="title" Text="Import provider sessions" />
+      <TextBlock Text="Preview an explicit Claude Code or Codex JSONL file, history folder, or existing Git worktree on this computer. Choose the account and project the source belongs to. Exported histories from another paired computer can be labelled with their original account." TextWrapping="Wrap" />
+      <TextBlock Classes="quiet" Text="Imported words are reference material. Tools, reasoning and credentials from provider configuration are excluded. Previewing never starts an agent." TextWrapping="Wrap" />
+      <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding Account}" HorizontalAlignment="Stretch" AutomationProperties.Name="Original session account">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:NodeViewModel">
+                <TextBlock Text="{Binding FullName}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Grid.Column="1" Content="Refresh accounts" Command="{Binding RefreshAccounts}" />
+        </Grid>
+        <TextBox Text="{Binding Source}" PlaceholderText="JSONL file, history folder or Git worktree path" AutomationProperties.Name="Session import source" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Preview source" Command="{Binding PreviewAsync}" />
+          <Button Content="Show retained sessions" Command="{Binding CancelPreview}" />
+        </StackPanel>
+      </StackPanel>
+      <Button Content="Cancel preview" Command="{Binding CancelPreview}" IsVisible="{Binding IsBusy}" />
+      <TextBox Text="{Binding Search}" PlaceholderText="Search full transcript, host ID, account, project ID or workspace" AutomationProperties.Name="Search imported sessions" />
+      <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" MaxHeight="200" AutomationProperties.Name="Imported session results">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="s:ImportedSession">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="quiet" Text="{Binding Account}" />
+              <TextBlock Classes="quiet" Text="{Binding Folder}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="quiet" Text="{Binding Access}" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel IsVisible="{Binding HasSelection}">
+      <StackPanel DataContext="{Binding Selected}" Spacing="6">
+        <TextBlock Text="{Binding Access}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Source}" TextWrapping="Wrap" />
+        <TextBlock Classes="quiet" Text="{Binding HostId, StringFormat='Original host {0}'}" />
+        <TextBlock Classes="quiet" Text="{Binding ProjectLabel}" />
+        <TextBox Text="{Binding Text, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="220"
+                 AutomationProperties.Name="Imported transcript preview" />
+      </StackPanel>
+      </StackPanel>
+      <StackPanel IsVisible="{Binding IsPreview}" Spacing="6">
+      <CheckBox Content="Retain this reviewed preview in the Master on this computer" IsChecked="{Binding ApprovesRetention}" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="Retention days" VerticalAlignment="Center" />
+        <NumericUpDown Value="{Binding RetentionDays}" Minimum="1" Maximum="365" Width="138" AutomationProperties.Name="Session retention days" />
+        <Button Content="Retain all previewed sessions" Command="{Binding Retain}" IsEnabled="{Binding !IsBusy}" />
+      </StackPanel>
+      </StackPanel>
+      <TextBlock Classes="quiet" Text="Expiry removes retained imports when the library is read. Delete removes the Master copy. Source histories, worktrees, provider-side retention and existing backups have separate lifetimes." TextWrapping="Wrap" />
+      <StackPanel IsVisible="{Binding CanDelete}" Spacing="6">
+      <CheckBox Content="Delete the selected retained Master copy" IsChecked="{Binding ApprovesDeletion}" />
+      <Button Content="Delete retained import" Command="{Binding DeleteSelected}" IsEnabled="{Binding !IsBusy}" />
+      </StackPanel>
+      <StackPanel IsVisible="{Binding CanResume}" Spacing="6">
+      <TextBlock Classes="title" Text="Resume a native session" Margin="0,8,0,0" />
+      <TextBlock Text="A native resume uses the original paired host, account and workspace with its current node permissions. The provider must still have the session. Enter a follow-up and explicitly resume. Read-only imports cannot be resumed." TextWrapping="Wrap" />
+      <TextBox Text="{Binding Prompt}" PlaceholderText="Follow-up for the original provider" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72"
+               AutomationProperties.Name="Imported session follow-up" />
+      <Button Content="Resume selected native session" Command="{Binding ResumeAsync}" IsEnabled="{Binding CanResume}" />
+      </StackPanel>
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Session import status" AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

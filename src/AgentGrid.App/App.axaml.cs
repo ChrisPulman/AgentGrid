@@ -257,14 +257,14 @@ internal sealed class App : Application, IDisposable
             args.Cancel = true;
             if (!main.StaysOpen)
             {
-                quit();
+                main.QuitWorkspace(quit);
                 return;
             }
 
             window.Hide();
             main.ShowTrayNotice();
         };
-        Tray.Show(this, () => Tray.Reveal(window), quit);
+        Tray.Show(this, () => Tray.Reveal(window), () => main.QuitWorkspace(quit));
         _ = Instance?.ListenAsync(() => Dispatcher.UIThread.Post(static state => Tray.Reveal((Window)state!), window));
     }
 

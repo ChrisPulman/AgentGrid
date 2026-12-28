@@ -13,6 +13,9 @@
       <Button Classes="icon primary" Command="{Binding StartNew}" ToolTip.Tip="New task" AutomationProperties.Name="New task">
         <PathIcon Data="{StaticResource AddIcon}" />
       </Button>
+      <Button Classes="icon" Command="{Binding Inbox.Show}" ToolTip.Tip="{Binding Inbox.Label}" AutomationProperties.Name="Activity inbox">
+        <PathIcon Data="M3,4 L21,4 L23,14 L23,20 L1,20 L1,14 Z M5,6 L3.5,13 L9,13 L10,16 L14,16 L15,13 L20.5,13 L19,6 Z" />
+      </Button>
       <Button Name="ProjectButton" Classes="icon" ToolTip.Tip="{Binding Projects.Selected.Name, StringFormat='Project: {0}'}" AutomationProperties.Name="Project">
         <PathIcon Data="{StaticResource FolderIcon}" />
         <Button.Flyout>

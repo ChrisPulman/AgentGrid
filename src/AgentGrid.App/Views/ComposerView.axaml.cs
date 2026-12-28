@@ -46,6 +46,21 @@ internal sealed partial class ComposerView : UserControl
     /// <summary>Gets what the user is about to send.</summary>
     private ComposerViewModel? Composer => (DataContext as MainViewModel)?.Composer;
 
+    /// <summary>Inserts a command without submitting the draft.</summary>
+    /// <param name="sender">Chosen provider command.</param>
+    /// <param name="args">Activation event.</param>
+    internal void OnCommandChoice(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: AgentGrid.Core.Contracts.SkillInfo command } || DataContext is not MainViewModel main)
+        {
+            return;
+        }
+
+        main.ProviderCommands.Choose(command);
+        _ = PromptBox.Focus();
+        PromptBox.CaretIndex = PromptBox.Text?.Length ?? 0;
+    }
+
     /// <summary>Takes what is on the clipboard.</summary>
     /// <returns>A task that ends when it is in the prompt.</returns>
     internal async Task PasteAsync()
@@ -64,6 +79,11 @@ internal sealed partial class ComposerView : UserControl
         // Office programs offer text also as a picture, so the text comes first.
         if (await clipboard.TryGetTextAsync() is { Length: > 0 } text)
         {
+            if (PreviewPromptLink(composer, text))
+            {
+                return;
+            }
+
             PromptBox.SelectedText = composer.TryAddText(text) ? string.Empty : text;
             return;
         }
@@ -187,6 +207,11 @@ internal sealed partial class ComposerView : UserControl
         }
         else if (args.DataTransfer.TryGetText() is { Length: > 0 } text)
         {
+            if (PreviewPromptLink(composer, text))
+            {
+                return;
+            }
+
             PromptBox.SelectedText = composer.TryAddText(text) ? string.Empty : text;
         }
         else if (args.DataTransfer.TryGetBitmap() is { } picture)
@@ -234,5 +259,22 @@ internal sealed partial class ComposerView : UserControl
                 PromptBox.SelectedText = path;
             }
         }
+    }
+
+    /// <summary>Reviews a pasted prompt link before it changes the draft.</summary>
+    /// <param name="composer">The composer.</param>
+    /// <param name="text">The pasted text.</param>
+    /// <returns>Whether this was a prompt link.</returns>
+    private bool PreviewPromptLink(ComposerViewModel composer, string text)
+    {
+        if (!text.StartsWith("agentgrid://", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        composer.PromptLink = text;
+        composer.PreviewLink();
+        DraftsButton.Flyout?.ShowAt(DraftsButton);
+        return true;
     }
 }

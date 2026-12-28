@@ -9,6 +9,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace AgentGrid.App.Views;
 
@@ -89,6 +90,12 @@ internal sealed class RichText : SelectableTextBlock
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (this.FindAncestorOfType<DocumentPreview>() is not null)
+        {
+            _pressed = string.Empty;
+            return;
+        }
+
         var link = _pressed;
         _pressed = string.Empty;
 

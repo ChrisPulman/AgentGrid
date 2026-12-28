@@ -7,6 +7,9 @@
   <StackPanel Spacing="6">
     <WrapPanel>
       <Button Name="BranchConversation" Content="Branch conversation" AutomationProperties.Name="Branch conversation" />
+      <Button Name="SwitchProvider" Content="Switch provider" Margin="6,0,0,0" AutomationProperties.Name="Switch provider for the next turn" />
+      <Button Name="CompareAgents" Content="Compare agents" Margin="6,0,0,0" IsVisible="{Binding HasProject}"
+              ToolTip.Tip="Run one prompt in independent Git worktrees" />
       <Button Name="VisitSource" Content="{Binding OriginText}" IsVisible="{Binding HasOrigin}" AutomationProperties.Name="Open original conversation" />
     </WrapPanel>
     <SelectableTextBlock Text="{Binding Folder}" IsVisible="{Binding HasWorktree}" TextWrapping="Wrap" />
@@ -14,24 +17,61 @@
             AutomationProperties.Name="Clean up unchanged experimental worktree"
             ToolTip.Tip="Stop all experiment tasks first. Changed, untracked and ignored files prevent cleanup. The Git branch stays." />
     <Border Classes="item" IsVisible="{Binding IsOpen}" Padding="10">
-      <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
-        <TextBlock Text="Start an independent task" FontWeight="SemiBold" />
-        <ComboBox Name="SourceTurn" ItemsSource="{Binding Turns}" SelectedItem="{Binding Turn}" HorizontalAlignment="Stretch"
-                  AutomationProperties.Name="Source conversation turn" />
-        <TextBox Name="BranchPrompt" Text="{Binding Prompt}" PlaceholderText="Explore another solution" AcceptsReturn="True" MinHeight="65"
-                 TextWrapping="Wrap" AutomationProperties.Name="Independent branch prompt" />
-        <CheckBox Name="SeparateWorktree" Content="Use a separate Git worktree" IsChecked="{Binding UsesWorktree}"
-                  IsEnabled="{Binding HasProject}" AutomationProperties.Name="Use a separate Git worktree" />
-        <TextBox Name="TargetFolder" Text="{Binding Target}" IsVisible="{Binding UsesWorktree}" PlaceholderText="Absolute new folder on the leading host"
-                 AutomationProperties.Name="Experimental worktree target folder" />
-        <TextBlock Text="{Binding WorktreeHost}" IsVisible="{Binding UsesWorktree}" TextWrapping="Wrap" />
-        <TextBlock Classes="quiet" Text="Worktrees start at current committed HEAD. Source edits and earlier file versions are not copied. Without a worktree, files are shared."
-                   TextWrapping="Wrap" />
-        <WrapPanel>
-          <Button Name="StartBranch" Content="Start branch" AutomationProperties.Name="Start independent branch task" />
-          <Button Name="CancelBranch" Content="Cancel" AutomationProperties.Name="Cancel conversation branch" />
-        </WrapPanel>
-      </StackPanel>
+      <Grid RowDefinitions="*,Auto" RowSpacing="8" MaxHeight="426" IsEnabled="{Binding !IsBusy}">
+        <ScrollViewer MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="8" Margin="0,0,10,0">
+            <TextBlock Text="Start an independent task" IsVisible="{Binding !IsHandoff}" FontWeight="SemiBold" />
+            <TextBlock Text="Continue this conversation" IsVisible="{Binding IsHandoff}" FontWeight="SemiBold" />
+            <ComboBox Name="SourceTurn" IsVisible="{Binding !IsHandoff}" ItemsSource="{Binding Turns}" SelectedItem="{Binding Turn}" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="Source conversation turn" />
+            <ComboBox Name="HandoffAgent" ItemsSource="{Binding Destinations}" SelectedItem="{Binding Destination}" HorizontalAlignment="Stretch"
+                      PlaceholderText="Use ranked orchestrators" AutomationProperties.Name="Destination agent and account" />
+            <StackPanel IsVisible="{Binding HasDestination}" Spacing="4">
+              <TextBlock Text="Model for this turn" />
+              <ComboBox Name="HandoffModel" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Model for this turn" />
+            </StackPanel>
+            <WrapPanel IsVisible="{Binding IsHandoff}">
+              <CheckBox Content="Shared task memory" IsChecked="{Binding SharedMemory}" />
+              <CheckBox Content="Allow cloud recall" Margin="16,0,0,0" IsChecked="{Binding AllowCloudMemory}" IsEnabled="{Binding SharedMemory}" />
+            </WrapPanel>
+            <TextBlock Classes="quiet" Text="{Binding Route}" IsVisible="{Binding IsHandoff}" TextWrapping="Wrap" />
+            <Expander IsVisible="{Binding !UsesNative}" Name="HandoffPreview" Header="Review handoff" HorizontalAlignment="Stretch">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="quiet" TextWrapping="Wrap" Text="A new session receives the preview below. Original attachments, hidden reasoning and session IDs are omitted. Review sensitive text before sending." />
+                <TextBox Text="{Binding Summary}" MaxLength="4000" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54"
+                         PlaceholderText="Summarise decisions or omitted context (optional)" AutomationProperties.Name="Handoff summary" />
+                <WrapPanel>
+                  <Button Content="Include text file" Click="OnAttachReference" ToolTip.Tip="Include one UTF-8 .txt, .md or .csv file up to 12 KB" />
+                  <Button Content="Remove file" Click="OnRemoveReference" IsVisible="{Binding HasReference}" />
+                </WrapPanel>
+                <TextBlock Text="{Binding Budget}" Classes="quiet" />
+                <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled">
+                  <SelectableTextBlock Text="{Binding Preview}" TextWrapping="Wrap" AutomationProperties.Name="Conversation handoff preview" />
+                </ScrollViewer>
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+        </ScrollViewer>
+        <StackPanel Grid.Row="1" Spacing="8">
+          <TextBox Name="BranchPrompt" Text="{Binding Prompt}" PlaceholderText="What should the agent do next?" AcceptsReturn="True" MinHeight="65" MaxHeight="120"
+                   TextWrapping="Wrap" AutomationProperties.Name="Independent branch prompt" />
+          <StackPanel IsVisible="{Binding !IsHandoff}" Spacing="6">
+            <CheckBox Name="SeparateWorktree" Content="Use a separate Git worktree" IsChecked="{Binding UsesWorktree}"
+                      IsEnabled="{Binding HasProject}" AutomationProperties.Name="Use a separate Git worktree" />
+            <TextBox Name="TargetFolder" Text="{Binding Target}" IsVisible="{Binding UsesWorktree}" PlaceholderText="Absolute new folder on the leading host"
+                     AutomationProperties.Name="Experimental worktree target folder" />
+            <TextBlock Text="{Binding WorktreeHost}" IsVisible="{Binding UsesWorktree}" TextWrapping="Wrap" />
+            <TextBlock Classes="quiet" Text="Worktrees start at current committed HEAD. Source edits and earlier file versions are not copied. Without a worktree, files are shared."
+                       TextWrapping="Wrap" />
+          </StackPanel>
+          <WrapPanel>
+            <Button Name="ContinueProvider" Classes="primary" IsVisible="{Binding IsHandoff}" IsEnabled="{Binding HasDestination}" Content="Send follow-up" />
+            <Button Name="StartBranch" IsVisible="{Binding !IsHandoff}" Content="Start branch" AutomationProperties.Name="Start independent branch task" />
+            <Button Margin="6,0,0,0" Name="CancelBranch" Content="Cancel" AutomationProperties.Name="Cancel conversation branch" />
+          </WrapPanel>
+        </StackPanel>
+      </Grid>
     </Border>
     <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                AutomationProperties.LiveSetting="Polite" />

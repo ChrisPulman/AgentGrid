@@ -15,7 +15,7 @@ namespace AgentGrid.App.ViewModels;
 
 /// <summary>Collects what the user sends: the text, files, and the skills and MCP servers to use.</summary>
 /// <param name="folder">Where to keep what the user pastes.</param>
-internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
+internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDisposable
 {
     /// <summary>The length from which pasted text becomes a file, so that the prompt stays readable.</summary>
     private const int LongText = 8000;
@@ -31,7 +31,20 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
     {
         get;
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        set => Set(ref field, value ?? string.Empty);
+        set
+        {
+            if (!Set(ref field, value ?? string.Empty))
+            {
+                return;
+            }
+
+            if (!IsSlashCommand)
+            {
+                AsText = false;
+            }
+
+            Raise(nameof(IsSlashCommand));
+        }
     } = string.Empty;
 
     /// <summary>Gets or sets a value indicating whether the grid goes on until the task is complete.</summary>

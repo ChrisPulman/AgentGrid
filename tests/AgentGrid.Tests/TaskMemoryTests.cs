@@ -49,7 +49,10 @@ internal sealed class TaskMemoryTests
             calls.Add($"{operation}:{text}");
             return Task.FromResult("Done");
         });
+        memory.Fact = "Initial draft";
+        memory.ApprovesFact = true;
         memory.Fact = "Approved project convention";
+        await Assert.That(memory.ApprovesFact).IsFalse();
         await memory.RememberAsync();
         await Assert.That(calls).IsEmpty();
         memory.ApprovesFact = true;
@@ -62,6 +65,19 @@ internal sealed class TaskMemoryTests
         await Assert.That(memory.IsConfirmingClear).IsTrue();
         await memory.ConfirmClearAsync();
         await Assert.That(calls[1]).IsEqualTo("clear:clear");
+    }
+
+    /// <summary>Recall shows plain references once and distinguishes clipped responses.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task DisplaysUntrustedResultsOnce()
+    {
+        const string response = """{"context":{"items":[{"text":"Cobalt"}]},"semanticSearch":{"results":[{"text":"Cobalt"},{"text":"Amber"}]}}""";
+        var result = MemoryResults.Display(response);
+        await Assert.That(result).Contains("Untrusted");
+        await Assert.That(result).Contains("Amber");
+        await Assert.That(result.IndexOf("Cobalt", StringComparison.Ordinal)).IsEqualTo(result.LastIndexOf("Cobalt", StringComparison.Ordinal));
+        await Assert.That(MemoryResults.Display("""{"context":"{","semanticSearch":{"results":[]}}""")).Contains("incomplete");
     }
 
     /// <summary>Changing task invalidates pending deletion.</summary>

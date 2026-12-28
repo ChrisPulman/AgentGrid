@@ -6,10 +6,41 @@
              x:ClassModifier="internal"
              x:DataType="vm:CloudSetupViewModel">
   <StackPanel Spacing="8">
-    <Button Content="Use a cloud environment…" Command="{Binding ToggleAsync}" ToolTip.Tip="Runs a node in the cloud of an agent, such as Claude Code on the web" />
+    <Expander Header="Add Codex Cloud node" IsVisible="{Binding CanConfigureCodex}" HorizontalAlignment="Stretch">
+      <StackPanel Spacing="10">
+        <TextBlock TextWrapping="Wrap" Text="Run hosted jobs with this computer’s Codex sign-in. No Tailscale, pairing code or cloud installation is needed." />
+        <StackPanel DataContext="{Binding Codex}" x:DataType="vm:CodexCloudSetupViewModel" Spacing="6">
+          <TextBlock Classes="section" Text="Environment ID" />
+          <TextBox Text="{Binding Identifier}" PlaceholderText="Paste the full Codex environment ID" AutomationProperties.Name="Codex Cloud environment ID" />
+          <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Use the ID accepted by codex --cloud --env. Include the full prefix if the ID contains ~. Never paste an API key." />
+          <TextBlock Classes="section" Text="Node name" />
+          <TextBox Text="{Binding Name}" AutomationProperties.Name="Codex Cloud node name" />
+          <CheckBox Content="Allow project edits without asking (AutoEdit)" IsChecked="{Binding AllowEdits}" />
+          <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Leave unchecked for read-only work. Hosted jobs cannot pause to ask for approval." />
+          <Button Classes="primary" Content="Add node" AutomationProperties.Name="Save Codex Cloud node" Command="{Binding Add}" />
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                     IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Saving starts no job. Tasks need a Git remote available to the environment and can use cloud credits." />
+        <Button Content="Advanced account settings" Command="{Binding ShowCodex}" />
+      </StackPanel>
+    </Expander>
+    <Button Content="Pair a cloud computer…" Command="{Binding ToggleAsync}" ToolTip.Tip="Connect to a separate computer using a private network" />
     <Border Classes="box" Padding="18,14" IsVisible="{Binding IsOpen}">
       <StackPanel Spacing="12">
-        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Some agents work on Linux computers in the cloud of their maker. Only the agent can use such a computer, so it sets the node up for you, and Tailscale connects it with this computer. The environment needs full network access." />
+        <TextBlock Classes="title" Text="Pair a separate cloud node" />
+        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="These steps require Tailscale. Some cloud proxies block its protocol upgrade even with internet access enabled. If you see a 403, check the provider’s network policy." />
+        <Expander Header="Connect one node using an approved SSH tunnel" HorizontalAlignment="Stretch">
+          <StackPanel Spacing="8">
+            <TextBlock TextWrapping="Wrap" Text="Use only if the host permits local TCP forwarding. Choose the same free port on both computers. In the cloud terminal, run each line in order." />
+            <SelectableTextBlock Text="agentgrid-node listen 127.0.0.1 48972&#10;agentgrid-node run" />
+            <TextBlock TextWrapping="Wrap" Text="On this computer, replace PROFILE with the SSH profile for that runtime. Keep both terminals open." />
+            <SelectableTextBlock Text="ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:48972:127.0.0.1:48972 PROFILE" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap" Text="In a second cloud terminal, run the command below. Paste the private one-time code in Computers. Other nodes cannot use this tunnel." />
+            <SelectableTextBlock Text="agentgrid-node pair 127.0.0.1" />
+          </StackPanel>
+        </Expander>
+        <TextBlock Classes="section" Text="Connect using Tailscale" />
         <TextBlock FontWeight="SemiBold" Text="1. Connect this computer with Tailscale" />
         <v:TailnetView DataContext="{Binding Network}" />
         <TextBlock FontWeight="SemiBold" Text="2. Give this task to the agent in the cloud" />

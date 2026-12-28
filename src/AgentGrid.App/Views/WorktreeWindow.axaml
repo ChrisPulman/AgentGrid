@@ -1,0 +1,132 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:AgentGrid.App.Views"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:s="using:AgentGrid.App.Services"
+        x:Class="AgentGrid.App.Views.WorktreeWindow" x:ClassModifier="internal"
+        x:DataType="vm:WorktreeManager" Title="Project worktrees"
+        Width="920" Height="700" MinWidth="720" MinHeight="520" WindowStartupLocation="CenterOwner">
+  <Panel>
+    <Grid Margin="18" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" IsEnabled="{Binding !Confirm.IsOpen}">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="title" Text="Project worktrees" />
+        <SelectableTextBlock Classes="quiet" Text="{Binding Root}" TextWrapping="Wrap" MaxLines="2" />
+      </StackPanel>
+      <StackPanel Grid.Row="1" Spacing="6">
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" AutomationProperties.Name="Worktree operation status" AutomationProperties.LiveSetting="Polite" />
+        <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding Busy}" AutomationProperties.Name="Worktree operation in progress" />
+      </StackPanel>
+      <Grid Grid.Row="2" ColumnDefinitions="230,12,*">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+          <DockPanel IsEnabled="{Binding !Busy}">
+            <Button DockPanel.Dock="Right" Classes="small" Content="Inspect" Click="OnInspect" IsEnabled="{Binding HasSelection}" />
+            <TextBlock Classes="section" Text="Worktrees" VerticalAlignment="Center" />
+          </DockPanel>
+          <ListBox Grid.Row="1" ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding !Busy}"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Worktree checkouts and archives">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="s:WorktreeEntry">
+                <StackPanel Spacing="3" Margin="2,5" ToolTip.Tip="{Binding Target}">
+                  <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Classes="quiet" Text="{Binding Target}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Grid.Row="2" Spacing="6" IsEnabled="{Binding !Busy}">
+            <Button Classes="primary small" Content="Open selected checkout" Tag="open" Click="OnAction" IsEnabled="{Binding HasSelection}" HorizontalAlignment="Stretch" />
+            <WrapPanel>
+              <Button Classes="small" Content="Archive…" Tag="archive" Click="OnAction" Margin="0,0,6,0">
+                <Button.IsEnabled>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="CanWrite" /><Binding Path="HasSelection" /><Binding Path="!Archived" /><Binding Path="!Removed" />
+                  </MultiBinding>
+                </Button.IsEnabled>
+              </Button>
+              <Button Classes="small" Content="Remove folder…" Tag="remove" Click="OnAction">
+                <Button.IsEnabled>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="CanWrite" /><Binding Path="HasSelection" /><Binding Path="Archived" /><Binding Path="!Removed" />
+                  </MultiBinding>
+                </Button.IsEnabled>
+              </Button>
+            </WrapPanel>
+            <TextBlock Classes="quiet" Text="Archive keeps files and skips teardown if there are changes. Remove deletes a clean archived folder and keeps the branch."
+                       TextWrapping="Wrap" />
+            <TextBlock Classes="quiet" Text="Archived" IsVisible="{Binding Archived}" />
+            <TextBlock Classes="quiet" Text="Folder removed · branch retained" IsVisible="{Binding Removed}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Grid>
+        <TabControl Grid.Column="2">
+          <TabItem Header="Create or import">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="8" Margin="8,12,4,4" IsEnabled="{Binding !Busy}">
+                <TextBlock Classes="quiet" Text="Browse to a parent folder and append a new name, or select an existing worktree to import without setup." TextWrapping="Wrap" />
+                <TextBlock Classes="section" Text="Absolute checkout folder" />
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="small" Content="Browse…" Margin="8,0,0,0" Click="OnBrowse" />
+                  <TextBox Text="{Binding Target, Mode=TwoWay}" PlaceholderText="Absolute path to a new or existing checkout" AutomationProperties.Name="Worktree absolute target folder" />
+                </DockPanel>
+                <TextBlock Classes="section" Text="Branch" />
+                <TextBox Text="{Binding Branch, Mode=TwoWay}" PlaceholderText="Leave blank to generate a branch name" AutomationProperties.Name="Worktree branch; blank generates a name" />
+                <TextBlock Classes="section" Text="Base reference for a new checkout" />
+                <TextBox Text="{Binding BaseRef, Mode=TwoWay}" PlaceholderText="HEAD or another reference" AutomationProperties.Name="Worktree base reference" />
+                <CheckBox Content="Fetch origin before creating (use origin/main for its latest commit)" IsChecked="{Binding RefreshBase, Mode=TwoWay}" />
+                <WrapPanel>
+                  <Button Classes="primary small" Content="Create checkout…" Tag="create" Click="OnAction" Margin="0,0,6,6" />
+                  <Button Classes="small" Content="Import existing" Tag="import" Click="OnAction" Margin="0,0,0,6" />
+                </WrapPanel>
+                <Expander Header="Selected checkout · Git status and script output" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True">
+                  <SelectableTextBlock Text="{Binding Details}" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="12"
+                                       FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" />
+                </Expander>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+          <TabItem Header="Template and scripts">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="8" Margin="8,12,4,4" IsEnabled="{Binding !Busy}">
+                <CheckBox Content="Override defaults for this project" IsChecked="{Binding ProjectOverride, Mode=TwoWay}"
+                          AutomationProperties.Name="Use project worktree option overrides" />
+                <TextBlock Classes="quiet" Text="Template for new and imported worktrees. Switching scope loads saved values; save this template explicitly. Imported worktrees run no commands."
+                           TextWrapping="Wrap" />
+                <TextBlock Classes="section" Text="Setup command" />
+                <TextBox Text="{Binding Setup, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="100" AutomationProperties.Name="Worktree setup command" />
+                <Button Classes="small" Content="Run setup…" Tag="setup" Click="OnAction" IsEnabled="{Binding CanExecute}" HorizontalAlignment="Left" />
+                <TextBlock Classes="quiet" Text="Run setup, Run teardown and named scripts use the selected existing worktree’s saved snapshot, rather than these template edits." TextWrapping="Wrap" />
+                <TextBlock Classes="section" Text="Teardown command" />
+                <TextBox Text="{Binding Teardown, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="100" AutomationProperties.Name="Worktree teardown command" />
+                <Button Classes="small" Content="Run teardown…" Tag="teardown" Click="OnAction" IsEnabled="{Binding CanExecute}" HorizontalAlignment="Left" />
+                <TextBlock Classes="quiet" Text="Clean archives preview teardown for approval. Dirty archives retain their files and skip teardown. Run teardown is an explicit action for the selected checkout." TextWrapping="Wrap" />
+                <TextBlock Classes="section" Text="Named scripts · one NAME=command per line" />
+                <TextBox Text="{Binding Scripts, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="180" AutomationProperties.Name="Worktree named scripts, one name equals command per line" />
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="small" Content="Run script…" Tag="script" Click="OnAction" IsEnabled="{Binding CanExecute}" Margin="6,0,0,0" />
+                  <ComboBox ItemsSource="{Binding ScriptNames}" SelectedItem="{Binding ScriptName, Mode=TwoWay}" PlaceholderText="Choose a saved script"
+                            HorizontalAlignment="Stretch" AutomationProperties.Name="Worktree script to run" />
+                </DockPanel>
+                <Expander Header="Copy and share paths" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                  <StackPanel Spacing="6" Margin="0,6,0,0">
+                    <TextBlock Classes="quiet" Text="Copy paths" />
+                    <TextBox Text="{Binding Copies, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="130" AutomationProperties.Name="Worktree copy paths" />
+                    <TextBlock Classes="quiet" Text="Shared paths" />
+                    <TextBox Text="{Binding Shares, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="130" AutomationProperties.Name="Worktree shared paths" />
+                  </StackPanel>
+                </Expander>
+                <Button Classes="primary small" Content="Save template" Tag="save" Click="OnAction" HorizontalAlignment="Left" />
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+        </TabControl>
+      </Grid>
+      <DockPanel Grid.Row="3">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+          <Button Classes="small" Content="Cancel operation" Tag="cancel" Click="OnAction" IsVisible="{Binding Busy}" />
+          <Button Classes="small" Content="Close" Click="OnClose" IsEnabled="{Binding !Busy}" />
+        </StackPanel>
+        <TextBlock Classes="quiet" Text="Scripts require Full permission on the local node." TextWrapping="Wrap" VerticalAlignment="Center" />
+      </DockPanel>
+    </Grid>
+    <v:ConfirmView DataContext="{Binding Confirm}" IsVisible="{Binding IsOpen}" />
+  </Panel>
+</Window>

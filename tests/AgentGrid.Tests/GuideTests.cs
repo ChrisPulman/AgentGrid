@@ -293,6 +293,11 @@ internal sealed class GuideTests
         await Pictures.SaveAsync(grid.Window, "guide-cloud");
         await cloud.ToggleAsync();
         await Assert.That(cloud.IsOpen).IsFalse();
+        await Assert.That(cloud.CanConfigureCodex).IsTrue();
+        cloud.ShowCodex();
+        await Assert.That(grid.Main.Settings.Page).IsEqualTo(LocalPage);
+        await Assert.That(grid.Main.Settings.Agents!.Kind).IsEqualTo(AgentKind.Codex);
+        grid.Main.Settings.ShowHosts();
     }
 
     /// <summary>Goes through the steps that connect two computers.</summary>

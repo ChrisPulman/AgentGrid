@@ -15,6 +15,18 @@ namespace AgentGrid.App.Services;
 /// <param name="Leader">The agent profile that can continue the retained session.</param>
 internal sealed record SavedConversation(SavedConversationEntry[] Entries, bool IsHistory, Guid LogId, bool QueueReleased, string Name, NodeProfile? Leader)
 {
+    /// <summary>Gets whether the last submitted turn used shared memory.</summary>
+    public bool SharedMemory { get; init; }
+
+    /// <summary>Gets whether the last submitted turn allowed cloud recall.</summary>
+    public bool AllowCloudMemory { get; init; }
+
+    /// <summary>Gets the identity of an explicitly resumed native session.</summary>
+    public string ImportKey { get; init; } = string.Empty;
+
     /// <summary>Gets the source of an independent conversation branch.</summary>
     public ConversationBranch? Branch { get; init; }
+
+    /// <summary>Gets the Master's local inbox state across turns and reconnects.</summary>
+    public InboxState Triage { get; init; } = new();
 }

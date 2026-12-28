@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using AgentGrid.App.ViewModels;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Drivers;
@@ -72,10 +73,17 @@ internal sealed class LiveProviderMemoryTests
             Port = 0,
             DefaultFolder = folder.Path,
             Limits = new(1, maximumCpu, 0, 1, PermissionLevel.AutoEdit),
-            Agents = [new() { Kind = kind, Name = "Synthetic live provider", Path = executable, Cloud = cloud }],
+            Agents = cloud.Length > 0 ? [] : [new() { Kind = kind, Name = "Synthetic live provider", Path = executable }],
         };
         var store = new NodeStore(folder.Path);
         store.SaveSettings(settings);
+        if (cloud.Length > 0)
+        {
+            var form = new CodexCloudSetupViewModel(store, static () => { }) { Identifier = cloud, AllowEdits = true };
+            form.Add();
+            await Assert.That(form.Message).Contains("Saved");
+        }
+
         IAgentDriver provider = (kind, cloud.Length) switch
         {
             (AgentKind.Claude, _) => new ClaudeDriver(),

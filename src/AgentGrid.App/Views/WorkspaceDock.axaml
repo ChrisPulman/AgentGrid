@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.WorkspaceDock" x:ClassModifier="internal"
+             x:DataType="vm:WorkspaceBoard">
+  <DockPanel Margin="8,0,8,6">
+    <TextBlock DockPanel.Dock="Top" Classes="error" Text="{Binding Warning}" TextWrapping="Wrap"
+               IsVisible="{Binding Warning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <Panel>
+      <Grid Name="Groups" ColumnDefinitions="*,6,*" IsVisible="{Binding GroupsVisible}">
+        <v:WorkspaceStack Name="First" DataContext="{Binding Left}" />
+        <GridSplitter Name="Divider" Grid.Column="1" ResizeDirection="Columns" VerticalAlignment="Stretch" />
+        <v:WorkspaceStack Name="Second" Grid.Column="2" DataContext="{Binding Right}" />
+      </Grid>
+      <v:ProjectExplorerView IsVisible="{Binding Exploring}" />
+      <Grid IsVisible="{Binding Searching}" Background="{DynamicResource WindowBrush}">
+        <ListBox Name="Matches" ItemsSource="{Binding Results}" DoubleTapped="OnResult" AutomationProperties.Name="Quick open results">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:WorkspaceMatch">
+              <Grid ColumnDefinitions="108,*" Margin="6,3">
+                <TextBlock Classes="quiet" Text="{Binding Category}" />
+                <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Classes="quiet" Text="No matches. Try a project name, file path or full web address." IsHitTestVisible="False"
+                   VerticalAlignment="Center" HorizontalAlignment="Center" IsVisible="{Binding !Results.Length}" />
+      </Grid>
+    </Panel>
+  </DockPanel>
+</UserControl>

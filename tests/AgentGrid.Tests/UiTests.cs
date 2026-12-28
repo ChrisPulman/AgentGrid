@@ -59,6 +59,35 @@ internal sealed class UiTests
     /// <summary>The task the tests use.</summary>
     private const string Task = $"Add a health check to the service\n{FakeDriver.PlanMark}{{\"tasks\":[{Api},{Docs}]}}\n";
 
+    /// <summary>The orchestrator is visible before delegation and stays selected as workers join.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task OrchestratorIsVisibleBeforeDelegation() => HeadlessApp.RunAsync(static async () =>
+    {
+        var host = Guid.NewGuid();
+        var summary = new RunSummary(Guid.NewGuid(), true, host, 0, RunPhase.Running, "Plan the work");
+        var thread = new ThreadViewModel(summary, host, static (_, _) => { }, new NoQueues());
+        var view = new ThreadView { DataContext = thread };
+        var window = new Window { Content = view, Width = SmallWindow, Height = SmallWindow };
+        try
+        {
+            window.Show();
+            var cards = view.FindControl<ListBox>("TaskLanes")!;
+            await Assert.That(cards.IsEffectivelyVisible).IsTrue();
+            await Assert.That(cards.ItemCount).IsEqualTo(1);
+            await Assert.That(cards.SelectedItem).IsSameReferenceAs(thread.Main);
+            thread.Apply(new(host, FeedKind.Lane, new(summary.RunId, 1), 0, null, new LaneInfo("Build", "Worker", Server, "model", "Build project")));
+            const int both = 2;
+            await Assert.That(cards.ItemCount).IsEqualTo(both);
+            await Assert.That(cards.SelectedItem).IsSameReferenceAs(thread.Main);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>A task is planned, shared between two hosts and shown in both themes.</summary>
     /// <returns>The test.</returns>
     [Test]

@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:s="using:AgentGrid.App.Services"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.ProjectExplorerView" x:ClassModifier="internal"
+             x:DataType="vm:WorkspaceBoard">
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="4,4,4,6">
+      <Button DockPanel.Dock="Right" Classes="small" Content="Back to panes" Command="{Binding BrowseAsync}" />
+      <Button DockPanel.Dock="Right" Classes="small" Margin="8,0" Content="Stop" Command="{Binding Explorer.Cancel}" IsVisible="{Binding Explorer.Busy}" />
+      <TextBlock Classes="quiet" Text="{Binding Explorer.Message}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Explorer.Message}" />
+    </DockPanel>
+    <Grid ColumnDefinitions="2*,3*" ColumnSpacing="8" DataContext="{Binding Explorer}" x:DataType="vm:ProjectExplorer" IsEnabled="{Binding !Busy}">
+      <Border Classes="box" Padding="8">
+        <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="5">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="small" Content="Refresh" Command="{Binding RefreshAsync}" />
+            <Button DockPanel.Dock="Right" Classes="small" Content="Open" Margin="6,0" Command="{Binding OpenAsync}" />
+            <TextBlock Classes="title" Text="Local files" VerticalAlignment="Center" />
+          </DockPanel>
+          <ListBox Name="Tree" Grid.Row="1" ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected}" DoubleTapped="OnEntry" KeyDown="OnTreeKey" AutomationProperties.Name="Project file tree">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ExplorerEntry">
+                <Grid ColumnDefinitions="20,*" Margin="{Binding Inset}" ToolTip.Tip="{Binding Path}">
+                  <TextBlock Classes="quiet" Text="{Binding Marker}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBox Grid.Row="2" Text="{Binding Destination}" PlaceholderText="New project-relative path" AutomationProperties.Name="Destination path" />
+          <WrapPanel Grid.Row="3">
+            <Button Classes="small" Content="New file" Command="{Binding NewFileAsync}" />
+            <Button Classes="small" Margin="4,0" Content="New folder" Command="{Binding NewFolderAsync}" />
+            <Button Classes="small" Content="Rename or move" Command="{Binding MoveAsync}" />
+          </WrapPanel>
+        </Grid>
+      </Border>
+      <Border Grid.Column="1" Classes="box" Padding="8">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
+          <DockPanel>
+            <CheckBox DockPanel.Dock="Right" Content="Match case" IsChecked="{Binding MatchCase}" />
+            <TextBlock Classes="title" Text="Search and replace" VerticalAlignment="Center" />
+          </DockPanel>
+          <Grid Grid.Row="1" ColumnDefinitions="*,*,Auto" ColumnSpacing="5">
+            <TextBox Text="{Binding Query}" PlaceholderText="Find text" AutomationProperties.Name="Search project contents" />
+            <TextBox Grid.Column="1" Text="{Binding Replacement}" PlaceholderText="Replace with" AutomationProperties.Name="Replacement text" />
+            <Button Grid.Column="2" Classes="small primary" Content="Find" Command="{Binding FindAsync}" />
+          </Grid>
+          <ListBox Grid.Row="2" ItemsSource="{Binding Hits}" SelectedItem="{Binding Hit}" DoubleTapped="OnHit" AutomationProperties.Name="Matching files">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="s:ProjectHit">
+                <StackPanel>
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="{Binding Count, StringFormat='Matches · {0}'}" Margin="10,0" />
+                    <TextBlock Text="{Binding Path}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                  <TextBlock Classes="quiet" Text="{Binding Preview}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <WrapPanel Grid.Row="3">
+            <Button Classes="small" Content="Open file" Command="{Binding OpenHitAsync}" />
+            <Button Classes="small" Content="Replace in file…" Margin="5,0" Command="{Binding ReplaceFile}" />
+            <Button Classes="small" Content="Replace all…" Command="{Binding ReplaceAll}" IsEnabled="{Binding CanReplaceAll}" />
+          </WrapPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </DockPanel>
+</UserControl>

@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             x:Class="AgentGrid.App.Views.CodeEditor" x:ClassModifier="internal"
+             x:Name="Root" x:DataType="v:CodeEditor">
+  <TextBox Name="Editor" Text="{Binding Text, ElementName=Root, Mode=TwoWay}" IsReadOnly="{Binding IsReadOnly, ElementName=Root}"
+           AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap" ClearSelectionOnLostFocus="False"
+           FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" FontSize="13"
+           Foreground="{DynamicResource TextBrush}" Background="{DynamicResource PanelBrush}"
+           CaretBrush="{DynamicResource TextBrush}" SelectionBrush="{DynamicResource AccentBrush}"
+           ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+           AutomationProperties.Name="Code editor" AutomationProperties.HelpText="Editable source code. Standard selection, clipboard and undo shortcuts are available.">
+    <TextBox.Template>
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
+          <ScrollViewer Name="PART_ScrollViewer" Padding="8" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <v:CodePresenter Name="PART_TextPresenter" FilePath="{Binding $parent[v:CodeEditor].FilePath}"
+                             Text="{TemplateBinding Text}" TextWrapping="{TemplateBinding TextWrapping}"
+                             CaretBrush="{TemplateBinding CaretBrush}"
+                             SelectionBrush="{TemplateBinding SelectionBrush}" SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                             CaretIndex="{TemplateBinding CaretIndex}" SelectionStart="{TemplateBinding SelectionStart}" SelectionEnd="{TemplateBinding SelectionEnd}" />
+          </ScrollViewer>
+        </Border>
+      </ControlTemplate>
+    </TextBox.Template>
+  </TextBox>
+</UserControl>

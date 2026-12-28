@@ -34,6 +34,9 @@ internal sealed record MasterSettings
     /// <summary>Gets how the user hears that the grid needs them.</summary>
     public NoticeSettings Notices { get; init; } = new();
 
+    /// <summary>Gets the workspaces with routine task notifications muted.</summary>
+    public Guid[] MutedWorkspaces { get; init; } = [];
+
     /// <summary>Gets a value indicating whether to look for new versions of this program.</summary>
     public bool FindsUpdates { get; init; } = true;
 
@@ -60,6 +63,9 @@ internal sealed record MasterSettings
 
     /// <summary>Gets conversations retained locally, including every request and lane.</summary>
     public SavedConversation[] Conversations { get; init; } = [];
+
+    /// <summary>Gets explicitly retained external provider sessions.</summary>
+    public ImportedSession[] ImportedSessions { get; init; } = [];
 
     /// <summary>Gets a value indicating whether the panel with the tasks stays open.</summary>
     public bool IsPanelPinned { get; init; } = true;

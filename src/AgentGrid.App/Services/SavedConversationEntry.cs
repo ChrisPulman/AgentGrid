@@ -63,7 +63,7 @@ internal sealed record SavedConversationEntry
         HostId = item.HostId, Kind = item.Kind, Lane = item.Lane, Number = item.Number, Sequence = item.Sequence,
         Text = item.Text?.ToString() ?? item.Value as string,
         Info = item.Value as LaneInfo, Phase = item.Value is PhaseChange phase ? phase : null,
-        Activity = item.Value is RunActivity activity ? activity : null, Question = item.Value as RunQuestion,
+        Activity = item.Value is RunActivity activity ? ForHistory(activity) : null, Question = item.Value as RunQuestion,
         Answer = item.Value is RunAnswer answer ? answer : null,
         Usage = item.Value is RunUsage usage ? usage : null,
         Progress = item.Value is RunProgress progress ? progress : null,
@@ -83,4 +83,11 @@ internal sealed record SavedConversationEntry
             FeedKind.Approval => Question, FeedKind.Resolved => Answer, FeedKind.Session => Text,
             FeedKind.Usage => Usage, FeedKind.Progress => Progress, _ => null,
         }) { Sequence = Sequence };
+
+    /// <summary>Omits control capabilities from saved conversations.</summary>
+    /// <param name="activity">Live activity.</param>
+    /// <returns>The display fields.</returns>
+    private static RunActivity ForHistory(RunActivity activity) => activity.Child is { } child
+        ? activity with { Child = child with { ControlId = Guid.Empty, CanMessage = false } }
+        : activity;
 }

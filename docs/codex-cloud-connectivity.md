@@ -2,7 +2,12 @@
 
 ## Send work to a hosted job
 
-For Codex Cloud jobs, open **Settings → This computer**, configure a Codex agent and put the environment **ID** in **Cloud environment**. Keep a separate local Codex profile if you want both choices. Authenticate the local Codex CLI and use a project with a Git remote accessible to the environment. The display name alone may fail to resolve. AgentGrid uses `codex exec --cloud --env` for a new job and resumes through the local driver.
+1. Sign in to the Codex CLI on the computer running the Master. Use a project with a Git remote accessible to the cloud environment.
+2. Open **Settings → Computers → Add Codex Cloud node**. Paste the full environment ID, including the prefix before `~` when present. Use the display name, such as ReactiveDB, for the node name only.
+3. Leave project edits unchecked for **ReadOnly**. Select **AutoEdit** only if the job may edit files and push a new branch without confirmation. Choose **Add node**.
+4. Check **Settings → Nodes**. The new worker keeps your local Codex profile and orchestrator order intact. A green indicator confirms local readiness. The first job checks access to the cloud environment and can use cloud credits.
+
+AgentGrid starts jobs through `codex exec --cloud --env` and resumes them through the local driver. ReadOnly instructs the hosted agent to avoid writes and pushes. Use repository permissions to enforce access independently.
 
 This route needs no inbound port, Tailscale daemon or pairing code. The cloud job does not appear as a separate paired computer. Enable shared memory and cloud export only for approved tasks. The agent gets bounded context through the local node. The orchestrator retains the store.
 

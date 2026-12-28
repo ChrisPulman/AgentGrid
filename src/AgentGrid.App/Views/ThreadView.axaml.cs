@@ -22,6 +22,14 @@ internal sealed partial class ThreadView : UserControl
         Scroller.ScrollChanged += OnScrollChanged;
     }
 
+    /// <summary>Shows the latest event after an explicit jump from the activity inbox.</summary>
+    internal void FollowLatest()
+    {
+        _isFollowing = true;
+        UpdateLayout();
+        Scroller.ScrollToEnd();
+    }
+
     /// <summary>Keeps the newest text in view until the user scrolls up.</summary>
     /// <param name="sender">The scroll viewer.</param>
     /// <param name="args">What changed.</param>

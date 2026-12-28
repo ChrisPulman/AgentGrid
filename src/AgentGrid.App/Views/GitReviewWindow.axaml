@@ -1,0 +1,176 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:AgentGrid.App.Views"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:git="clr-namespace:AgentGrid.Engine.Projects;assembly=AgentGrid.Engine"
+        x:Class="AgentGrid.App.Views.GitReviewWindow" x:ClassModifier="internal"
+        x:DataType="vm:GitReviewManager" Title="Git review"
+        Width="1020" Height="730" MinWidth="760" MinHeight="540" WindowStartupLocation="CenterOwner">
+  <Window.Resources>
+    <DataTemplate x:Key="ReviewLine" x:DataType="vm:DiffLine">
+      <Border Classes="line" Classes.added="{Binding IsAdded}" Classes.removed="{Binding IsRemoved}" Classes.header="{Binding IsHeader}">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock Text="{Binding Row}" MinWidth="46" Classes="quiet" TextAlignment="Right" />
+          <TextBlock Text="{Binding Text}" FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </Window.Resources>
+  <Panel>
+    <Grid Margin="20" RowDefinitions="Auto,*,Auto" RowSpacing="12" IsEnabled="{Binding !Confirm.IsOpen}">
+      <DockPanel>
+        <Button Classes="small" DockPanel.Dock="Right" Content="Refresh" Tag="refresh" Click="OnAction" IsEnabled="{Binding !Busy}" />
+        <StackPanel Spacing="4" Margin="0,0,8,0">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Classes="title" Text="Git review" />
+            <TextBlock Text="{Binding Branch}" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+          <SelectableTextBlock Classes="quiet" Text="{Binding Root}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Root}" />
+        </StackPanel>
+      </DockPanel>
+      <TabControl Grid.Row="1" Name="Sections" IsEnabled="{Binding !Busy}">
+        <TabItem Header="Compare">
+          <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8" Margin="0,12,0,0">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="primary" Content="Compare" Tag="compare" Click="OnAction" />
+              <CheckBox DockPanel.Dock="Right" Content="Ignore whitespace" IsChecked="{Binding IgnoreWhitespace}" Margin="12,0" />
+              <CheckBox DockPanel.Dock="Left" Content="Saved turn" IsChecked="{Binding UseTurn}" Margin="0,0,12,0" />
+              <Grid>
+                <DockPanel IsVisible="{Binding !UseTurn}">
+                  <CheckBox DockPanel.Dock="Right" Content="Include working changes" IsChecked="{Binding Working}" Margin="8,0,0,0" />
+                  <TextBox Text="{Binding BaseRef, Mode=TwoWay}" PlaceholderText="Base branch, tag or commit" AutomationProperties.Name="Base revision" />
+                </DockPanel>
+                <ComboBox ItemsSource="{Binding Turns}" SelectedItem="{Binding Turn, Mode=TwoWay}" IsVisible="{Binding UseTurn}"
+                          PlaceholderText="Choose a completed turn" HorizontalAlignment="Stretch" AutomationProperties.Name="Retained turn">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="git:ReviewTurn">
+                      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+            </DockPanel>
+            <DockPanel Grid.Row="1">
+              <Button DockPanel.Dock="Right" Classes="small" Content="Show image or HTML" Tag="visual" IsEnabled="{Binding ComparePath, Converter={x:Static v:ReviewPairView.CanPreview}}" Click="OnAction" IsVisible="{Binding !Visual}" Margin="8,0,0,0" />
+              <Button DockPanel.Dock="Right" Classes="small" Content="Show text diff" Tag="text" Click="OnAction" IsVisible="{Binding Visual}" Margin="8,0,0,0" />
+              <ComboBox ItemsSource="{Binding Paths}" SelectedItem="{Binding ComparePath, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                        PlaceholderText="Compare revisions to list changed files" AutomationProperties.Name="Turn file or visual comparison path" />
+            </DockPanel>
+            <StackPanel Grid.Row="2" Spacing="4">
+              <TextBlock Classes="quiet" IsVisible="{Binding !UseTurn}" Text="Compare the base with HEAD or tracked working files. The text diff covers all paths. Choose a file for visual review." TextWrapping="Wrap" />
+              <TextBlock Classes="quiet" IsVisible="{Binding UseTurn}" Text="Choose a turn and file, then compare the saved before and after versions." TextWrapping="Wrap" />
+              <TextBlock Text="{Binding ComparisonLabel}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ComparisonLabel}" />
+            </StackPanel>
+            <Border Grid.Row="3" Classes="code" IsVisible="{Binding !Visual}">
+              <ListBox Classes="diff" ItemsSource="{Binding Lines}" ItemTemplate="{StaticResource ReviewLine}" SelectionMode="Multiple"
+                       ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Revision differences" />
+            </Border>
+            <v:ReviewPairView Grid.Row="3" Name="Pair" IsVisible="{Binding Visual}" />
+          </Grid>
+        </TabItem>
+        <TabItem Header="Commit graph">
+          <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="0,12,0,0">
+            <TextBlock Classes="quiet" Text="Recent commits across branches and tags. Copy a commit ID into Compare to use it as the base." TextWrapping="Wrap" />
+            <Border Grid.Row="1" Classes="code" Padding="12">
+              <ScrollViewer HorizontalScrollBarVisibility="Auto">
+                <SelectableTextBlock Text="{Binding Graph}" FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" LineHeight="21" />
+              </ScrollViewer>
+            </Border>
+          </Grid>
+        </TabItem>
+        <TabItem Header="Stage and commit">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,12,0,0">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="primary small" Content="Load hunks" Tag="hunks" Click="OnAction" />
+              <CheckBox DockPanel.Dock="Right" Content="Show staged changes" IsChecked="{Binding Staged}" Margin="12,0" />
+              <ComboBox ItemsSource="{Binding Files}" SelectedItem="{Binding File, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                        PlaceholderText="Choose a changed file" AutomationProperties.Name="File to stage or commit" />
+            </DockPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="250,*" ColumnSpacing="10">
+              <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                <TextBlock Classes="section" Text="Text hunks" />
+                <ListBox Grid.Row="1" ItemsSource="{Binding Hunks}" SelectedItem="{Binding Hunk, Mode=TwoWay}" AutomationProperties.Name="Individual changes">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="git:ReviewHunk">
+                      <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Margin="0,5" />
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Button Grid.Row="2" Classes="small" HorizontalAlignment="Stretch" Content="{Binding HunkAction}" Tag="apply" Click="OnAction" IsEnabled="{Binding HasHunk}" />
+              </Grid>
+              <Border Grid.Column="1" Classes="code">
+                <ListBox Classes="diff" ItemsSource="{Binding HunkLines}" ItemTemplate="{StaticResource ReviewLine}" SelectionMode="Multiple"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Selected hunk preview" />
+              </Border>
+            </Grid>
+            <Border Grid.Row="2" Classes="box" Padding="12">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Commit only the staged content of this file" FontWeight="SemiBold" />
+                <TextBlock Text="Unstaged edits and other staged files stay in place. The main Project tab commits whole checked files." Classes="quiet" TextWrapping="Wrap" />
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="Review commit…" Classes="primary small" Tag="commit" Click="OnAction" Margin="10,0,0,0" />
+                  <TextBox Text="{Binding Message, Mode=TwoWay}" AcceptsReturn="True" MaxHeight="90" TextWrapping="Wrap" PlaceholderText="Commit message" AutomationProperties.Name="Staged file commit message" />
+                </DockPanel>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </TabItem>
+        <TabItem Header="Force with lease">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="14" Margin="0,16,0,0" MaxWidth="780" HorizontalAlignment="Left">
+              <TextBlock Classes="title" Text="Rewrite a remote branch" />
+              <TextBlock Text="Use this only after deliberately rewriting local history. Fetch origin first. Inspect the destination and review the commits that would leave the remote branch." TextWrapping="Wrap" />
+              <Button Content="Inspect origin" Tag="inspect" Click="OnAction" />
+              <Border Classes="code" Padding="14" IsVisible="{Binding LeaseDetails, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <SelectableTextBlock Text="{Binding LeaseDetails}" TextWrapping="Wrap" FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" />
+              </Border>
+              <TextBlock Classes="quiet" Text="Only the matching origin branch can change. Protected branches and stale previews are refused." TextWrapping="Wrap" />
+              <TextBox Text="{Binding Confirmation, Mode=TwoWay}" PlaceholderText="Type the exact branch name" AutomationProperties.Name="Confirm remote branch name" />
+              <Button Content="Review force-with-lease push…" Tag="push" Click="OnAction" IsEnabled="{Binding CanPush}" />
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Attribution">
+          <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12" Margin="0,16,0,0">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="primary" Content="Enable collection…" Tag="origins" Click="OnAction" IsVisible="{Binding !CollectOrigins}" />
+              <Button DockPanel.Dock="Right" Content="Stop and erase…" Tag="origins" Click="OnAction" IsVisible="{Binding CollectOrigins}" />
+              <StackPanel Spacing="5" Margin="0,0,12,0">
+                <TextBlock Classes="title" Text="Change attribution" />
+                <TextBlock Classes="quiet" TextWrapping="Wrap" IsVisible="{Binding !CollectOrigins}" Text="Collection is off. Enable it to record future worker merges and Master editor saves for this checkout on this computer." />
+                <TextBlock Classes="quiet" TextWrapping="Wrap" IsVisible="{Binding CollectOrigins}" Text="{Binding OriginNotice}" />
+              </StackPanel>
+            </DockPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="160,*,*" ColumnSpacing="10" IsVisible="{Binding CollectOrigins}">
+              <ComboBox ItemsSource="{Binding OriginKinds}" SelectedIndex="{Binding OriginKind, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Origin type" />
+              <TextBox Grid.Column="1" Text="{Binding OriginTask, Mode=TwoWay}" PlaceholderText="Filter by task ID" AutomationProperties.Name="Task ID filter" />
+              <TextBox Grid.Column="2" Text="{Binding OriginWorker, Mode=TwoWay}" PlaceholderText="Filter by worker" AutomationProperties.Name="Worker filter" />
+            </Grid>
+            <TextBlock Grid.Row="2" Classes="quiet" Text="{Binding OriginSummary}" IsVisible="{Binding CollectOrigins}" />
+            <ListBox Grid.Row="3" ItemsSource="{Binding Origins}" IsVisible="{Binding CollectOrigins}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Change evidence">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="git:OriginRow">
+                  <Grid ColumnDefinitions="108,*" ColumnSpacing="10" Margin="4,6">
+                    <TextBlock FontWeight="SemiBold" Text="{Binding Kind}" />
+                    <StackPanel Grid.Column="1" Spacing="5">
+                      <SelectableTextBlock FontWeight="SemiBold" Text="{Binding Path}" TextWrapping="Wrap" />
+                      <SelectableTextBlock Text="{Binding Actor}" TextWrapping="Wrap" />
+                      <SelectableTextBlock Text="{Binding Task, StringFormat='Task {0}'}" IsVisible="{Binding Task, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      <SelectableTextBlock Classes="quiet" Text="{Binding Evidence}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </TabItem>
+      </TabControl>
+      <DockPanel Grid.Row="2">
+        <Button DockPanel.Dock="Right" Classes="small" Content="Close" Tag="close" Click="OnAction" Margin="8,0,0,0" IsEnabled="{Binding !Busy}" />
+        <Button DockPanel.Dock="Right" Classes="small" Content="Cancel operation" Tag="cancel" Click="OnAction" Margin="8,0,0,0" IsVisible="{Binding Busy}" />
+        <TextBlock Text="{Binding Status}" MaxLines="3" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" AutomationProperties.LiveSetting="Polite" />
+      </DockPanel>
+    </Grid>
+    <v:ConfirmView DataContext="{Binding Confirm}" IsVisible="{Binding IsOpen}" />
+  </Panel>
+</Window>

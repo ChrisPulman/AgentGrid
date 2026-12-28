@@ -2,26 +2,39 @@
              xmlns:vm="using:AgentGrid.App.ViewModels" x:Class="AgentGrid.App.Views.TaskMemoryView"
              x:ClassModifier="internal" x:DataType="vm:TaskMemoryViewModel">
   <ScrollViewer>
-    <StackPanel Margin="12" Spacing="8">
-      <TextBlock Classes="title" Text="Selected task memory" />
-      <TextBlock Text="Memory stays on the task orchestrator. New tasks require explicit memory consent in the composer. Cloud export requires separate consent." TextWrapping="Wrap" />
-      <TextBlock Text="{Binding Health}" TextWrapping="Wrap" AutomationProperties.Name="Shared memory owner and provider health" AutomationProperties.LiveSetting="Polite" />
-      <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
-        <Button Content="Refresh status" Command="{Binding RefreshAsync}" AutomationProperties.Name="Refresh selected task memory status" />
-        <TextBox Text="{Binding Search}" PlaceholderText="Search approved facts" MaxLength="4000" AutomationProperties.Name="Memory search" />
-        <Button Content="Search memory" Command="{Binding SearchAsync}" />
-        <TextBox Text="{Binding Fact}" PlaceholderText="Fact to store" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" AutomationProperties.Name="Reviewed memory fact" />
-        <CheckBox Content="I approve storing this fact on the task orchestrator" IsChecked="{Binding ApprovesFact}" />
-        <Button Content="Add approved fact" Command="{Binding RememberAsync}" />
-        <Button Content="Clear task memory…" Command="{Binding RequestClear}" />
-        <StackPanel IsVisible="{Binding IsConfirmingClear}" Spacing="8">
-          <TextBlock Text="Delete the current memory store for this conversation? This cannot be undone." TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
-          <Button Content="Confirm clear task memory" Command="{Binding ConfirmClearAsync}" />
-          <Button Content="Cancel" Command="{Binding CancelClear}" />
+    <StackPanel Margin="12" Spacing="12">
+      <TextBlock Classes="title" Text="Task memory" />
+      <TextBlock Text="Select a task to inspect its memory. Use Memory in the composer to enable sharing for a new task."
+                 Classes="quiet" TextWrapping="Wrap" IsVisible="{Binding !HasTask}" />
+      <StackPanel Spacing="10" IsVisible="{Binding HasTask}">
+        <TextBlock Text="{Binding Health}" TextWrapping="Wrap" AutomationProperties.Name="Shared memory owner and provider health" AutomationProperties.LiveSetting="Polite" />
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" AutomationProperties.Name="Contacting memory host" />
+        <Button Content="Refresh status" IsEnabled="{Binding !IsBusy}" Command="{Binding RefreshAsync}" AutomationProperties.Name="Refresh selected task memory status" />
+        <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+          <TextBlock Classes="section" Text="Recall" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBox Text="{Binding Search}" PlaceholderText="Search facts" MaxLength="4000" AutomationProperties.Name="Memory search" />
+            <Button Grid.Column="1" Content="Search" Command="{Binding SearchAsync}" AutomationProperties.Name="Search memory" />
+          </Grid>
+          <SelectableTextBlock Text="{Binding Result}" TextWrapping="Wrap" AutomationProperties.Name="Memory status and results" AutomationProperties.LiveSetting="Polite"
+                               IsVisible="{Binding Result, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Classes="section" Text="Add a fact" Margin="0,6,0,0" />
+          <TextBox Text="{Binding Fact}" PlaceholderText="Exclude secrets and personal data" MinHeight="68" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" AutomationProperties.Name="Reviewed memory fact" />
+          <CheckBox Content="I approve storing this fact on the task orchestrator" IsChecked="{Binding ApprovesFact}" />
+          <Button Content="Add approved fact" IsEnabled="{Binding ApprovesFact}" Command="{Binding RememberAsync}" />
+          <Expander Header="Recovery and deletion" HorizontalAlignment="Stretch" Margin="0,8,0,0">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="quiet" Text="{Binding Recovery}" TextWrapping="Wrap" AutomationProperties.Name="Memory recovery actions" />
+              <Button Content="Clear task memory…" Command="{Binding RequestClear}" IsVisible="{Binding !IsConfirmingClear}" />
+              <StackPanel IsVisible="{Binding IsConfirmingClear}" Spacing="8">
+                <TextBlock Text="Delete this conversation’s memory? This cannot be undone." TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+                <Button Content="Cancel" Command="{Binding CancelClear}" />
+                <Button Content="Confirm clear task memory" Command="{Binding ConfirmClearAsync}" />
+              </StackPanel>
+            </StackPanel>
+          </Expander>
         </StackPanel>
       </StackPanel>
-      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Memory status and results" AutomationProperties.LiveSetting="Polite" />
-      <TextBlock Text="{Binding Recovery}" TextWrapping="Wrap" AutomationProperties.Name="Memory recovery actions" />
     </StackPanel>
   </ScrollViewer>
 </UserControl>

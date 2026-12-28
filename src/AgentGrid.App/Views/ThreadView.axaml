@@ -10,11 +10,11 @@
       <TextBlock Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
       <v:TaskUsageView DataContext="{Binding Main}" />
       <TextBlock Classes="quiet" Text="{Binding Main.Node, StringFormat='Led by {0}'}" />
-      <v:BranchView DataContext="{Binding Branching}" />
+      <v:BranchView Name="BranchActions" DataContext="{Binding Branching}" />
     </StackPanel>
 
-    <ListBox DockPanel.Dock="Top" Classes="lanes" Margin="20,0,20,8" ItemsSource="{Binding Lanes}" SelectedItem="{Binding SelectedLane}"
-             IsVisible="{Binding HasSubTasks}" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+    <ListBox IsVisible="{Binding !Branching.Comparison.IsOpen}" DockPanel.Dock="Top" Classes="lanes" Margin="20,0,20,8" ItemsSource="{Binding Lanes}" SelectedItem="{Binding SelectedLane}"
+             x:Name="TaskLanes" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
              AutomationProperties.Name="Orchestrator and sub-tasks">
       <ListBox.ItemsPanel>
         <ItemsPanelTemplate>
@@ -50,35 +50,41 @@
       </ListBox.ItemTemplate>
     </ListBox>
 
+    <Grid DockPanel.Dock="Top" IsVisible="{Binding !Branching.Comparison.IsOpen}">
+      <v:NativeChildrenView DataContext="{Binding SelectedLane}" IsVisible="{Binding HasNativeChildren}" Margin="20,0,20,8" />
+    </Grid>
     <v:QuestionView DockPanel.Dock="Bottom" Margin="20,4" DataContext="{Binding Questions}" IsVisible="{Binding HasQuestions}" />
 
-    <ScrollViewer Name="Scroller" Padding="20,0,20,8">
-      <ItemsControl ItemsSource="{Binding SelectedLane.Items}" MaxWidth="860" HorizontalAlignment="Stretch">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate>
-            <VirtualizingStackPanel />
-          </ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <ItemsControl.DataTemplates>
-          <DataTemplate DataType="vm:StepsItem">
-            <StackPanel Classes="steps">
-              <ToggleButton Classes="group" IsChecked="{Binding IsExpanded}" ToolTip.Tip="Show or hide what the agent did">
-                <DockPanel>
-                  <PathIcon Data="{StaticResource OpenIcon}" />
-                  <TextBlock Classes="quiet" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
-                </DockPanel>
-              </ToggleButton>
-              <SelectableTextBlock Text="{Binding Details}" IsVisible="{Binding IsExpanded}" />
-            </StackPanel>
-          </DataTemplate>
-          <DataTemplate DataType="vm:TranscriptItem">
-            <Border Classes="item" Classes.prompt="{Binding IsRequest}" Classes.code="{Binding IsCode}" Classes.quiet="{Binding IsQuiet}"
-                    Classes.heading="{Binding IsHeading}">
-              <v:MarkdownView Text="{Binding Text}" IsFormatted="{Binding IsFormatted}" />
-            </Border>
-          </DataTemplate>
-        </ItemsControl.DataTemplates>
-      </ItemsControl>
-    </ScrollViewer>
+    <Grid>
+      <ScrollViewer Name="Scroller" IsVisible="{Binding !Branching.Comparison.IsOpen}" Padding="20,0,20,8">
+        <ItemsControl ItemsSource="{Binding SelectedLane.Items}" MaxWidth="860" HorizontalAlignment="Stretch">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <VirtualizingStackPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.DataTemplates>
+            <DataTemplate DataType="vm:StepsItem">
+              <StackPanel Classes="steps">
+                <ToggleButton Classes="group" IsChecked="{Binding IsExpanded}" ToolTip.Tip="Show or hide what the agent did">
+                  <DockPanel>
+                    <PathIcon Data="{StaticResource OpenIcon}" />
+                    <TextBlock Classes="quiet" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                </ToggleButton>
+                <SelectableTextBlock Text="{Binding Details}" IsVisible="{Binding IsExpanded}" />
+              </StackPanel>
+            </DataTemplate>
+            <DataTemplate DataType="vm:TranscriptItem">
+              <Border Classes="item" Classes.prompt="{Binding IsRequest}" Classes.code="{Binding IsCode}" Classes.quiet="{Binding IsQuiet}"
+                      Classes.heading="{Binding IsHeading}">
+                <v:MarkdownView Text="{Binding Text}" IsFormatted="{Binding IsFormatted}" />
+              </Border>
+            </DataTemplate>
+          </ItemsControl.DataTemplates>
+        </ItemsControl>
+      </ScrollViewer>
+      <v:ComparisonView DataContext="{Binding Branching.Comparison}" IsVisible="{Binding IsOpen}" Margin="20,0,20,8" />
+    </Grid>
   </DockPanel>
 </UserControl>

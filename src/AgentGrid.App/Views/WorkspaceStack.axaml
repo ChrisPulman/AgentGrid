@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.WorkspaceStack" x:ClassModifier="internal"
+             x:DataType="vm:WorkspaceGroup">
+  <UserControl.Styles>
+    <Style Selector="Border.activeGroup"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Style>
+  </UserControl.Styles>
+  <Border Name="Frame" Classes="box" Padding="6" BorderThickness="1">
+    <Grid RowDefinitions="Auto,*">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <ComboBox Name="Selector" ItemsSource="{Binding Pages}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                  HorizontalAlignment="Stretch" PlaceholderText="Choose a tab" AutomationProperties.Name="Workspace tabs">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:WorkspacePage">
+              <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Button Classes="small" Content="Pin" IsVisible="{Binding !Selected.Pinned, FallbackValue=False}" Click="OnPin" ToolTip.Tip="Protect tab from closing" />
+          <Button Classes="small" Content="Unpin" IsVisible="{Binding Selected.Pinned, FallbackValue=False}" Click="OnPin" />
+          <Button Classes="small" Content="Move" Click="OnMove" ToolTip.Tip="Move to the other group" />
+          <Button Classes="small" Content="×" Click="OnClosePage" AutomationProperties.Name="Close workspace tab" />
+        </StackPanel>
+      </Grid>
+      <TextBlock Grid.Row="1" Classes="quiet" Text="Select this group, then use quick open or add a terminal."
+                 TextWrapping="Wrap" Margin="18" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNull}}" />
+      <ContentControl Grid.Row="1" Content="{Binding Selected.Resource, FallbackValue={x:Null}}">
+        <ContentControl.ContentTemplate>
+          <DataTemplate x:DataType="vm:WorkspaceResource"><v:WorkspaceContent /></DataTemplate>
+        </ContentControl.ContentTemplate>
+      </ContentControl>
+    </Grid>
+  </Border>
+</UserControl>

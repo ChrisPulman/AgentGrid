@@ -39,6 +39,9 @@ internal sealed class ApprovalViewModel : ViewModel
     /// <summary>Gets or sets a value indicating whether the answers are on their way.</summary>
     public bool IsSent { get; set; }
 
+    /// <summary>Gets the project whose local attachment rules apply.</summary>
+    internal Guid ProjectId { get; init; }
+
     /// <summary>Shows who asks now, because another orchestrator took over.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void ShowNode() => Raise(nameof(Title));

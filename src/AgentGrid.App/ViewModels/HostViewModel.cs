@@ -104,6 +104,12 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>Gets a value indicating whether the host is this machine.</summary>
     public bool IsLocal { get; }
 
+    /// <summary>Gets a value indicating whether the local host has confirmed write access.</summary>
+    public bool AllowsLocalEdits { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets whether the local host confirmed full permission for reviewed project scripts.</summary>
+    public bool AllowsWorktreeScripts => IsOnline && AllowsLocalEdits && _permission == PermissionLevel.Full;
+
     /// <summary>Gets a value indicating whether the host can be removed.</summary>
     public bool CanRemove => !IsLocal;
 
@@ -419,6 +425,8 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         MaxProcessor = limits.MaxCpuPercent;
         ReserveMemory = limits.ReserveMemoryMegabytes;
         (MaxPermission, _permission) = (limits.MaxPermission, limits.MaxPermission);
+        AllowsLocalEdits = IsLocal && _permission > PermissionLevel.ReadOnly;
+        Raise(nameof(AllowsWorktreeScripts));
         foreach (var node in Nodes)
         {
             node.MaxPermission = _permission;
@@ -580,6 +588,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     private void OnLink(LinkStatus link)
     {
         IsOnline = link.State == LinkState.Online;
+        Raise(nameof(AllowsWorktreeScripts));
         (IsProcessorStrained, IsMemoryStrained, IsStrained) = (IsProcessorStrained && IsOnline, IsMemoryStrained && IsOnline, IsStrained && IsOnline);
         (Summary, Tone) = Describe(link);
         Cloud.Show(IsOnline);

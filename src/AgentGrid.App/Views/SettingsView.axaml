@@ -183,6 +183,10 @@
           </ScrollViewer>
         </TabItem>
 
+        <TabItem Header="Imported sessions">
+          <v:SessionLibraryView DataContext="{Binding Sessions}" />
+        </TabItem>
+
         <TabItem Header="Notifications">
           <StackPanel Spacing="10" Width="560" HorizontalAlignment="Left" DataContext="{Binding Attention}">
             <TextBlock Classes="title" Text="Notifications" />

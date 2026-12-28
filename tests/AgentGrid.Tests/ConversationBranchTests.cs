@@ -7,8 +7,10 @@ using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
+using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
+using AgentGrid.Engine.Orchestration;
 using AgentGrid.Engine.Projects;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
@@ -54,6 +56,87 @@ internal sealed class ConversationBranchTests
     /// <summary>The screenshot window height.</summary>
     private const int PictureHeight = 520;
 
+    /// <summary>The destination receives only the reviewed history, with recognized credentials removed.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task HandoffPreviewIsBoundedAndFrozen()
+    {
+        var host = Guid.NewGuid();
+        const string later = "After preview";
+        var run = Summary("password=example-value");
+        var source = new ThreadViewModel(run, host, static (_, _) => { }, new NoQueues());
+        source.Branching.Open();
+        await Assert.That(source.Branching.Preview).Contains("Sensitive message omitted").And.DoesNotContain("example-value");
+        source.Apply(new(host, FeedKind.Answer, new(run.RunId, 0), 0, new(later), null));
+        await Assert.That(source.Branching.Preview).DoesNotContain(later);
+        source.Branching.Open();
+        await Assert.That(source.Branching.Preview).Contains(later);
+    }
+
+    /// <summary>Public messages survive restart while streamed credentials and tools stay private.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task LeaderHandoffAfterRestart()
+    {
+        var host = Guid.NewGuid();
+        var run = Summary(First);
+        var source = new ThreadViewModel(run, host, static (_, _) => { }, new NoQueues());
+        var lane = new LaneKey(run.RunId, 0);
+        source.Apply(new(host, FeedKind.Answer, lane, 0, new("password=\n\n"), null));
+        source.Apply(new(host, FeedKind.Answer, lane, 0, new("hidden-value"), null));
+        source.Apply(new(host, FeedKind.Activity, lane, 0, null, new RunActivity(RunActivity.UserMessage, "Please steer")));
+        source.Apply(new(host, FeedKind.Activity, lane, 0, null, new RunActivity("Read", "private-tool")));
+        source.Begin(Summary("second request"), host);
+        source.Begin(Summary("third request"), host);
+        var restored = ThreadViewModel.Restore(source.Capture(), static (_, _) => { }, new NoQueues())!;
+        var history = restored.CreateHistory();
+        await Assert.That(history).Contains(First).And.Contains("Please steer").And.Contains("second request").And.Contains("third request");
+        await Assert.That(history).DoesNotContain("hidden-value").And.DoesNotContain("private-tool");
+    }
+
+    /// <summary>The notice fits the same budget and a truncated pair never starts with half an emoji.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task HandoffBudgetIncludesNotice()
+    {
+        const int limit = 40_000;
+        const string marker = "Earlier context omitted\n";
+        var history = ConversationContext.LimitHistory($"{new string('a', limit)}😀{new string('b', limit - marker.Length - 1)}");
+        await Assert.That(history.Length).IsEqualTo(limit - 1);
+        await Assert.That(history).StartsWith(marker).And.EndsWith("b");
+        await Assert.That(char.IsLowSurrogate(history[marker.Length])).IsFalse();
+    }
+
+    /// <summary>Explicit files and summaries share the history budget and remain immutable after review.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task ReviewedReferenceSurvivesFailedReplacement()
+    {
+        using var folder = new TestFolder();
+        const string reference = "Original reference";
+        var path = Path.Combine(folder.Path, "review.md");
+        var source = new ThreadViewModel(Summary(new('a', ConversationContext.MaxHistory)), Guid.NewGuid(), static (_, _) => { }, new NoQueues());
+        var form = source.Branching;
+        form.Open();
+        form.Summary = "Earlier decision";
+        await File.WriteAllTextAsync(path, reference);
+        form.AttachReference(path);
+        await Assert.That(form.Preview.Length).IsLessThanOrEqualTo(ConversationContext.MaxHistory);
+        await Assert.That(form.Preview).Contains("Earlier decision").And.Contains("Earlier context omitted").And.Contains(reference);
+        await Assert.That(form.Preview).DoesNotContain(folder.Path);
+        await File.WriteAllTextAsync(path, "token=do-not-share");
+        form.AttachReference(path);
+        await Assert.That(form.Message).Contains("credential");
+        await Assert.That(form.Preview).Contains(reference).And.DoesNotContain("do-not-share");
+        form.RemoveReference();
+        await Assert.That(form.Preview).DoesNotContain(reference);
+        form.Summary = "password=must-not-send";
+        form.Prompt = Experiment;
+        await form.StartAsync();
+        await Assert.That(form.Message).Contains("credentials");
+        await Assert.That(form.Preview).DoesNotContain("must-not-send");
+    }
+
     /// <summary>The source boundary excludes later turns and keeps visible formatted output.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -98,6 +181,189 @@ internal sealed class ConversationBranchTests
         await Assert.That(WireCodec.ReadRuns(data.AsSpan(0, data.Length - GuidBytes))[0].BranchSourceId).IsEqualTo(Guid.Empty);
     }
 
+    /// <summary>A prior provider cannot donate its session to a later run or erase that run's binding on replay.</summary>
+    /// <returns>The assertions.</returns>
+    [Test]
+    internal async Task PriorSessionCannotFollowAnotherTurn()
+    {
+        var host = Guid.NewGuid();
+        var run = Summary(First);
+        var thread = new ThreadViewModel(run, host, static (_, _) => { }, new NoQueues());
+        var prior = new LaneKey(run.RunId, 0);
+        thread.Apply(new(host, FeedKind.Session, prior, 0, null, "old-native-session"));
+        thread.Begin(Summary(Experiment), host);
+        thread.Apply(new(host, FeedKind.Session, prior, 0, null, "delayed-session"));
+        await Assert.That(thread.Session).IsEmpty();
+        var restored = ThreadViewModel.Restore(thread.Capture(), static (_, _) => { }, new NoQueues())!;
+        await Assert.That(restored.Session).IsEmpty();
+        const string current = "current-native-session";
+        restored.Apply(new(host, FeedKind.Session, new(thread.TaskId, 0), 0, null, current));
+        restored.Apply(new(host, FeedKind.Activity, prior, 0, null, new RunActivity("New orchestrator", "former leader")));
+        await Assert.That(restored.Session).IsEqualTo(current);
+        await Assert.That(restored.CreateHistory()).DoesNotContain(current);
+    }
+
+    /// <summary>Exercises review and approval across a live Master and node connection.</summary>
+    /// <returns>The serialized worktree and drift assertions.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CompareThroughMaster() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var repository = await TestRepository.CreateAsync();
+        await using var node = new TestNode();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = CreateMain(new(folder.Path), node, themes);
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1 && main.Orchestrators[0].IsReady);
+        var link = main.Hosts[0].Link;
+        var prepare = new ProjectCommand(ProjectAction.PrepareComparison, repository.Root);
+        var source = await HostCalls.RunProjectAsync(link, prepare, CancellationToken.None);
+        await Assert.That(source.Problem).IsEmpty();
+        await Assert.That(source.ComparisonBase).IsNotEmpty();
+        var create = CreateWorktree(repository) with { Action = ProjectAction.CreateCandidate, ComparisonBase = source.ComparisonBase };
+        var result = await HostCalls.RunProjectAsync(link, create, CancellationToken.None);
+        await Assert.That(result.Problem).IsEmpty();
+        await Assert.That(result.Text).IsEqualTo(create.Name);
+        var path = Path.Combine(result.Folder, TestRepository.FileName);
+        await File.WriteAllTextAsync(path, Experiment);
+        var review = create with { Action = ProjectAction.PreviewCandidate };
+        var preview = await HostCalls.RunProjectAsync(link, review, CancellationToken.None);
+        await Assert.That(preview.Text).Contains(Experiment);
+        await Assert.That(preview.CandidateTree).IsNotEmpty();
+        var apply = create with { Action = ProjectAction.ApplyCandidate, CandidateTree = preview.CandidateTree };
+        await File.WriteAllTextAsync(path, SourceWork);
+        var stale = await HostCalls.RunProjectAsync(link, apply, CancellationToken.None);
+        await Assert.That(stale.Problem).Contains("candidate changed");
+        await Assert.That(await repository.GitAsync("status", "--porcelain")).IsEmpty();
+        var revised = await HostCalls.RunProjectAsync(link, review, CancellationToken.None);
+        await Assert.That(revised.Text).Contains(SourceWork);
+        var accepted = await HostCalls.RunProjectAsync(link, apply with { CandidateTree = revised.CandidateTree }, CancellationToken.None);
+        await Assert.That(accepted.Problem).IsEmpty();
+        await Assert.That(accepted.CandidateTree).IsEqualTo(revised.CandidateTree);
+        await Assert.That(repository.Read(TestRepository.FileName)).IsEqualTo(SourceWork);
+    });
+
+    /// <summary>A native follow-up stays in the conversation and cannot race a newer request.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task NativeFollowUpPreservesThread() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        await using var node = new TestNode();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        var store = new MasterStore(folder.Path);
+        await using var main = CreateMain(store, node, themes);
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        main.Composer.Prompt = First;
+        await main.SendAsync();
+        var source = main.Selected!;
+        await Wait.UntilAsync(() => !source.IsActive);
+        var session = source.Session;
+        await Assert.That(session).IsNotEmpty();
+        var form = source.Branching;
+        form.Open(handoff: true);
+        form.Destination = form.Destinations[0];
+        await Assert.That(form.UsesNative).IsTrue();
+        form.SharedMemory = true;
+        form.AllowCloudMemory = true;
+        await Assert.That(form.UsesNative).IsFalse();
+        form.SharedMemory = false;
+        await Assert.That(form.AllowCloudMemory).IsFalse();
+        await Assert.That(form.UsesNative).IsTrue();
+        form.Prompt = Experiment;
+        await form.StartAsync();
+        await Assert.That(form.Message).IsEmpty();
+        await Assert.That(main.Selected).IsEqualTo(source);
+        await Wait.UntilAsync(() => !source.IsActive);
+        await Assert.That(source.TaskIds.Count).IsEqualTo(TwoTurns);
+        await Assert.That(node.Driver.Requests.ToArray()[^1].SessionId).IsEqualTo(session);
+        await Assert.That(store.Load().Conversations[0].Leader).IsEqualTo(source.Leader);
+        form.Open(handoff: true);
+        form.Destination = form.Destinations[0];
+        form.Prompt = "unsent";
+        main.Composer.Prompt = "newer turn";
+        await main.SendAsync();
+        await Wait.UntilAsync(() => !source.IsActive);
+        await form.StartAsync();
+        await Assert.That(form.Message).Contains("source changed");
+        await Assert.That(form.Prompt).IsEqualTo("unsent");
+    });
+
+    /// <summary>A new Master instance resumes the retained session on the original installation.</summary>
+    /// <returns>The restart and follow-up assertions.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ReconnectResumesOriginalProvider() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        await using var node = new TestNode();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        var store = new MasterStore(folder.Path);
+        Guid id;
+        string session;
+        await using (var original = CreateMain(store, node, themes))
+        {
+            await Wait.UntilAsync(() => original.Orchestrators.Count == 1 && original.Orchestrators[0].IsReady);
+            original.Composer.Prompt = First;
+            await original.SendAsync();
+            var thread = original.Selected!;
+            await Wait.UntilAsync(() => !thread.IsActive);
+            id = thread.TaskId;
+            session = thread.Session;
+        }
+
+        await Assert.That(session).IsNotEmpty();
+        await using var restored = CreateMain(store, node, themes);
+        await Wait.UntilAsync(() => restored.Orchestrators.Count == 1 && restored.Orchestrators[0].IsReady);
+        var retained = Array.Find([.. restored.Threads], item => item.TaskId == id)!;
+        restored.Open(retained);
+        var form = retained.Branching;
+        form.Open(handoff: true);
+        form.Destination = form.Destinations[0];
+        await Assert.That(form.UsesNative).IsTrue();
+        form.Prompt = Experiment;
+        await form.StartAsync();
+        await Assert.That(form.Message).IsEmpty();
+        await Wait.UntilAsync(() => !retained.IsActive);
+        await Assert.That(retained.TaskIds.Count).IsEqualTo(TwoTurns);
+        await Assert.That(node.Driver.Requests.ToArray()[^1].SessionId).IsEqualTo(session);
+    });
+
+    /// <summary>The provider switch is reachable by keyboard and displays a portable preview after compaction and restart.</summary>
+    /// <returns>The rendered view and transfer assertions.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SwitchProviderAfterCompaction() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var host = Guid.NewGuid();
+        var source = new ThreadViewModel(Summary(new('a', ConversationContext.MaxHistory)), host, static (_, _) => { }, new NoQueues());
+        source.Begin(Summary("Retain the reviewed decision"), host);
+        var restored = ThreadViewModel.Restore(source.Capture(), static (_, _) => { }, new NoQueues())!;
+        var agent = new NodeViewModel(host, new("other", AgentKind.Codex, "Codex", "1", string.Empty, [], default), null, static () => { }) { HostName = "Test computer" };
+        var form = restored.Branching;
+        form.ListDestinations = () => [agent];
+        var view = new BranchView { DataContext = form };
+        var window = new Window { Content = view, Width = PictureWidth, Height = PictureHeight };
+        window.Show();
+        var open = view.FindControl<Button>("SwitchProvider")!;
+        _ = open.Focus();
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+        window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+        var destination = view.FindControl<ComboBox>("HandoffAgent")!;
+        await Assert.That(window.FocusManager!.GetFocusedElement()).IsEqualTo(destination);
+        destination.SelectedIndex = 0;
+        window.UpdateLayout();
+        await Assert.That(form.Destination).IsEqualTo(agent);
+        await Assert.That(form.UsesNative).IsFalse();
+        await Assert.That(form.Preview).Contains("Earlier context omitted").And.Contains("Retain the reviewed decision");
+        await Assert.That(view.FindControl<Button>("ContinueProvider")!.IsVisible).IsTrue();
+        await Assert.That(view.FindControl<Button>("StartBranch")!.IsVisible).IsFalse();
+        await Pictures.SaveAsync(window, "switch-provider");
+        window.Close();
+    });
+
     /// <summary>A real master creates a separate task and provider session while source approvals and queues stay put.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -124,6 +390,15 @@ internal sealed class ConversationBranchTests
         source.Branching.Open();
         source.Branching.Turn = source.Branching.Turns[0];
         source.Branching.Prompt = Experiment;
+        var chosen = source.Branching.Destinations[0];
+        var originalModel = chosen.Model;
+        source.Branching.Destination = chosen;
+        source.Branching.SelectedModel = new("unavailable-model", "Unavailable", string.Empty);
+        await source.Branching.StartAsync();
+        await Assert.That(source.Branching.Message).Contains("unavailable");
+        await Assert.That(main.Selected).IsEqualTo(source);
+        await Assert.That(chosen.Model).IsEqualTo(originalModel);
+        source.Branching.SelectedModel = originalModel;
         await source.Branching.StartAsync();
         var branch = main.Selected!;
         await Assert.That(branch).IsNotEqualTo(source);
@@ -365,6 +640,12 @@ internal sealed class ConversationBranchTests
         await Assert.That(AutomationProperties.GetName(turn)).IsEqualTo("Source conversation turn");
         await Assert.That(window.FocusManager!.GetFocusedElement()).IsEqualTo(turn);
         window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+        var destination = view.FindControl<ComboBox>("HandoffAgent")!;
+        await Assert.That(window.FocusManager.GetFocusedElement()).IsEqualTo(destination);
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+        var preview = view.FindControl<Expander>("HandoffPreview")!;
+        await Assert.That(preview.IsKeyboardFocusWithin).IsTrue();
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
         var prompt = view.FindControl<TextBox>("BranchPrompt")!;
         await Assert.That(window.FocusManager.GetFocusedElement()).IsEqualTo(prompt);
         await Assert.That(AutomationProperties.GetName(prompt)).IsEqualTo("Independent branch prompt");
@@ -387,6 +668,11 @@ internal sealed class ConversationBranchTests
         await Assert.That(window.FocusManager.GetFocusedElement()).IsEqualTo(start);
         await Assert.That(AutomationProperties.GetName(start)).IsEqualTo("Start independent branch task");
         await Pictures.SaveAsync(window, $"issue-7-branch-{theme}");
+        preview.IsExpanded = true;
+        thread.Branching.Summary = "Keep the original workspace intact.";
+        window.UpdateLayout();
+        preview.BringIntoView();
+        await Pictures.SaveAsync(window, $"handoff-{theme}");
         window.Close();
     });
 

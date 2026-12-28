@@ -20,6 +20,9 @@
           </Panel>
         </Border>
       </SplitView.Pane>
+      <Panel>
+      <Grid Name="WorkspaceRows" RowDefinitions="*,Auto,0" IsVisible="{Binding !Inbox.IsOpen}">
+      <Grid RowDefinitions="*,Auto">
       <Grid Name="Workspace" ColumnDefinitions="*,350">
 
         <!-- The task that is shown -->
@@ -79,6 +82,26 @@
           </TabControl>
         </Border>
       </Grid>
+      <Border Grid.Row="1" Classes="panel" Padding="10,4" BorderThickness="0,1,0,0">
+        <DockPanel LastChildFill="True">
+          <Button Name="ToggleBoard" DockPanel.Dock="Left" Classes="small" Content="Workspace" Click="OnToggleBoard"
+                  ToolTip.Tip="Show or hide workspace panes" Margin="0,0,8,0" />
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
+            <Button Classes="small" Content="Files" Command="{Binding Board.BrowseAsync}" ToolTip.Tip="Project tree and search and replace" />
+            <Button Classes="small" Content="+ Terminal" Click="OnBoardTerminal" />
+            <Button Classes="small" Content="Changes" Click="OnBoardDiff" />
+          </StackPanel>
+          <TextBox Name="QuickOpen" PlaceholderText="Search files, tabs, URLs and workspaces  ·  Ctrl+P"
+                   AutomationProperties.Name="Quick open" TextChanged="OnBoardQuery" GotFocus="OnQuickFocus" />
+        </DockPanel>
+      </Border>
+      </Grid>
+      <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" ResizeDirection="Rows"
+                    ResizeBehavior="PreviousAndNext" IsVisible="{Binding Board.Open}" Name="BoardHeight" />
+      <v:WorkspaceDock Grid.Row="2" Name="Dock" DataContext="{Binding Board}" IsVisible="{Binding Open}" />
+      </Grid>
+      <v:InboxView DataContext="{Binding Inbox}" IsVisible="{Binding IsOpen}" />
+      </Panel>
     </SplitView>
     <v:SettingsView Name="Settings" IsVisible="{Binding Settings.IsOpen}" />
     <v:ConfirmView DataContext="{Binding Confirm}" IsVisible="{Binding IsOpen}" />
