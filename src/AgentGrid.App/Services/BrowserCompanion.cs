@@ -183,11 +183,10 @@ internal sealed class BrowserCompanion : IAsyncDisposable
     private async Task ServeAsync(HttpListenerContext context)
     {
         using var response = context.Response;
-        if (_surface == BrowserSurface.Guest)
-        {
-            // Keep each one-use ticket exchange independent of the previous connection.
-            response.KeepAlive = false;
-        }
+
+        // HttpListener can reset a reused connection while completing the previous response.
+        // Tell clients to open a new connection for each request.
+        response.KeepAlive = false;
 
         response.Headers["Cache-Control"] = "no-store";
         response.Headers["Referrer-Policy"] = "no-referrer";
