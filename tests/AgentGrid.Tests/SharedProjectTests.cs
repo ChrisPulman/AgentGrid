@@ -135,6 +135,10 @@ internal sealed class SharedProjectTests
         const string Plan = FakeDriver.PlanMark + """{"tasks":[{"id":"a","node":"me","prompt":"WRITE same.txt alpha"},{"id":"b","node":"n1","prompt":"WRITE same.txt beta"}]}""";
         using var repository = await TestRepository.CreateAsync();
         await using var grid = await TestGrid.StartAsync(North, South);
+
+        // Keep the first writer on North and leave no local slot for the second while South connects.
+        grid.Masters[0].Link.SetLimits(_oneAgent);
+        await Wait.UntilAsync(() => grid.Masters[0].Limits == _oneAgent);
         foreach (var node in grid.Nodes)
         {
             // A busy host starts its sub-task later. Both have to start from the same state, or there is nothing to disagree about.
@@ -143,6 +147,12 @@ internal sealed class SharedProjectTests
 
         var task = Start(grid, repository, Plan);
         await grid.Masters[0].ReachAsync(task, RunPhase.Completed);
+        foreach (var node in grid.Nodes)
+        {
+            var writes = Array.FindAll(node.Driver.Requests.ToArray(), static request => request.Prompt.StartsWith(FakeDriver.WriteMark, StringComparison.Ordinal));
+            await Assert.That(writes).HasSingleItem();
+        }
+
         await Assert.That(grid.Masters[0].Observer.GetText(task)).Contains("CONFLICTS, marked in the files: same.txt.");
         await Assert.That(repository.Read("same.txt")).Contains("<<<<<<<").And.Contains(FirstWord).And.Contains("beta");
     }
