@@ -44,7 +44,7 @@
       <Button Classes="icon" Command="{Binding Settings.ShowSchedule}" ToolTip.Tip="Scheduled tasks" AutomationProperties.Name="Scheduled tasks">
         <PathIcon Data="{StaticResource ClockIcon}" />
       </Button>
-      <Button Classes="icon" Command="{Binding Settings.Open}" ToolTip.Tip="Settings, Ctrl+," AutomationProperties.Name="Settings">
+      <Button Classes="icon" Command="{Binding Settings.Open}" ToolTip.Tip="{Binding SettingsHint}" AutomationProperties.Name="Settings">
         <PathIcon Data="{StaticResource SettingsIcon}" />
       </Button>
       <v:ThemePicker Orientation="Vertical" HorizontalAlignment="Center" />

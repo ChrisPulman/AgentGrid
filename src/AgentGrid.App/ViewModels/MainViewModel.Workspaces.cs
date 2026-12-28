@@ -69,6 +69,7 @@ internal sealed partial class MainViewModel
             return;
         }
 
+        ApplyEnvironmentTheme();
         Raise(nameof(Board));
         _services?.Refresh();
     }

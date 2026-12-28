@@ -1,0 +1,54 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AgentGrid.App.Views.PreferencesWindow" x:ClassModifier="internal"
+        Title="Keyboard and accessibility" Width="700" Height="690" MinWidth="500" MinHeight="430" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="14">
+    <TextBlock FontSize="22" FontWeight="SemiBold" Text="Keyboard and accessibility" />
+    <TabControl Grid.Row="1" Name="Pages" Padding="0,14,0,0">
+      <TabItem Header="Shortcuts">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Classes="quiet" TextWrapping="Wrap" Margin="0,0,0,12"
+                     Text="Type a shortcut such as Ctrl+Shift+K or F8. Leave a field empty to unbind it. Use Tab to move between commands." />
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Name="Gestures" Spacing="7" Margin="0,0,14,0" />
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Reading and motion">
+        <ScrollViewer>
+          <StackPanel Spacing="12">
+            <TextBlock Classes="title" Text="Activity announcements" />
+            <ComboBox Name="Speech" AutomationProperties.Name="Tool call announcements" HorizontalAlignment="Stretch">
+              <ComboBoxItem Content="Off" />
+              <ComboBoxItem Content="Polite · wait for a pause" />
+              <ComboBoxItem Content="Assertive · interrupt current speech" />
+            </ComboBox>
+            <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Announce new tool calls in the selected conversation without reading their arguments or output." />
+            <TextBlock Classes="title" Text="Presentation" Margin="0,12,0,0" />
+            <CheckBox Name="Formulas" Content="Typeset math in replies" />
+            <CheckBox Name="Reduce" Content="Reduce motion and use static progress indicators" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Themes">
+        <ScrollViewer>
+          <StackPanel Spacing="12">
+            <TextBlock Text="Environment themes" Classes="title" />
+            <TextBlock Classes="quiet" TextWrapping="Wrap" Text="The orchestrator theme takes priority over the workspace theme. Otherwise the desktop theme in General applies." />
+            <TextBlock Name="ProjectLabel" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,0" />
+            <ComboBox Name="ProjectTheme" HorizontalAlignment="Stretch" AutomationProperties.Name="Workspace theme" />
+            <TextBlock Name="HostLabel" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,0" />
+            <ComboBox Name="HostTheme" HorizontalAlignment="Stretch" AutomationProperties.Name="Orchestrator theme" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+    <TextBlock Grid.Row="2" Name="Message" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
+    <DockPanel Grid.Row="3">
+      <Button DockPanel.Dock="Left" Name="Reset" Content="Reset all to defaults" Click="OnReset" />
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+        <Button Name="Save" Content="Save changes" Classes="primary" Click="OnSave" />
+      </StackPanel>
+    </DockPanel>
+  </Grid>
+</Window>

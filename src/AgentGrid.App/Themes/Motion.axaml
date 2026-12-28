@@ -1,0 +1,18 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AgentGrid.App.Services.MotionStyles" x:ClassModifier="internal">
+  <Style Selector=":is(Control)">
+    <Setter Property="Transitions" Value="{x:Null}" />
+  </Style>
+  <!-- Keep IsIndeterminate and its binding intact for automation and restoration. -->
+  <Style Selector="ProgressBar[IsIndeterminate=True]">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{DynamicResource RaisedBrush}" CornerRadius="2">
+          <Border x:Name="PART_Indicator" Background="{DynamicResource AccentBrush}" CornerRadius="2"
+                  HorizontalAlignment="Stretch" Margin="8,0" MinHeight="3" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+</Styles>

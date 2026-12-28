@@ -33,7 +33,7 @@
             <TextBlock Classes="quiet" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
                        Text="The first orchestrator plans the task, hands parts of it to the other nodes and gives you the result. If it is lost or out of usage, the next one takes over." />
           </StackPanel>
-          <v:ThreadView DataContext="{Binding Selected}" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsStart}" />
+          <v:ThreadView Name="Conversation" DataContext="{Binding Selected}" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsStart}" />
 
           <Border Background="{DynamicResource WindowBrush}" IsVisible="{Binding Projects.Selected.IsComparing}">
             <v:DiffView DataContext="{Binding Projects.Selected}" />
@@ -107,7 +107,7 @@
             <Button Classes="small" Content="+ Terminal" Click="OnBoardTerminal" />
             <Button Classes="small" Content="Changes" Click="OnBoardDiff" />
           </StackPanel>
-          <TextBox Name="QuickOpen" PlaceholderText="Search files, tabs, URLs and workspaces  ·  Ctrl+P"
+          <TextBox Name="QuickOpen" PlaceholderText="{Binding SearchHint}"
                    AutomationProperties.Name="Quick open" TextChanged="OnBoardQuery" GotFocus="OnQuickFocus" />
         </DockPanel>
       </Border>
@@ -116,10 +116,10 @@
                     ResizeBehavior="PreviousAndNext" IsVisible="{Binding Board.Open}" Name="BoardHeight" />
       <v:WorkspaceDock Grid.Row="2" Name="Dock" DataContext="{Binding Board}" IsVisible="{Binding Open}" />
       </Grid>
-      <v:InboxView DataContext="{Binding Inbox}" IsVisible="{Binding IsOpen}" />
+      <v:InboxView Name="ActivityInbox" DataContext="{Binding Inbox}" IsVisible="{Binding IsOpen}" />
       </Panel>
     </SplitView>
     <v:SettingsView Name="Settings" IsVisible="{Binding Settings.IsOpen}" />
-    <v:ConfirmView DataContext="{Binding Confirm}" IsVisible="{Binding IsOpen}" />
+    <v:ConfirmView Name="Confirmation" DataContext="{Binding Confirm}" IsVisible="{Binding IsOpen}" />
   </Panel>
 </Window>
