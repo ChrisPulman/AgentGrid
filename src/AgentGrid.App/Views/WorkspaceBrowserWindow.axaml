@@ -1,0 +1,70 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:v="using:AgentGrid.App.Views" xmlns:vm="using:AgentGrid.App.ViewModels" xmlns:browser="clr-namespace:AgentGrid.Engine.Browser;assembly=AgentGrid.Engine"
+ x:Class="AgentGrid.App.Views.WorkspaceBrowserWindow" x:ClassModifier="internal" x:DataType="vm:WorkspaceBrowserViewModel"
+ Title="Workspace browser" Width="1280" Height="860" MinWidth="820" MinHeight="580" WindowStartupLocation="CenterOwner">
+ <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="0">
+  <Border Classes="panel" Padding="16,12" BorderThickness="0,0,0,1">
+   <DockPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+     <TextBlock Text="{Binding ProfileName}" VerticalAlignment="Center" Classes="quiet"/>
+     <Button Name="BrowserProfiles" Content="Profiles…" Click="OnProfiles"/>
+     <ToggleButton Name="BrowserTools" Content="Developer tools"/>
+     <ToggleButton Name="BrowserSettingsToggle" Content="Settings"/>
+    </StackPanel>
+    <StackPanel Spacing="2"><TextBlock Classes="title" Text="Workspace browser"/><TextBlock Classes="quiet" Text="A separate browser session for your workspace"/></StackPanel>
+   </DockPanel>
+  </Border>
+  <StackPanel Grid.Row="1" Margin="12,8" Spacing="8">
+   <DockPanel>
+    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6" Margin="0,0,8,0">
+     <Button Name="BrowserBack" Content="←" Click="OnBack" ToolTip.Tip="Back" AutomationProperties.Name="Back"/>
+     <Button Name="BrowserForward" Content="→" Click="OnForward" ToolTip.Tip="Forward" AutomationProperties.Name="Forward"/>
+     <Button Name="BrowserReload" Content="Reload" Click="OnReload"/>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
+     <Button Name="BrowserGo" Content="Go" Classes="primary" Click="OnGo" IsEnabled="{Binding !Busy}"/>
+     <Button Name="BrowserNewTab" Content="+ Tab" Click="OnNewTab"/>
+     <Button Name="BrowserCloseTab" Content="Close tab" Click="OnCloseTab" IsEnabled="{Binding Running}"/>
+    </StackPanel>
+    <TextBox Name="BrowserAddress" Text="{Binding Address}" PlaceholderText="Enter a local or HTTPS address" KeyDown="OnAddressKey" AutomationProperties.Name="Browser address"/>
+   </DockPanel>
+   <ListBox Name="BrowserTabs" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Selected}" MaxHeight="70" AutomationProperties.Name="Browser tabs">
+    <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+    <ListBox.ItemTemplate><DataTemplate x:DataType="browser:BrowserTab"><StackPanel MaxWidth="220" Margin="5,2"><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/><TextBlock Classes="quiet" FontSize="10" Text="{Binding Url}" TextTrimming="CharacterEllipsis"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+   </ListBox>
+   <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" MaxHeight="48">
+    <ItemsControl Name="BrowserBookmarks" ItemsSource="{Binding Bookmarks}">
+     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+     <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><Button Classes="small" Content="{Binding}" MaxWidth="260" Click="OnBookmark" ToolTip.Tip="{Binding}"/></DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
+   </ScrollViewer>
+  </StackPanel>
+  <Border Grid.Row="2" Name="BrowserApproval" Classes="box" Margin="12,0,12,8" Padding="12" IsVisible="{Binding NeedsApproval}">
+   <DockPanel><Button DockPanel.Dock="Right" Name="BrowserApprove" Content="Allow this exact origin" Click="OnApprove" Margin="12,0,0,0"/><StackPanel Spacing="3"><TextBlock FontWeight="SemiBold" Text="Navigation needs your approval"/><TextBlock Text="{Binding PendingOrigin}" TextWrapping="Wrap"/><TextBlock Classes="quiet" Text="Review the scheme, host and port before continuing. Other origins require separate approval." TextWrapping="Wrap"/></StackPanel></DockPanel>
+  </Border>
+  <Grid Grid.Row="3" RowDefinitions="Auto,*,Auto">
+   <Border Name="BrowserSettings" IsVisible="{Binding #BrowserSettingsToggle.IsChecked}" Classes="panel" Padding="16" BorderThickness="0,1,0,1">
+    <StackPanel Spacing="8">
+     <TextBlock FontWeight="SemiBold" Text="Browser preferences"/>
+     <TextBox Name="BrowserExecutable" Text="{Binding Executable}" PlaceholderText="Optional Chrome or Edge executable path" AutomationProperties.Name="Browser executable path"/>
+     <CheckBox Name="BrowserHandleLinks" Content="Open workspace web links in this browser" IsChecked="{Binding HandleLinks}"/>
+     <WrapPanel ItemSpacing="8"><TextBlock Text="Viewport" VerticalAlignment="Center"/><Button Content="Desktop · 1280 × 800" Click="OnDesktop"/><Button Content="Tablet · 768 × 1024" Click="OnTablet"/><Button Content="Mobile · 390 × 844" Click="OnMobile"/></WrapPanel>
+     <WrapPanel ItemSpacing="8"><Button Name="BrowserCookies" Content="Clear profile cookies…" Click="OnCookies"/><Button Name="BrowserStop" Content="Stop browser" Click="OnStop" IsEnabled="{Binding Running}"/></WrapPanel>
+     <TextBlock Classes="quiet" Text="Profiles keep their own sign-ins, bookmarks and site permissions. Browser sharing is managed separately in the Grid Browser panel." TextWrapping="Wrap"/>
+    </StackPanel>
+   </Border>
+   <Panel Grid.Row="1" ClipToBounds="True">
+    <v:BrowserCanvas Name="BrowserViewport" IsVisible="{Binding Running}"/>
+    <StackPanel Name="BrowserWelcome" IsVisible="{Binding !Running}" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="540" Margin="32" Spacing="14">
+     <TextBlock FontSize="26" FontWeight="SemiBold" Text="Your workspace, on the web" TextAlignment="Center"/>
+     <TextBlock Text="Enter a web address to start Chrome or Edge in an isolated workspace profile." TextWrapping="Wrap" TextAlignment="Center"/>
+     <Border Classes="box" Padding="16"><StackPanel Spacing="8"><TextBlock FontWeight="SemiBold" Text="You control access"/><TextBlock Classes="quiet" Text="Loopback pages open directly. External HTTPS origins need your approval. Your regular browser profile is never used. Saved sign-ins stay in the selected workspace profile until you clear them or delete the profile." TextWrapping="Wrap"/></StackPanel></Border>
+    </StackPanel>
+   </Panel>
+   <Border Grid.Row="2" Name="BrowserDevTools" IsVisible="{Binding #BrowserTools.IsChecked}" Classes="panel" BorderThickness="0,1,0,0" Height="220">
+    <TabControl Margin="12,0"><TabItem Header="Console"><TextBox Name="BrowserConsole" Text="{Binding ConsoleLog, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" FontFamily="monospace" TextWrapping="Wrap" AutomationProperties.Name="Browser console log"/></TabItem><TabItem Header="Network"><TextBox Name="BrowserNetwork" Text="{Binding NetworkLog, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" FontFamily="monospace" TextWrapping="Wrap" AutomationProperties.Name="Browser network log"/></TabItem></TabControl>
+   </Border>
+  </Grid>
+  <Border Grid.Row="4" Classes="panel" BorderThickness="0,1,0,0" Padding="14,7"><DockPanel><TextBlock DockPanel.Dock="Right" Classes="quiet"><Run Text="{Binding Width}"/><Run Text=" × "/><Run Text="{Binding Height}"/></TextBlock><TextBlock Name="BrowserStatus" Text="{Binding Status}" TextTrimming="CharacterEllipsis"/></DockPanel></Border>
+ </Grid>
+</Window>

@@ -3,6 +3,7 @@
              x:ClassModifier="internal" x:DataType="vm:BrowserSharingViewModel">
   <ScrollViewer>
     <StackPanel Spacing="10" Margin="4">
+      <Button Name="WorkspaceBrowser" Content="Open workspace browser" Classes="primary" Click="OnBrowser"/>
       <Button Name="OpenGuestReview" Content="Guest review…" Click="OnGuests" HorizontalAlignment="Left" AutomationProperties.Name="Open guest history sharing and reply review"/>
       <TextBlock Classes="title" Text="Browser task companion" />
       <TextBlock TextWrapping="Wrap" Text="Select an active task first. Share only with a trusted browser. Access lasts 30 minutes and ends when AgentGrid quits. A phone needs your own private HTTPS tunnel to loopback port 8788." />
