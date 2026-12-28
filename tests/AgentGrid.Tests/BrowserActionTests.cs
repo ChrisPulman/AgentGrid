@@ -58,10 +58,10 @@ internal sealed class BrowserActionTests
         await Assert.That(inspection).Contains("BUTTON x=");
         await Assert.That(inspection.Contains("fixture-private-value", StringComparison.Ordinal)).IsFalse();
         _ = await ExecuteAsync(browser, tab, """["click","100","155"]""", token);
-        await WaitUntilAsync(() => tab.Title == "clicked", token);
+        await WaitForTitleAsync(browser, tab, "clicked", token);
         _ = await ExecuteAsync(browser, tab, """["click","100","35"]""", token);
         _ = await ExecuteAsync(browser, tab, """["type","hello fixture"]""", token);
-        await WaitUntilAsync(() => tab.Title == "typed:hello fixture", token);
+        await WaitForTitleAsync(browser, tab, "typed:hello fixture", token);
         await Assert.That(other.Title).IsEqualTo("action-home");
         var image = Convert.FromBase64String(await ExecuteAsync(browser, tab, """["screenshot"]""", token));
         await Assert.That(image[0]).IsEqualTo((byte)0xff);
@@ -125,6 +125,22 @@ internal sealed class BrowserActionTests
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Task<string> ExecuteAsync(BrowserSession browser, BrowserTab tab, string request, CancellationToken token) =>
         browser.ExecuteAsync(tab, BrowserAction.Parse(request, tab, ViewportWidth, ViewportHeight), token);
+
+    /// <summary>Refreshes the navigation history like the workspace frame pump until the title is visible.</summary>
+    /// <param name="browser">The active browser.</param>
+    /// <param name="tab">The selected tab.</param>
+    /// <param name="expected">The exact title written by the fixture.</param>
+    /// <param name="token">The bounded test lifetime.</param>
+    /// <returns>The title observation.</returns>
+    private static async Task WaitForTitleAsync(BrowserSession browser, BrowserTab tab, string expected, CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(EventDelayMilliseconds));
+        while (tab.Title != expected)
+        {
+            _ = await timer.WaitForNextTickAsync(token);
+            await browser.LocationAsync(tab, token);
+        }
+    }
 
     /// <summary>Waits for asynchronously delivered browser events within the test deadline.</summary>
     /// <param name="condition">The event observation.</param>

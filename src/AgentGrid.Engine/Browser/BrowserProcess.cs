@@ -2,8 +2,8 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Diagnostics;
 using System.Globalization;
+using AgentGrid.Engine.Projects;
 
 namespace AgentGrid.Engine.Browser;
 
@@ -11,7 +11,7 @@ namespace AgentGrid.Engine.Browser;
 internal sealed partial class BrowserProcess : IAsyncDisposable
 {
     /// <summary>The launched child, never an attached personal browser.</summary>
-    private Process? _process;
+    private ProcessGroup? _process;
 
     /// <summary>The lease held until the owned child exits.</summary>
     private FileStream? _lease;
@@ -32,17 +32,19 @@ internal sealed partial class BrowserProcess : IAsyncDisposable
         {
             if (_process is not null)
             {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(ShutdownSeconds));
+                var timeout = TimeSpan.FromSeconds(ShutdownSeconds);
                 try
                 {
-                    await _process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+                    // Wait for helpers too. The browser can exit while its profile databases are still open.
+                    await _process.WaitForStoppedAsync(timeout).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException)
+                catch (TimeoutException)
                 {
-                    if (!_process.HasExited)
+                    _process.Stop();
+                    await _process.WaitForStoppedAsync(timeout).ConfigureAwait(false);
+                    if (OperatingSystem.IsWindows() && _lease is not null)
                     {
-                        _process.Kill(entireProcessTree: true);
-                        await _process.WaitForExitAsync().ConfigureAwait(false);
+                        await WaitForProfileAsync(_lease.Name, TimeSpan.FromSeconds(ProfileReleaseSeconds)).ConfigureAwait(false);
                     }
                 }
             }
@@ -53,6 +55,46 @@ internal sealed partial class BrowserProcess : IAsyncDisposable
             _lease?.Dispose();
             _process = null;
             _lease = null;
+        }
+    }
+
+    /// <summary>Waits for Windows to finish closing profile handles after forced process termination.</summary>
+    /// <param name="lease">The profile lock held by this browser.</param>
+    /// <param name="timeout">Total time allowed for sharing violations to clear.</param>
+    /// <returns>Completion when the files can be opened exclusively.</returns>
+    /// <exception cref="IOException">A file remains in use or the profile is invalid.</exception>
+    internal static async Task WaitForProfileAsync(string lease, TimeSpan timeout)
+    {
+        const int sharingViolation = unchecked((int)0x80070020);
+        const int pollMilliseconds = 200;
+        var folder = Path.GetDirectoryName(lease)!;
+        ValidateFolder(folder);
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+        using var deadline = new CancellationTokenSource(timeout);
+        foreach (var file in Directory.EnumerateFiles(folder, "*", options))
+        {
+            if (string.Equals(file, lease, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            while (true)
+            {
+                try
+                {
+                    using var handle = File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.None);
+                    break;
+                }
+                catch (FileNotFoundException)
+                {
+                    // A terminating helper removed its temporary file.
+                    break;
+                }
+                catch (IOException error) when (error.HResult == sharingViolation && !deadline.IsCancellationRequested)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(pollMilliseconds)).ConfigureAwait(false);
+                }
+            }
         }
     }
 
@@ -112,7 +154,7 @@ internal sealed partial class BrowserProcess : IAsyncDisposable
                 AddOfflineFlags(start);
             }
 
-            _process = Process.Start(start) ?? throw new InvalidOperationException("Chromium could not be started.");
+            _process = ProcessGroup.Start(start);
             return await WaitEndpointAsync(portFile, token).ConfigureAwait(false);
         }
         catch

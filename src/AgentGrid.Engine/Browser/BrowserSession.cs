@@ -51,25 +51,27 @@ internal sealed partial class BrowserSession : IAsyncDisposable
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        // Unwind the transport first, then the owned process group and finally the cancellation source.
+        using var lifetime = _stop;
+        await using var process = _process.ConfigureAwait(false);
+        await using var transport = _wire.ConfigureAwait(false);
         _wire.Received -= OnEvent;
         await _stop.CancelAsync().ConfigureAwait(false);
         _tabs.Clear();
-        if (_connected)
+        if (!_connected)
         {
-            using var deadline = new CancellationTokenSource(ShutdownTimeout);
-            try
-            {
-                _ = await _wire.CallAsync("Browser.close", null, null, deadline.Token).ConfigureAwait(false);
-            }
-            catch (Exception error) when (error is IOException or OperationCanceledException or ObjectDisposedException)
-            {
-                // Chromium can close the debugging transport before the response arrives.
-            }
+            return;
         }
 
-        await _wire.DisposeAsync().ConfigureAwait(false);
-        await _process.DisposeAsync().ConfigureAwait(false);
-        _stop.Dispose();
+        using var deadline = new CancellationTokenSource(ShutdownTimeout);
+        try
+        {
+            _ = await _wire.CallAsync("Browser.close", null, null, deadline.Token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is IOException or OperationCanceledException or ObjectDisposedException)
+        {
+            // Chromium can close the debugging transport before the response arrives.
+        }
     }
 
     /// <summary>Opens a private browser with downloads denied and new pages paused.</summary>

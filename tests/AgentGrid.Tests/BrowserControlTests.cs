@@ -56,6 +56,10 @@ internal sealed class BrowserControlTests
             await RespondAsync(window, model, "BrowserAllowAction", true, deadline.Token);
             await RespondAsync(window, model, "BrowserRevokePending", false, deadline.Token);
             await Assert.That(model.Credential).IsEmpty();
+            var stopping = model.StopAsync();
+            await Assert.That(ReferenceEquals(stopping, model.StopAsync())).IsTrue();
+            await Assert.That(await stopping).IsTrue();
+            await Assert.That(model.Running).IsFalse();
             await Assert.That(model.Controlled).IsFalse();
         }
         finally

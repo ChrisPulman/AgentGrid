@@ -15,6 +15,12 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class WorkspaceBrowserTests
 {
+    /// <summary>Opt-in path for integration tests.</summary>
+    private const string BrowserVariable = "AGENTGRID_PREVIEW_BROWSER";
+
+    /// <summary>Explains how to enable the real-browser tests.</summary>
+    private const string BrowserRequirement = "Set AGENTGRID_PREVIEW_BROWSER to an installed Chromium executable for workspace browser integration tests.";
+
     /// <summary>The viewport width used by integration pages.</summary>
     private const int ViewportWidth = 640;
 
@@ -35,10 +41,10 @@ internal sealed class WorkspaceBrowserTests
     [Test]
     internal async Task CapturesDiagnosticsAndIsolatesCookies()
     {
-        var executable = Environment.GetEnvironmentVariable("AGENTGRID_PREVIEW_BROWSER");
+        var executable = Environment.GetEnvironmentVariable(BrowserVariable);
         if (string.IsNullOrEmpty(executable))
         {
-            Skip.Test("Set AGENTGRID_PREVIEW_BROWSER to an installed Chromium executable for workspace browser integration tests.");
+            Skip.Test(BrowserRequirement);
             return;
         }
 
@@ -69,15 +75,71 @@ internal sealed class WorkspaceBrowserTests
         await second.CloseAsync(other, token);
     }
 
+    /// <summary>Only the owned profile is locked, and it can be reused and deleted immediately after shutdown.</summary>
+    /// <returns>The real browser lifecycle checks.</returns>
+    [Test]
+    internal async Task ReleasesProfileAfterShutdown()
+    {
+        var executable = Environment.GetEnvironmentVariable(BrowserVariable);
+        if (string.IsNullOrEmpty(executable))
+        {
+            Skip.Test(BrowserRequirement);
+            return;
+        }
+
+        using var folder = new TestFolder();
+        var profiles = new BrowserProfiles(folder.Path);
+        var profile = profiles.Create("Lifetime");
+        var path = profiles.DirectoryFor(profile);
+        const int launches = 2;
+        for (var index = 0; index < launches; index++)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TimeoutSeconds));
+            await using var session = new BrowserSession();
+            await session.StartAsync(executable, path, timeout.Token);
+            await Assert.That(() => profiles.Delete(profile)).Throws<IOException>();
+            await Assert.That(Directory.Exists(path)).IsTrue();
+        }
+
+        profiles.Delete(profile);
+        await Assert.That(Directory.Exists(path)).IsFalse();
+    }
+
+    /// <summary>A transient file lock delays release and a persistent one remains observable.</summary>
+    /// <returns>The profile lock checks.</returns>
+    [Test]
+    internal async Task WaitsForProfileHandles()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip.Test("Windows sharing violations only.");
+            return;
+        }
+
+        using var folder = new TestFolder();
+        var profiles = new BrowserProfiles(folder.Path);
+        var path = profiles.DirectoryFor(profiles.Create("Pending close"));
+        await using var lease = File.Create(Path.Combine(path, ".agentgrid-browser.lock"));
+        Task release;
+        await using (File.Create(Path.Combine(path, "locked")))
+        {
+            await Assert.That(() => BrowserProcess.WaitForProfileAsync(lease.Name, TimeSpan.FromMilliseconds(1))).Throws<IOException>();
+            release = BrowserProcess.WaitForProfileAsync(lease.Name, TimeSpan.FromSeconds(TimeoutSeconds));
+            await Assert.That(release.IsCompleted).IsFalse();
+        }
+
+        await release;
+    }
+
     /// <summary>Cross-origin redirects and explicit file navigation cannot escape a tab origin.</summary>
     /// <returns>The integration test.</returns>
     [Test]
     internal async Task BlocksRedirectsAndFileNavigation()
     {
-        var executable = Environment.GetEnvironmentVariable("AGENTGRID_PREVIEW_BROWSER");
+        var executable = Environment.GetEnvironmentVariable(BrowserVariable);
         if (string.IsNullOrEmpty(executable))
         {
-            Skip.Test("Set AGENTGRID_PREVIEW_BROWSER to an installed Chromium executable for workspace browser integration tests.");
+            Skip.Test(BrowserRequirement);
             return;
         }
 
