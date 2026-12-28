@@ -112,7 +112,12 @@ internal sealed class SharedProjectTests
                 var row = rows[index];
                 await Assert.That(row.Path).IsEqualTo(paths[index]);
                 await Assert.That(row.Kind).IsEqualTo("Worker").Because(row.Evidence);
-                await Assert.That(row.Actor).Contains(grid.Nodes[index].Settings.Id.ToString("N"));
+
+                // A preferred worker can still be connecting. Attribute each file to the driver that actually wrote it.
+                var command = $"{FakeDriver.WriteMark}{row.Path} ";
+                var writers = grid.Nodes.FindAll(node => Array.Exists(node.Driver.Requests.ToArray(), request => request.Prompt.StartsWith(command, StringComparison.Ordinal)));
+                await Assert.That(writers).HasSingleItem();
+                await Assert.That(row.Actor).Contains(writers[0].Settings.Id.ToString("N"));
                 await Assert.That(row.Task).IsEqualTo(task.ToString("D"));
             }
         }
