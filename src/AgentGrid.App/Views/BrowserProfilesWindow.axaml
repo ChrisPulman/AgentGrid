@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:profiles="using:AgentGrid.App.Services.Browsing"
         x:Class="AgentGrid.App.Views.BrowserProfilesWindow" x:ClassModifier="internal"
         Title="Browser profiles" Width="880" Height="720" MinWidth="720" MinHeight="600"
         WindowStartupLocation="CenterOwner">
@@ -12,7 +13,7 @@
       <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10">
         <TextBlock Text="YOUR PROFILES" FontWeight="SemiBold" />
         <ListBox Grid.Row="1" Name="ProfileList" SelectionChanged="ProfileChanged">
-          <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{ReflectionBinding Name}" /></DataTemplate></ListBox.ItemTemplate>
+          <ListBox.ItemTemplate><DataTemplate x:DataType="profiles:BrowserProfile"><TextBlock Text="{Binding Name}" /></DataTemplate></ListBox.ItemTemplate>
         </ListBox>
         <TextBox Grid.Row="2" Name="ProfileName" PlaceholderText="New profile name" />
         <Button Grid.Row="3" Content="Create profile" Click="CreateProfile" HorizontalAlignment="Stretch" />
