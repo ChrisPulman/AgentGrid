@@ -17,7 +17,7 @@ internal sealed partial class PhoneView
     {
         _body.Children.Add(Action("All tasks", PhoneAction.Back, () =>
         {
-            _selected = Guid.Empty;
+            SelectTask(Guid.Empty);
             Render();
         }));
         var detail = _session.Detail;
@@ -43,7 +43,7 @@ internal sealed partial class PhoneView
                 return;
             }
 
-            await _session.QueueAsync(_selected, _message.Text, token);
+            await _session.SaveFollowUpAsync(detail.Task.TaskId, _message.Text, token);
             _message.Text = string.Empty;
             await RefreshAsync(token);
             Render();

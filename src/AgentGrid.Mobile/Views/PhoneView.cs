@@ -41,6 +41,9 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>The retained follow-up draft input.</summary>
     private readonly TextBox _message = Input("What should happen next?", true);
 
+    /// <summary>Unsent follow-ups kept in memory for this pairing only.</summary>
+    private readonly Dictionary<Guid, string> _drafts = [];
+
     /// <summary>The current task's answer, updated without replacing question editors.</summary>
     private SelectableTextBlock? _answerText;
 
@@ -215,7 +218,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
 
         if (Array.Exists(_session.Tasks, task => task.TaskId == id))
         {
-            _selected = id;
+            SelectTask(id);
             _pendingTarget = Guid.Empty;
         }
         else if (_session.Online)
@@ -224,9 +227,28 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         }
     }
 
+    /// <summary>Changes tasks without carrying the previous task's editor contents across.</summary>
+    /// <param name="id">New task or the task list.</param>
+    private void SelectTask(Guid id)
+    {
+        if (_selected == id)
+        {
+            return;
+        }
+
+        if (_selected != Guid.Empty && !string.IsNullOrEmpty(_message.Text))
+        {
+            _drafts[_selected] = _message.Text;
+        }
+
+        _selected = id;
+        _message.Text = _drafts.Remove(id, out var draft) ? draft : string.Empty;
+    }
+
     /// <summary>Removes drafts and navigation state on loss of the pairing.</summary>
     private void ClearSelection()
     {
+        _drafts.Clear();
         _selected = Guid.Empty;
         _pendingTarget = Guid.Empty;
         _message.Text = string.Empty;

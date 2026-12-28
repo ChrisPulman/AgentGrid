@@ -123,10 +123,19 @@ internal sealed partial class MobileSession : IDisposable
 
     /// <summary>Commits state before exposing it.</summary>
     /// <param name="state">The next snapshot.</param>
+    /// <exception cref="InvalidOperationException">The encrypted state could not be saved.</exception>
     private void Commit(MobileState state)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _store.Save(state);
+        try
+        {
+            _store.Save(state);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException("Cannot save changes on this device. Check available storage and try again.", error);
+        }
+
         _state = state;
     }
 

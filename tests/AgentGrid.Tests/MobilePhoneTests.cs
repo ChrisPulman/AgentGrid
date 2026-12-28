@@ -19,6 +19,9 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class MobilePhoneTests
 {
+    /// <summary>Test pairing code.</summary>
+    private const string Ticket = "ticket";
+
     /// <summary>A compact phone viewport.</summary>
     private const int Width = 390;
 
@@ -50,7 +53,7 @@ internal sealed class MobilePhoneTests
             []);
         MobileRequest? submitted = null;
         using var session = Session(folder, task, detail, request => submitted = request);
-        await session.PairAsync("ticket", "Phone", CancellationToken.None);
+        await session.PairAsync(Ticket, "Phone", CancellationToken.None);
         using var view = new PhoneView(session);
         var window = new Window { Width = Width, Height = Height, Content = view };
         try
@@ -91,6 +94,57 @@ internal sealed class MobilePhoneTests
         }
     });
 
+    /// <summary>Notification navigation cannot send a draft to another task.</summary>
+    /// <returns>The two-task editor checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task DraftsBelongToTheirTask() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        var first = new MobileTask(Guid.NewGuid(), "First", "Ready", true, false);
+        var second = first with { TaskId = Guid.NewGuid(), Title = "Second" };
+        using var session = new MobileSession(
+            folder.Path,
+            new byte[KeySize],
+            static (_, _, _) => Task.FromResult(new MobileEndpoint("localhost", 1, "pin", Convert.ToHexString(RandomNumberGenerator.GetBytes(KeySize)), "phone")),
+            (_, request, _) => Task.FromResult(new MobileReply { Tasks = [first, second], Detail = new(request.TaskId == first.TaskId ? first : second, string.Empty, "same", [], []) }));
+        await session.PairAsync(Ticket, "Phone", default);
+        using var view = new PhoneView(session);
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            view.OpenTask(first.TaskId);
+            window.Show();
+            window.UpdateLayout();
+            TextBox? editor = null;
+            foreach (var control in view.GetVisualDescendants())
+            {
+                if (control is not TextBox input)
+                {
+                    continue;
+                }
+
+                editor = input;
+                break;
+            }
+
+            await Assert.That(editor).IsNotNull();
+            const string Draft = "Only for the first task";
+            editor!.Text = Draft;
+            view.OpenTask(second.TaskId);
+            window.UpdateLayout();
+            await Assert.That(editor.Text).IsEqualTo(string.Empty);
+            Click(view, "All tasks");
+            view.OpenTask(first.TaskId);
+            window.UpdateLayout();
+            await Assert.That(editor.Text).IsEqualTo(Draft);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Captures the pairing and task review screens at phone dimensions.</summary>
     /// <param name="paired">Whether to display a paired device.</param>
     /// <returns>The headless interaction.</returns>
@@ -111,7 +165,7 @@ internal sealed class MobilePhoneTests
         using var session = Session(folder, task, detail, static _ => { });
         if (paired)
         {
-            await session.PairAsync("ticket", "My phone", CancellationToken.None);
+            await session.PairAsync(Ticket, "My phone", CancellationToken.None);
             await session.RefreshAsync(Guid.Empty, CancellationToken.None);
         }
 
