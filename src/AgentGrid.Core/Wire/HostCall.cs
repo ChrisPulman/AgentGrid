@@ -63,4 +63,7 @@ internal enum HostCall
 
     /// <summary>Manages scoped bot identities on the selected node.</summary>
     Bots = 18,
+
+    /// <summary>Appends a uniquely identified turn to a conversation owned by this Master.</summary>
+    ContinueThread = 19,
 }

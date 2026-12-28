@@ -16,7 +16,7 @@ using ReactiveUI.Primitives.Signals;
 namespace AgentGrid.Engine.Orchestration;
 
 /// <summary>Leads the tasks of this host and stands by for the tasks of others.</summary>
-internal sealed class OrchestratorService : IAsyncDisposable
+internal sealed partial class OrchestratorService : IAsyncDisposable
 {
     /// <summary>The most finished tasks to remember.</summary>
     private const int MaxFinished = 40;

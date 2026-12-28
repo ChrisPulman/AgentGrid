@@ -65,6 +65,9 @@ internal sealed class CallService(
     /// <summary>Gets the node-owned automation registry.</summary>
     public Orchestration.BotService? Bots { get; init; }
 
+    /// <summary>Gets the authoritative conversation queue.</summary>
+    public Orchestration.OrchestratorService? Conversations { get; init; }
+
     /// <summary>Gets the task owner check for provider child operations.</summary>
     public Func<Guid, string, bool> CanControlTask { get; init; } = static (_, _) => true;
 
@@ -154,8 +157,14 @@ internal sealed class CallService(
     /// <param name="call">The call.</param>
     /// <returns>Whether it is.</returns>
     private static bool IsMasterCall(HostCall call) =>
-        call is HostCall.Bots or HostCall.Terminal or HostCall.Notebook or HostCall.Memory or HostCall.NativeChild
-            or HostCall.ListOffers or HostCall.InstallAgent or HostCall.UpdateAgent or HostCall.FindAgents or HostCall.Tailnet;
+        call is HostCall.ContinueThread or HostCall.Bots or HostCall.Terminal or HostCall.Notebook or HostCall.Memory or HostCall.NativeChild
+            || IsSetupCall(call);
+
+    /// <summary>Checks Master-only installation and network operations.</summary>
+    /// <param name="call">Requested operation.</param>
+    /// <returns>Whether this is a setup operation.</returns>
+    private static bool IsSetupCall(HostCall call) =>
+        call is HostCall.ListOffers or HostCall.InstallAgent or HostCall.UpdateAgent or HostCall.FindAgents or HostCall.Tailnet;
 
     /// <summary>Sends a reply.</summary>
     /// <param name="sender">The connection of the caller.</param>
@@ -413,6 +422,9 @@ internal sealed class CallService(
                     return Write(result, ControlJsonContext.Default.TerminalReply);
                 }
 
+            case HostCall.ContinueThread:
+                return ContinueThread(access.Hash, body);
+
             case HostCall.Memory:
                 {
                     return await AnswerMemoryAsync(access.Hash, body, cancellationToken).ConfigureAwait(false);
@@ -426,6 +438,28 @@ internal sealed class CallService(
             default:
                 return await AnswerSetupAsync(call, body, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Checks the retained workspace before appending an authenticated turn.</summary>
+    /// <param name="master">Caller identity.</param>
+    /// <param name="body">Encoded parent, order, queue mode and prompt.</param>
+    /// <returns>The successor identity or an empty identifier while queued.</returns>
+    /// <exception cref="InvalidDataException">The request is invalid.</exception>
+    private byte[] ContinueThread(string master, byte[] body)
+    {
+        const int maximumPrompt = 1_000_000;
+        var reader = new WireReader(body);
+        var parent = reader.ReadGuid();
+        var order = reader.ReadGuid();
+        var queue = reader.ReadBoolean();
+        var prompt = reader.ReadString();
+        if (reader.HasMore || parent == Guid.Empty || order == Guid.Empty || parent == order
+            || prompt.Length > maximumPrompt || string.IsNullOrWhiteSpace(prompt) || Conversations is not { } service)
+        {
+            throw new InvalidDataException("Invalid conversation request.");
+        }
+
+        return service.ContinueThread(master, new(parent, prompt) { Id = order }, queue, RequireWorkspace).ToByteArray();
     }
 
     /// <summary>Checks both sides of cross-worktree commands and resolves the default once.</summary>

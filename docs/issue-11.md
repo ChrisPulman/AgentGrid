@@ -1,6 +1,6 @@
 # Task automation
 
-Use `agentgrid-node task` to submit a single agent turn, inspect it, follow events or cancel it. Every response is JSON. Event streaming uses one JSON object per line. The commands use the same pinned TLS connection, owner authentication and host scheduler as the desktop master. They never answer questions or change host limits.
+Use `agentgrid-node task` to submit a single agent turn, inspect it, follow events or cancel it. Every response is JSON. Event streaming uses one JSON object per line. The commands use the same pinned TLS connection, owner authentication and host scheduler as the desktop master. Ordinary automation leaves questions for the desktop Master. Only the [separate approval command](cli-approvals.md) can submit an explicit response. Task commands cannot raise host limits.
 
 ## Setup
 
@@ -47,11 +47,30 @@ agentgrid-node task cancel --id "$id"
 
 The working directory is on the host. Windows hosts require Windows paths even when the caller runs on Linux. Quote paths containing spaces. Prompts travel through standard input so untrusted content does not become shell arguments. Commands have a five minute deadline. A task continues after the CLI disconnects or times out. Cancelling the CLI process does not cancel its task.
 
+## Continuing a conversation
+
+Use [projects and environments](cli-profiles.md) to save targets. Prefix a remote command with `--environment NAME` to override the selected connection for that invocation. Specify the same environment for inspection and follow-up as for submission. Approval commands use their own credentials.
+
+```powershell
+$id = [guid]::NewGuid().ToString()
+'Review the API surface.' | agentgrid-node task --environment office submit --id $id --project app --model YOUR_MODEL --thread true
+agentgrid-node task --environment office thread show --id $id
+$order = [guid]::NewGuid().ToString()
+'Summarize compatibility risks.' | agentgrid-node task --environment office queue --id $id --order $order
+agentgrid-node task --environment office thread list
+```
+
+Use `--thread true` for an orchestrated conversation. Shared memory also selects this mode. The default remains a standalone turn. The model is optional and applies to both modes. Check [thread snapshots](cli-threads.md) for the current task identifier. Use `follow-up` with the same options as `queue` when the previous turn must have completed successfully. A queue accepts up to 100 pending prompts and advances only after success. Use the newest child as the next parent once the queue moves on.
+
+The host checks the original Master credential, local workspace and single-node ReadOnly or Supervised task. Bot runs are excluded. Each child inherits its parent’s model, permission, budget and memory consent. The orchestrator continues the provider session when available and otherwise supplies conversation history. Keep the parent UUID, order UUID and exact prompt until the host confirms delivery. A retry on the same retained chain returns the same child or queued order. A different prompt with the same order is refused. The response includes the order in `text`, with the parent as `taskId` while queued and the child once started. Desktop queue edits may replace pending orders.
+
+For isolated changes use [worktree creation](cli-worktrees.md). For structured output use [validated JSON results](cli-results.md).
+
 ## Script API
 
 `catalog` takes no options and returns a JSON array with installationId, name and usable. Select a usable installationId for submission.
 
-`submit` requires `--id`, `--installation` and `--directory`. It reads a nonempty prompt of at most one million characters from standard input. `--permission` accepts `ReadOnly` or `Supervised`. `status`, `events` and `cancel` accept only `--id`. The identifier must be a nonempty UUID chosen and persisted by the caller before submission.
+`submit` requires `--id` and a target supplied by a project or by `--installation` and `--directory`. It reads a nonempty prompt of at most one million characters from standard input. `--permission` accepts `ReadOnly` or `Supervised`. `status`, `events` and `cancel` accept only `--id`. The identifier must be a nonempty UUID chosen and persisted by the caller before submission.
 
 ```json
 {"taskId":"4f972e69-31c9-4b08-9e56-b72832bc0922","type":"status","text":"","phase":"Completed","answer":"The final answer","questions":[],"sequence":12,"lane":0}
@@ -70,6 +89,7 @@ Phases use exact enum spelling `Queued`, `Starting`, `Running`, `AwaitingApprova
 | 4 | Transport failure or deadline, outcome uncertain | Retry with the same identifier |
 | 5 | Host does not remember this task | Check host and identifier |
 | 6 | Pending human question | Open the trusted master and answer or cancel |
+| 7 | Result incomplete or invalid | Inspect the answer and local schema |
 
 ## Idempotency and recovery
 

@@ -97,7 +97,7 @@ The [AgentGrid wiki](https://github.com/ChrisPulman/AgentGrid/wiki) has step-by-
 | Check on a running task from my phone | [Browser control](https://github.com/ChrisPulman/AgentGrid/wiki/Browser-control) |
 | Review service messages and send approved replies | [Service connectors](docs/service-connectors.md) |
 | Run a fixed task on demand or on a schedule | [Bots and caller access](docs/bots.md) |
-| Automate tasks and pull request reviews | [CLI and API](https://github.com/ChrisPulman/AgentGrid/wiki/Task-automation) · [GitHub Actions](https://github.com/ChrisPulman/AgentGrid/wiki/GitHub-Actions) · [Lifecycle hooks](https://github.com/ChrisPulman/AgentGrid/wiki/Lifecycle-hooks) |
+| Automate tasks and pull request reviews | [Task CLI and conversations](docs/issue-11.md) · [API](https://github.com/ChrisPulman/AgentGrid/wiki/Task-automation) · [GitHub Actions](https://github.com/ChrisPulman/AgentGrid/wiki/GitHub-Actions) · [Lifecycle hooks](https://github.com/ChrisPulman/AgentGrid/wiki/Lifecycle-hooks) |
 | Share work over a local network, Tailscale or the cloud | [Connect computers](https://github.com/ChrisPulman/AgentGrid/wiki/Connecting-computers) · [Cloud agents](https://github.com/ChrisPulman/AgentGrid/wiki/Cloud-agents) |
 | Run a recurring review while I’m away | [Goals and schedules](https://github.com/ChrisPulman/AgentGrid/wiki/Automation) · [Background services](https://github.com/ChrisPulman/AgentGrid/wiki/Services) |
 | Manage a headless server or update the grid | [Node commands](https://github.com/ChrisPulman/AgentGrid/wiki/Node-commands) · [Storage](https://github.com/ChrisPulman/AgentGrid/wiki/Storage) · [Updates](https://github.com/ChrisPulman/AgentGrid/wiki/Updates) |
