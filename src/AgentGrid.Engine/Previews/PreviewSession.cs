@@ -23,6 +23,12 @@ internal static class PreviewSession
     {
         var token = ending.Token;
         var request = await Handshake.ReadAsync(stream, token).ConfigureAwait(false);
+        if (request.Kind == MessageKind.DeviceRequest)
+        {
+            await TestDevices.DeviceServer.RunAsync(node, hash, request.Payload, stream, ending).ConfigureAwait(false);
+            return;
+        }
+
         if (request.Kind == MessageKind.BrowserRequest)
         {
             await ServeBrowserAsync(request.Payload, stream, ending).ConfigureAwait(false);

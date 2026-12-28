@@ -45,7 +45,7 @@ internal static partial class PreviewGrants
     /// <param name="node">The validated node folder.</param>
     /// <param name="hash">The authenticated credential hash.</param>
     /// <returns>Whether the hash still belongs to a master.</returns>
-    private static bool IsPaired(string node, string hash)
+    internal static bool IsPaired(string node, string hash)
     {
         if (!ValidHash(hash))
         {
@@ -67,31 +67,10 @@ internal static partial class PreviewGrants
         return Array.Exists(new NodeStore(node).LoadMasters(), master => master is not null && master.TokenHash is { Length: > 0 } tokenHash && Secrets.AreEqual(tokenHash, hash));
     }
 
-    /// <summary>Checks that a hash has the format used by node pairing.</summary>
-    /// <param name="hash">The candidate.</param>
-    /// <returns>Whether it is an uppercase SHA-256 hex string.</returns>
-    private static bool ValidHash(string? hash)
-    {
-        if (hash is not { Length: HashLength })
-        {
-            return false;
-        }
-
-        foreach (var character in hash)
-        {
-            if (character is not (>= '0' and <= '9' or >= 'A' and <= 'F'))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     /// <summary>Rejects linked storage files.</summary>
     /// <param name="path">The file to check.</param>
     /// <exception cref="ArgumentException">The file is linked or is a directory.</exception>
-    private static void CheckFile(string path)
+    internal static void CheckFile(string path)
     {
         var file = new FileInfo(path);
         if (file.LinkTarget is not null || (file.Exists && (file.Attributes & FileAttributes.ReparsePoint) != 0) || Directory.Exists(path))
@@ -105,7 +84,7 @@ internal static partial class PreviewGrants
     /// <param name="parameter">The caller's parameter name.</param>
     /// <returns>The canonical, platform-comparable path.</returns>
     /// <exception cref="ArgumentException">The directory cannot be verified.</exception>
-    private static string Folder(string path, string parameter)
+    internal static string Folder(string path, string parameter)
     {
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
         {
@@ -128,6 +107,27 @@ internal static partial class PreviewGrants
         }
 
         return OperatingSystem.IsWindows() ? full.ToUpperInvariant() : full;
+    }
+
+    /// <summary>Checks that a hash has the format used by node pairing.</summary>
+    /// <param name="hash">The candidate.</param>
+    /// <returns>Whether it is an uppercase SHA-256 hex string.</returns>
+    private static bool ValidHash(string? hash)
+    {
+        if (hash is not { Length: HashLength })
+        {
+            return false;
+        }
+
+        foreach (var character in hash)
+        {
+            if (character is not (>= '0' and <= '9' or >= 'A' and <= 'F'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Rejects ambiguous segments before path normalization.</summary>

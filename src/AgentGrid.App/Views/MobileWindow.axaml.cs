@@ -24,6 +24,9 @@ internal sealed partial class MobileWindow : Window
     /// <summary>Whether the window has closed.</summary>
     private bool _closed;
 
+    /// <summary>The modeless test-device workspace owned by this window.</summary>
+    private TestDevicesWindow? _testDevices;
+
     /// <summary>Initializes a new instance of the <see cref="MobileWindow"/> class.</summary>
     /// <param name="host">The Master-owned listener.</param>
     internal MobileWindow(MobileHost host)
@@ -45,11 +48,34 @@ internal sealed partial class MobileWindow : Window
             _timer.Stop();
             _timer.Tick -= OnTick;
             Model.Cancel();
+            _testDevices?.Close();
         };
     }
 
     /// <summary>Gets the window editor.</summary>
     private MobileAccessViewModel Model => (MobileAccessViewModel)DataContext!;
+
+    /// <summary>Opens or activates the connected test-device workspace.</summary>
+    /// <param name="sender">Action control.</param>
+    /// <param name="args">Click event.</param>
+    internal void OnTestDevices(object? sender, RoutedEventArgs args)
+    {
+        if (_testDevices is { } existing)
+        {
+            existing.Activate();
+            return;
+        }
+
+        if (Owner?.DataContext is not MainViewModel main)
+        {
+            return;
+        }
+
+        var window = new TestDevicesWindow(new TestDevicesViewModel(main.OnlineNodes(), main.Composer.AddPreview));
+        _testDevices = window;
+        window.Closed += (_, _) => _testDevices = null;
+        window.Show(this);
+    }
 
     /// <summary>Enables the listener.</summary>
     /// <param name="sender">Action control.</param>

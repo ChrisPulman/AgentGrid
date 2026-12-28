@@ -147,4 +147,7 @@ internal enum MessageKind
 
     /// <summary>Paired Master publishes a node-local browser request pipe.</summary>
     BrowserRequest = 165,
+
+    /// <summary>Paired Master discovers or exclusively controls an approved test device.</summary>
+    DeviceRequest = 166,
 }

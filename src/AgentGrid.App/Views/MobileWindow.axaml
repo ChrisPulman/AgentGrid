@@ -3,7 +3,7 @@
  x:Class="AgentGrid.App.Views.MobileWindow" x:ClassModifier="internal" x:DataType="vm:MobileAccessViewModel"
  Title="Mobile devices" Width="820" Height="800" MinWidth="640" MinHeight="550" WindowStartupLocation="CenterOwner">
  <Grid Margin="24" RowDefinitions="Auto,*,Auto" RowSpacing="16">
- <StackPanel Spacing="6"><TextBlock Classes="title" Text="Mobile devices"/><TextBlock Classes="quiet" Text="Pair a trusted phone or tablet with this Master over your private network." TextWrapping="Wrap"/></StackPanel>
+ <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16"><StackPanel Spacing="6"><TextBlock Classes="title" Text="Mobile devices"/><TextBlock Classes="quiet" Text="Pair a trusted phone or tablet with this Master over your private network." TextWrapping="Wrap"/></StackPanel><Button Grid.Column="1" Content="Test devices" Click="OnTestDevices" VerticalAlignment="Top"/></Grid>
  <ScrollViewer Grid.Row="1"><StackPanel Spacing="16" Margin="0,0,12,0">
  <Border Classes="box" Padding="16"><StackPanel Spacing="10">
  <TextBlock FontWeight="SemiBold" Text="1. Enable mobile access"/>
