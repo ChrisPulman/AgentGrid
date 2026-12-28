@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics;
 using AgentGrid.App.Services;
 using AgentGrid.Tests.Fakes;
 
@@ -23,6 +24,34 @@ internal sealed class WorkspaceToolsTests
     {
         var result = await WorkspaceFiles.FormatAsync("Program.cs", "class C{\nint x=1;\n}", CancellationToken.None);
         await Assert.That(result).Contains("    int x = 1;");
+    }
+
+    /// <summary>A cancelled formatter releases its working directory before its caller cleans up.</summary>
+    /// <returns>The cancellation and immediate cleanup assertions.</returns>
+    [Test]
+    internal async Task CancelledFormatterReleasesItsFolder()
+    {
+        using var folder = new TestFolder();
+        using var cancellation = new CancellationTokenSource();
+        var working = Directory.CreateDirectory(Path.Combine(folder.Path, "format")).FullName;
+        var started = Path.Combine(working, "started");
+        var shell = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe") : "/bin/sh";
+        var script = OperatingSystem.IsWindows()
+            ? $"[IO.File]::WriteAllText('{started.Replace("'", "''", StringComparison.Ordinal)}', 'ready'); Start-Sleep 120"
+            : "printf ready > started; sleep 120";
+        string[] arguments = OperatingSystem.IsWindows() ? ["-NoProfile", "-NonInteractive", "-Command", script] : ["-c", script];
+        var start = new ProcessStartInfo(shell, arguments) { WorkingDirectory = working, UseShellExecute = false, CreateNoWindow = true };
+        var running = WorkspaceFiles.RunFormatterAsync(start, cancellation.Token);
+        await Wait.UntilAsync(() => File.Exists(started) || running.IsCompleted);
+        if (!File.Exists(started))
+        {
+            await running;
+        }
+
+        await cancellation.CancelAsync();
+        await Assert.That(async () => await running).Throws<OperationCanceledException>();
+        Directory.Delete(working, recursive: true);
+        await Assert.That(Directory.Exists(working)).IsFalse();
     }
 
     /// <summary>JSON formatting preserves number spelling, duplicate properties and escaped string content.</summary>
