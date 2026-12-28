@@ -225,7 +225,7 @@ internal sealed partial class LaneViewModel(LaneKey key, LaneInfo info) : ViewMo
 
     /// <summary>Shows what the agent does. What AgentGrid itself has to say about the work is not part of the agent's steps.</summary>
     /// <param name="activity">The step.</param>
-    private void ShowActivity(RunActivity activity)
+    private void ShowActivity(in RunActivity activity)
     {
         if (activity.Child is { } child)
         {

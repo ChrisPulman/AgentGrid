@@ -53,7 +53,7 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
             request = request with { BundleDirectories = bundles.Prepare(run.Request.WorkingDirectory, agent.Kind, request.Permission, driver.IsCloud) };
             run.Stopping.ThrowIfCancellationRequested();
             var installed = Array.Find(catalog.Inventory, entry => entry.Id == id);
-            await using var tools = new SharedToolTurn(node, run.ToolOwner);
+            await using var tools = new SharedToolTurn(node, run.ToolOwner, run.Activity);
             if (enableTools)
             {
                 request = tools.Prepare(request, installed, driver.IsCloud);

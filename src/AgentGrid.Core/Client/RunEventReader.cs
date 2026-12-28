@@ -105,7 +105,7 @@ internal static class RunEventReader
         }
     }
 
-    /// <summary>Reads the optional native child section after the legacy activity fields.</summary>
+    /// <summary>Reads the optional child or interactive reply after the legacy activity fields.</summary>
     /// <param name="reader">The activity frame.</param>
     /// <returns>The live or replayed update.</returns>
     /// <exception cref="InvalidDataException">The metadata is malformed.</exception>
@@ -120,11 +120,17 @@ internal static class RunEventReader
         try
         {
             var child = JsonSerializer.Deserialize(reader.ReadUtf8(), ControlJsonContext.Default.NativeChildEvent);
+            if (child is null && reader.HasMore)
+            {
+                var reply = JsonSerializer.Deserialize(reader.ReadUtf8(), ControlJsonContext.Default.RunReply);
+                return activity with { Reply = reply };
+            }
+
             return child is { Id.Length: > 0 } ? activity with { Child = child } : activity;
         }
         catch (JsonException exception)
         {
-            throw new InvalidDataException("Invalid native subagent activity.", exception);
+            throw new InvalidDataException("Invalid activity metadata.", exception);
         }
     }
 }

@@ -75,7 +75,17 @@ internal sealed partial class BrowserProcess : IAsyncDisposable
     /// <param name="token">Cancels startup.</param>
     /// <returns>The fresh browser-level loopback debugging endpoint.</returns>
     /// <exception cref="InvalidOperationException">The launcher is already running or the browser fails to start.</exception>
-    internal async Task<Uri> StartAsync(string executable, string folder, CancellationToken token)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal Task<Uri> StartAsync(string executable, string folder, CancellationToken token) => StartAsync(executable, folder, false, token);
+
+    /// <summary>Starts a dedicated browser with the selected network policy.</summary>
+    /// <param name="executable">The browser binary.</param>
+    /// <param name="folder">The owned profile.</param>
+    /// <param name="offline">Whether to disable outbound traffic for reply rendering.</param>
+    /// <param name="token">Startup cancellation.</param>
+    /// <returns>The debugging socket.</returns>
+    /// <exception cref="InvalidOperationException">The browser is already in use.</exception>
+    internal async Task<Uri> StartAsync(string executable, string folder, bool offline, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (_process is not null || _lease is not null)
@@ -97,6 +107,11 @@ internal sealed partial class BrowserProcess : IAsyncDisposable
             }
 
             var start = CreateStart(executable, folder);
+            if (offline)
+            {
+                AddOfflineFlags(start);
+            }
+
             _process = Process.Start(start) ?? throw new InvalidOperationException("Chromium could not be started.");
             return await WaitEndpointAsync(portFile, token).ConfigureAwait(false);
         }

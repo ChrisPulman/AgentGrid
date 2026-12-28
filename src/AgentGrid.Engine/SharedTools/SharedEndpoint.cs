@@ -6,6 +6,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Memory;
 
 namespace AgentGrid.Engine.SharedTools;
@@ -77,9 +78,11 @@ internal static partial class SharedEndpoint
     /// <param name="credential">The optional bearer credential.</param>
     /// <param name="tools">The granted tool names.</param>
     /// <param name="active">Whether the grant remains active.</param>
+    /// <param name="reply">Optional interactive reply receiver.</param>
+    /// <param name="budget">Shared turn capture budget.</param>
     /// <returns>The loopback capability endpoint.</returns>
     /// <exception cref="InvalidOperationException">The endpoint or tool grant is invalid.</exception>
-    internal static MemoryBridge Start(string url, string credential, string[] tools, Func<bool> active)
+    internal static MemoryBridge Start(string url, string credential, string[] tools, Func<bool> active, Action<RunReply>? reply = null, ReplyBudget? budget = null)
     {
         ArgumentNullException.ThrowIfNull(tools);
         ArgumentNullException.ThrowIfNull(active);
@@ -98,7 +101,8 @@ internal static partial class SharedEndpoint
             throw new InvalidOperationException("The shared tool grant is empty.");
         }
 
-        return MemoryBridge.Start((root, token) => DispatchAsync(endpoint, credential, allowed, active, root, token));
+        var capture = new ReplyCapture(reply, budget ?? new ReplyBudget(), allowed);
+        return MemoryBridge.Start((root, token) => DispatchAsync(endpoint, credential, allowed, active, root, capture, token));
     }
 
     /// <summary>Creates the shared stateless transport.</summary>

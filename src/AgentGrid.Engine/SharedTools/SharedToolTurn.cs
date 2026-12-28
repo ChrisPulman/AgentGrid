@@ -11,8 +11,12 @@ namespace AgentGrid.Engine.SharedTools;
 /// <summary>Owns the project-specific routes for one provider process.</summary>
 /// <param name="node">Host profile.</param>
 /// <param name="owner">Authenticated submitting peer.</param>
-internal sealed class SharedToolTurn(string node, string? owner) : IAsyncDisposable
+/// <param name="activity">Optional run activity receiver.</param>
+internal sealed class SharedToolTurn(string node, string? owner, Action<RunActivity>? activity = null) : IAsyncDisposable
 {
+    /// <summary>Capture budget shared by every server in this turn.</summary>
+    private readonly SharedEndpoint.ReplyBudget _replyBudget = new();
+
     /// <summary>Local endpoints disposed when the provider exits.</summary>
     private readonly List<MemoryBridge> _routes = [];
 
@@ -62,8 +66,13 @@ internal sealed class SharedToolTurn(string node, string? owner) : IAsyncDisposa
                 continue;
             }
 
-            var bridge = SharedEndpoint.Start(item.Url, SharedToolManager.Resolve(item), item.Tools, () =>
-                SharedToolManager.Consent.Allows(node, owner) && store.Active(project, owner, item.Name, item.Revision));
+            var bridge = SharedEndpoint.Start(
+                item.Url,
+                SharedToolManager.Resolve(item),
+                item.Tools,
+                () => SharedToolManager.Consent.Allows(node, owner) && store.Active(project, owner, item.Name, item.Revision),
+                reply => activity?.Invoke(new RunActivity("Tool reply", item.Name) { Reply = reply with { Server = item.Name } }),
+                _replyBudget);
             _routes.Add(bridge);
             servers.Add(item.Name, bridge.Endpoint);
         }

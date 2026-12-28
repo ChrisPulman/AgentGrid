@@ -87,7 +87,7 @@ internal sealed record SavedConversationEntry
     /// <summary>Omits control capabilities from saved conversations.</summary>
     /// <param name="activity">Live activity.</param>
     /// <returns>The display fields.</returns>
-    private static RunActivity ForHistory(RunActivity activity) => activity.Child is { } child
+    private static RunActivity ForHistory(in RunActivity activity) => activity.Child is { } child
         ? activity with { Child = child with { ControlId = Guid.Empty, CanMessage = false } }
         : activity;
 }

@@ -45,6 +45,9 @@ internal sealed partial class BrowserSession : IAsyncDisposable
     /// <summary>Indicates the browser has connected.</summary>
     private bool _connected;
 
+    /// <summary>Gets whether only an offline reply frame may run in this process.</summary>
+    internal bool Offline { get; init; }
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
@@ -76,7 +79,7 @@ internal sealed partial class BrowserSession : IAsyncDisposable
     /// <returns>Completion of setup.</returns>
     internal async Task StartAsync(string executable, string folder, CancellationToken token)
     {
-        var endpoint = await _process.StartAsync(executable, folder, token).ConfigureAwait(false);
+        var endpoint = await _process.StartAsync(executable, folder, Offline, token).ConfigureAwait(false);
         _wire.Received += OnEvent;
         await _wire.ConnectAsync(endpoint, token).ConfigureAwait(false);
         _connected = true;
@@ -95,7 +98,7 @@ internal sealed partial class BrowserSession : IAsyncDisposable
     /// <exception cref="InvalidOperationException">Tab capacity reached.</exception>
     internal async Task<BrowserTab> OpenAsync(Uri address, int width, int height, CancellationToken token)
     {
-        if (!BrowserAddress.Permitted(address))
+        if (Offline || !BrowserAddress.Permitted(address))
         {
             throw new ArgumentException("Unsupported workspace address.", nameof(address));
         }

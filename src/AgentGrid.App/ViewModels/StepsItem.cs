@@ -31,7 +31,7 @@ internal sealed class StepsItem() : TranscriptItem(ItemKind.Activity, string.Emp
 
     /// <summary>Adds a step.</summary>
     /// <param name="activity">The step.</param>
-    internal void Add(RunActivity activity)
+    internal void Add(in RunActivity activity)
     {
         var step = activity.Detail.Length > 0 ? $"{activity.Title}: {activity.Detail}" : activity.Title;
         _steps.Add(step);

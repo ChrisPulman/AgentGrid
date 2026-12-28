@@ -172,6 +172,7 @@ internal sealed class App : Application, IDisposable
         await _ending.CancelAsync();
         await _proof.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
         window.Hide();
+        await ReplyView.CloseAllAsync();
         await main.DisposeAsync();
         await _stopNode();
 

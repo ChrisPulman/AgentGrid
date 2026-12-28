@@ -9,7 +9,7 @@ using AgentGrid.Core.Contracts;
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Splits streamed text into paragraphs, headings and code, so that only the last entry changes while text arrives.</summary>
-internal sealed class Transcript
+internal sealed partial class Transcript
 {
     /// <summary>The start and end of code.</summary>
     private const string Fence = "```";
@@ -65,11 +65,17 @@ internal sealed class Transcript
 
     /// <summary>Adds something the agent does. What it does in one go shares an entry, so that the answers stay in view.</summary>
     /// <param name="activity">The step.</param>
-    internal void Add(RunActivity activity)
+    internal void Add(in RunActivity activity)
     {
         Close();
         _kind = ItemKind.Activity;
         _isPlan = false;
+        if (activity.Reply is { } reply && CreateReply(reply.Html, reply.Fallback, reply.Result, reply.Server) is { } content)
+        {
+            Items.Add(new(ItemKind.Answer, content.Fallback) { Reply = content });
+            return;
+        }
+
         if (Items.Count == 0 || Items[^1] is not StepsItem steps)
         {
             steps = new();
@@ -102,6 +108,16 @@ internal sealed class Transcript
     /// <summary>Completes the text that arrived, because the agent went on to something else.</summary>
     internal void Complete()
     {
+        if (_replyLanguage is not null)
+        {
+            FinishReplyLine(false);
+            if (_replyLanguage is not null)
+            {
+                Items.Add(new(ItemKind.Code, _replyText.ToString()));
+                ResetReply();
+            }
+        }
+
         if (_text.Length > _lineStart)
         {
             // The last line has no line break. It can still end code.
@@ -121,6 +137,19 @@ internal sealed class Transcript
         while (!text.IsEmpty)
         {
             var end = text.IndexOf('\n');
+            if (_replyLanguage is not null)
+            {
+                AppendReplyLine(end < 0 ? text : text[..end]);
+                if (end < 0)
+                {
+                    return;
+                }
+
+                text = text[(end + 1)..];
+                FinishReplyLine(true);
+                continue;
+            }
+
             if (end < 0)
             {
                 _ = _text.Append(text);
@@ -166,12 +195,18 @@ internal sealed class Transcript
     /// <param name="line">The line that says so.</param>
     private void SwitchCode(string line)
     {
+        var language = line.Trim()[Fence.Length..].Trim();
+        var capture = _kind == ItemKind.Answer && language is "html" or "mcp-app";
         _text.Length = _lineStart;
         Show();
         Close();
         var isStart = _kind != ItemKind.Code;
         _isPlan = isStart && line.Contains(PlanLanguage, StringComparison.Ordinal);
         _kind = isStart ? ItemKind.Code : ItemKind.Answer;
+        if (capture)
+        {
+            _replyLanguage = language;
+        }
     }
 
     /// <summary>Shows the text of the last entry.</summary>
@@ -203,6 +238,16 @@ internal sealed class Transcript
     /// <summary>Completes the last entry.</summary>
     private void Close()
     {
+        if (_replyLanguage is not null)
+        {
+            FinishReplyLine(false);
+            if (_replyLanguage is not null)
+            {
+                Items.Add(new(ItemKind.Code, _replyOverflow ? "Reply exceeds the 65536-byte limit." : _replyText.ToString()));
+            }
+        }
+
+        ResetReply();
         _open = null;
         _lineStart = 0;
         _ = _text.Clear();
