@@ -16,6 +16,9 @@ internal sealed class TextCounter : IRunSink, IRunObserver
     public long Bytes { get; private set; }
 
     /// <inheritdoc/>
+    public NativeChildControls? Controls { get; set; }
+
+    /// <inheritdoc/>
     public void Started() => Bytes = 0;
 
     /// <inheritdoc/>
