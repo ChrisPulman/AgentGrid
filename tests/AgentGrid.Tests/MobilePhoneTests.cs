@@ -22,6 +22,9 @@ internal sealed class MobilePhoneTests
     /// <summary>Test pairing code.</summary>
     private const string Ticket = "ticket";
 
+    /// <summary>Paired phone name.</summary>
+    private const string PhoneName = "Phone";
+
     /// <summary>A compact phone viewport.</summary>
     private const int Width = 390;
 
@@ -53,7 +56,7 @@ internal sealed class MobilePhoneTests
             []);
         MobileRequest? submitted = null;
         using var session = Session(folder, task, detail, request => submitted = request);
-        await session.PairAsync(Ticket, "Phone", CancellationToken.None);
+        await session.PairAsync(Ticket, PhoneName, CancellationToken.None);
         using var view = new PhoneView(session);
         var window = new Window { Width = Width, Height = Height, Content = view };
         try
@@ -94,6 +97,46 @@ internal sealed class MobilePhoneTests
         }
     });
 
+    /// <summary>Navigation during a list refresh opens the latest tap even when task revisions match.</summary>
+    /// <returns>The queued notification checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task TapDuringInitialRefresh() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        var first = new MobileTask(Guid.NewGuid(), "First alert", "Done", false, false);
+        var second = first with { TaskId = Guid.NewGuid(), Title = "Second alert" };
+        var initial = new TaskCompletionSource<MobileReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var session = new MobileSession(
+            folder.Path,
+            new byte[KeySize],
+            static (_, _, _) => TestEndpointAsync(),
+            (_, request, _) =>
+            {
+                var task = request.TaskId == first.TaskId ? first : second;
+                return request.Action == "list" ? initial.Task : Task.FromResult(new MobileReply { Detail = new(task, task.Title, string.Empty, [], []) });
+            });
+        await session.PairAsync(Ticket, PhoneName, default);
+        using var view = new PhoneView(session);
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            window.Show();
+            view.OpenTask(first.TaskId);
+            view.OpenTask(second.TaskId);
+            initial.SetResult(new() { Tasks = [first, second] });
+            await Wait.UntilAsync(() => session.Detail is not null);
+            await Assert.That(session.Detail?.Task.TaskId).IsEqualTo(second.TaskId);
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(static () => { }, Avalonia.Threading.DispatcherPriority.Background);
+            window.UpdateLayout();
+            await Assert.That(view.FindDescendantOfType<SelectableTextBlock>()?.Text).IsEqualTo(second.Title);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Notification navigation cannot send a draft to another task.</summary>
     /// <returns>The two-task editor checks.</returns>
     [Test]
@@ -108,7 +151,7 @@ internal sealed class MobilePhoneTests
             new byte[KeySize],
             static (_, _, _) => TestEndpointAsync(),
             (_, request, _) => Task.FromResult(new MobileReply { Tasks = [first, second], Detail = new(request.TaskId == first.TaskId ? first : second, string.Empty, "same", [], []) }));
-        await session.PairAsync(Ticket, "Phone", default);
+        await session.PairAsync(Ticket, PhoneName, default);
         using var view = new PhoneView(session);
         var window = new Window { Width = Width, Height = Height, Content = view };
         try

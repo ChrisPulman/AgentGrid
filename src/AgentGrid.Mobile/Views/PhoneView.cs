@@ -56,6 +56,9 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>Notification target awaiting an authenticated list refresh.</summary>
     private Guid _pendingTarget;
 
+    /// <summary>A new tap arrived during an in-flight operation.</summary>
+    private bool _navigationQueued;
+
     /// <summary>The last rendered session snapshot identity.</summary>
     private string _revision = string.Empty;
 
@@ -115,6 +118,18 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         }
 
         _pendingTarget = taskId;
+        if (Volatile.Read(ref _busy) != 0)
+        {
+            _navigationQueued = true;
+            return;
+        }
+
+        Navigate();
+    }
+
+    /// <summary>Leave file review and refresh the latest requested destination.</summary>
+    private void Navigate()
+    {
         _readingFile = false;
         _revision = string.Empty;
         Run(RefreshAsync);
@@ -131,6 +146,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>Cancels in-flight work and stops detached polling.</summary>
     private void Stop()
     {
+        _navigationQueued = false;
         _timer.Stop();
         _lifetime?.Cancel();
         _lifetime?.Dispose();
@@ -171,6 +187,14 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         finally
         {
             _ = Interlocked.Exchange(ref _busy, 0);
+            if (_navigationQueued)
+            {
+                _navigationQueued = false;
+                if (_pendingTarget != Guid.Empty && _session.Paired)
+                {
+                    Navigate();
+                }
+            }
         }
     }
 
@@ -197,7 +221,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             _answerText.Text = AnswerText(_session.Detail.Answer);
         }
 
-        var revision = $"{_session.Detail?.Revision}|{_session.Online}|{_session.Pending}|{string.Join(',', _session.Tasks)}";
+        var revision = $"{_selected}|{_session.Detail?.Task.TaskId}|{_session.Detail?.Revision}|{_session.Online}|{_session.Pending}|{string.Join(',', _session.Tasks)}";
         if (_revision == revision || _readingFile)
         {
             return;
