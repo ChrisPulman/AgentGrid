@@ -68,7 +68,7 @@ internal sealed record RunRequest(
     internal string[] BundleDirectories { get; init; } = [];
 
     /// <summary>Gets the approved per-turn MCP routes minted on this node only.</summary>
-    internal Dictionary<string, string> SharedServers { get; init; } = [];
+    internal IReadOnlyDictionary<string, string> SharedServers { get; init; } = System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
 
     /// <summary>Gets the local, per-process MCP route. Never sent to another node.</summary>
     internal string MemoryEndpoint { get; init; } = string.Empty;

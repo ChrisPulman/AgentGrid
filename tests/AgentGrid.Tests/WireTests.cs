@@ -70,6 +70,7 @@ internal sealed class WireTests
             MasterHostId = Guid.NewGuid(),
             IsUltracode = true,
             ProviderCommand = "review",
+            ToolProjectId = Guid.NewGuid(),
             MemoryBinding = new(Guid.NewGuid(), Guid.NewGuid(), 1, Guid.NewGuid()),
             SharedMemory = true,
             AllowCloudMemory = true,
@@ -111,6 +112,21 @@ internal sealed class WireTests
         await Assert.That(copy.Servers).IsEquivalentTo(agent.Servers);
         await Assert.That(copy.Models[0]).IsEqualTo(agent.Models[0] with { Efforts = copy.Models[0].Efforts });
         await Assert.That(copy.Models[0].Efforts).IsEquivalentTo(agent.Models[0].Efforts);
+    }
+
+    /// <summary>Only the scope travels to the executing node. A local provider route never does.</summary>
+    /// <returns>The assertions.</returns>
+    [Test]
+    internal async Task SharedRoutesStayLocal()
+    {
+        var request = new RunRequest(Guid.NewGuid(), "id", "name", "model", "effort", PermissionLevel.Full, "folder", "rules", "task", string.Empty, Guid.NewGuid(), 1)
+        {
+            ToolProjectId = Guid.NewGuid(),
+            SharedServers = new Dictionary<string, string> { ["files"] = "http://127.0.0.1/local-only" },
+        };
+        var received = WireCodec.ReadRequest(Encode(request, WireCodec.WriteRequest));
+        await Assert.That(received.ToolProjectId).IsEqualTo(request.ToolProjectId);
+        await Assert.That(received.SharedServers.Count).IsEqualTo(0);
     }
 
     /// <summary>What an older version sends lacks the newer values at the end, and is still understood.</summary>

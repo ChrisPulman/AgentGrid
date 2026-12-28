@@ -78,7 +78,7 @@ internal static class BrowserRelay
             {
                 var request = await next.ConfigureAwait(false);
                 next = McpPipeFrame.ReadAsync(stream, MaximumRequest, ending.Token);
-                var reply = dispatch(request, ending.Token);
+                var reply = dispatch(request, ending.Token).WaitAsync(ending.Token);
                 if (await Task.WhenAny(reply, next).ConfigureAwait(false) == next)
                 {
                     await ending.CancelAsync().ConfigureAwait(false);
@@ -93,6 +93,7 @@ internal static class BrowserRelay
         finally
         {
             await ending.CancelAsync().ConfigureAwait(false);
+            await stream.DisposeAsync().ConfigureAwait(false);
             await FinishAsync(next).ConfigureAwait(false);
         }
     }
@@ -135,6 +136,7 @@ internal static class BrowserRelay
         finally
         {
             await ending.CancelAsync().ConfigureAwait(false);
+            await stream.DisposeAsync().ConfigureAwait(false);
             _ = replies.Writer.TryComplete();
             await FinishAsync(listener).ConfigureAwait(false);
             await FinishAsync(receive).ConfigureAwait(false);

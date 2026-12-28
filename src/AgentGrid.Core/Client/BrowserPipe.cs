@@ -49,6 +49,7 @@ internal static class BrowserPipe
             await client.ReadExactlyAsync(state, deadline.Token).ConfigureAwait(false);
             if (state[0] == 0)
             {
+                await ConfirmDisconnectAsync(client, deadline.Token).ConfigureAwait(false);
                 throw new InvalidOperationException("The browser relay refused the request.");
             }
 
@@ -57,7 +58,9 @@ internal static class BrowserPipe
                 throw new IOException("Invalid browser relay response.");
             }
 
-            return await McpPipeFrame.ReadAsync(client, MaximumResponse, deadline.Token).ConfigureAwait(false);
+            var response = await McpPipeFrame.ReadAsync(client, MaximumResponse, deadline.Token).ConfigureAwait(false);
+            await ConfirmDisconnectAsync(client, deadline.Token).ConfigureAwait(false);
+            return response;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
@@ -108,6 +111,19 @@ internal static class BrowserPipe
                     server.Disconnect();
                 }
             }
+        }
+    }
+
+    /// <summary>Waits until the server releases this connection before another caller can connect.</summary>
+    /// <param name="pipe">Connected caller stream.</param>
+    /// <param name="token">Exchange lifetime.</param>
+    /// <returns>The confirmed connection shutdown.</returns>
+    /// <exception cref="IOException">The server sent unexpected trailing data.</exception>
+    private static async Task ConfirmDisconnectAsync(Stream pipe, CancellationToken token)
+    {
+        if (await pipe.ReadAsync(new byte[1], token).ConfigureAwait(false) != 0)
+        {
+            throw new IOException("Invalid browser relay response.");
         }
     }
 

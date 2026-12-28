@@ -217,7 +217,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
     /// <param name="endpoint">The memory endpoint.</param>
     /// <param name="shared">The shared endpoints.</param>
     /// <returns>Whether a memory-only retry is safe.</returns>
-    private static bool CanRetryMemory(AcpError? error, string endpoint, Dictionary<string, string>? shared) =>
+    private static bool CanRetryMemory(AcpError? error, string endpoint, IReadOnlyDictionary<string, string>? shared) =>
         RejectsMcp(error, endpoint) && (shared is null || shared.Count == 0);
 
     /// <summary>Begins or continues a conversation.</summary>
@@ -235,7 +235,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
         string previous,
         string folder,
         CancellationToken cancellationToken,
-        (string? Memory, Dictionary<string, string>? Shared) endpoints = default,
+        (string? Memory, IReadOnlyDictionary<string, string>? Shared) endpoints = default,
         IRunSink? sink = null)
     {
         var method = SelectOpening(features, ref previous);
@@ -291,7 +291,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
     /// <param name="state">The conversation to continue and the working folder.</param>
     private static void WriteOpening(
         Utf8JsonWriter writer,
-        (string Previous, string Folder, string MemoryEndpoint, Dictionary<string, string>? SharedServers) state)
+        (string Previous, string Folder, string MemoryEndpoint, IReadOnlyDictionary<string, string>? SharedServers) state)
     {
         if (state.Previous.Length > 0)
         {

@@ -81,16 +81,22 @@ internal sealed class WorktreeScriptTests
     internal async Task CancellationStopsTheScript()
     {
         using var folder = new TestFolder();
-        const int cancellationSeconds = 20;
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(cancellationSeconds));
+        using var cancellation = new CancellationTokenSource();
+        var started = Path.Combine(folder.Path, "started");
+        var temporary = Path.Combine(folder.Path, "started.tmp");
         var script = OperatingSystem.IsWindows()
             ? "$child = Start-Process -WindowStyle Hidden -FilePath \"$PSHOME\\powershell.exe\" "
-                + "-ArgumentList '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep 30' -PassThru; "
-                + "[IO.File]::WriteAllText('started.tmp', \"$PID,$($child.Id)\"); Move-Item started.tmp started; Start-Sleep 30"
+                + "-ArgumentList '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep 120' -PassThru; "
+                + $"[IO.File]::WriteAllText('{temporary.Replace("'", "''", StringComparison.Ordinal)}', \"$PID,$($child.Id)\"); "
+                + $"Move-Item -LiteralPath '{temporary.Replace("'", "''", StringComparison.Ordinal)}' '{started.Replace("'", "''", StringComparison.Ordinal)}'; Start-Sleep 120"
             : "printf '%s' \"$$\" > started.tmp; mv started.tmp started; sleep 30";
         var running = WorktreeScript.RunAsync(folder.Path, script, approved: true, cancellation.Token);
-        var started = Path.Combine(folder.Path, "started");
-        await Wait.UntilAsync(() => File.Exists(started));
+        await Wait.UntilAsync(() => File.Exists(started) || running.IsCompleted);
+        if (!File.Exists(started))
+        {
+            _ = await running;
+        }
+
         var identifiers = (await File.ReadAllTextAsync(started)).Split(',');
         using var shell = Process.GetProcessById(int.Parse(identifiers[0], CultureInfo.InvariantCulture));
         using var child = OperatingSystem.IsWindows() ? Process.GetProcessById(int.Parse(identifiers[1], CultureInfo.InvariantCulture)) : null;
