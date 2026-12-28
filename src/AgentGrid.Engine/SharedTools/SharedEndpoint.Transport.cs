@@ -152,9 +152,10 @@ internal static partial class SharedEndpoint
     /// <param name="allowed">The granted tools.</param>
     /// <param name="active">The live grant predicate.</param>
     /// <param name="root">The downstream request.</param>
+    /// <param name="capture">The bounded reply capture state.</param>
     /// <param name="token">The request lifetime.</param>
     /// <returns>The safe response.</returns>
-    private static async Task<string> DispatchAsync(Uri endpoint, string credential, HashSet<string> allowed, Func<bool> active, JsonElement root, CancellationToken token)
+    private static async Task<string> DispatchAsync(Uri endpoint, string credential, HashSet<string> allowed, Func<bool> active, JsonElement root, ReplyCapture capture, CancellationToken token)
     {
         try
         {
@@ -174,7 +175,8 @@ internal static partial class SharedEndpoint
                 response = FilterTools(response, allowed);
             }
 
-            return response;
+            await CaptureAsync(endpoint, credential, active, root, response, capture, token);
+            return active() ? response : Failure(root);
         }
         catch (Exception)
         {

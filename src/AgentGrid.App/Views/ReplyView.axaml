@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             xmlns:v="using:AgentGrid.App.Views"
+             x:Class="AgentGrid.App.Views.ReplyView" x:ClassModifier="internal"
+             x:DataType="vm:ReplyContent">
+  <Border Classes="box" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1" Padding="14">
+    <StackPanel Spacing="10">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Name="Toggle" Content="Open preview" Margin="8,0,0,0" />
+        <StackPanel Spacing="3">
+          <TextBlock Text="Untrusted interactive reply" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Classes="quiet" Text="{Binding Server, StringFormat='MCP server  ·  {0}'}" IsVisible="{Binding Server, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </DockPanel>
+      <TextBlock Name="Notice" Classes="quiet" Text="Offline preview. Never enter secrets. Only AgentGrid dialogs can grant access." TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      <Expander Name="Alternative" Header="Text alternative" IsExpanded="True" HorizontalAlignment="Stretch">
+        <ScrollViewer MaxHeight="230" HorizontalScrollBarVisibility="Disabled">
+          <SelectableTextBlock Text="{Binding Fallback}" TextWrapping="Wrap" AutomationProperties.Name="Interactive reply text alternative" />
+        </ScrollViewer>
+      </Expander>
+      <Expander Header="HTML source" HorizontalAlignment="Stretch">
+        <ScrollViewer MaxHeight="230" HorizontalScrollBarVisibility="Disabled">
+          <SelectableTextBlock Text="{Binding Html}" TextWrapping="Wrap" />
+        </ScrollViewer>
+      </Expander>
+      <StackPanel Name="Surface" IsVisible="False" Spacing="6">
+        <Border Background="White" ClipToBounds="True">
+          <v:BrowserCanvas Name="Screen" Height="350" AutomationProperties.Name="Untrusted offline content. Text alternative above." />
+        </Border>
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Name="CloseLive" Content="Close preview" Margin="8,0,0,0" />
+          <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"
+                     Text="Untrusted content · Never enter secrets. Only AgentGrid dialogs can grant access." />
+        </DockPanel>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

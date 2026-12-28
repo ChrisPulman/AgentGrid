@@ -112,7 +112,7 @@ internal sealed class RunLog(Guid runId, LifecycleHooks? hooks = null) : IDispos
     /// <summary>Records a tool being used.</summary>
     /// <param name="lane">The lane.</param>
     /// <param name="activity">The activity.</param>
-    internal void Activity(int lane, RunActivity activity)
+    internal void Activity(int lane, in RunActivity activity)
     {
         lock (_gate)
         {
@@ -122,6 +122,12 @@ internal sealed class RunLog(Guid runId, LifecycleHooks? hooks = null) : IDispos
             if (activity.Child is { } child)
             {
                 _log.WriteUtf8(JsonSerializer.SerializeToUtf8Bytes(child, ControlJsonContext.Default.NativeChildEvent));
+            }
+            else if (activity.Reply is { } reply)
+            {
+                // Earlier readers consume only the optional child slot.
+                _log.WriteUtf8("null"u8);
+                _log.WriteUtf8(JsonSerializer.SerializeToUtf8Bytes(reply, ControlJsonContext.Default.RunReply));
             }
 
             Commit(start);

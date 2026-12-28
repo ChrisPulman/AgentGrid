@@ -156,4 +156,7 @@ internal enum MessageKind
 
     /// <summary>Paired Master reads effective managed project settings.</summary>
     ManagedSettingsRequest = 168,
+
+    /// <summary>Paired Master invokes one reviewed shared MCP tool.</summary>
+    ReplyToolRequest = 169,
 }

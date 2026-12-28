@@ -90,7 +90,7 @@ internal sealed partial class BrowserSession
         const string Request = "requestId";
         JsonObject args = new() { [Request] = data.GetProperty(Request).GetString() };
         var url = data.GetProperty("request").GetProperty("url").GetString();
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && BrowserAddress.Matches(tab.Origin, uri))
+        if (!Offline && Uri.TryCreate(url, UriKind.Absolute, out var uri) && BrowserAddress.Matches(tab.Origin, uri))
         {
             _ = RespondAsync(tab, "Fetch.continueRequest", args);
             return;
@@ -107,7 +107,7 @@ internal sealed partial class BrowserSession
     private void CheckFrame(BrowserTab tab, JsonElement frame)
     {
         var url = frame.GetProperty("url").GetString();
-        if (frame.TryGetProperty("parentId", out _) || url is Blank or "chrome-error://chromewebdata/")
+        if (frame.TryGetProperty("parentId", out _) || (Offline && url == ReplySite) || url is Blank or "chrome-error://chromewebdata/")
         {
             return;
         }

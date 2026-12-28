@@ -22,6 +22,12 @@ internal static class PreviewSession
     internal static async Task RunAsync(string node, string hash, int controlPort, Stream stream, CancellationTokenSource ending)
     {
         var request = await Handshake.ReadAsync(stream, ending.Token).ConfigureAwait(false);
+        if (request.Kind == MessageKind.ReplyToolRequest && request.Payload.Length == 0)
+        {
+            await SharedTools.ReplyToolWire.RunAsync(node, hash, stream, ending).ConfigureAwait(false);
+            return;
+        }
+
         if (request.Kind == MessageKind.ManagedSettingsRequest && request.Payload.Length == 0)
         {
             await Managed.ManagedSettingsWire.RunAsync(node, hash, stream, ending).ConfigureAwait(false);

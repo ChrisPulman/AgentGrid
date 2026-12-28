@@ -28,6 +28,9 @@ internal class TranscriptItem(ItemKind kind, string text) : ViewModel
     /// <summary>Gets or sets the text.</summary>
     public string Text { get; set => Set(ref field, value); } = text;
 
+    /// <summary>Gets or sets the completed embedded reply and its readable fallback.</summary>
+    public ReplyContent? Reply { get; set => Set(ref field, value); }
+
     /// <summary>Gets a value indicating whether this is a request.</summary>
     public bool IsPrompt => Kind == ItemKind.Prompt;
 

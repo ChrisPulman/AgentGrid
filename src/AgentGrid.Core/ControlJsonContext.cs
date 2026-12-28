@@ -17,6 +17,7 @@ namespace AgentGrid.Core;
 [JsonSerializable(typeof(BotReply))]
 [JsonSerializable(typeof(TaskRequest))]
 [JsonSerializable(typeof(NativeChildEvent))]
+[JsonSerializable(typeof(RunReply))]
 [JsonSerializable(typeof(TaskBudgetChange))]
 [JsonSerializable(typeof(GridMember[]))]
 [JsonSerializable(typeof(ProjectCommand))]
