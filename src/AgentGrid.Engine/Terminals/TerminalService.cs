@@ -44,7 +44,7 @@ internal sealed class TerminalService : IAsyncDisposable
         await _expiry.ConfigureAwait(false);
         foreach (var session in _sessions.Values)
         {
-            session.Dispose();
+            await session.DisposeAsync().ConfigureAwait(false);
         }
 
         _gate.Dispose();
@@ -157,14 +157,14 @@ internal sealed class TerminalService : IAsyncDisposable
 
         if (!Allowed(master, session.Scope.Folder))
         {
-            Close(session);
+            await CloseAsync(session).ConfigureAwait(false);
             return new() { Error = "Terminal access was revoked.", Closed = true };
         }
 
         var reply = session.Apply(request);
         if (request.Operation == "close")
         {
-            Close(session);
+            await CloseAsync(session).ConfigureAwait(false);
         }
 
         return reply;
@@ -179,7 +179,8 @@ internal sealed class TerminalService : IAsyncDisposable
 
     /// <summary>Releases the PTY and remembers the most recent closed IDs.</summary>
     /// <param name="session">The owned session.</param>
-    private void Close(TerminalSession session)
+    /// <returns>Completion of both terminal pumps.</returns>
+    private async Task CloseAsync(TerminalSession session)
     {
         _ = _sessions.Remove(session.Scope.SessionId);
         _retired.Enqueue(session.Scope.SessionId);
@@ -188,7 +189,7 @@ internal sealed class TerminalService : IAsyncDisposable
             _ = _retired.Dequeue();
         }
 
-        session.Dispose();
+        await session.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>Reaps disconnected shells after fifteen minutes without client activity.</summary>
@@ -205,7 +206,7 @@ internal sealed class TerminalService : IAsyncDisposable
                 {
                     if (Environment.TickCount64 - session.LastUse >= idleMilliseconds || !Allowed(session.Master, session.Scope.Folder))
                     {
-                        Close(session);
+                        await CloseAsync(session).ConfigureAwait(false);
                     }
                 }
             }

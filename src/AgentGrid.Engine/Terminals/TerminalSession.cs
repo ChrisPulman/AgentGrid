@@ -10,7 +10,7 @@ using Porta.Pty;
 namespace AgentGrid.Engine.Terminals;
 
 /// <summary>Owns one PTY and keeps a bounded, cursor-addressed output window.</summary>
-internal sealed class TerminalSession : IDisposable
+internal sealed class TerminalSession : IAsyncDisposable
 {
     /// <summary>Maximum retained UTF-16 units.</summary>
     private const int Capacity = 65_536;
@@ -23,6 +23,9 @@ internal sealed class TerminalSession : IDisposable
 
     /// <summary>Shell connection.</summary>
     private readonly IPtyConnection _pty;
+
+    /// <summary>Tracks the input and output pumps through shutdown.</summary>
+    private readonly Task _pumps;
 
     /// <summary>Limits pending input even when the shell stops reading.</summary>
     private readonly Channel<string> _input = Channel.CreateBounded<string>(4);
@@ -54,8 +57,7 @@ internal sealed class TerminalSession : IDisposable
         _pty = pty;
         Master = master;
         Scope = request;
-        _ = Task.Run(ReadAsync);
-        _ = Task.Run(WriteAsync);
+        _pumps = Task.WhenAll(Task.Run(ReadAsync), Task.Run(WriteAsync));
     }
 
     /// <summary>Gets the owning credential.</summary>
@@ -68,19 +70,20 @@ internal sealed class TerminalSession : IDisposable
     internal long LastUse { get; private set; } = Environment.TickCount64;
 
     /// <inheritdoc/>
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         _ = _input.Writer.TryComplete();
         try
         {
             if (!_pty.WaitForExit(0))
             {
-                _pty.Kill();
+                await _pty.KillAsync().ConfigureAwait(false);
             }
         }
         finally
         {
             _pty.Dispose();
+            await _pumps.ConfigureAwait(false);
         }
     }
 
