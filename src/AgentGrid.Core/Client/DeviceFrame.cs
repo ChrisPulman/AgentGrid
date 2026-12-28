@@ -24,7 +24,7 @@ internal static class DeviceFrame
     /// <returns>Whether the request is allowed.</returns>
     internal static bool Allows(string command)
     {
-        if (command is "frame" or "portrait" or "landscape")
+        if (command is "frame" or "portrait" or "landscape" || IsAndroidAction(command))
         {
             return true;
         }
@@ -33,21 +33,22 @@ internal static class DeviceFrame
         const int tapLength = 3;
         const int swipeLength = 5;
         var count = parts[0] switch { "tap" => tapLength, "swipe" => swipeLength, _ => 0 };
-        if (parts.Length != count)
+        return HasCoordinates(parts, count);
+    }
+
+    /// <summary>Checks the fixed Android-only navigation and hold commands.</summary>
+    /// <param name="command">Requested operation.</param>
+    /// <returns>Whether the request is a valid Android-only action.</returns>
+    internal static bool IsAndroidAction(string command)
+    {
+        if (command is "back" or "home" or "recents")
         {
-            return false;
+            return true;
         }
 
-        const int maximumCoordinate = 100_000;
-        for (var index = 1; index < parts.Length; index++)
-        {
-            if (!int.TryParse(parts[index], NumberStyles.None, CultureInfo.InvariantCulture, out var value) || value > maximumCoordinate)
-            {
-                return false;
-            }
-        }
-
-        return true;
+        var parts = command.Split(' ');
+        const int holdLength = 3;
+        return parts[0] == "hold" && HasCoordinates(parts, holdLength);
     }
 
     /// <summary>Checks a PNG's signature and bounded size.</summary>
@@ -92,5 +93,28 @@ internal static class DeviceFrame
         var bytes = new byte[size];
         await stream.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
         return bytes;
+    }
+
+    /// <summary>Validates the exact coordinate count and range.</summary>
+    /// <param name="parts">Command and its arguments.</param>
+    /// <param name="count">Expected number of fields.</param>
+    /// <returns>Whether the coordinates are valid.</returns>
+    private static bool HasCoordinates(string[] parts, int count)
+    {
+        if (parts.Length != count)
+        {
+            return false;
+        }
+
+        const int maximumCoordinate = 100_000;
+        for (var index = 1; index < parts.Length; index++)
+        {
+            if (!int.TryParse(parts[index], NumberStyles.None, CultureInfo.InvariantCulture, out var value) || value > maximumCoordinate)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

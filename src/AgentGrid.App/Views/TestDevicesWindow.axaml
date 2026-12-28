@@ -1,23 +1,61 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:vm="using:AgentGrid.App.ViewModels" x:Class="AgentGrid.App.Views.TestDevicesWindow"
  x:ClassModifier="internal" x:DataType="vm:TestDevicesViewModel" Title="Test devices"
- Width="1120" Height="820" MinWidth="900" MinHeight="620" WindowStartupLocation="CenterOwner">
- <Grid Margin="24" RowDefinitions="Auto,*,Auto" RowSpacing="16">
-  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-   <StackPanel Spacing="6"><TextBlock Classes="title" Text="Test devices"/>
-    <TextBlock Classes="quiet" Text="Inspect a live device, try an interaction, and bring a screenshot into your draft." TextWrapping="Wrap"/>
+ Width="1120" Height="820" MinWidth="500" MinHeight="480" WindowStartupLocation="CenterOwner">
+ <Window.Resources>
+  <DataTemplate x:Key="DeviceBackIcon" x:DataType="x:String"><PathIcon Width="16" Height="16" Data="M3 10 L16 2 L16 18 Z"/></DataTemplate>
+  <DataTemplate x:Key="DeviceHomeIcon" x:DataType="x:String"><PathIcon Width="16" Height="16" Data="M10 1 A9 9 0 1 1 9.99 1 Z M10 3.5 A6.5 6.5 0 1 0 10.01 3.5 Z"/></DataTemplate>
+  <DataTemplate x:Key="DeviceRecentsIcon" x:DataType="x:String"><PathIcon Width="16" Height="16" Data="M2 2 H18 V18 H2 Z M4.5 4.5 V15.5 H15.5 V4.5 Z"/></DataTemplate>
+  <DataTemplate x:Key="DeviceFullScreenIcon" x:DataType="x:String"><PathIcon Width="16" Height="16" Data="M0 0 H7 V2.5 H2.5 V7 H0 Z M13 0 H20 V7 H17.5 V2.5 H13 Z M20 13 V20 H13 V17.5 H17.5 V13 Z M7 20 H0 V13 H2.5 V17.5 H7 Z"/></DataTemplate>
+  <DataTemplate x:Key="DevicePortraitIcon" x:DataType="x:String"><PathIcon Width="16" Height="16" Data="M2 0 H16 V22 H2 Z M4 2 V18 H14 V2 Z M8 19 V20 H10 V19 Z"/></DataTemplate>
+  <DataTemplate x:Key="DeviceLandscapeIcon" x:DataType="x:String"><PathIcon Width="16" Height="16" Data="M0 2 H22 V16 H0 Z M2 4 V14 H18 V4 Z M19 8 V10 H20 V8 Z"/></DataTemplate>
+ </Window.Resources>
+ <Window.Styles>
+  <Style Selector="StackPanel.deviceTools > Button">
+   <Setter Property="Width" Value="36"/>
+   <Setter Property="Height" Value="36"/>
+   <Setter Property="Padding" Value="4"/>
+   <Setter Property="Background" Value="#26323E"/>
+   <Setter Property="Foreground" Value="#E3EDF7"/>
+  </Style>
+ </Window.Styles>
+ <DockPanel Name="Workspace">
+  <Border Name="ToolRail" DockPanel.Dock="Left" Background="#151D25" Padding="4" IsVisible="{Binding Connected}">
+   <StackPanel Name="Tools" Classes="deviceTools" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Center">
+    <Button Name="DeviceSettings" Content="Connection and agent access" ContentTemplate="{StaticResource Glyph-tune}" ToolTip.Tip="Connection and agent access" AutomationProperties.Name="Connection and agent access" Click="OnSettings"/>
+    <Button Name="DevicePortrait" Content="Portrait" ContentTemplate="{StaticResource DevicePortraitIcon}" ToolTip.Tip="Portrait" AutomationProperties.Name="Portrait" Click="OnPortrait" IsEnabled="{Binding Ready}"/>
+    <Button Name="DeviceLandscape" Content="Landscape" ContentTemplate="{StaticResource DeviceLandscapeIcon}" ToolTip.Tip="Landscape" AutomationProperties.Name="Landscape" Click="OnLandscape" IsEnabled="{Binding Ready}"/>
+    <Button Name="DeviceBack" Content="Android back" ContentTemplate="{StaticResource DeviceBackIcon}" ToolTip.Tip="Android back" AutomationProperties.Name="Android back" Click="OnBack" IsEnabled="{Binding Ready}" IsVisible="{Binding Android}"/>
+    <Button Name="DeviceHome" Content="Android home" ContentTemplate="{StaticResource DeviceHomeIcon}" ToolTip.Tip="Android home" AutomationProperties.Name="Android home" Click="OnHome" IsEnabled="{Binding Ready}" IsVisible="{Binding Android}"/>
+    <Button Name="DeviceRecents" Content="Recent apps" ContentTemplate="{StaticResource DeviceRecentsIcon}" ToolTip.Tip="Recent apps" AutomationProperties.Name="Recent apps" Click="OnRecents" IsEnabled="{Binding Ready}" IsVisible="{Binding Android}"/>
+    <Button Name="DeviceAttach" Content="Attach screenshot to draft" ContentTemplate="{StaticResource Glyph-monitor-screenshot}" ToolTip.Tip="Attach screenshot to draft" AutomationProperties.Name="Attach screenshot to draft" Click="OnAttach" IsEnabled="{Binding Ready}"/>
+    <Button Name="DeviceFullScreen" Content="Full screen (F11) · Escape to exit" ContentTemplate="{StaticResource DeviceFullScreenIcon}" ToolTip.Tip="Full screen (F11) · Escape to exit" AutomationProperties.Name="Full screen (F11) · Escape to exit" Click="OnFullScreen"/>
+    <Button Background="#864330" Name="DeviceStop" Content="Stop agent access" ContentTemplate="{StaticResource Glyph-robot-off}" ToolTip.Tip="Stop agent access" AutomationProperties.Name="Stop agent access" Click="OnStop" IsVisible="{Binding Granted}" Classes="primary"/>
+    <Button Name="DeviceDisconnect" Content="Disconnect" ContentTemplate="{StaticResource Glyph-lan-disconnect}" ToolTip.Tip="Disconnect" AutomationProperties.Name="Disconnect" Click="OnDisconnect"/>
    </StackPanel>
-   <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Top">
-    <Button
-            ContentTemplate="{StaticResource Glyph-robot-off}" ToolTip.Tip="Stop agent access" AutomationProperties.Name="Stop agent access" Content="Stop agent access" Click="OnStop"/>
-    <Button
-            ContentTemplate="{StaticResource Caption-lan-disconnect}" ToolTip.Tip="Disconnect" AutomationProperties.Name="Disconnect" Content="Disconnect" Click="OnDisconnect"/>
-   </WrapPanel>
-  </Grid>
-  <Grid Grid.Row="1" ColumnDefinitions="310,*" ColumnSpacing="20">
-   <ScrollViewer><StackPanel Spacing="16" Margin="0,0,10,0">
-    <Border Classes="box" Padding="16"><StackPanel Spacing="10">
-     <TextBlock FontWeight="SemiBold" Text="1. Connect a device"/>
+  </Border>
+  <Border DockPanel.Dock="Bottom" Padding="14,10" Classes="panel" IsVisible="{Binding !Connected}">
+   <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Test device status"/>
+  </Border>
+  <Border Name="Approval" DockPanel.Dock="Bottom" Classes="box" Padding="12" IsVisible="{Binding Pending}">
+   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+    <StackPanel Spacing="4">
+     <TextBlock FontWeight="SemiBold" Text="Agent request · live view paused"/>
+     <ScrollViewer MaxHeight="100"><TextBlock Text="{Binding Request}" TextWrapping="Wrap"/></ScrollViewer>
+    </StackPanel>
+    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+     <Button ContentTemplate="{StaticResource Caption-message-check}" ToolTip.Tip="Allow this request" AutomationProperties.Name="Allow this request" Content="Allow this request" Classes="primary" Click="OnAllow"/>
+     <Button ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Deny" AutomationProperties.Name="Deny" Content="Deny" Click="OnDeny"/>
+    </StackPanel>
+   </Grid>
+  </Border>
+  <ScrollViewer Name="Setup" DockPanel.Dock="Left" Width="326" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel Margin="12" Spacing="12">
+    <TextBlock Classes="title" Text="Test devices"/>
+    <TextBlock IsVisible="{Binding Connected}" Text="{Binding Target}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+    <TextBlock IsVisible="{Binding Connected}" Text="{Binding Status}" TextWrapping="Wrap"/>
+    <Border Classes="box" Padding="16" IsVisible="{Binding !Connected}"><StackPanel Spacing="10">
+     <TextBlock FontWeight="SemiBold" Text="Connect a device"/>
      <TextBlock Text="Paired host"/>
      <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding Host}" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch" AutomationProperties.Name="Test device host"/>
      <Button
@@ -28,8 +66,8 @@
              ContentTemplate="{StaticResource Caption-lan-connect}" ToolTip.Tip="Connect" AutomationProperties.Name="Connect" Content="Connect" Classes="primary" Click="OnConnect" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch"/>
      <TextBlock Classes="quiet" Text="On the host, enable access with agentgrid-node test-devices allow [master]. Android needs adb and an authorized device. iOS needs a macOS simulator and Appium." TextWrapping="Wrap"/>
     </StackPanel></Border>
-    <Border Classes="box" Padding="16"><StackPanel Spacing="10">
-     <TextBlock FontWeight="SemiBold" Text="2. Share with an agent"/>
+    <Border Classes="box" Padding="16" IsVisible="{Binding Connected}"><StackPanel Spacing="10">
+     <TextBlock FontWeight="SemiBold" Text="Share with an agent"/>
      <TextBlock Classes="quiet" Text="Choose a paired agent node. Access lasts 10 minutes. Every requested frame and action needs your approval; the live view freezes while you review." TextWrapping="Wrap"/>
      <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding AgentNode}" IsEnabled="{Binding !Granted}" HorizontalAlignment="Stretch" AutomationProperties.Name="Agent node for device access"/>
      <Button
@@ -39,34 +77,17 @@
      <TextBlock Name="CopyHint" IsVisible="{Binding Granted}" Classes="quiet" Text="Set AGENTGRID_TEST_DEVICE for the chosen agent using the copied value. Treat this value as a temporary credential." TextWrapping="Wrap"/>
      <TextBlock Text="{Binding AgentStatus}" TextWrapping="Wrap"/>
     </StackPanel></Border>
-   </StackPanel></ScrollViewer>
-   <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="12">
-    <WrapPanel ItemSpacing="8">
-     <Button
-             ContentTemplate="{StaticResource Glyph-rotate-left}" ToolTip.Tip="Portrait" AutomationProperties.Name="Portrait" Content="Portrait" Click="OnPortrait" IsEnabled="{Binding Ready}"/>
-     <Button
-             ContentTemplate="{StaticResource Glyph-rotate-right}" ToolTip.Tip="Landscape" AutomationProperties.Name="Landscape" Content="Landscape" Click="OnLandscape" IsEnabled="{Binding Ready}"/>
-     <Button
-             ContentTemplate="{StaticResource Glyph-monitor-screenshot}" ToolTip.Tip="Attach screenshot to draft" AutomationProperties.Name="Attach screenshot to draft" Content="Attach screenshot to draft" Click="OnAttach" IsEnabled="{Binding Ready}"/>
-    </WrapPanel>
-    <Border Grid.Row="1" Classes="box" Background="#11151B" Padding="12" ClipToBounds="True">
-     <Grid>
-      <TextBlock Text="Connect a device to see its screen" Foreground="#ADB6C4" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !Connected}"/>
-      <Image Name="DeviceFrame" Source="{Binding Frame}" Stretch="Uniform" PointerPressed="OnFramePressed" PointerReleased="OnFrameReleased" PointerCaptureLost="OnFrameCaptureLost" AutomationProperties.Name="Live test device screen; click to tap, drag to swipe"/>
-     </Grid>
-    </Border>
-    <StackPanel Grid.Row="2" Spacing="10">
-     <TextBlock Classes="quiet" Text="Click the screen to tap. Drag to swipe. Screen margins do not send input." TextWrapping="Wrap"/>
-     <Border Classes="box" Padding="16" IsVisible="{Binding Pending}"><StackPanel Spacing="10">
-      <TextBlock FontWeight="SemiBold" Text="Agent request · live view paused"/>
-      <TextBlock Text="{Binding Request}" TextWrapping="Wrap"/>
-      <WrapPanel ItemSpacing="8"><Button
-        ContentTemplate="{StaticResource Caption-message-check}" ToolTip.Tip="Allow this request" AutomationProperties.Name="Allow this request" Content="Allow this request" Classes="primary" Click="OnAllow"/><Button
-        ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Deny" AutomationProperties.Name="Deny" Content="Deny" Click="OnDeny"/></WrapPanel>
-     </StackPanel></Border>
+   </StackPanel>
+  </ScrollViewer>
+  <Border Name="Viewport" Background="#0B0E12" ClipToBounds="True">
+   <Grid>
+    <StackPanel MaxWidth="340" Margin="16" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !Connected}">
+     <PathIcon Data="{StaticResource Shape-devices}" Width="44" Height="44" HorizontalAlignment="Center"/>
+     <TextBlock FontWeight="SemiBold" Text="Device preview" TextAlignment="Center" TextWrapping="Wrap"/>
+     <TextBlock Classes="quiet" Text="Connect a device to tap, swipe and capture its screen." TextAlignment="Center" TextWrapping="Wrap"/>
     </StackPanel>
+    <Image Name="DeviceFrame" Source="{Binding Frame}" Stretch="Uniform" PointerPressed="OnFramePressed" PointerReleased="OnFrameReleased" PointerCaptureLost="OnFrameCaptureLost" AutomationProperties.Name="Live test device screen; click to tap, drag to swipe"/>
    </Grid>
-  </Grid>
-  <TextBlock Grid.Row="2" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Test device status"/>
- </Grid>
+  </Border>
+ </DockPanel>
 </Window>

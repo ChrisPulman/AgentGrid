@@ -158,7 +158,7 @@ internal sealed partial class TestDevicesViewModel
             return "OK Connected. Each action requires owner approval.";
         }
 
-        if (!DeviceFrame.Allows(command))
+        if (!AllowsInput(command))
         {
             return Refused;
         }

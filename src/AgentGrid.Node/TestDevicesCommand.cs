@@ -11,7 +11,7 @@ namespace AgentGrid.Node;
 internal static partial class TestDevicesCommand
 {
     /// <summary>Explains the available test device commands.</summary>
-    private const string Usage = "Use test-devices status|frame|tap <x> <y>|swipe <x> <y> <x2> <y2>|portrait|landscape.";
+    private const string Usage = "Use test-devices status|frame|tap <x> <y>|swipe <x> <y> <x2> <y2>|portrait|landscape. Android also supports back|home|recents|hold <x> <y>.";
 
     /// <summary>The usage error exit code.</summary>
     private const int UsageError = 2;

@@ -45,6 +45,35 @@ internal sealed class AndroidDeviceTests
         await Assert.That(fake.LastCommand).IsEqualTo("-t 8 shell input swipe 1 2 3 4");
     }
 
+    /// <summary>A hold uses a stationary swipe with a fixed duration.</summary>
+    /// <returns>The assertions.</returns>
+    [Test]
+    internal async Task HoldsAtCoordinates()
+    {
+        var fake = new AndroidProcess();
+        await using var session = await new AndroidDriver(fake.RunAsync).OpenAsync(PhoneId, CancellationToken.None);
+        var result = await session.ExecuteAsync("hold 12 34", CancellationToken.None);
+        await Assert.That(result.Length).IsEqualTo(0);
+        await Assert.That(fake.LastCommand).IsEqualTo("-t 8 shell input swipe 12 34 12 34 650");
+    }
+
+    /// <summary>Navigation uses only the corresponding fixed Android key event.</summary>
+    /// <param name="command">The navigation operation.</param>
+    /// <param name="key">The fixed adb key code.</param>
+    /// <returns>The assertions.</returns>
+    [Test]
+    [Arguments("back", "KEYCODE_BACK")]
+    [Arguments("home", "KEYCODE_HOME")]
+    [Arguments("recents", "KEYCODE_APP_SWITCH")]
+    internal async Task SendsNavigationKey(string command, string key)
+    {
+        var fake = new AndroidProcess();
+        await using var session = await new AndroidDriver(fake.RunAsync).OpenAsync(PhoneId, CancellationToken.None);
+        var result = await session.ExecuteAsync(command, CancellationToken.None);
+        await Assert.That(result.Length).IsEqualTo(0);
+        await Assert.That(fake.LastCommand).IsEqualTo($"-t 8 shell input keyevent {key}");
+    }
+
     /// <summary>Rotation control restores the original free rotation setting on disconnect.</summary>
     /// <returns>The assertions.</returns>
     [Test]
@@ -105,6 +134,12 @@ internal sealed class AndroidDeviceTests
         await Assert.That(async () => await session.ExecuteAsync("tap -1 2", CancellationToken.None)).Throws<ArgumentException>();
         await Assert.That(async () => await session.ExecuteAsync("tap 1 2;reboot", CancellationToken.None)).Throws<ArgumentException>();
         await Assert.That(async () => await session.ExecuteAsync("shell reboot", CancellationToken.None)).Throws<ArgumentException>();
+        await Assert.That(async () => await session.ExecuteAsync("back;reboot", CancellationToken.None)).Throws<ArgumentException>();
+        await Assert.That(async () => await session.ExecuteAsync("home KEYCODE_POWER", CancellationToken.None)).Throws<ArgumentException>();
+        await Assert.That(async () => await session.ExecuteAsync("keyevent KEYCODE_POWER", CancellationToken.None)).Throws<ArgumentException>();
+        await Assert.That(async () => await session.ExecuteAsync("hold 1 2 1000", CancellationToken.None)).Throws<ArgumentException>();
+        await Assert.That(async () => await session.ExecuteAsync("hold -1 2", CancellationToken.None)).Throws<ArgumentException>();
+        await Assert.That(async () => await session.ExecuteAsync("hold 1 2;reboot", CancellationToken.None)).Throws<ArgumentException>();
     }
 
     /// <summary>An isolated adb process transcript.</summary>
