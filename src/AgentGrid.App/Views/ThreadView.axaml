@@ -82,7 +82,7 @@
               <Border Classes="item" Classes.prompt="{Binding IsRequest}" Classes.code="{Binding IsCode}" Classes.quiet="{Binding IsQuiet}"
                       Classes.heading="{Binding IsHeading}">
                 <Panel>
-                  <v:MarkdownView Text="{Binding Text}" IsFormatted="{Binding IsFormatted}" IsVisible="{Binding Reply, Converter={x:Static ObjectConverters.IsNull}}" />
+                  <v:MathView Text="{Binding Text}" IsFormatted="{Binding IsFormatted}" IsVisible="{Binding Reply, Converter={x:Static ObjectConverters.IsNull}}" />
                   <ContentControl Content="{Binding Reply}" HorizontalContentAlignment="Stretch" IsVisible="{Binding Reply, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <ContentControl.ContentTemplate>
                       <DataTemplate x:DataType="vm:ReplyContent">

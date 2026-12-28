@@ -254,7 +254,7 @@ internal sealed class TaskKeeperTests
         await Assert.That((wide.IsVisible, side.DisplayMode)).IsEqualTo((true, SplitViewDisplayMode.CompactOverlay));
         main.Open(main.Threads[0]);
         await Assert.That(rail.IsVisible).IsTrue();
-        window.KeyPress(Key.OemComma, RawInputModifiers.Control, PhysicalKey.Comma, null);
+        window.KeyPress(Key.OemComma, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control, PhysicalKey.Comma, null);
         await Assert.That(main.Settings.IsOpen).IsTrue();
         window.Close();
     });

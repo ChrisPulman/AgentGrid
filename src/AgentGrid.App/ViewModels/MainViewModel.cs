@@ -128,7 +128,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         Projects = CreateProjects();
-        Projects.PropertyChanged += OnWorkspaceChanged;
+        InitializePreferences();
         Tasks = CreateTasks();
         _line = new(Orchestrators);
         ProviderCommands = new(Composer, CommandOwner);
@@ -190,6 +190,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
                 return;
             }
 
+            ApplyEnvironmentTheme();
             Raise(nameof(IsStart));
             Error = string.Empty;
             Tasks.Select(value);
@@ -321,11 +322,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <summary>Gets or sets the theme.</summary>
     public ThemeChoice Theme
     {
-        get => _themes.Choice;
+        get => _settings.Theme;
         set
         {
-            _themes.Choose(value);
             Change(known => known with { Theme = value });
+            ApplyEnvironmentTheme();
             Raise(nameof(Theme));
             Raise(nameof(ThemeIndex));
         }

@@ -62,6 +62,14 @@ internal sealed class RichText : SelectableTextBlock
         Inlines = inlines;
     }
 
+    /// <summary>Initializes a new instance of the <see cref="RichText"/> class for an already parsed link.</summary>
+    /// <param name="span">The validated link and its original inline styling.</param>
+    internal RichText(MarkdownSpan span)
+    {
+        Inlines = new() { Create(span) };
+        _links.Add((0, span.Text.Length, span.Link));
+    }
+
     /// <inheritdoc/>
     protected override Type StyleKeyOverride => typeof(SelectableTextBlock);
 

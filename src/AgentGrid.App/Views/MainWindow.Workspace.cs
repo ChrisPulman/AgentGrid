@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.ComponentModel;
+using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -153,40 +154,33 @@ internal sealed partial class MainWindow
     /// <param name="args">The key.</param>
     private async void OnBoardKey(object? sender, KeyEventArgs args)
     {
-        if (DataContext is not MainViewModel { Settings.IsOpen: false, Confirm.IsOpen: false, Inbox.IsOpen: false } || _board is null)
+        if (DataContext is not MainViewModel { Settings.IsOpen: false, Confirm.IsOpen: false, Inbox.IsOpen: false } main)
         {
             return;
         }
 
-        if (args.Key == Key.P && args.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+        if (_bindings.TryGetValue((args.Key, args.KeyModifiers), out var mapped))
         {
-            args.Handled = true;
-            _ = QuickOpen.Focus();
-            QuickOpen.SelectAll();
+            args.Handled = RunShortcut(main, mapped);
         }
-        else if (_board.Searching)
+        else if (_board is { Searching: true })
         {
             await SearchKeyAsync(args);
-        }
-        else if (_board.Open)
-        {
-            NavigateBoard(_board, args);
         }
     }
 
     /// <summary>Moves between groups or transfers the selected tab.</summary>
-    /// <param name="board">The active board.</param>
-    /// <param name="args">The key event.</param>
-    private void NavigateBoard(WorkspaceBoard board, KeyEventArgs args)
+    /// <param name="command">The resolved command.</param>
+    /// <returns>Whether the board accepted this command.</returns>
+    private bool NavigateBoard(ShortcutCommand command)
     {
-        if ((args.KeyModifiers & ~KeyModifiers.Shift) is not ((KeyModifiers.Control | KeyModifiers.Alt) or (KeyModifiers.Meta | KeyModifiers.Alt)) || args.Key is not (Key.Left or Key.Right))
+        if (_board is not { Open: true } board)
         {
-            return;
+            return false;
         }
 
-        args.Handled = true;
-        var target = args.Key == Key.Left ? board.Left : board.Right;
-        if ((args.KeyModifiers & KeyModifiers.Shift) != 0 && target != board.Active)
+        var target = command is ShortcutCommand.FocusLeft or ShortcutCommand.MoveLeft ? board.Left : board.Right;
+        if (command is ShortcutCommand.MoveLeft or ShortcutCommand.MoveRight && target != board.Active)
         {
             board.Move();
         }
@@ -196,6 +190,7 @@ internal sealed partial class MainWindow
         }
 
         Dock.FocusActive();
+        return true;
     }
 
     /// <summary>Handles quick-open list navigation.</summary>

@@ -27,6 +27,7 @@ internal sealed partial class MainWindow : Window
     {
         InitializeComponent();
         InitializeWorkspace();
+        InitializeNavigation();
         Closing += (_, _) => Composer.DismissVoice();
         Side.PropertyChanged += (_, change) =>
         {

@@ -9,7 +9,7 @@
     <DockPanel>
       <Border DockPanel.Dock="Top" Classes="panel" BorderThickness="0,0,0,1" Padding="20,12">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Classes="primary" Content="Done" Command="{Binding Settings.Close}" IsCancel="True" />
+          <Button Name="DoneSettings" DockPanel.Dock="Right" Classes="primary" Content="Done" Command="{Binding Settings.Close}" IsCancel="True" />
           <TextBlock Text="Settings" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
         </DockPanel>
       </Border>
@@ -20,6 +20,10 @@
             <StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Left">
               <TextBlock Classes="title" Text="Appearance" />
               <v:ThemePicker HorizontalAlignment="Left" />
+              <Button Name="EditPreferences" Content="Keyboard and accessibility" Click="OnPreferences" />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Change shortcuts, workspace themes, math, motion and screen reader announcements." />
+              <TextBlock TextWrapping="Wrap" IsVisible="{Binding PreferencesRecovered}" Foreground="{DynamicResource WarningBrush}"
+                         Text="Invalid keyboard or accessibility settings. Defaults are active. Review and save to repair them." />
               <Button Content="Manage plugins" Click="OnPlugins" ToolTip.Tip="Review panels, themes, editor actions and languages" />
               <TextBlock Classes="title" Text="Window" Margin="0,18,0,0" />
               <CheckBox IsChecked="{Binding StaysOpen}" Content="Keep working in the background when I close the window"

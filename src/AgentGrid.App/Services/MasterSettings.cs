@@ -13,6 +13,9 @@ internal sealed record MasterSettings
     /// <summary>Gets the secret from which hosts get their secrets for each other.</summary>
     public string Seed { get; init; } = Secrets.CreateToken();
 
+    /// <summary>Gets the independently validated keyboard and accessibility preferences.</summary>
+    public System.Text.Json.JsonElement? Desktop { get; init; }
+
     /// <summary>Gets the theme.</summary>
     public ThemeChoice Theme { get; init; }
 

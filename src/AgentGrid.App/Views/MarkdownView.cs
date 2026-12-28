@@ -46,6 +46,24 @@ internal sealed class MarkdownView : StackPanel
         set => SetValue(IsFormattedProperty, value);
     }
 
+    /// <summary>Gets or sets a value indicating whether transcript mathematics is rendered.</summary>
+    internal bool MathEnabled
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            field = value;
+            _blocks = [];
+            Children.Clear();
+            Show();
+        }
+    }
+
     /// <inheritdoc/>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -62,12 +80,21 @@ internal sealed class MarkdownView : StackPanel
         }
     }
 
+    /// <summary>Creates a line across the page.</summary>
+    /// <returns>What is shown.</returns>
+    private static Border CreateRule()
+    {
+        var rule = new Border();
+        rule.Classes.Add(nameof(rule));
+        return rule;
+    }
+
     /// <summary>Creates an entry of a list.</summary>
     /// <param name="block">The entry.</param>
     /// <returns>What is shown.</returns>
-    private static Grid CreateItem(in MarkdownBlock block)
+    private Grid CreateItem(in MarkdownBlock block)
     {
-        var content = new RichText(block.Text, isFormatted: true);
+        var content = CreateText(block.Text, isFormatted: true);
         Grid.SetColumn(content, 1);
         return new()
         {
@@ -80,28 +107,19 @@ internal sealed class MarkdownView : StackPanel
     /// <summary>Creates a quotation.</summary>
     /// <param name="block">The quotation.</param>
     /// <returns>What is shown.</returns>
-    private static Border CreateQuote(in MarkdownBlock block)
+    private Border CreateQuote(in MarkdownBlock block)
     {
-        var quote = new Border { Child = new RichText(block.Text, isFormatted: true) };
+        var quote = new Border { Child = CreateText(block.Text, isFormatted: true) };
         quote.Classes.Add(nameof(quote));
         return quote;
-    }
-
-    /// <summary>Creates a line across the page.</summary>
-    /// <returns>What is shown.</returns>
-    private static Border CreateRule()
-    {
-        var rule = new Border();
-        rule.Classes.Add(nameof(rule));
-        return rule;
     }
 
     /// <summary>Creates a heading.</summary>
     /// <param name="block">The heading.</param>
     /// <returns>What is shown.</returns>
-    private static RichText CreateHeading(in MarkdownBlock block)
+    private Control CreateHeading(in MarkdownBlock block)
     {
-        var heading = new RichText(block.Text, isFormatted: true);
+        var heading = CreateText(block.Text, isFormatted: true);
         heading.Classes.Add(nameof(heading));
         return heading;
     }
@@ -109,7 +127,7 @@ internal sealed class MarkdownView : StackPanel
     /// <summary>Creates a table. A wide one can be moved sideways.</summary>
     /// <param name="block">The table.</param>
     /// <returns>What is shown.</returns>
-    private static ScrollViewer CreateTable(in MarkdownBlock block)
+    private ScrollViewer CreateTable(in MarkdownBlock block)
     {
         var rows = block.Text.Split('\n');
         var sides = MarkdownReader.ReadCells(rows[1]);
@@ -147,18 +165,16 @@ internal sealed class MarkdownView : StackPanel
     /// <param name="side">The signs that say which side the text is on.</param>
     /// <param name="isHead">Whether it names the column.</param>
     /// <returns>What is shown.</returns>
-    private static Border CreateCell(string text, string side, bool isHead)
+    private Border CreateCell(string text, string side, bool isHead)
     {
-        var content = new RichText(text, isFormatted: true)
+        var content = CreateText(text, isFormatted: true);
+        content.MaxWidth = MaxCell;
+        _ = content.SetValue(TextBlock.TextAlignmentProperty, (side.StartsWith(':'), side.EndsWith(':')) switch
         {
-            MaxWidth = MaxCell,
-            TextAlignment = (side.StartsWith(':'), side.EndsWith(':')) switch
-            {
-                (true, true) => TextAlignment.Center,
-                (false, true) => TextAlignment.Right,
-                _ => TextAlignment.Left,
-            },
-        };
+            (true, true) => TextAlignment.Center,
+            (false, true) => TextAlignment.Right,
+            _ => TextAlignment.Left,
+        });
         var cell = new Border { Child = content };
         cell.Classes.Add(nameof(cell));
         cell.Classes.Set("head", isHead);
@@ -169,15 +185,23 @@ internal sealed class MarkdownView : StackPanel
     /// <param name="block">The part.</param>
     /// <param name="isFormatted">Whether it has marks.</param>
     /// <returns>What is shown.</returns>
-    private static Control Create(in MarkdownBlock block, bool isFormatted) => block.Kind switch
+    private Control Create(in MarkdownBlock block, bool isFormatted) => block.Kind switch
     {
         MarkdownKind.Heading => CreateHeading(block),
         MarkdownKind.Item => CreateItem(block),
         MarkdownKind.Quote => CreateQuote(block),
         MarkdownKind.Rule => CreateRule(),
         MarkdownKind.Table => CreateTable(block),
-        _ => new RichText(block.Text, isFormatted),
+        _ => CreateText(block.Text, isFormatted),
     };
+
+    /// <summary>Creates a paragraph with optional native mathematics.</summary>
+    /// <param name="text">The paragraph source.</param>
+    /// <param name="isFormatted">Whether formatting is enabled.</param>
+    /// <returns>The paragraph content.</returns>
+    private Control CreateText(string text, bool isFormatted) => MathEnabled && isFormatted && MathView.HasMath(text)
+        ? new MathView(text)
+        : new RichText(text, isFormatted);
 
     /// <summary>Counts the parts at the start that have not changed.</summary>
     /// <param name="blocks">The new parts.</param>

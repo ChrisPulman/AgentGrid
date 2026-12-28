@@ -30,7 +30,7 @@
     </DockPanel>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
       <v:ThemePicker DockPanel.Dock="Right" VerticalAlignment="Center" />
-      <Button Classes="plain" Command="{Binding Settings.Open}" HotKey="Ctrl+OemComma" ToolTip.Tip="Ctrl+," AutomationProperties.Name="Settings">
+      <Button Classes="plain" Command="{Binding Settings.Open}" ToolTip.Tip="{Binding SettingsHint}" AutomationProperties.Name="Settings">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <PathIcon Data="{StaticResource SettingsIcon}" Width="15" Height="15" />
           <TextBlock Text="Settings" />
