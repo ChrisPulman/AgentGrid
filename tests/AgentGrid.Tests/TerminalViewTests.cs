@@ -52,8 +52,14 @@ internal sealed class TerminalViewTests
             await Assert.That(model.CanSplit).IsFalse();
             first.Input = "echo first-session";
             second.Input = "echo second-session";
+            var firstRead = first.ReadAsync();
             await first.SendAsync();
+            await firstRead;
+            var secondRead = second.ReadAsync();
             await second.SendAsync();
+            await secondRead;
+            await Assert.That(first.Input).IsEmpty();
+            await Assert.That(second.Input).IsEmpty();
             await Wait.UntilAsync(() => first.Output.Contains(firstMarker, StringComparison.Ordinal) && second.Output.Contains("second-session", StringComparison.Ordinal));
             await Assert.That(second.Output).DoesNotContain(firstMarker);
             await ReviewAsync(terminal, first, firstMarker);

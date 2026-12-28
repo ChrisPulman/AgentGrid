@@ -34,7 +34,7 @@
         <TextBox Text="{Binding Input}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="100"
                  PlaceholderText="Command (Send executes; Enter adds a line)" AutomationProperties.Name="Terminal command input" />
         <WrapPanel>
-          <Button Classes="primary small" Content="Send" Click="OnSend" IsEnabled="{Binding CanSend}" Margin="0,0,6,4" />
+          <Button Classes="primary small" Content="Send" Click="OnSend" IsEnabled="{Binding CanSubmit}" Margin="0,0,6,4" />
           <Button Classes="small" Content="Ctrl+C" Click="OnInterrupt" IsEnabled="{Binding CanSend}" Margin="0,0,10,4" />
           <TextBox Width="52" Text="{Binding Columns}" AutomationProperties.Name="Terminal columns, 20 to 300" Margin="0,0,4,4" />
           <TextBlock Text="×" VerticalAlignment="Center" Margin="0,0,4,4" />
