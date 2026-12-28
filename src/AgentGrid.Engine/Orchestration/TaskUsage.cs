@@ -28,7 +28,7 @@ internal static class TaskUsage
     internal static bool Record(List<TaskUsageEntry> entries, Guid runId, NodeProfile node, DateTimeOffset now, RunUsage? usage = null, bool finished = false)
     {
         var index = entries.FindIndex(item => item.RunId == runId);
-        var entry = index < 0 ? new TaskUsageEntry(runId, node.HostId, node.InstallationId, now, null, null, false) { AgentName = node.Name } : entries[index];
+        var entry = index < 0 ? new TaskUsageEntry(runId, node.HostId, node.InstallationId, now, null, null, false) { AgentName = node.Name, Model = node.Model } : entries[index];
         if (entry.HostId != node.HostId || entry.InstallationId != node.InstallationId)
         {
             throw new InvalidDataException("A usage run cannot change its host or agent.");
@@ -37,7 +37,7 @@ internal static class TaskUsage
         if (usage is { InputTokens: >= 0, OutputTokens: >= 0 } report)
         {
             var previous = entry.Usage.GetValueOrDefault();
-            var next = new RunUsage(Math.Max(previous.InputTokens, report.InputTokens), Math.Max(previous.OutputTokens, report.OutputTokens));
+            var next = Combine(previous, report);
             if (entry.Usage != next)
             {
                 entry = entry with { Usage = next, Reported = now };
@@ -76,7 +76,13 @@ internal static class TaskUsage
             }
 
             var before = total.GetValueOrDefault();
-            total = new(Add(before.InputTokens, usage.InputTokens), Add(before.OutputTokens, usage.OutputTokens));
+            var cached = total is null ? usage.CachedInputTokens : null;
+            if (before.CachedInputTokens is { } first && usage.CachedInputTokens is { } second)
+            {
+                cached = Add(first, second);
+            }
+
+            total = new(Add(before.InputTokens, usage.InputTokens), Add(before.OutputTokens, usage.OutputTokens), cached);
         }
 
         return total;
@@ -154,6 +160,21 @@ internal static class TaskUsage
         }
 
         return text.ToString();
+    }
+
+    /// <summary>Combines cumulative counters without inventing cache readings for a newer report.</summary>
+    /// <param name="previous">Last known counters.</param>
+    /// <param name="report">Incoming report.</param>
+    /// <returns>The current high water marks.</returns>
+    private static RunUsage Combine(in RunUsage previous, in RunUsage report)
+    {
+        var cached = report.InputTokens > previous.InputTokens || report.OutputTokens > previous.OutputTokens ? null : previous.CachedInputTokens;
+        if (report.CachedInputTokens is >= 0)
+        {
+            cached = Math.Max(previous.CachedInputTokens.GetValueOrDefault(), report.CachedInputTokens.Value);
+        }
+
+        return new(Math.Max(previous.InputTokens, report.InputTokens), Math.Max(previous.OutputTokens, report.OutputTokens), cached);
     }
 
     /// <summary>Describes one installed agent on one host.</summary>

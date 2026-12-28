@@ -16,6 +16,9 @@ namespace AgentGrid.Engine.Orchestration;
 /// <param name="IsFinished">Whether the attempt ended.</param>
 internal sealed record TaskUsageEntry(Guid RunId, Guid HostId, string InstallationId, DateTimeOffset Started, DateTimeOffset? Reported, RunUsage? Usage, bool IsFinished)
 {
+    /// <summary>Gets the model requested when this attempt was assigned.</summary>
+    public string Model { get; init; } = string.Empty;
+
     /// <summary>Gets the display name of the installed agent.</summary>
     public string AgentName { get; init; } = string.Empty;
 }

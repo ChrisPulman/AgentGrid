@@ -19,6 +19,10 @@ internal readonly record struct RunActivity(string Title, string Detail)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public NativeChildEvent? Child { get; init; }
 
+    /// <summary>Gets the attributed cumulative reports behind a task usage summary.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public UsageSample[]? Samples { get; init; }
+
     /// <summary>Gets an optional interactive tool reply.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public RunReply? Reply { get; init; }

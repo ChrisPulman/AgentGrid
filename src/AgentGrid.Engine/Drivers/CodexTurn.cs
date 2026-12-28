@@ -111,7 +111,10 @@ internal sealed partial class CodexTurn(AgentProcess process, IRunSink sink, Per
     /// <param name="tokens">A cursor on the numbers.</param>
     /// <returns>The tokens.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static RunUsage ReadTokens(JsonCursor tokens) => new(tokens["inputTokens"u8].GetInt64(), tokens["outputTokens"u8].GetInt64());
+    private static RunUsage ReadTokens(JsonCursor tokens) => new(
+        tokens["inputTokens"u8].GetInt64(),
+        tokens["outputTokens"u8].GetInt64(),
+        tokens["cachedInputTokens"u8].Token == JsonTokenType.Number ? tokens["cachedInputTokens"u8].GetInt64() : null);
 
     /// <summary>Writes an answer.</summary>
     /// <param name="writer">The writer.</param>
@@ -290,8 +293,8 @@ internal sealed partial class CodexTurn(AgentProcess process, IRunSink sink, Per
         if (!_usage.TryGetValue(thread, out var known))
         {
             // The first report has the first request of this run in it, unless it comes before the work begins.
-            var last = _hasBegun ? ReadTokens(report["last"u8]) : default;
-            known.Before = new(total.InputTokens - last.InputTokens, total.OutputTokens - last.OutputTokens);
+            var last = _hasBegun ? ReadTokens(report["last"u8]) : new RunUsage(0, 0, 0);
+            known.Before = new(total.InputTokens - last.InputTokens, total.OutputTokens - last.OutputTokens, total.CachedInputTokens - last.CachedInputTokens);
         }
 
         _usage[thread] = (known.Before, total);
@@ -305,13 +308,15 @@ internal sealed partial class CodexTurn(AgentProcess process, IRunSink sink, Per
         }
 
         var (input, output) = (0L, 0L);
+        long? cached = 0;
         foreach (var (before, all) in _usage.Values)
         {
             input += all.InputTokens - before.InputTokens;
             output += all.OutputTokens - before.OutputTokens;
+            cached += all.CachedInputTokens - before.CachedInputTokens;
         }
 
-        sink.Usage(new(input, output));
+        sink.Usage(new(input, output, cached));
     }
 
     /// <summary>Puts an empty line between two messages, unless a tool was shown between them.</summary>

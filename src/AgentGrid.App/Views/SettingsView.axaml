@@ -24,6 +24,8 @@
               <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Change shortcuts, workspace themes, math, motion and screen reader announcements." />
               <TextBlock TextWrapping="Wrap" IsVisible="{Binding PreferencesRecovered}" Foreground="{DynamicResource WarningBrush}"
                          Text="Invalid keyboard or accessibility settings. Defaults are active. Review and save to repair them." />
+              <TextBlock Classes="title" Text="Usage and extensions" Margin="0,10,0,0" />
+              <Button Name="FleetReport" Content="Fleet usage and quotas" Click="OnFleet" ToolTip.Tip="Review token history, estimated model costs and shared quotas" />
               <Button Content="Manage plugins" Click="OnPlugins" ToolTip.Tip="Review panels, themes, editor actions and languages" />
               <TextBlock Classes="title" Text="Window" Margin="0,18,0,0" />
               <CheckBox IsChecked="{Binding StaysOpen}" Content="Keep working in the background when I close the window"

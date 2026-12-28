@@ -19,5 +19,8 @@ internal readonly record struct RunTotals(int Seconds, RunUsage Usage)
     /// <summary>Adds the tokens of a turn.</summary>
     /// <param name="usage">The tokens of the turn.</param>
     /// <returns>The tokens of the task.</returns>
-    internal RunUsage Add(RunUsage usage) => new(Usage.InputTokens + usage.InputTokens, Usage.OutputTokens + usage.OutputTokens);
+    internal RunUsage Add(in RunUsage usage) => new(
+        Usage.InputTokens + usage.InputTokens,
+        Usage.OutputTokens + usage.OutputTokens,
+        Usage == default ? usage.CachedInputTokens : Usage.CachedInputTokens + usage.CachedInputTokens);
 }

@@ -1,0 +1,109 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        x:Class="AgentGrid.App.Views.FleetWindow" x:ClassModifier="internal"
+        x:DataType="vm:FleetViewModel"
+        Title="Fleet usage" Width="1000" Height="780" MinWidth="480" MinHeight="440"
+        Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto" RowSpacing="16">
+    <StackPanel Spacing="6">
+      <TextBlock Text="Fleet usage" FontSize="26" FontWeight="SemiBold" />
+      <TextBlock Classes="quiet" Text="Understand token usage, shared limits and estimated spending across your grid." TextWrapping="Wrap" />
+      <Border Classes="box" Padding="12" Margin="0,6,0,0">
+        <TextBlock Text="Estimated costs only. Configured model rates and recorded usage may differ from provider billing. Totals cover priced reports only." TextWrapping="Wrap" />
+      </Border>
+    </StackPanel>
+    <TabControl Grid.Row="1" Padding="0,16,0,0">
+      <TabItem Header="Usage">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
+          <WrapPanel>
+            <StackPanel Spacing="4" Margin="0,0,16,8">
+              <TextBlock Text="Year" />
+              <ComboBox ItemsSource="{Binding Years}" SelectedItem="{Binding Year, Mode=TwoWay}" MinWidth="110" AutomationProperties.Name="Usage year" />
+            </StackPanel>
+            <CheckBox Content="Group by month" IsChecked="{Binding Monthly, Mode=TwoWay}" VerticalAlignment="Bottom" Margin="0,0,16,8" />
+            <StackPanel Spacing="4" Margin="0,0,16,8">
+              <TextBlock Text="Filter usage" />
+              <TextBox Text="{Binding Filter, Mode=TwoWay}" PlaceholderText="Provider, account, model or project" Width="280" AutomationProperties.Name="Filter fleet usage" />
+            </StackPanel>
+            <Button Name="RefreshButton" Content="Refresh" VerticalAlignment="Bottom" Margin="0,0,8,8" />
+            <Button Name="ExportButton" Content="Export CSV…" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+          </WrapPanel>
+          <Border Grid.Row="1" Classes="box" Padding="14">
+            <StackPanel Spacing="6">
+              <SelectableTextBlock Text="{Binding Totals}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.Name="Fleet usage totals" />
+              <TextBlock Classes="quiet" Text="{Binding Coverage}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Rows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FleetLine">
+                  <Border Classes="box" Padding="14" Margin="0,0,0,10">
+                    <StackPanel Spacing="8">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <TextBlock Text="{Binding Scope}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1" Text="{Binding Period}" Classes="quiet" />
+                      </Grid>
+                      <WrapPanel>
+                        <StackPanel Spacing="3" Margin="0,0,28,6">
+                          <TextBlock Text="Tokens" Classes="quiet" />
+                          <SelectableTextBlock Text="{Binding Tokens}" />
+                        </StackPanel>
+                        <StackPanel Spacing="3" Margin="0,0,28,6">
+                          <TextBlock Text="Cache" Classes="quiet" />
+                          <SelectableTextBlock Text="{Binding Cache}" />
+                        </StackPanel>
+                        <StackPanel Spacing="3" Margin="0,0,0,6">
+                          <TextBlock Text="Estimated cost" Classes="quiet" />
+                          <SelectableTextBlock Text="{Binding Cost}" FontWeight="SemiBold" />
+                        </StackPanel>
+                      </WrapPanel>
+                      <TextBlock Text="{Binding Detail}" Classes="quiet" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Shared quotas">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="14">
+            <TextBlock Text="Shared account and pool limits" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Classes="quiet" Text="Review the latest available quota snapshots. Each pool shares one allowance per limit window." TextWrapping="Wrap" />
+            <Button Name="ImportButton" Content="Import quota JSON…" HorizontalAlignment="Left" AutomationProperties.Name="Import shared quota snapshots from a JSON file" />
+            <Expander Header="Installation IDs for shared pools">
+              <SelectableTextBlock Text="{Binding Identities}" TextWrapping="Wrap" Margin="8" />
+            </Expander>
+            <ItemsControl ItemsSource="{Binding Quotas}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <Border Classes="box" Padding="14" Margin="0,0,0,10">
+                    <SelectableTextBlock Text="{Binding .}" TextWrapping="Wrap" />
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Prices and pools">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="14">
+            <TextBlock Text="Model prices and shared pools" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Instructions}" Classes="quiet" TextWrapping="Wrap" />
+            <TextBlock Text="Configuration JSON" FontWeight="SemiBold" />
+            <TextBox Text="{Binding Configuration, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="280" MaxHeight="540" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Model prices and shared pool configuration JSON" />
+            <Button Name="SaveButton" Content="Save configuration" Classes="primary" HorizontalAlignment="Left" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+      <Button Name="CloseButton" Grid.Column="1" Content="Close" IsCancel="True" />
+    </Grid>
+  </Grid>
+</Window>

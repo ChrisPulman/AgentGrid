@@ -161,13 +161,16 @@ internal sealed partial class ClaudeTurn(AgentProcess process, IRunSink sink, Pe
     private static RunUsage AddUp(JsonCursor models)
     {
         var (input, output) = (0L, 0L);
+        long? cached = 0;
         while (models.MoveNext(out _, out var model))
         {
-            input += model["inputTokens"u8].GetInt64() + model["cacheReadInputTokens"u8].GetInt64() + model["cacheCreationInputTokens"u8].GetInt64();
+            var cacheRead = model["cacheReadInputTokens"u8];
+            input += model["inputTokens"u8].GetInt64() + cacheRead.GetInt64() + model["cacheCreationInputTokens"u8].GetInt64();
             output += model["outputTokens"u8].GetInt64();
+            cached += cacheRead.Token == JsonTokenType.Number ? cacheRead.GetInt64() : null;
         }
 
-        return new(input, output);
+        return new(input, output, cached);
     }
 
     /// <summary>Checks whether a message is from Claude itself and not from one of its helpers.</summary>
@@ -532,13 +535,16 @@ internal sealed partial class ClaudeTurn(AgentProcess process, IRunSink sink, Pe
         if (Outcome is null)
         {
             var usage = root["usage"u8];
+            var cacheRead = usage["cache_read_input_tokens"u8];
             _before = total;
             _first = new(
-                usage["input_tokens"u8].GetInt64() + usage["cache_read_input_tokens"u8].GetInt64() + usage["cache_creation_input_tokens"u8].GetInt64(),
-                usage["output_tokens"u8].GetInt64());
+                usage["input_tokens"u8].GetInt64() + cacheRead.GetInt64() + usage["cache_creation_input_tokens"u8].GetInt64(),
+                usage["output_tokens"u8].GetInt64(),
+                cacheRead.Token == JsonTokenType.Number ? cacheRead.GetInt64() : null);
         }
 
-        sink.Usage(new(_first.InputTokens + total.InputTokens - _before.InputTokens, _first.OutputTokens + total.OutputTokens - _before.OutputTokens));
+        var cached = Outcome is null ? _first.CachedInputTokens : _first.CachedInputTokens + total.CachedInputTokens - _before.CachedInputTokens;
+        sink.Usage(new(_first.InputTokens + total.InputTokens - _before.InputTokens, _first.OutputTokens + total.OutputTokens - _before.OutputTokens, cached));
         if (root["is_error"u8].Token != JsonTokenType.True && !root[JsonNames.Subtype].StartsWith(JsonNames.Error))
         {
             if (!_hasText)

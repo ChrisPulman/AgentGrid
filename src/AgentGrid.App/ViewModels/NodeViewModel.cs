@@ -65,6 +65,9 @@ internal sealed class NodeViewModel : ViewModel
     /// <summary>Gets what the host publishes about the agent.</summary>
     public AgentInstallation Agent => _agent;
 
+    /// <summary>Gets when the Master last received provider telemetry for this installation.</summary>
+    public DateTimeOffset ObservedAt { get; private set; } = TimeProvider.System.GetUtcNow();
+
     /// <summary>Gets the skills and MCP servers.</summary>
     public ToolListViewModel Tools { get; } = new();
 
@@ -274,6 +277,7 @@ internal sealed class NodeViewModel : ViewModel
     {
         _isLoading = true;
         _agent = agent;
+        ObservedAt = TimeProvider.System.GetUtcNow();
         _model = NodeChoices.Normalize(agent.Models, _model);
         Models = NodeChoices.ListModels(agent.Models, _model);
         Model = Array.Find(Models, item => item.Value == _model);

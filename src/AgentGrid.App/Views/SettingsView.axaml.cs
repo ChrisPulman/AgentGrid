@@ -30,6 +30,20 @@ internal sealed partial class SettingsView : UserControl
         _ = EditPreferences.Focus();
     }
 
+    /// <summary>Reviews historical token use and pooled capacity.</summary>
+    /// <param name="sender">The reporting button.</param>
+    /// <param name="args">The click event.</param>
+    internal async void OnFleet(object? sender, RoutedEventArgs args)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner || DataContext is not MainViewModel main)
+        {
+            return;
+        }
+
+        await new FleetWindow(main.OpenFleet()).ShowDialog(owner);
+        _ = FleetReport.Focus();
+    }
+
     /// <summary>Opens the application plugin manager.</summary>
     /// <param name="sender">The plugins button.</param>
     /// <param name="args">The click event.</param>

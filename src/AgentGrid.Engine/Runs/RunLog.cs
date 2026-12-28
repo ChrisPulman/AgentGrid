@@ -129,6 +129,12 @@ internal sealed class RunLog(Guid runId, LifecycleHooks? hooks = null) : IDispos
                 _log.WriteUtf8("null"u8);
                 _log.WriteUtf8(JsonSerializer.SerializeToUtf8Bytes(reply, ControlJsonContext.Default.RunReply));
             }
+            else if (activity.Samples is { Length: > 0 } samples)
+            {
+                _log.WriteUtf8("null"u8);
+                _log.WriteUtf8("null"u8);
+                _log.WriteUtf8(JsonSerializer.SerializeToUtf8Bytes(samples, ControlJsonContext.Default.UsageSampleArray));
+            }
 
             Commit(start);
         }
@@ -150,13 +156,19 @@ internal sealed class RunLog(Guid runId, LifecycleHooks? hooks = null) : IDispos
     /// <summary>Records token usage.</summary>
     /// <param name="lane">The lane.</param>
     /// <param name="usage">The usage so far.</param>
-    internal void Usage(int lane, RunUsage usage)
+    internal void Usage(int lane, in RunUsage usage)
     {
         lock (_gate)
         {
             var start = Begin(MessageKind.RunUsage, lane);
             _log.WriteInt64(usage.InputTokens);
             _log.WriteInt64(usage.OutputTokens);
+            _log.WriteBoolean(usage.CachedInputTokens.HasValue);
+            if (usage.CachedInputTokens is { } cached)
+            {
+                _log.WriteInt64(cached);
+            }
+
             Commit(start);
         }
     }

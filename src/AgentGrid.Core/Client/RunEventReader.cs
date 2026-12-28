@@ -90,7 +90,10 @@ internal static class RunEventReader
 
             case MessageKind.RunUsage:
                 {
-                    observer.OnUsage(lane, new(reader.ReadInt64(), reader.ReadInt64()));
+                    var input = reader.ReadInt64();
+                    var output = reader.ReadInt64();
+                    long? cached = reader.HasMore && reader.ReadBoolean() ? reader.ReadInt64() : null;
+                    observer.OnUsage(lane, new(input, output, cached));
                     break;
                 }
 
@@ -123,7 +126,9 @@ internal static class RunEventReader
             if (child is null && reader.HasMore)
             {
                 var reply = JsonSerializer.Deserialize(reader.ReadUtf8(), ControlJsonContext.Default.RunReply);
-                return activity with { Reply = reply };
+                return reply is null && reader.HasMore && activity.Title == RunActivity.TaskUsage
+                    ? activity with { Samples = JsonSerializer.Deserialize(reader.ReadUtf8(), ControlJsonContext.Default.UsageSampleArray) }
+                    : activity with { Reply = reply };
             }
 
             return child is { Id.Length: > 0 } ? activity with { Child = child } : activity;

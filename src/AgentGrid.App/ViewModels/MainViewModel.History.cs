@@ -11,6 +11,10 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Tracks host events and restores conversations held by the Master.</summary>
 internal sealed partial class MainViewModel
 {
+    /// <summary>Creates a reporting session that refreshes from retained tasks and connected installations.</summary>
+    /// <returns>The fleet dashboard.</returns>
+    internal FleetViewModel OpenFleet() => new(_store.Folder, CaptureConversations, () => [.. Settings.Nodes]);
+
     /// <summary>Tracks attention without suppressing outstanding user decisions.</summary>
     /// <param name="thread">The affected conversation.</param>
     /// <param name="item">The new event.</param>
