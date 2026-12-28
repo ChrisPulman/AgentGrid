@@ -7,6 +7,7 @@ using System.Security.Authentication;
 using System.Text;
 using AgentGrid.App.Services.Mobile;
 using AgentGrid.Core.Mobile;
+using AgentGrid.Mobile.Client;
 using AgentGrid.Tests.Fakes;
 
 namespace AgentGrid.Tests;
@@ -97,6 +98,63 @@ internal sealed class MobileHostTests
         await Assert.That(stopped.Devices.Length).IsEqualTo(1);
     });
 
+    /// <summary>Reconnects both ends of a real mobile session after a lost queue acknowledgement.</summary>
+    /// <returns>The persisted replay and revocation checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ReconnectDeliversOnce() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var desktop = new TestFolder();
+        using var phone = new TestFolder();
+        const int KeyLength = 32;
+        var key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(KeyLength);
+        var task = new MobileTask(Guid.NewGuid(), "Reconnect", "Running", true, false);
+        var deliveries = 0;
+        Func<MobileDevice, MobileRequest, CancellationToken, Task<MobileReply>> handle = (_, request, _) =>
+        {
+            if (request.Action == "queue")
+            {
+                _ = Interlocked.Increment(ref deliveries);
+            }
+
+            return Task.FromResult(new MobileReply { Tasks = [task] });
+        };
+
+        using (var session = new MobileSession(phone.Path, key))
+        {
+            await using (var host = new MobileHost(desktop.Path, handle, static () => []))
+            {
+                host.Start(System.Net.IPAddress.Loopback.ToString(), 0);
+                await session.PairAsync(host.Offer(false, false, true, false), "Reconnect phone", default);
+                await session.RefreshAsync(Guid.Empty, default);
+            }
+
+            await session.SaveFollowUpAsync(task.TaskId, "Resume this work", default);
+            await session.RefreshAsync(Guid.Empty, default);
+            await Assert.That(session.Online).IsFalse();
+            await Assert.That(session.Tasks[0]).IsEqualTo(task);
+            await Assert.That(deliveries).IsEqualTo(0);
+        }
+
+        await using (var host = new MobileHost(desktop.Path, handle, static () => []))
+        {
+            using var retry = new MobileSession(phone.Path, key, MobileTransport.PairAsync, LoseReplyAsync);
+            await retry.RefreshAsync(Guid.Empty, default);
+            await Assert.That(deliveries).IsEqualTo(1);
+            await Assert.That(retry.Pending).IsEqualTo(1);
+        }
+
+        await using var restored = new MobileHost(desktop.Path, handle, static () => []);
+        using var resumed = new MobileSession(phone.Path, key);
+        await resumed.RefreshAsync(Guid.Empty, default);
+        await Assert.That(resumed.Pending).IsEqualTo(0);
+        await Assert.That(deliveries).IsEqualTo(1);
+        restored.Revoke(resumed.DeviceId);
+        await Assert.That(async () => await resumed.RefreshAsync(Guid.Empty, default)).Throws<AuthenticationException>();
+        await Assert.That(resumed.Paired).IsFalse();
+        await Assert.That(resumed.Tasks).IsEmpty();
+    });
+
     /// <summary>Push destinations require owner opt-in and are removed on revocation.</summary>
     /// <returns>The real TLS authorization checks.</returns>
     [Test]
@@ -122,6 +180,18 @@ internal sealed class MobileHostTests
         await Assert.That((await MobileTransport.SendAsync(denied, new("list"), default)).Error).IsEmpty();
         await host.StopAsync();
     });
+
+    /// <summary>Simulates a lost acknowledgement after a successful TLS request.</summary>
+    /// <param name="endpoint">Paired Master.</param>
+    /// <param name="request">Queued operation.</param>
+    /// <param name="token">Cancellation token.</param>
+    /// <returns>The interrupted exchange.</returns>
+    /// <exception cref="IOException">The response was dropped.</exception>
+    private static async Task<MobileReply> LoseReplyAsync(MobileEndpoint endpoint, MobileRequest request, CancellationToken token)
+    {
+        _ = await MobileTransport.SendAsync(endpoint, request, token);
+        throw new IOException("Lost acknowledgement");
+    }
 
     /// <summary>Returns a successful scoped operation without touching desktop state.</summary>
     /// <param name="device">Authenticated device.</param>
