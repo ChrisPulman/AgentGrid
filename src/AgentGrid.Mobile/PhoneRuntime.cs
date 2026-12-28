@@ -1,0 +1,151 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Security.Cryptography;
+using AgentGrid.Core.Mobile;
+using AgentGrid.Mobile.Client;
+using AgentGrid.Mobile.Views;
+using Avalonia.Threading;
+
+namespace AgentGrid.Mobile;
+
+/// <summary>Connects native notification callbacks to the current private mobile session.</summary>
+public static class PhoneRuntime
+{
+    /// <summary>Coordinates callbacks before Avalonia has a dispatcher.</summary>
+    private static readonly Lock Gate = new();
+
+    /// <summary>The app process owns a single encrypted session.</summary>
+    private static MobileSession? _session;
+
+    /// <summary>The current visual root.</summary>
+    private static PhoneView? _view;
+
+    /// <summary>Requests OS authorization after an explicit tap.</summary>
+    private static Action? _authorize;
+
+    /// <summary>Cold-start notification destination.</summary>
+    private static (string Device, Guid Task)? _destination;
+
+    /// <summary>Registration that arrived before the first view.</summary>
+    private static (string Platform, string Token)? _registration;
+
+    /// <summary>Loads encrypted mobile state using the OS-protected key.</summary>
+    /// <param name="folder">App-private data folder.</param>
+    /// <param name="key">Fresh copy of the device key, erased on return.</param>
+    /// <param name="enableAlerts">Platform notification consent.</param>
+    public static void Configure(string folder, byte[] key, Action enableAlerts)
+    {
+        try
+        {
+            lock (Gate)
+            {
+                _session ??= new(folder, key);
+                _authorize = enableAlerts;
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    /// <summary>Handles a user tap without trusting a push payload as authorization.</summary>
+    /// <param name="deviceId">Destination registration.</param>
+    /// <param name="taskId">Conversation identifier.</param>
+    public static void OpenTask(string deviceId, string taskId)
+    {
+        if (Guid.TryParseExact(taskId, "D", out var id) && id != Guid.Empty)
+        {
+            lock (Gate)
+            {
+                _destination = (deviceId, id);
+                Dispatch();
+            }
+        }
+    }
+
+    /// <summary>Registers an opted-in push destination with the paired owner.</summary>
+    /// <param name="platform">Mobile platform.</param>
+    /// <param name="token">Platform registration token.</param>
+    public static void RegisterPush(string platform, string token)
+    {
+        lock (Gate)
+        {
+            _registration = (platform, token);
+            Dispatch();
+        }
+    }
+
+    /// <summary>Displays a non-sensitive platform diagnostic.</summary>
+    /// <param name="safeMessage">Actionable status.</param>
+    public static void AlertError(string safeMessage)
+    {
+        lock (Gate)
+        {
+            if (_view is not null)
+            {
+                Dispatcher.UIThread.Post(static message => _view?.AlertStatus((string)message!), safeMessage);
+            }
+        }
+    }
+
+    /// <summary>Creates the native root after secure storage is ready.</summary>
+    /// <returns>The application surface.</returns>
+    /// <exception cref="InvalidOperationException">The platform failed to configure storage.</exception>
+    internal static PhoneView CreateView()
+    {
+        lock (Gate)
+        {
+            _view?.Dispose();
+            _view = new(_session ?? throw new InvalidOperationException("The device key is unavailable."));
+            _view.EnableAlertsRequested += static (_, _) => _authorize?.Invoke();
+            Dispatch();
+            return _view;
+        }
+    }
+
+    /// <summary>Defers callbacks until the native view exists.</summary>
+    private static void Dispatch()
+    {
+        if (_view is not null)
+        {
+            Dispatcher.UIThread.Post(static () => _ = ApplyAsync());
+        }
+    }
+
+    /// <summary>Consumes pending native callbacks on the UI thread.</summary>
+    /// <returns>Completion of the optional registration.</returns>
+    private static async Task ApplyAsync()
+    {
+        (string Platform, string Token)? pending;
+        lock (Gate)
+        {
+            pending = _registration;
+            _registration = null;
+            if (_destination is { } target && _session is { Paired: true } && target.Device == _session.DeviceId)
+            {
+                _view?.OpenTask(target.Task);
+            }
+
+            _destination = null;
+        }
+
+        if (pending is not { } alert || _session is not { Paired: true } session)
+        {
+            return;
+        }
+
+        try
+        {
+            var request = new MobileRequest("push") { Platform = alert.Platform, PushToken = alert.Token };
+            var reply = await session.SendAsync(request, CancellationToken.None);
+            _view?.AlertStatus(reply.Error.Length == 0 ? reply.Text : reply.Error);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _view?.AlertStatus("Connect to the Master and enable alerts again.");
+        }
+    }
+}

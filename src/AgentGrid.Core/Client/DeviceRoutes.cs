@@ -33,10 +33,16 @@ internal static class DeviceRoutes
         List<string> rest = [];
         foreach (var host in hosts)
         {
-            var local = IPAddress.TryParse(host, out var address) && (IPAddress.IsLoopback(address) || Array.Exists(Networks, network => network.Contains(address)));
+            var local = IPAddress.TryParse(host, out var address) && IsPrivate(address);
             (local ? first : rest).Add(host);
         }
 
         return [.. first, .. rest];
     }
+
+    /// <summary>Checks the address against the private network list.</summary>
+    /// <param name="address">A literal address.</param>
+    /// <returns>Whether this is loopback or a known private range.</returns>
+    internal static bool IsPrivate(IPAddress address) =>
+        IPAddress.IsLoopback(address) || Array.Exists(Networks, network => network.Contains(address));
 }

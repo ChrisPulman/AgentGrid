@@ -67,6 +67,12 @@
         <TextBlock Text="Remote nodes"/>
       </StackPanel>
     </Button>
+    <Button Name="ShowMobile" DockPanel.Dock="Bottom" Classes="plain" Click="OpenMobile" ToolTip.Tip="Pair a phone or revoke mobile access" AutomationProperties.Name="Mobile devices">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <PathIcon Data="M5,1 H19 V23 H5 Z M7,3 V19 H17 V3 Z M10,20 V21 H14 V20 Z" Width="15" Height="15"/>
+        <TextBlock Text="Mobile devices"/>
+      </StackPanel>
+    </Button>
     <Button Name="ShowMcpAccess" DockPanel.Dock="Bottom" Classes="plain" Click="OpenMcpAccess" ToolTip.Tip="Grant and revoke external assistant access for this Master session"
             AutomationProperties.Name="Assistant MCP access">
       <StackPanel Orientation="Horizontal" Spacing="8">

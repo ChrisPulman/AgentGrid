@@ -1,0 +1,6 @@
+<resources>
+  <style name="AgentGridTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:colorAccent">#56B8D8</item>
+  </style>
+</resources>

@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:vm="using:AgentGrid.App.ViewModels" xmlns:m="using:AgentGrid.Core.Mobile"
+ x:Class="AgentGrid.App.Views.MobileWindow" x:ClassModifier="internal" x:DataType="vm:MobileAccessViewModel"
+ Title="Mobile devices" Width="820" Height="800" MinWidth="640" MinHeight="550" WindowStartupLocation="CenterOwner">
+ <Grid Margin="24" RowDefinitions="Auto,*,Auto" RowSpacing="16">
+ <StackPanel Spacing="6"><TextBlock Classes="title" Text="Mobile devices"/><TextBlock Classes="quiet" Text="Pair a trusted phone or tablet with this Master over your private network." TextWrapping="Wrap"/></StackPanel>
+ <ScrollViewer Grid.Row="1"><StackPanel Spacing="16" Margin="0,0,12,0">
+ <Border Classes="box" Padding="16"><StackPanel Spacing="10">
+ <TextBlock FontWeight="SemiBold" Text="1. Enable mobile access"/>
+ <TextBlock Classes="quiet" Text="The listener stays enabled across Master restarts until you stop it. Choose a private IPv4 interface reachable by your device. 127.0.0.1 is local to this computer." TextWrapping="Wrap"/>
+ <Grid ColumnDefinitions="*,140" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+ <TextBlock Text="Network interface"/><TextBlock Grid.Column="1" Text="Port"/>
+ <ComboBox Name="MobileAddress" Grid.Row="1" ItemsSource="{Binding Addresses}" SelectedItem="{Binding Address}" HorizontalAlignment="Stretch" IsEnabled="{Binding !Enabled}" AutomationProperties.Name="Mobile private IPv4 interface"/>
+ <TextBox Name="MobilePort" Grid.Row="1" Grid.Column="1" Text="{Binding Port}" IsEnabled="{Binding !Enabled}" AutomationProperties.Name="Mobile listener port"/>
+ </Grid>
+ <WrapPanel ItemSpacing="8"><Button Name="MobileStart" Content="Enable listener" Classes="primary" Click="OnStart" IsEnabled="{Binding !Enabled}"/><Button Name="MobileStop" Content="Stop listener" Click="OnStop" IsEnabled="{Binding Enabled}"/></WrapPanel>
+ </StackPanel></Border>
+ <Border Classes="box" Padding="16"><StackPanel Spacing="10">
+ <TextBlock FontWeight="SemiBold" Text="2. Choose access and pair"/>
+ <TextBlock Name="MobileScope" Text="Every paired device can read task titles and status, current questions and final answers for all current and retained tasks in this Master. Optional permissions below apply to the next paired device." TextWrapping="Wrap"/>
+ <CheckBox Name="MobileReview" Content="Read changed files and diffs" IsChecked="{Binding MayReview}"/>
+ <CheckBox Name="MobileAnswer" Content="Answer approval requests" IsChecked="{Binding MayAnswer}"/>
+ <CheckBox Name="MobileQueue" Content="Queue follow-up messages" IsChecked="{Binding MayQueue}"/>
+ <CheckBox Name="MobileAlerts" Content="Receive generic status alerts when push is configured" IsChecked="{Binding Alerts}"/>
+ <TextBlock Classes="quiet" Text="{Binding AlertStatus}" TextWrapping="Wrap"/>
+ <Button Name="MobileOffer" Content="Generate one-time pairing ticket" Click="OnOffer" IsEnabled="{Binding Enabled}" HorizontalAlignment="Left"/>
+ <StackPanel Name="MobileTicketPanel" IsVisible="{Binding HasTicket}" Spacing="8">
+ <TextBlock Text="{Binding Expiry}" FontWeight="SemiBold"/>
+ <TextBox Name="MobileTicket" Text="{Binding Ticket, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AutomationProperties.Name="One-time mobile pairing ticket"/>
+ <WrapPanel ItemSpacing="8"><Button Name="MobileCopy" Content="Copy ticket" Click="OnCopy"/><Button Name="MobileCancel" Content="Cancel ticket" Click="OnCancel"/></WrapPanel>
+ </StackPanel></StackPanel></Border>
+ <StackPanel Spacing="10"><TextBlock FontWeight="SemiBold" Text="Paired devices"/>
+ <TextBlock Classes="quiet" Text="No devices are paired." IsVisible="{Binding IsEmpty}"/>
+ <ListBox Name="MobileDevices" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" AutomationProperties.Name="Paired mobile devices" MaxHeight="230">
+ <ListBox.ItemTemplate><DataTemplate x:DataType="m:MobileDevice"><StackPanel Margin="5,7" Spacing="4">
+ <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><TextBlock Text="{Binding Id}" Classes="quiet" TextWrapping="Wrap"/><TextBlock Text="{Binding PairedAt}" Classes="quiet"/>
+ <WrapPanel ItemSpacing="10"><TextBlock Text="File review" IsVisible="{Binding MayReview}"/><TextBlock Text="Approvals" IsVisible="{Binding MayAnswer}"/><TextBlock Text="Follow-ups" IsVisible="{Binding MayQueue}"/><TextBlock Text="Alerts" IsVisible="{Binding Alerts}"/></WrapPanel>
+ </StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox>
+ <Button Name="MobileRevoke" Content="Revoke selected device" Click="OnRevoke" IsEnabled="{Binding CanRevoke}" HorizontalAlignment="Left"/>
+ </StackPanel></StackPanel></ScrollViewer>
+ <TextBlock Name="MobileStatus" Grid.Row="2" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Mobile access status"/>
+ </Grid>
+</Window>

@@ -75,6 +75,8 @@ Open [Workspace services](docs/workspace-services.md) to list approved developme
 
 [Trusted devices](docs/trusted-devices.md) explains how to pair a desktop or CLI with several nodes, browse projects, reconnect to running tasks, configure an SSH fallback and revoke one registration.
 
+[Mobile companions](docs/mobile.md) covers private Android and iOS pairing, task review, offline follow-ups and optional notifications.
+
 [Task machines](docs/task-machines.md) runs one supervised task on a temporary machine through a configured cloud provider. Review its total price and lifetime before launch, then track recovery and release.
 
 [Assistant access](docs/assistant-access.md) lets an external MCP client discover one project, follow a shared task or start and message read-only tasks with explicit permission.

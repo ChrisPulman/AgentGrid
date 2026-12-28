@@ -9,6 +9,7 @@
     <AssemblyMetadata Include="UpdatePublisher" Value="$(UpdatePublisher)" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="AgentGrid.Mobile" />
     <PackageReference Include="ReactiveUI.Primitives" />
   </ItemGroup>
 </Project>

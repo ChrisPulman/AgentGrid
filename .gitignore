@@ -424,3 +424,11 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Local mobile push configuration and signing material
+mobile/AgentGrid.Android/firebase-options.local.json
+mobile/**/*.keystore
+mobile/**/*.jks
+mobile/**/*.mobileprovision
+mobile/**/*.p8
+mobile/**/*.p12
