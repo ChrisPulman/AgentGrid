@@ -98,23 +98,10 @@ internal sealed class TerminalSession : IAsyncDisposable
         {
             try
             {
-                if (OperatingSystem.IsWindows())
-                {
-                    await _pumps.ConfigureAwait(false);
-                }
-                else
-                {
-                    _pty.Dispose();
-                    await _pumps.ConfigureAwait(false);
-                }
+                await DrainAsync().ConfigureAwait(false);
             }
             finally
             {
-                if (OperatingSystem.IsWindows())
-                {
-                    _pty.Dispose();
-                }
-
                 _stopping.Dispose();
                 _lease?.Dispose();
             }
@@ -203,6 +190,37 @@ internal sealed class TerminalSession : IAsyncDisposable
         _previous = request.Input;
         _next++;
         return string.Empty;
+    }
+
+    /// <summary>Allows in-flight reads to end before their native handles can be reused.</summary>
+    /// <returns>Completion of both pumps and native cleanup.</returns>
+    private async Task DrainAsync()
+    {
+        // A descendant can retain a Unix slave after shell termination. Close the master
+        // to unblock that read only if cancellation and shell exit did not drain it.
+        const int graceMilliseconds = 1000;
+        var released = false;
+        try
+        {
+            if (!OperatingSystem.IsWindows() && !_pumps.IsCompleted)
+            {
+                var grace = Task.Delay(graceMilliseconds);
+                if (await Task.WhenAny(_pumps, grace).ConfigureAwait(false) == grace)
+                {
+                    released = true;
+                    _pty.Dispose();
+                }
+            }
+
+            await _pumps.ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!released)
+            {
+                _pty.Dispose();
+            }
+        }
     }
 
     /// <summary>Writes independently of host calls to avoid blocking other sessions.</summary>
