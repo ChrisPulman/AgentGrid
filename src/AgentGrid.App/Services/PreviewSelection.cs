@@ -66,7 +66,7 @@ internal sealed record PreviewSelection(string Page, string Document, string Tar
             Viewport bounds {X:0},{Y:0} {Width:0}×{Height:0}
             Requested change
             {note.Trim()}
-            Page text, form values, URL paths and images were not shared.
+            This annotation contains no page text, form values, URL paths or images.
             """);
     }
 }

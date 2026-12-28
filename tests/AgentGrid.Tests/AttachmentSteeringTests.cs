@@ -53,9 +53,13 @@ internal sealed class AttachmentSteeringTests
         driver.IsStuck = false;
         master.Link.Tell(request.TaskId, Message, [new(hash, "../picture.png", MediaType, content.Length)]);
         await master.ReachAsync(request.TaskId, RunPhase.Completed);
+        const int expectedCount = 2;
         RunRequest[] turns = [.. driver.Requests];
+        await Assert.That(turns.Length).IsEqualTo(expectedCount);
         var steered = turns[^1];
         await Assert.That(steered.Prompt).Contains(Message);
+        await Assert.That(steered.Attachments.Length).IsEqualTo(expectedCount);
+        await Assert.That(steered.Attachments[0].Hash).IsEqualTo(initialHash);
         await Assert.That(steered.Attachments[^1].Hash).IsEqualTo(hash);
         await Assert.That(Path.GetFileName(turns[0].Files[0])).IsEqualTo("picture.png");
         await Assert.That(Path.GetFileName(steered.Files[^1])).IsEqualTo("2-picture.png");

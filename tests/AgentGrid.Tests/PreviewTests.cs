@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
+using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
 using AgentGrid.Tests.Fakes;
 using Avalonia.Automation;
@@ -32,6 +33,27 @@ internal sealed class PreviewTests
 
     /// <summary>The number of named text controls.</summary>
     private const int TextControlCount = 4;
+
+    /// <summary>Only explicitly included files appear and their temporary copies are removed with the draft.</summary>
+    /// <returns>The composer checks.</returns>
+    [Test]
+    internal async Task StagesOnlyApprovedAttachments()
+    {
+        using var folder = new TestFolder();
+        using var composer = new ComposerViewModel(folder.Path);
+        var files = new Dictionary<string, byte[][]>();
+        composer.AddPreview("Bounds only", files);
+        await Assert.That(composer.Attachments).IsEmpty();
+        const string Source = "src/Example.cs:7";
+        files.Add("source", ["src/Example.cs:7"u8.ToArray()]);
+        composer.AddPreview("With reviewed source", files);
+        await Assert.That(composer.Attachments.Count).IsEqualTo(1);
+        var path = composer.Attachments[0].FilePath;
+        await Assert.That(await File.ReadAllTextAsync(path)).IsEqualTo(Source);
+        await Assert.That(composer.Prompt).DoesNotContain(Source);
+        composer.Clear();
+        await Assert.That(File.Exists(path)).IsFalse();
+    }
 
     /// <summary>Nonlocal and credential-bearing addresses cannot be opened.</summary>
     /// <param name="address">The rejected address.</param>
@@ -94,7 +116,7 @@ internal sealed class PreviewTests
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Task ReviewIsAccessible(bool dark) => HeadlessApp.RunAsync(async () =>
     {
-        using var window = new PreviewWindow(static _ => { }) { RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light };
+        using var window = new PreviewWindow(static (_, _) => { }) { RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light };
         window.Show();
         try
         {
