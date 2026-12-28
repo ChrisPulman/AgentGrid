@@ -87,6 +87,11 @@ internal sealed class TerminalSession : IAsyncDisposable
             if (!_pty.WaitForExit(0))
             {
                 await _pty.KillAsync().ConfigureAwait(false);
+                if (OperatingSystem.IsWindows())
+                {
+                    // KillAsync requests job termination. Wait for Windows to release the shell's working directory.
+                    _ = await Task.Run(() => _pty.WaitForExit(Timeout.Infinite)).ConfigureAwait(false);
+                }
             }
         }
         finally
