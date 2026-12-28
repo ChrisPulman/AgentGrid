@@ -6,6 +6,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
+using AgentGrid.Core.Security;
 
 namespace AgentGrid.App.Services.Mobile.Push;
 
@@ -97,7 +98,7 @@ internal sealed class MobilePushSender : IDisposable
     /// <returns>Whether the provider accepted the alert.</returns>
     internal async Task<bool> SendAsync(string platform, string pushToken, string deviceId, Guid taskId, CancellationToken token)
     {
-        if (!Supports(platform) || !ValidToken(platform, pushToken) || string.IsNullOrWhiteSpace(deviceId) || deviceId.Length > 256 || taskId == Guid.Empty)
+        if (!Supports(platform) || !ValidToken(platform, pushToken) || !Secrets.IsDeviceId(deviceId) || taskId == Guid.Empty)
         {
             return false;
         }

@@ -96,7 +96,11 @@ internal sealed class MobileTaskTests
         await Assert.That(detail.Error).IsEmpty();
         await Assert.That(detail.Detail!.Files).Contains(TestRepository.FileName);
         var read = new MobileRequest(ReadFile) { TaskId = thread.TaskId, Path = TestRepository.FileName };
-        await Assert.That((await main.HandleMobileAsync(device, read, default)).Text).Contains("mobile change");
-        await Assert.That((await main.HandleMobileAsync(device, read with { Action = "diff" }, default)).Text).Contains("+mobile change");
+        var file = await main.HandleMobileAsync(device, read, default);
+        await Assert.That(file.Error).IsEmpty();
+        await Assert.That(file.Text).Contains("mobile change");
+        var diff = await main.HandleMobileAsync(device, read with { Action = "diff" }, default);
+        await Assert.That(diff.Error).IsEmpty();
+        await Assert.That(diff.Text).Contains("+mobile change");
     });
 }

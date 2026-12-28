@@ -12,6 +12,9 @@ internal sealed record MobileState
     /// <summary>Gets the paired endpoint.</summary>
     public MobileEndpoint? Endpoint { get; init; }
 
+    /// <summary>Gets whether native alerts were enabled for this pairing.</summary>
+    public bool AlertsEnabled { get; init; }
+
     /// <summary>Gets the cached task list.</summary>
     public MobileTask[] Tasks { get; init; } = [];
 

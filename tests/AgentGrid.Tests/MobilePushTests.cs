@@ -110,11 +110,16 @@ internal sealed class MobilePushTests
             var handler = new PushHandler(status);
             using var sender = new MobilePushSender(AppleSettings(path), handler);
             var taskId = Guid.NewGuid();
-            var result = await sender.SendAsync("ios", new('a', AppleTokenLength), "device-one", taskId, CancellationToken.None);
+            var deviceId = Secrets.DeviceId(Secrets.Hash(Secrets.CreateToken()));
+            var result = await sender.SendAsync("ios", new('a', AppleTokenLength), deviceId, taskId, CancellationToken.None);
             await Assert.That(result).IsEqualTo(accepted);
             await Assert.That(handler.Address).IsEqualTo($"https://api.sandbox.push.apple.com/3/device/{new string('a', AppleTokenLength)}");
             using var payload = JsonDocument.Parse(handler.Body);
             await Assert.That(payload.RootElement.GetProperty(nameof(taskId)).GetString()).IsEqualTo(taskId.ToString("D"));
+            var device = payload.RootElement.GetProperty(nameof(deviceId)).GetString();
+            await Assert.That(device).IsEqualTo(deviceId);
+            await Assert.That(PhoneRuntime.TryReadAlert(device, payload.RootElement.GetProperty(nameof(taskId)).GetString(), out var parsed)).IsTrue();
+            await Assert.That(parsed).IsEqualTo(taskId);
             var aps = payload.RootElement.GetProperty("aps");
             await Assert.That(aps.GetProperty("category").GetString()).IsEqualTo("AGENTGRID_TASK");
             await Assert.That(aps.GetProperty("alert").GetProperty("body").GetString()).IsEqualTo("A task needs your attention.");
@@ -202,9 +207,11 @@ internal sealed class MobilePushTests
             await File.WriteAllTextAsync(path, key.ExportPkcs8PrivateKeyPem());
             var handler = new PushHandler(HttpStatusCode.OK) { Throw = true };
             using var sender = new MobilePushSender(AppleSettings(path), handler);
-            await Assert.That(await sender.SendAsync("ios", "../../private-token", "device", Guid.NewGuid(), CancellationToken.None)).IsFalse();
+            var deviceId = Secrets.DeviceId(Secrets.Hash(Secrets.CreateToken()));
+            await Assert.That(await sender.SendAsync("ios", "../../private-token", deviceId, Guid.NewGuid(), CancellationToken.None)).IsFalse();
+            await Assert.That(await sender.SendAsync("ios", new('a', AppleTokenLength), "device-one", Guid.NewGuid(), CancellationToken.None)).IsFalse();
             await Assert.That(handler.Calls).IsEqualTo(0);
-            await Assert.That(await sender.SendAsync("ios", new('a', AppleTokenLength), "device", Guid.NewGuid(), CancellationToken.None)).IsFalse();
+            await Assert.That(await sender.SendAsync("ios", new('a', AppleTokenLength), deviceId, Guid.NewGuid(), CancellationToken.None)).IsFalse();
             await Assert.That(handler.Calls).IsEqualTo(1);
             await Assert.That(sender.Supports("unknown")).IsFalse();
         }

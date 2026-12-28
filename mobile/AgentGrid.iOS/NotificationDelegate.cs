@@ -4,7 +4,6 @@
 
 using AgentGrid.Mobile;
 using Foundation;
-using UIKit;
 using UserNotifications;
 
 namespace AgentGrid.iOS;
@@ -32,37 +31,15 @@ internal sealed class NotificationDelegate : UNUserNotificationCenterDelegate
             var payload = request.Content.UserInfo;
             using var deviceKey = new NSString("deviceId");
             using var taskKey = new NSString("taskId");
-            if (payload[deviceKey] is NSString deviceId && payload[taskKey] is NSString taskId
-                && IsIdentifier(deviceId.ToString()) && IsIdentifier(taskId.ToString()))
+            if (payload[deviceKey] is NSString deviceId && payload[taskKey] is NSString taskId)
             {
-                UIApplication.SharedApplication.BeginInvokeOnMainThread(() => PhoneRuntime.OpenTask(deviceId.ToString(), taskId.ToString()));
+                // Copy the payload while the response is alive. PhoneRuntime dispatches to the UI.
+                PhoneRuntime.OpenTask(deviceId.ToString(), taskId.ToString());
             }
         }
         finally
         {
             completionHandler();
         }
-    }
-
-    /// <summary>Checks a bounded task navigation identifier.</summary>
-    /// <param name="value">The untrusted payload value.</param>
-    /// <returns>Whether the value can be forwarded for authorization.</returns>
-    private static bool IsIdentifier(string value)
-    {
-        const int maximumIdentifierLength = 256;
-        if (string.IsNullOrWhiteSpace(value) || value.Length > maximumIdentifierLength)
-        {
-            return false;
-        }
-
-        foreach (var character in value)
-        {
-            if (char.IsControl(character))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }
