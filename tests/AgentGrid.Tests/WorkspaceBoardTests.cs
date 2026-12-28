@@ -213,7 +213,8 @@ internal sealed class WorkspaceBoardTests
     private static async Task EditAsync(MainViewModel main, MainWindow window)
     {
         var board = main.Board;
-        Press(window, Key.P, RawInputModifiers.Control);
+        var primary = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        Press(window, Key.P, primary);
         var input = window.FindControl<TextBox>("QuickOpen")!;
         await Assert.That(input.IsFocused).IsTrue();
         input.Text = Document;
@@ -230,12 +231,12 @@ internal sealed class WorkspaceBoardTests
         main.Confirm.Cancel();
         await page.Resource.SaveAsync();
         await Assert.That(page.Resource.Dirty).IsFalse();
-        Press(window, Key.Right, RawInputModifiers.Control | RawInputModifiers.Alt | RawInputModifiers.Shift);
+        Press(window, Key.Right, primary | RawInputModifiers.Alt | RawInputModifiers.Shift);
         await Assert.That(board.Right.Selected).IsEqualTo(page);
         board.Pin();
         await board.ClosePageAsync();
         await Assert.That(board.Warning).Contains("Unpin");
-        Press(window, Key.Left, RawInputModifiers.Control | RawInputModifiers.Alt);
+        Press(window, Key.Left, primary | RawInputModifiers.Alt);
         await Assert.That(board.Active).IsEqualTo(board.Left);
     }
 

@@ -7,7 +7,7 @@
       <TabItem Header="Shortcuts">
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" Classes="quiet" TextWrapping="Wrap" Margin="0,0,0,12"
-                     Text="Type a shortcut such as Ctrl+Shift+K or F8. Leave a field empty to unbind it. Use Tab to move between commands." />
+                     Text="Type a shortcut such as Ctrl+Shift+L or F8. Leave a field empty to unbind it. Use Tab to move between commands." />
           <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <StackPanel Name="Gestures" Spacing="7" Margin="0,0,14,0" />
           </ScrollViewer>

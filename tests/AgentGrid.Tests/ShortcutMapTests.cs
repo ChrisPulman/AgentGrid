@@ -61,8 +61,8 @@ internal sealed class ShortcutMapTests
     internal async Task NormalizedCollisionsAreRejected()
     {
         var bindings = ShortcutMap.Defaults();
-        bindings[nameof(ShortcutCommand.FocusComposer)] = "Ctrl+Shift+K";
-        bindings[nameof(ShortcutCommand.FocusThread)] = "Shift+Ctrl+K";
+        bindings[nameof(ShortcutCommand.FocusComposer)] = "Ctrl+Shift+L";
+        bindings[nameof(ShortcutCommand.FocusThread)] = "Shift+Ctrl+L";
         await Assert.That(ShortcutMap.Validate(bindings)).Contains("Focus composer");
         await Assert.That(ShortcutMap.Validate(bindings)).Contains("Focus thread");
     }

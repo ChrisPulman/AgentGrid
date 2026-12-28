@@ -152,7 +152,7 @@ internal static class ShortcutMap
 
         if (!TryParse(binding.Value, out var gesture))
         {
-            return $"Enter a valid gesture for {Label(command)}, such as Ctrl+Shift+K, or leave it empty.";
+            return $"Enter a valid gesture for {Label(command)}, such as Ctrl+Shift+L, or leave it empty.";
         }
 
         if (ShortcutReserved.Contains(gesture))
