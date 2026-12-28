@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.App.Services.Browsing;
+using AgentGrid.Tests.Fakes;
 
 namespace AgentGrid.Tests;
 
@@ -23,25 +24,18 @@ internal sealed class BrowserProfilesTests
     [Test]
     internal async Task RoundTripsOwnedProfile()
     {
-        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        try
-        {
-            var store = new BrowserProfiles(root);
-            var profile = store.Create(ProfileName);
-            var preview = BrowserProfiles.Review("{\"bookmarks\":[\"https://example.com/docs\"],\"width\":1024,\"height\":768}");
-            var updated = store.Import(profile, preview, true);
-            var stored = store.List();
-            await Assert.That(stored.Length).IsEqualTo(1);
-            await Assert.That(stored[0].Bookmarks.Length).IsEqualTo(1);
-            await Assert.That(stored[0].Bookmarks[0]).IsEqualTo("https://example.com/docs");
-            await Assert.That(updated.Width).IsEqualTo(ReviewedWidth);
-            store.Delete(updated);
-            await Assert.That(store.List().Length).IsEqualTo(0);
-        }
-        finally
-        {
-            Directory.Delete(root, true);
-        }
+        using var folder = new TestFolder();
+        var store = new BrowserProfiles(folder.Path);
+        var profile = store.Create(ProfileName);
+        var preview = BrowserProfiles.Review("{\"bookmarks\":[\"https://example.com/docs\"],\"width\":1024,\"height\":768}");
+        var updated = store.Import(profile, preview, true);
+        var stored = store.List();
+        await Assert.That(stored.Length).IsEqualTo(1);
+        await Assert.That(stored[0].Bookmarks.Length).IsEqualTo(1);
+        await Assert.That(stored[0].Bookmarks[0]).IsEqualTo("https://example.com/docs");
+        await Assert.That(updated.Width).IsEqualTo(ReviewedWidth);
+        store.Delete(updated);
+        await Assert.That(store.List().Length).IsEqualTo(0);
     }
 
     /// <summary>Rejects credential-bearing and unsupported imported state.</summary>
@@ -63,30 +57,23 @@ internal sealed class BrowserProfilesTests
     [Test]
     internal async Task BindsConsentToExactPreview()
     {
-        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        try
+        using var folder = new TestFolder();
+        var store = new BrowserProfiles(folder.Path);
+        var profile = store.Create(ProfileName);
+        var preview = BrowserProfiles.Review("{\"bookmarks\":[\"https://example.com/\"]}");
+        await Assert.That(() => store.Import(profile, preview, false)).Throws<InvalidOperationException>();
+        preview.Bookmarks[0] = "https://other.example/";
+        await Assert.That(() => store.Import(profile, preview, true)).Throws<InvalidOperationException>();
+        var stored = store.List();
+        await Assert.That(stored.Length).IsEqualTo(1);
+        await Assert.That(stored[0].Bookmarks.Length).IsEqualTo(0);
+        await Assert.That(static () => BrowserProfiles.Review(new(' ', OversizedLength))).Throws<ArgumentException>();
+        await using (var active = new FileStream(Path.Combine(store.DirectoryFor(profile), ".agentgrid-browser.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
-            var store = new BrowserProfiles(root);
-            var profile = store.Create(ProfileName);
-            var preview = BrowserProfiles.Review("{\"bookmarks\":[\"https://example.com/\"]}");
-            await Assert.That(() => store.Import(profile, preview, false)).Throws<InvalidOperationException>();
-            preview.Bookmarks[0] = "https://other.example/";
-            await Assert.That(() => store.Import(profile, preview, true)).Throws<InvalidOperationException>();
-            var stored = store.List();
-            await Assert.That(stored.Length).IsEqualTo(1);
-            await Assert.That(stored[0].Bookmarks.Length).IsEqualTo(0);
-            await Assert.That(static () => BrowserProfiles.Review(new(' ', OversizedLength))).Throws<ArgumentException>();
-            await using (var active = new FileStream(Path.Combine(store.DirectoryFor(profile), ".agentgrid-browser.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
-            {
-                await Assert.That(() => store.Delete(profile)).Throws<IOException>();
-            }
+            await Assert.That(() => store.Delete(profile)).Throws<IOException>();
+        }
 
-            await Assert.That(store.List().Length).IsEqualTo(1);
-        }
-        finally
-        {
-            Directory.Delete(root, true);
-        }
+        await Assert.That(store.List().Length).IsEqualTo(1);
     }
 
     /// <summary>Refuses to delete a directory whose ownership marker was removed.</summary>
@@ -94,19 +81,12 @@ internal sealed class BrowserProfilesTests
     [Test]
     internal async Task RefusesUnownedDirectory()
     {
-        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        try
-        {
-            var store = new BrowserProfiles(root);
-            var profile = store.Create(ProfileName);
-            var directory = store.DirectoryFor(profile);
-            await File.WriteAllTextAsync(Path.Combine(directory, ".agentgrid-profile"), "foreign");
-            await Assert.That(() => store.Delete(profile)).Throws<InvalidDataException>();
-            await Assert.That(Directory.Exists(directory)).IsTrue();
-        }
-        finally
-        {
-            Directory.Delete(root, true);
-        }
+        using var folder = new TestFolder();
+        var store = new BrowserProfiles(folder.Path);
+        var profile = store.Create(ProfileName);
+        var directory = store.DirectoryFor(profile);
+        await File.WriteAllTextAsync(Path.Combine(directory, ".agentgrid-profile"), "foreign");
+        await Assert.That(() => store.Delete(profile)).Throws<InvalidDataException>();
+        await Assert.That(Directory.Exists(directory)).IsTrue();
     }
 }
