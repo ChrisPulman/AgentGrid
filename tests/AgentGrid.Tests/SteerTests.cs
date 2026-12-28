@@ -200,10 +200,10 @@ internal sealed class SteerTests
         main.Selected = thread;
         main.Composer.Prompt = Endless;
         await main.SendAsync();
+        await Wait.UntilAsync(() => node.Driver.Requests.Count == Total + 1 && thread.IsActive);
         main.Composer.Prompt = Second;
         await main.QueueAsync();
-        await Assert.That(store.Load().Queue[0].TaskId).IsEqualTo(thread.TaskId);
-        await Wait.UntilAsync(() => node.Driver.Requests.Count == Total + 1);
+        await Assert.That(Array.ConvertAll(store.Load().Queue, static task => task.TaskId)).IsEquivalentTo(new[] { thread.TaskId });
         main.Stop();
         await Wait.UntilAsync(() => !thread.IsActive);
         await Assert.That(thread.Queue.IsHeld).IsTrue();

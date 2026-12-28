@@ -19,10 +19,15 @@ internal sealed partial class ComposerView : UserControl
     /// <summary>Checks the prompt for spelling.</summary>
     private readonly SpellingBox _spelling;
 
+    /// <summary>The single owned desktop review window.</summary>
+    private DesktopWindow? _desktop;
+
     /// <summary>Initializes a new instance of the <see cref="ComposerView"/> class.</summary>
     public ComposerView()
     {
         InitializeComponent();
+        DesktopButton.IsVisible = OperatingSystem.IsWindows();
+        DesktopButton.Click += OnDesktopClick;
         InitializeDictation();
         PromptBox.AddHandler(KeyDownEvent, OnReferenceKey, RoutingStrategies.Tunnel);
         PromptBox.AddHandler(KeyDownEvent, OnPromptKeyDown, RoutingStrategies.Tunnel);
@@ -227,6 +232,28 @@ internal sealed partial class ComposerView : UserControl
     /// <param name="sender">The button.</param>
     /// <param name="args">The event.</param>
     private void OnAttachClick(object? sender, RoutedEventArgs args) => _ = ChooseAsync();
+
+    /// <summary>Opens or activates desktop review without submitting the draft.</summary>
+    /// <param name="sender">The desktop button.</param>
+    /// <param name="args">The activation event.</param>
+    private void OnDesktopClick(object? sender, RoutedEventArgs args)
+    {
+        if (!OperatingSystem.IsWindows() || DataContext is not MainViewModel main || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        if (_desktop is { } existing)
+        {
+            existing.Activate();
+            return;
+        }
+
+        var model = new DesktopViewModel(new AgentGrid.App.Desktop.WindowsDesktopService(), main.OnlineNodes(), main.Composer.AddPreview);
+        _desktop = new(model);
+        _desktop.Closed += (_, _) => _desktop = null;
+        _desktop.Show(owner);
+    }
 
     /// <summary>Lets the user choose files.</summary>
     /// <returns>A task that ends when they are in the prompt.</returns>
