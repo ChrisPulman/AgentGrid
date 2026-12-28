@@ -45,6 +45,9 @@ internal sealed class App : Application, IDisposable
     /// <summary>Gets the program folder.</summary>
     internal ProgramFolder Folder { get => field ??= new(ProgramRestart.Program, TimeProvider.System); init; }
 
+    /// <summary>Gets a value indicating whether only the isolated development desktop should start.</summary>
+    internal bool IsPreview { get; init; }
+
     /// <summary>Gets how the program goes on after its last update.</summary>
     internal ProgramStart Began { get; init; }
 
@@ -65,7 +68,10 @@ internal sealed class App : Application, IDisposable
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
-        Plugins.PluginRuntime.Refresh();
+        if (!IsPreview)
+        {
+            Plugins.PluginRuntime.Refresh();
+        }
     }
 
     /// <inheritdoc/>
@@ -73,7 +79,14 @@ internal sealed class App : Application, IDisposable
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            Start(desktop);
+            if (IsPreview)
+            {
+                StartPreview(desktop);
+            }
+            else
+            {
+                Start(desktop);
+            }
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -271,6 +284,33 @@ internal sealed class App : Application, IDisposable
         };
         Tray.Show(this, () => Tray.Reveal(window), () => main.QuitWorkspace(quit));
         _ = Instance?.ListenAsync(() => Dispatcher.UIThread.Post(static state => Tray.Reveal((Window)state!), window));
+    }
+
+    /// <summary>Shows the frontend alone. No node, update watcher, editor or scheduled work starts here.</summary>
+    /// <param name="desktop">The isolated desktop lifetime.</param>
+    private void StartPreview(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        var store = new MasterStore(AgentGridPaths.Master);
+        var settings = new MasterSettings { UpdatesHosts = false, FindsUpdates = false, StaysOpen = false };
+        var themes = new ThemeService(this, settings.Theme);
+        var main = new MainViewModel(store, settings, themes, null, AvaloniaScheduler.Instance);
+        var window = new MainWindow
+        {
+            DataContext = main,
+            Presence = new(TimeProvider.System),
+            Title = $"{MainViewModel.Title}  •  Development preview  •  Temporary profile  •  Close to return to the installed client",
+        };
+        desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        window.Closing += (_, args) =>
+        {
+            if (!_ending.IsCancellationRequested)
+            {
+                args.Cancel = true;
+                _ = StopAsync(desktop, window, main, restarts: false);
+            }
+        };
+        desktop.Exit += (_, _) => themes.Dispose();
+        window.Show();
     }
 
     /// <summary>Creates the parts of the program and shows the window.</summary>

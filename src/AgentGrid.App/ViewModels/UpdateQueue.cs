@@ -90,7 +90,7 @@ internal sealed class UpdateQueue(Task<UpdateLibrary?> library, TimeProvider tim
                 var place = Math.Max(0, _hosts.FindIndex(static item => !item.Host.IsLeading));
                 var (host, wish, isAsked) = _hosts[place];
                 _hosts.RemoveAt(place);
-                if (!isAsked && !IsAutomatic)
+                if (!isAsked && (!IsAutomatic || !ReleaseSource.IsAllowed(source.Version, preview: false)))
                 {
                     host.ShowStatus(host.Status);
                     continue;

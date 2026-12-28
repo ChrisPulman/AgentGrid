@@ -35,10 +35,7 @@
       </Button>
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom" Spacing="6">
-      <Button Classes="icon" Command="{Binding Panel.Open}" IsVisible="{Binding Release.IsShown}" ToolTip.Tip="{Binding Release.Title}" AutomationProperties.Name="New version">
-        <PathIcon Data="{StaticResource UpdateIcon}" Foreground="{DynamicResource WarningBrush}" />
-      </Button>
-      <Button Classes="icon" Command="{Binding Panel.Open}" IsVisible="{Binding OwnUpdate.IsShown}" ToolTip.Tip="{Binding OwnUpdate.Text}" AutomationProperties.Name="Restart for an update">
+      <Button Name="UpdatesButton" Classes="icon" IsVisible="{Binding HasUpdate}" ToolTip.Tip="{Binding UpdateLabel}" AutomationProperties.Name="{Binding UpdateLabel}">
         <PathIcon Data="{StaticResource UpdateIcon}" Foreground="{DynamicResource WarningBrush}" />
       </Button>
       <Button Classes="icon" Command="{Binding Settings.ShowSchedule}" ToolTip.Tip="Scheduled tasks" AutomationProperties.Name="Scheduled tasks">

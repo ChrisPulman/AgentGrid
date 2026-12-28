@@ -26,6 +26,9 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
     /// <summary>Gets what the button does.</summary>
     public string Action { get; private set => Set(ref field, value); } = string.Empty;
 
+    /// <summary>Gets a value indicating whether the next step is a restart.</summary>
+    public bool IsRestart => Action == RestartAction;
+
     /// <summary>Gets a value indicating whether the user can go on.</summary>
     public bool IsReady
     {
@@ -48,6 +51,7 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
                 ($"AgentGrid {version} is ready. It starts when no agent works here and you have not used this window for a while.", RestartAction),
             _ => (string.Empty, string.Empty),
         };
+        Raise(nameof(IsRestart));
         IsShown = Text.Length > 0;
     }
 

@@ -18,6 +18,9 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
     /// <summary>The state of a repository without any commit.</summary>
     private const string EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
+    /// <summary>Includes all entries in a Git operation.</summary>
+    private const string AllOption = "--all";
+
     /// <summary>The command that changes the branch.</summary>
     private const string SwitchCommand = "switch";
 
@@ -252,13 +255,30 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
     /// <returns>The differences.</returns>
     private static async Task<string> ShowChangesAsync(string root, string[] paths, CancellationToken cancellationToken)
     {
-        // A snapshot also contains new files, which a plain comparison leaves out.
-        // It has no name, because several masters can compare files at the same time.
-        var now = await Snapshot.RecordAsync(root, string.Empty, cancellationToken).ConfigureAwait(false);
-        var head = await Snapshot.FindHeadAsync(root, cancellationToken).ConfigureAwait(false);
-        string[] files = [.. Array.ConvertAll(paths, static path => $":(literal){path}")];
-        var text = await Git.ReadAsync(root, ["diff", "--no-color", "--no-ext-diff", head.Length > 0 ? head : EmptyTree, now, "--", .. files], cancellationToken).ConfigureAwait(false);
-        return text.Length > MaxText ? $"{text.AsSpan(0, MaxText)}\n(The rest is too long to show.)" : text;
+        // Even with separate indexes, concurrent snapshots can collide writing identical loose Git objects on Windows.
+        var scratch = Directory.CreateTempSubdirectory("agentgrid-diff-");
+        try
+        {
+            var locations = await Git.ReadAsync(root, ["rev-parse", "--git-path", "index", "--git-path", "objects"], cancellationToken).ConfigureAwait(false);
+            var files = locations.Split('\n');
+            var own = Path.GetFullPath(files[0], root);
+            if (File.Exists(own))
+            {
+                File.Copy(own, Path.Combine(scratch.FullName, "index"));
+            }
+
+            var info = scratch.CreateSubdirectory(Path.Combine("objects", "info"));
+            var objects = Path.GetFullPath(files[1], root).Replace(Path.DirectorySeparatorChar, '/');
+            await File.WriteAllTextAsync(Path.Combine(info.FullName, "alternates"), $"{objects}\n", cancellationToken).ConfigureAwait(false);
+            _ = await Git.CompareAsync(root, scratch, ["-c", "core.safecrlf=false", "add", AllOption, "--", "."], cancellationToken).ConfigureAwait(false);
+            string[] selected = [.. Array.ConvertAll(paths, static path => $":(literal){path}")];
+            var text = await Git.CompareAsync(root, scratch, ["diff", "--cached", "--no-color", "--no-ext-diff", "--", .. selected], cancellationToken).ConfigureAwait(false);
+            return text.Length > MaxText ? $"{text.AsSpan(0, MaxText)}\n(The rest is too long to show.)" : text;
+        }
+        finally
+        {
+            Workspaces.DeleteFolder(scratch);
+        }
     }
 
     /// <summary>Commits files.</summary>
@@ -275,7 +295,7 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
         }
 
         using var paths = new PathList(command.Paths);
-        _ = await Git.ReadAsync(root, ["add", "--all", .. paths.Arguments], cancellationToken).ConfigureAwait(false);
+        _ = await Git.ReadAsync(root, ["add", AllOption, .. paths.Arguments], cancellationToken).ConfigureAwait(false);
         return await Git.ReadAsync(root, ["commit", "--only", "-m", command.Text, .. paths.Arguments], cancellationToken).ConfigureAwait(false);
     }
 
@@ -323,7 +343,7 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
         }
 
         using var paths = new PathList(command.Paths);
-        return await Git.ReadAsync(root, ["add", "--all", .. paths.Arguments], cancellationToken).ConfigureAwait(false);
+        return await Git.ReadAsync(root, ["add", AllOption, .. paths.Arguments], cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Takes one version of a file with a conflict.</summary>

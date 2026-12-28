@@ -1,0 +1,84 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        x:Class="AgentGrid.App.Views.UpdateWindow" x:ClassModifier="internal" x:DataType="vm:MainViewModel"
+        Title="AgentGrid updates" Width="620" Height="570" MinWidth="430" MinHeight="390"
+        Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <Style Selector="Button.action">
+      <Setter Property="Width" Value="42" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="PathIcon">
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+    </Style>
+  </Window.Styles>
+  <Grid Margin="24" RowDefinitions="Auto,*" RowSpacing="18">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+        <TextBlock FontSize="24" FontWeight="SemiBold" Text="AgentGrid updates" />
+        <TextBlock Classes="quiet" Text="{Binding Settings.Version}" />
+      </StackPanel>
+      <Button Grid.Column="1" Name="CloseButton" Classes="action" ToolTip.Tip="Close updates" AutomationProperties.Name="Close updates">
+        <PathIcon Data="M4,5.4 L5.4,4 12,10.6 18.6,4 20,5.4 13.4,12 20,18.6 18.6,20 12,13.4 5.4,20 4,18.6 10.6,12 Z" />
+      </Button>
+    </Grid>
+    <ScrollViewer Grid.Row="1">
+      <StackPanel Spacing="18" Margin="0,0,10,0">
+        <Border Classes="notice" Padding="16">
+          <Panel>
+            <StackPanel Spacing="12" IsVisible="{Binding !OwnUpdate.IsShown}">
+              <TextBlock Classes="title" Text="{Binding Release.Title}" IsVisible="{Binding Release.IsNewer}" TextWrapping="Wrap" />
+              <TextBlock Classes="title" Text="Release status" IsVisible="{Binding !Release.IsNewer}" />
+              <TextBlock Text="Release checks are unavailable in the temporary frontend." IsVisible="{Binding !Release.CanDiscover}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Release.Text}" TextWrapping="Wrap" IsVisible="{Binding Release.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding Release.IsBusy}" />
+              <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding !Release.IsBusy}" IsVisible="{Binding Release.CanDiscover}">
+                <Button Classes="action" Command="{Binding Release.CheckAsync}" ToolTip.Tip="Check for updates" AutomationProperties.Name="Check for updates">
+                  <PathIcon Data="M20,6 V1 L17.8,3.2 A10,10 0 1 0 22,13 H19.8 A8,8 0 1 1 16.3,4.7 L13,8 H20 Z" />
+                </Button>
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Release.IsNewer}">
+                  <Button Classes="action primary" Command="{Binding Release.UpdateAsync}" IsVisible="{Binding !Release.IsByHand}"
+                          ToolTip.Tip="Download and verify the signed update" AutomationProperties.Name="Download and verify update">
+                    <PathIcon Data="M11,2 H13 V12 L17,8 18.5,9.5 12,16 5.5,9.5 7,8 11,12 Z M3,15 H5 V19 H19 V15 H21 V21 H3 Z" />
+                  </Button>
+                  <HyperlinkButton NavigateUri="{Binding Release.Page}" ToolTip.Tip="View releases on GitHub" AutomationProperties.Name="View releases on GitHub">
+                    <PathIcon Data="M13,2 H22 V11 H20 V5.4 L10,15.4 8.6,14 18.6,4 H13 Z M3,5 H11 V7 H5 V19 H17 V13 H19 V21 H3 Z" />
+                  </HyperlinkButton>
+                  <Button Name="LaterButton" Classes="action" ToolTip.Tip="Remind me after restart" AutomationProperties.Name="Remind me after restart">
+                    <PathIcon Data="{StaticResource ClockIcon}" />
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="12" IsVisible="{Binding OwnUpdate.IsShown}">
+              <TextBlock Classes="title" Text="Update ready" />
+              <TextBlock Text="{Binding OwnUpdate.Text}" TextWrapping="Wrap" />
+              <TextBlock Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Text="Save your draft and finish local tasks before continuing. Restarting can stop running agents." />
+              <Button Classes="action primary" Command="{Binding OwnUpdate.ContinueAsync}" IsEnabled="{Binding OwnUpdate.IsReady}"
+                      ToolTip.Tip="{Binding OwnUpdate.Action}" AutomationProperties.Name="{Binding OwnUpdate.Action}">
+                <Panel>
+                  <PathIcon IsVisible="{Binding OwnUpdate.IsRestart}" Data="M11,1 H13 V12 H11 Z M7,4 L8,6 A7.5,7.5 0 1 0 16,6 L17,4 A9.7,9.7 0 1 1 7,4 Z" />
+                  <PathIcon IsVisible="{Binding !OwnUpdate.IsRestart}" Data="M2,7 L12,2 22,7 12,12 Z M2,9 L11,14 V23 L2,18 Z M13,14 L22,9 V18 L13,23 Z" />
+                </Panel>
+              </Button>
+            </StackPanel>
+          </Panel>
+        </Border>
+        <StackPanel Spacing="6" IsVisible="{Binding Release.CanDiscover}">
+          <TextBlock Classes="title" Text="Release channel" />
+          <CheckBox IsChecked="{Binding PreviewReleases}" IsEnabled="{Binding !Release.IsBusy}" Content="Include preview releases" />
+          <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Stable by default. Changing channels clears the offer and keeps your installed version." />
+          <CheckBox IsChecked="{Binding FindsUpdates}" Content="Check automatically for new versions" />
+        </StackPanel>
+        <StackPanel Spacing="6" IsVisible="{Binding Release.CanDiscover}">
+          <TextBlock Classes="title" Text="Other computers" />
+          <CheckBox IsChecked="{Binding UpdatesHosts}" Content="Keep other computers on the latest stable build I install" />
+          <TextBlock Classes="quiet" Text="{Binding UpdatesText}" TextWrapping="Wrap" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Window>

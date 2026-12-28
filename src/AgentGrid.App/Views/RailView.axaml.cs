@@ -16,6 +16,7 @@ internal sealed partial class RailView : UserControl
     public RailView()
     {
         InitializeComponent();
+        UpdatesButton.Click += UpdateWindow.Open;
         ProjectList.AddHandler(TappedEvent, (_, _) => ProjectButton.Flyout?.Hide());
         TaskIcons.AddHandler(TappedEvent, OnTapped);
         TaskIcons.AddHandler(ContextRequestedEvent, OnContext);

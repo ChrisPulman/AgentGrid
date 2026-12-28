@@ -13,7 +13,11 @@ namespace AgentGrid.App.Views;
 internal sealed partial class SettingsView : UserControl
 {
     /// <summary>Initializes a new instance of the <see cref="SettingsView"/> class.</summary>
-    public SettingsView() => InitializeComponent();
+    public SettingsView()
+    {
+        InitializeComponent();
+        UpdatesButton.Click += UpdateWindow.Open;
+    }
 
     /// <summary>Reviews keyboard and accessibility settings without disturbing the active task.</summary>
     /// <param name="sender">Settings button.</param>
