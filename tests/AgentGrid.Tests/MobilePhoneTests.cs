@@ -8,6 +8,7 @@ using AgentGrid.Core.Mobile;
 using AgentGrid.Mobile.Client;
 using AgentGrid.Mobile.Views;
 using AgentGrid.Tests.Fakes;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
@@ -24,6 +25,9 @@ internal sealed class MobilePhoneTests
 
     /// <summary>Paired phone name.</summary>
     private const string PhoneName = "Phone";
+
+    /// <summary>Action on the pairing screen.</summary>
+    private const string PairAction = "Pair this device";
 
     /// <summary>A compact phone viewport.</summary>
     private const int Width = 390;
@@ -94,6 +98,53 @@ internal sealed class MobilePhoneTests
             window.Close();
             session.Forget();
             Directory.Delete(folder, true);
+        }
+    });
+
+    /// <summary>Rotation keeps a long ticket and the pairing action in view.</summary>
+    /// <returns>The pairing bounds checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task PairingFitsLandscape() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var session = new MobileSession(folder.Path, new byte[KeySize]);
+        using var view = new PhoneView(session);
+        const int shortEdge = 320;
+        const int ticketLength = 240;
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var inputs = new List<TextBox>();
+            foreach (var item in view.GetVisualDescendants())
+            {
+                if (item is TextBox input)
+                {
+                    inputs.Add(input);
+                }
+            }
+
+            var ticket = new string('x', ticketLength);
+            inputs[1].Text = ticket;
+            window.UpdateLayout();
+            await Assert.That(inputs[1].Bounds.Top).IsGreaterThan(inputs[0].Bounds.Top);
+            window.Width = Height;
+            window.Height = shortEdge;
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(static () => { }, Avalonia.Threading.DispatcherPriority.Background);
+            window.UpdateLayout();
+            await Assert.That(window.ClientSize.Width).IsEqualTo(Height);
+            await Pictures.SaveAsync(window, "phone-pair-wide");
+            await Assert.That(inputs[1].Text).IsEqualTo(ticket);
+            await Assert.That(inputs[1].Bounds.Left).IsGreaterThan(inputs[0].Bounds.Right);
+            var pair = FindAction(view, PairAction);
+            var bottom = pair.TranslatePoint(new(0, pair.Bounds.Height), window)!.Value.Y;
+            await Assert.That(bottom).IsLessThanOrEqualTo(window.ClientSize.Height);
+        }
+        finally
+        {
+            window.Close();
         }
     });
 
@@ -237,7 +288,7 @@ internal sealed class MobilePhoneTests
             await Assert.That(session.Paired).IsFalse();
             await Assert.That(session.Detail).IsNull();
             await Assert.That(session.Status).Contains(blockDelete ? "could not be removed" : "were cleared");
-            await Assert.That(FindAction(view, "Pair this device").IsVisible).IsTrue();
+            await Assert.That(FindAction(view, PairAction).IsVisible).IsTrue();
             await CheckRevokedControlsAsync(view);
             if (!blockDelete)
             {

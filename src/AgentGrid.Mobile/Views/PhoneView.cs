@@ -38,6 +38,9 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>The friendly device name input.</summary>
     private readonly TextBox _name = Input("Device name", false);
 
+    /// <summary>Pairing fields share one row on wide screens.</summary>
+    private readonly Grid _pairFields = new() { RowDefinitions = new("Auto,Auto") };
+
     /// <summary>The retained follow-up draft input.</summary>
     private readonly TextBox _message = Input("What should happen next?", true);
 
@@ -82,6 +85,11 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         Background = Brush.Parse("#101827");
         Foreground = Brush.Parse("#F0F4FC");
         Content = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        _ticket.MaxHeight = Size52 + Size24;
+        _pairFields.Children.Add(_name);
+        _pairFields.Children.Add(_ticket);
+        _pairFields.SizeChanged += (_, args) => ArrangePairing(args.NewSize.Width);
+        ArrangePairing(0);
         _timer.Tick += (_, _) => Run(RefreshAsync);
         AttachedToVisualTree += (_, _) => Start();
         DetachedFromVisualTree += (_, _) => Stop();
@@ -297,8 +305,8 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     {
         _body.Children.Clear();
         _body.Children.Add(Label("AGENTGRID  /  COMPANION", Size12, Accent));
-        _body.Children.Add(Label(_session.Paired ? "Your work, in view." : "Take your work\nwith you.", Size30));
-        _status.Text = _session.Paired ? $"{_session.Status} · {_session.Pending} pending" : "A private connection to your desktop.";
+        _body.Children.Add(Label(_session.Paired ? "Your work, in view." : "Pair with your desktop", Size30));
+        _status.Text = _session.Paired ? $"{_session.Status} · {_session.Pending} pending" : "In AgentGrid on your desktop, open Mobile devices and create a pairing ticket.";
         _body.Children.Add(_status);
         if (!_session.Paired)
         {
@@ -319,12 +327,22 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         Device();
     }
 
+    /// <summary>Keep the pairing action in reach without replacing focused editors on rotation.</summary>
+    /// <param name="width">Space available for the two fields.</param>
+    private void ArrangePairing(double width)
+    {
+        const int sideBySideWidth = 520;
+        var wide = width >= sideBySideWidth;
+        _pairFields.ColumnDefinitions = new(wide ? "2*,3*" : "*");
+        Grid.SetColumn(_ticket, wide ? 1 : 0);
+        Grid.SetRow(_ticket, wide ? 0 : 1);
+        _ticket.Margin = wide ? new(Size12, 0, 0, 0) : new(0, Size16, 0, 0);
+    }
+
     /// <summary>Shows explicit desktop pairing instructions and inputs.</summary>
     private void Pairing()
     {
-        _body.Children.Add(Card("01  CONNECT SECURELY", "On your desktop, open Mobile devices and create a pairing ticket."));
-        _body.Children.Add(_name);
-        _body.Children.Add(_ticket);
+        _body.Children.Add(_pairFields);
         _body.Children.Add(Action("Pair this device", PhoneAction.Pair, () => Run(async token =>
         {
             await _session.PairAsync(_ticket.Text ?? string.Empty, _name.Text ?? string.Empty, token);
@@ -332,7 +350,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             await RefreshAsync(token);
             Render();
         })));
-        _body.Children.Add(Label("Your desktop stays in control. Review tasks and changes, then approve only what you intend.", Size14, Muted));
+        _body.Children.Add(Label("Pair only with a desktop you trust. Keep the ticket private.", Size14, Muted));
     }
 
     /// <summary>Shows shared tasks and their attention states.</summary>
