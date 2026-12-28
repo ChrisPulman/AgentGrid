@@ -45,6 +45,11 @@ internal sealed partial class MainViewModel
             StartWorkflows();
         }
 
+        if (File.Exists(Path.Combine(_store.Folder, Services.Automation.AutomationStore.FileName)))
+        {
+            StartAutomation();
+        }
+
         Inbox.Refresh();
     }
 
