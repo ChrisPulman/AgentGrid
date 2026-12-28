@@ -18,7 +18,7 @@ namespace AgentGrid.Engine.Orchestration;
 internal sealed class ScheduleService(
     NodeStore store,
     Guid selfId,
-    Action<TaskRequest> start,
+    Action<TaskRequest, string> start,
     Func<string, bool?> isReady,
     Func<string, bool> isTrusted,
     TimeProvider timeProvider) : IDisposable
@@ -108,7 +108,7 @@ internal sealed class ScheduleService(
                     continue;
                 }
 
-                var tasks = Array.ConvertAll(agenda.Tasks, task => IsDue(task, now) ? Run(agenda, task, now) : task);
+                var tasks = Array.ConvertAll(agenda.Tasks, task => IsDue(task, now) ? Run(master, agenda, task, now) : task);
                 if (tasks.AsSpan().SequenceEqual(agenda.Tasks))
                 {
                     continue;
@@ -132,11 +132,12 @@ internal sealed class ScheduleService(
     private static bool IsDue(ScheduledTask task, DateTimeOffset now) => task.IsEnabled && task.Next <= now;
 
     /// <summary>Starts a task that is due.</summary>
+    /// <param name="master">The authenticated owner of the agenda.</param>
     /// <param name="agenda">What the master wants.</param>
     /// <param name="task">The task.</param>
     /// <param name="now">The time.</param>
     /// <returns>The task with its next time, or with the reason why it waits.</returns>
-    private ScheduledTask Run(Agenda agenda, ScheduledTask task, DateTimeOffset now)
+    private ScheduledTask Run(string master, Agenda agenda, ScheduledTask task, DateTimeOffset now)
     {
         var project = Array.Find(agenda.Projects, item => item.Id == task.ProjectId);
         if (project is null && task.ProjectId != Guid.Empty)
@@ -161,7 +162,7 @@ internal sealed class ScheduleService(
         // This host always begins. When its first agent cannot lead now, it gives the task to the next host.
         var others = Array.FindAll(line, node => node.HostId != selfId);
         var request = new TaskRequest(Guid.NewGuid(), task.Prompt, [.. own, .. others], agenda.Workers, string.Empty, string.Empty);
-        start(request with { MasterHostId = agenda.MasterHostId, Project = project, IsGoal = task.IsGoal, OrderId = task.Id, Budget = task.Budget });
+        start(request with { MasterHostId = agenda.MasterHostId, Project = project, IsGoal = task.IsGoal, OrderId = task.Id, Budget = task.Budget }, master);
         return task with { Last = now, Next = SchedulePlan.FindNext(task, now, agenda.ReadZone()), Problem = string.Empty };
     }
 

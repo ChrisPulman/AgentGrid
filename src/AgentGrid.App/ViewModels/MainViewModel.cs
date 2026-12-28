@@ -183,6 +183,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             Raise(nameof(IsStart));
             Error = string.Empty;
             Tasks.Select(value);
+            _memory?.SelectionChanged();
         }
     }
 
@@ -566,6 +567,8 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
 
         (Composer.Prompt, Composer.IsGoal) = (item.Prompt, item.Task.IsGoal);
         Composer.Budget.Show(item.Task.Budget);
+        Composer.SharedMemory = item.Task.SharedMemory;
+        Composer.AllowCloudMemory = item.Task.SharedMemory && item.Task.AllowCloudMemory;
         return true;
     }
 
@@ -861,7 +864,15 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     private async Task<QueuedTask> CreateTaskAsync(string prompt, NodeProfile[] line)
     {
         await ValidateReferencesAsync(prompt);
-        return new(Guid.Empty, prompt) { Files = await Composer.SendFilesAsync(FindLinks(line)), IsGoal = Composer.IsGoal, Tools = Composer.ListPicked(), Budget = Composer.Budget.Read() };
+        return new(Guid.Empty, prompt)
+        {
+            Files = await Composer.SendFilesAsync(FindLinks(line)),
+            IsGoal = Composer.IsGoal,
+            Tools = Composer.ListPicked(),
+            Budget = Composer.Budget.Read(),
+            SharedMemory = Composer.SharedMemory,
+            AllowCloudMemory = Composer.SharedMemory && Composer.AllowCloudMemory,
+        };
     }
 
     /// <summary>Gives the text in the box to a task that works. It stays there until the host has it.</summary>
@@ -1073,6 +1084,8 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             IsGoal = task.IsGoal,
             Tools = task.Tools,
             Budget = task.Budget,
+            SharedMemory = task.SharedMemory,
+            AllowCloudMemory = task.SharedMemory && task.AllowCloudMemory,
             OrderId = task.Id,
         };
         if (!host.Link.StartTask(request))

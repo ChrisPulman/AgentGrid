@@ -31,6 +31,15 @@ internal sealed record RunRequest(
     Guid TaskId,
     int Epoch)
 {
+    /// <summary>Gets the authority attached by the leader, never chosen by a provider.</summary>
+    public MemoryBinding MemoryBinding { get; init; }
+
+    /// <summary>Gets whether the orchestrator provides task-scoped ReactiveMemory.</summary>
+    public bool SharedMemory { get; init; }
+
+    /// <summary>Gets whether this task permits memory context to leave the grid for hosted jobs.</summary>
+    public bool AllowCloudMemory { get; init; }
+
     /// <summary>Gets the host at which the user sits. A busy host does not hold back the work of its own user.</summary>
     public Guid MasterHostId { get; init; }
 
@@ -51,4 +60,7 @@ internal sealed record RunRequest(
 
     /// <summary>Gets node-owner-approved local plugin folders. These never cross the wire.</summary>
     internal string[] BundleDirectories { get; init; } = [];
+
+    /// <summary>Gets the local, per-process MCP route. Never sent to another node.</summary>
+    internal string MemoryEndpoint { get; init; } = string.Empty;
 }

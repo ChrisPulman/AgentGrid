@@ -39,6 +39,23 @@ internal sealed class TaskState
     /// <summary>Gets or sets how often the task has changed hands.</summary>
     public int Epoch { get; set; }
 
+    /// <summary>Gets or sets the opaque memory identity allocated by the original leader.</summary>
+    public Guid MemoryId { get; set; }
+
+    /// <summary>Gets or sets the generation of the last completed ownership change.</summary>
+    public int MemoryGeneration { get; set; }
+
+    /// <summary>Gets or sets the sealed store sent only to the designated successor.</summary>
+    public ReadOnlyMemory<byte>? MemorySnapshot { get; set; }
+
+    /// <summary>Gets or sets the current node's private authority, which never travels with a checkpoint.</summary>
+    [JsonIgnore]
+    public TaskMemory? Memory { get; set; }
+
+    /// <summary>Gets or sets the locally authenticated master; never included in peer checkpoints.</summary>
+    [JsonIgnore]
+    public string MemoryMaster { get; set; } = string.Empty;
+
     /// <summary>Gets or sets which of the orchestrators leads the task.</summary>
     public int Active { get; set; }
 
@@ -134,6 +151,9 @@ internal sealed class TaskState
     [JsonIgnore]
     public string ProjectFolder => Request.Project?.FindFolder(Leader.HostId) ?? string.Empty;
 
+    /// <summary>Gets the authority for this physical dispatch without accepting identifiers from the Master.</summary>
+    internal MemoryBinding Binding => Request.SharedMemory ? new(MemoryId, Leader.HostId, MemoryGeneration, Request.Project?.Id ?? Guid.Empty) : default;
+
     /// <summary>Changes what the user wants done after this task.</summary>
     /// <param name="queue">The queued tasks.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -167,22 +187,27 @@ internal sealed class TaskState
             return null;
         }
 
-        var history = Session.Length > 0 ? string.Empty : $"User: {Request.Prompt}\n\nAnswer: {Result}";
+        var binding = next.SharedMemory ? Binding : default;
+        var session = (next.SharedMemory, next.AllowCloudMemory) == (Request.SharedMemory, Request.AllowCloudMemory) ? Session : string.Empty;
+        var history = session.Length > 0 ? string.Empty : $"User: {Request.Prompt}\n\nAnswer: {Result}";
         var request = Request with
         {
             TaskId = Guid.NewGuid(),
             Prompt = next.Prompt,
-            SessionId = Session,
+            SessionId = session,
             History = history.Length > MaxHistory ? history[^MaxHistory..] : history,
             Attachments = next.Files,
             IsGoal = next.IsGoal,
             Budget = next.Budget,
+            MemoryBinding = binding,
+            SharedMemory = next.SharedMemory,
+            AllowCloudMemory = next.AllowCloudMemory,
             Tools = next.Tools,
             PreviousId = Request.TaskId,
             OrderId = next.Id,
         };
         (IsFollowed, _queue) = (true, []);
-        return new() { Request = request, Active = Active, Session = Session, Queue = rest };
+        return new() { Request = request, Active = Active, Session = session, Queue = rest, MemoryId = binding.Id, MemoryGeneration = binding.Generation, MemoryMaster = MemoryMaster };
     }
 
     /// <summary>Finds the folder a node works in: the project if its host has it, or the node's own folder.</summary>
@@ -195,11 +220,33 @@ internal sealed class TaskState
     /// <returns>Whether it can.</returns>
     internal bool CanLead(NodeProfile node) => Request.Project is not { } project || project.FindFolder(node.HostId).Length > 0;
 
+    /// <summary>Rejects changed identities, regressed generations and unsealed ownership changes.</summary>
+    /// <param name="previous">The last accepted checkpoint for this task.</param>
+    /// <returns>Whether the memory binding can advance the checkpoint.</returns>
+    internal bool ContinuesMemory(TaskState previous) =>
+        Request.SharedMemory == previous.Request.SharedMemory
+        && (!Request.SharedMemory || (MemoryId == previous.MemoryId
+            && Request.MasterHostId == previous.Request.MasterHostId
+            && Request.Project?.Id == previous.Request.Project?.Id
+            && MemoryGeneration >= previous.MemoryGeneration
+            && (Leader.HostId == previous.Leader.HostId || MemoryGeneration > previous.MemoryGeneration)));
+
+    /// <summary>Checks whether a checkpoint conflicts with the latest known task state.</summary>
+    /// <param name="previous">The last accepted checkpoint.</param>
+    /// <returns>Whether this checkpoint must be rejected.</returns>
+    internal bool IsStaleComparedTo(TaskState previous) => Epoch < previous.Epoch || !ContinuesMemory(previous);
+
+    /// <summary>Checks whether an incoming task can replace a locally executing checkpoint.</summary>
+    /// <param name="previous">The current local checkpoint.</param>
+    /// <returns>Whether the incoming checkpoint advances the epoch and preserves memory authority.</returns>
+    internal bool CanReplace(TaskState previous) => Epoch > previous.Epoch && ContinuesMemory(previous);
+
     /// <summary>Gives the task to another orchestrator.</summary>
     /// <param name="orchestrator">Which orchestrator.</param>
     internal void SwitchTo(int orchestrator)
     {
         Active = orchestrator;
+        Request = Request with { MemoryBinding = Binding };
         Session = string.Empty;
         IsBriefed = false;
     }

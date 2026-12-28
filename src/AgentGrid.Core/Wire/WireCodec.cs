@@ -296,6 +296,17 @@ internal static class WireCodec
         // Older versions do not read the rest.
         buffer.WriteGuid(value.MasterHostId);
         buffer.WriteBoolean(value.IsUltracode);
+        buffer.WriteBoolean(value.SharedMemory);
+        buffer.WriteBoolean(value.AllowCloudMemory);
+        if (!value.SharedMemory)
+        {
+            return;
+        }
+
+        buffer.WriteGuid(value.MemoryBinding.Id);
+        buffer.WriteGuid(value.MemoryBinding.Owner);
+        buffer.WriteCount(value.MemoryBinding.Generation);
+        buffer.WriteGuid(value.MemoryBinding.Project);
     }
 
     /// <summary>Reads a run request.</summary>
@@ -319,7 +330,11 @@ internal static class WireCodec
             reader.ReadNumber())
         { ProjectId = reader.ReadGuid(), Commit = reader.ReadString(), Attachments = ReadAttachments(ref reader) };
         request = reader.HasMore ? request with { MasterHostId = reader.ReadGuid() } : request;
-        return reader.HasMore ? request with { IsUltracode = reader.ReadBoolean() } : request;
+        request = reader.HasMore ? request with { IsUltracode = reader.ReadBoolean() } : request;
+        request = reader.HasMore ? request with { SharedMemory = reader.ReadBoolean(), AllowCloudMemory = reader.ReadBoolean() } : request;
+        return request.SharedMemory
+            ? request with { MemoryBinding = new(reader.ReadGuid(), reader.ReadGuid(), reader.ReadNumber(), reader.ReadGuid()) }
+            : request;
     }
 
     /// <summary>Writes remembered runs.</summary>

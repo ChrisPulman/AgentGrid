@@ -13,6 +13,9 @@ namespace AgentGrid.Engine.Drivers;
 /// <param name="CanSeeImages">Whether a prompt can hold images.</param>
 internal sealed record AcpFeatures(string Version, string[] SignInMethods, bool CanResume, bool CanLoad, bool CanDelete, bool CanSeeImages)
 {
+    /// <summary>Gets whether Streamable HTTP MCP servers are supported.</summary>
+    internal bool CanUseHttpMcp { get; init; }
+
     /// <summary>Reads the answer to the first call.</summary>
     /// <param name="result">The answer.</param>
     /// <returns>The features.</returns>
@@ -26,6 +29,9 @@ internal sealed record AcpFeatures(string Version, string[] SignInMethods, bool 
             sessions["resume"u8].Exists,
             capabilities["loadSession"u8].Token == System.Text.Json.JsonTokenType.True,
             sessions["delete"u8].Exists,
-            capabilities["promptCapabilities"u8]["image"u8].Token == System.Text.Json.JsonTokenType.True);
+            capabilities["promptCapabilities"u8]["image"u8].Token == System.Text.Json.JsonTokenType.True)
+        {
+            CanUseHttpMcp = capabilities["mcpCapabilities"u8]["http"u8].Token == System.Text.Json.JsonTokenType.True,
+        };
     }
 }

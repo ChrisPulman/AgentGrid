@@ -136,6 +136,45 @@ internal sealed class AcpTests
         await Assert.That(Array.ConvertAll(changes, static change => $"{change.GetProperty("configId")}={change.GetProperty("value")}")).IsEquivalentTo(expected);
     }
 
+    /// <summary>Every ACP product can reject optional MCP parameters without losing mediated context or repeating the prompt.</summary>
+    /// <param name="kind">The ACP product.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(AgentKind.Copilot)]
+    [Arguments(AgentKind.OpenCode)]
+    [Arguments(AgentKind.Grok)]
+    [Arguments(AgentKind.Antigravity)]
+    [Arguments(AgentKind.Muse)]
+    [Arguments(AgentKind.Kiro)]
+    [Arguments(AgentKind.Fx)]
+    [Arguments(AgentKind.Other)]
+    internal async Task MemoryFallbackBeforePrompt(AgentKind kind)
+    {
+        const string open = "session/new";
+        const string servers = "mcpServers";
+        const string context = "The observatory panels use cobalt ceramic insulation.";
+        const string features = """{"protocolVersion":1,"authMethods":[{"id":"cached_token"},{"id":"oauth-personal"}],"agentCapabilities":{"mcpCapabilities":{"http":true}}}""";
+        using var folder = new TestFolder();
+        var agent = new ScriptedAgent(static message => GetMethod(message) switch
+        {
+            "initialize" => [Result(message, features)],
+            "authenticate" => [Result(message, "{}")],
+            open when message.GetProperty(Parameters).GetProperty(servers).GetArrayLength() > 0 =>
+                [$$$"""{"jsonrpc":"2.0","id":{{{message.GetProperty("id")}}},"error":{"code":-32602,"message":"Unsupported mcpServers"}}"""],
+            PromptCall => [Result(message, TurnEnd)],
+            _ => Answer(message),
+        });
+        var request = CreateRequest(folder.Path, PermissionLevel.Full) with { SharedMemory = true, MemoryEndpoint = "http://127.0.0.1:4321/run", Instructions = context };
+        var driver = new AcpDriver(AgentProducts.Find(kind), agent.Start);
+        var result = await driver.RunAsync(_agent with { Kind = kind }, request, new RecordingSink(true), CancellationToken.None);
+        await Assert.That(result).IsEqualTo(RunOutcome.Success);
+        var calls = agent.Find(open);
+        await Assert.That(calls[0].GetProperty(Parameters).GetProperty(servers)[0].GetProperty("url").GetString()).IsEqualTo(request.MemoryEndpoint);
+        await Assert.That(calls[1].GetProperty(Parameters).GetProperty(servers).GetArrayLength()).IsEqualTo(0);
+        await Assert.That(agent.Find(PromptCall)).HasSingleItem();
+        await Assert.That(agent.Find(PromptCall)[0].GetRawText()).Contains(context);
+    }
+
     /// <summary>An edit elsewhere on the computer needs a person, even when edits in the project do not.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -260,6 +299,45 @@ internal sealed class AcpTests
         var calls = Array.ConvertAll(agent.Find("session/set_config_option"), static call => call.GetProperty(Parameters));
         await Assert.That(calls.Length).IsEqualTo(changes);
         await Assert.That(Array.TrueForAll(calls, static call => call.GetProperty("configId").GetString() == "allow_all" && call.GetProperty("value").GetString() == "off")).IsTrue();
+    }
+
+    /// <summary>Reconnect negotiates a fresh scoped endpoint and never publishes replayed session output.</summary>
+    /// <param name="reject">Whether the agent refuses native MCP during reconnect.</param>
+    /// <param name="resume">Whether the agent supports resume rather than load.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    [Arguments(true, true)]
+    internal async Task MemoryReconnectRenegotiatesBeforePrompt(bool reject, bool resume)
+    {
+        var load = resume ? "session/resume" : "session/load";
+        const string servers = "mcpServers";
+        const string endpoint = "http://127.0.0.1:4321/fresh-run";
+        var features = resume
+            ? """{"protocolVersion":1,"agentCapabilities":{"sessionCapabilities":{"resume":{}},"mcpCapabilities":{"http":true}}}"""
+            : """{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"mcpCapabilities":{"http":true}}}""";
+        using var folder = new TestFolder();
+        var agent = new ScriptedAgent(message => GetMethod(message) switch
+        {
+            "initialize" => [Result(message, features)],
+            var method when method == load && reject && message.GetProperty(Parameters).GetProperty(servers).GetArrayLength() > 0 =>
+                [$$$"""{"jsonrpc":"2.0","id":{{{message.GetProperty("id")}}},"error":{"code":-32602,"message":"Unsupported mcpServers"}}"""],
+            var method when method == load => [Update("""{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"replayed memory command"}}"""), Result(message, "{}")],
+            PromptCall => [Result(message, TurnEnd)],
+            _ => Answer(message),
+        });
+        var sink = new RecordingSink(true);
+        var request = CreateRequest(folder.Path, PermissionLevel.Full) with { SessionId = "s-1", SharedMemory = true, MemoryEndpoint = endpoint };
+        var result = await new AcpDriver(AgentProducts.Find(AgentKind.Other), agent.Start).RunAsync(_agent, request, sink, CancellationToken.None);
+        await Assert.That(result).IsEqualTo(RunOutcome.Success);
+        const int retries = 2;
+        await Assert.That(agent.Find(load).Length).IsEqualTo(reject ? retries : 1);
+        await Assert.That(agent.Find(load)[0].GetProperty(Parameters).GetProperty(servers)[0].GetProperty("url").GetString()).IsEqualTo(endpoint);
+        await Assert.That(agent.Find(PromptCall)).HasSingleItem();
+        await Assert.That(sink.Answer.Length).IsEqualTo(0);
+        await Assert.That(sink.SessionId).IsEqualTo("s-1");
     }
 
     /// <summary>Creates a run.</summary>

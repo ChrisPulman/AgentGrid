@@ -38,6 +38,10 @@ internal static class NodeCommands
           updates <choice>          Let masters update this node: automatic, ask (you agree each time) or never.
           update                    Install the version that waits for you to agree.
           task <action> --id <uuid> Submit from stdin, status, events or cancel with JSON output. See docs/issue-11.md.
+          task memory <action> --id <uuid> [--text <text>] [--confirm true]
+                                    Task memory status, search, write or clear. Clear requires explicit confirmation.
+          task submit ... --shared-memory true [--allow-cloud-memory true]
+                                    Enable task memory, with separate consent for cloud export.
           status                    Show the node's load and agents.
           agent list                List the agents of this machine.
           bundle                    Review and manage owner-approved project skill and MCP bundles.

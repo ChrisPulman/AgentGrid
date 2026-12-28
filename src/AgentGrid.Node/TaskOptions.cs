@@ -20,6 +20,12 @@ internal sealed record TaskOptions(string Action, Guid Id, string Installation, 
     /// <summary>The number of words in an option pair.</summary>
     private const int PairWords = 2;
 
+    /// <summary>Gets a value indicating whether task memory is enabled.</summary>
+    internal bool SharedMemory { get; init; }
+
+    /// <summary>Gets a value indicating whether memory may be exported to cloud agents.</summary>
+    internal bool AllowCloudMemory { get; init; }
+
     /// <summary>Validates the command before credentials or standard input are read.</summary>
     /// <param name="args">The command words.</param>
     /// <returns>The validated request.</returns>
@@ -41,7 +47,29 @@ internal sealed record TaskOptions(string Action, Guid Id, string Installation, 
         var directory = values.GetValueOrDefault("--directory", string.Empty);
         ValidateTarget(args[0], values.Count, installation, directory);
         var permission = ReadPermission(values.GetValueOrDefault("--permission", "ReadOnly"));
-        return new(args[0], id, installation, directory, permission);
+        var shared = ReadFlag(values, "--shared-memory");
+        var cloud = ReadFlag(values, "--allow-cloud-memory");
+        if (cloud && !shared)
+        {
+            throw new ArgumentException("Cloud memory requires --shared-memory true.");
+        }
+
+        return new(args[0], id, installation, directory, permission) { SharedMemory = shared, AllowCloudMemory = cloud };
+    }
+
+    /// <summary>Reads an explicit boolean consent.</summary>
+    /// <param name="values">The options.</param>
+    /// <param name="name">The flag.</param>
+    /// <returns>The consent, false when omitted.</returns>
+    /// <exception cref="ArgumentException">The value is not boolean.</exception>
+    private static bool ReadFlag(Dictionary<string, string> values, string name)
+    {
+        if (!values.TryGetValue(name, out var value))
+        {
+            return false;
+        }
+
+        return bool.TryParse(value, out var enabled) ? enabled : throw new ArgumentException("Memory flags require true or false.");
     }
 
     /// <summary>Reads option pairs.</summary>
@@ -53,7 +81,8 @@ internal sealed record TaskOptions(string Action, Guid Id, string Installation, 
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 1; i < args.Length; i += PairWords)
         {
-            if (i + 1 == args.Length || args[i] is not ("--id" or "--installation" or "--directory" or "--permission") || !values.TryAdd(args[i], args[i + 1]))
+            if (i + 1 == args.Length
+                || args[i] is not ("--id" or "--installation" or "--directory" or "--permission" or "--shared-memory" or "--allow-cloud-memory") || !values.TryAdd(args[i], args[i + 1]))
             {
                 throw new ArgumentException("Options must be unique name and value pairs.");
             }

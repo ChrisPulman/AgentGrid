@@ -108,6 +108,21 @@ internal sealed class PiTests
         await Assert.That(model.GetProperty("modelId").GetString()).IsEqualTo("big/new");
     }
 
+    /// <summary>Pi receives mediated recall without enabling external MCP servers.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task MemoryContextInPiPrompt()
+    {
+        const string context = "The observatory panels use cobalt ceramic insulation.";
+        var agent = new ScriptedAgent(Answer);
+        var request = CreateRequest(PermissionLevel.ReadOnly) with { SharedMemory = true, Instructions = context };
+        var outcome = await new PiDriver(agent.Start).RunAsync(_agent, request, new RecordingSink(true), CancellationToken.None);
+        await Assert.That(outcome).IsEqualTo(RunOutcome.Success);
+        var prompt = Array.Find(agent.Received.ToArray(), static message => GetCommand(message) == PromptCall);
+        await Assert.That(prompt.GetProperty("message").GetString()).Contains(context);
+        await Assert.That(PiDriver.CreateArguments(request) ?? []).Contains("--no-mcp").And.Contains("read,grep,find,ls");
+    }
+
     /// <summary>Each answer of the model tells its own tokens, and the run adds them up. What comes from the cache was read as well.</summary>
     /// <returns>The test.</returns>
     [Test]

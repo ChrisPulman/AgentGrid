@@ -48,4 +48,7 @@ internal enum HostCall
 
     /// <summary>Reads or sets up the private network of the host.</summary>
     Tailnet = 13,
+
+    /// <summary>Uses the scoped memory of an existing task.</summary>
+    Memory = 14,
 }

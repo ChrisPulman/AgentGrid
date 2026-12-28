@@ -69,6 +69,9 @@ internal sealed class WireTests
             Attachments = [new("hash", "a.png", "image/png", LongPrompt)],
             MasterHostId = Guid.NewGuid(),
             IsUltracode = true,
+            MemoryBinding = new(Guid.NewGuid(), Guid.NewGuid(), 1, Guid.NewGuid()),
+            SharedMemory = true,
+            AllowCloudMemory = true,
         };
         var model = new ModelInfo("m", "M", "d", IsDefault: true, ["low", "high"]) { FullId = "m-1", DefaultEffort = "low", HasUltracode = true };
         var agent = new AgentInstallation("i", AgentKind.Codex, "Codex", "1", string.Empty, [model], DateTimeOffset.UnixEpoch.AddDays(1))

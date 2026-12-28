@@ -29,7 +29,7 @@ internal static class RunEventReader
         {
             observer.OnProgress(lane, new(reader.ReadNumber(), reader.ReadNumber()));
         }
-        else if (observer.Accept(runId, sequence))
+        else if ((kind == MessageKind.RunApproval && sequence == 0) || observer.Accept(runId, sequence))
         {
             DispatchNumbered(kind, lane, ref reader, observer);
         }
@@ -64,7 +64,14 @@ internal static class RunEventReader
 
             case MessageKind.RunApproval:
                 {
-                    observer.OnApproval(lane, reader.ReadNumber(), new(new(reader.ReadString(), reader.ReadString()), WireCodec.ReadQuestions(ref reader)));
+                    var number = reader.ReadNumber();
+                    var question = new RunQuestion(new(reader.ReadString(), reader.ReadString()), WireCodec.ReadQuestions(ref reader));
+                    if (number >= (1 << 30) && reader.HasMore)
+                    {
+                        question = question with { MemoryOperation = reader.ReadString(), MemoryText = reader.ReadString() };
+                    }
+
+                    observer.OnApproval(lane, number, question);
                     break;
                 }
 

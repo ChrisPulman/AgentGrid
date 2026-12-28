@@ -43,11 +43,24 @@ internal sealed class TestNode : IAsyncDisposable
     /// <param name="name">What the host is called.</param>
     /// <param name="skills">What its agent can do.</param>
     public TestNode(FakeSampler sampler, string name, params SkillInfo[] skills)
+        : this(sampler, name, AgentKind.Claude, false, skills)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="TestNode"/> class for a scripted provider route.</summary>
+    /// <param name="sampler">Reads the load of the host.</param>
+    /// <param name="name">What the host is called.</param>
+    /// <param name="kind">The provider identity.</param>
+    /// <param name="isCloud">Whether the provider uses the cloud route.</param>
+    /// <param name="skills">What its agent can do.</param>
+    public TestNode(FakeSampler sampler, string name, AgentKind kind, bool isCloud, params SkillInfo[] skills)
     {
         _sampler = sampler;
+        Driver.Kind = kind;
+        Driver.IsCloud = isCloud;
         Driver.Skills.AddRange(skills);
         Store = new(_folder.Path);
-        LocalAgent[] agents = [new() { Kind = AgentKind.Claude, Name = $"Agent of {name}", Path = "fake" }];
+        LocalAgent[] agents = [new() { Kind = kind, Name = $"Agent of {name}", Path = "fake", Cloud = isCloud ? "scripted-cloud" : string.Empty }];
         Settings = new() { Name = name, Port = 0, DefaultFolder = _folder.Path, Limits = _limits, Agents = agents, Orchestrator = _options };
         Store.SaveSettings(Settings);
         _host = NodeHost.TryStart(_folder.Path, [Driver], sampler: _sampler)!;

@@ -179,6 +179,12 @@ internal sealed class RunLog(Guid runId, LifecycleHooks? hooks = null) : IDispos
     /// <returns>The answer. A question that is withdrawn counts as declined.</returns>
     internal Task<RunAnswer> AskAsync(int lane, RunQuestion question, out int questionId)
     {
+        if (question.MemoryOperation.Length > 0 || question.MemoryText.Length > 0)
+        {
+            questionId = 0;
+            return Task.FromResult(RunAnswer.Declined);
+        }
+
         var answer = new TaskCompletionSource<RunAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
@@ -191,7 +197,7 @@ internal sealed class RunLog(Guid runId, LifecycleHooks? hooks = null) : IDispos
             do
             {
                 // An answer that is late must not fit a question that was asked after a restart.
-                questionId = RandomNumberGenerator.GetInt32(1, int.MaxValue);
+                questionId = RandomNumberGenerator.GetInt32(1, 1 << 30);
             }
             while (!_questions.TryAdd(questionId, (lane, answer)));
 

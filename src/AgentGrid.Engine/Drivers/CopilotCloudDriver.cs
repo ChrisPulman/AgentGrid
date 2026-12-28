@@ -8,6 +8,7 @@ using System.Text;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Updates;
 using AgentGrid.Engine.Projects;
+using AgentGrid.Engine.Runs;
 
 namespace AgentGrid.Engine.Drivers;
 
@@ -84,7 +85,8 @@ internal sealed class CopilotCloudDriver(Func<AgentSpec, string, string[], strin
         // The conversation has the name of the branch of the last pull request.
         var start = project.Branch.Length > 0 ? project.Branch : request.SessionId;
         string[] arguments = [TaskCommand, "create", "--repo", project.Repository, "--base", start, "--from-file", "-"];
-        var created = await _run(agent, project.Root, arguments, CloudRules.Write(request, string.Empty), cancellationToken).ConfigureAwait(false);
+        var note = request.SharedMemory ? "For a memory operation, put only the requested JSON in the pull request body. Do not include secrets or private material." : string.Empty;
+        var created = await _run(agent, project.Root, arguments, CloudRules.Write(request, note), cancellationToken).ConfigureAwait(false);
         if (!created.IsSuccess)
         {
             return new AcpError(0, $"{created.Problem} {created.Output}".Trim()).End(string.Empty);
@@ -175,11 +177,16 @@ internal sealed class CopilotCloudDriver(Func<AgentSpec, string, string[], strin
     /// <summary>Reads a pull request.</summary>
     /// <param name="output">The request as the program writes it.</param>
     /// <param name="address">Its address.</param>
+    /// <param name="sink">The current provider turn.</param>
     /// <returns>Its text and its branch.</returns>
-    private static (string Text, string Branch) ReadRequest(string output, string address)
+    private static (string Text, string Branch) ReadRequest(string output, string address, IRunSink sink)
     {
         var content = new JsonCursor(Encoding.UTF8.GetBytes(output));
-        return ($"**{content["title"u8].GetString()}**\n\n{content["body"u8].GetString()}\n\n{address}", content["headRefName"u8].GetString());
+        var body = content["body"u8].GetString();
+        var text = sink is SharedMemoryTurn.MemorySink memory && memory.IsMemoryReply(body)
+            ? body
+            : $"**{content["title"u8].GetString()}**\n\n{body}\n\n{address}";
+        return (text, content["headRefName"u8].GetString());
     }
 
     /// <summary>Waits for the end of a task.</summary>
@@ -227,7 +234,7 @@ internal sealed class CopilotCloudDriver(Func<AgentSpec, string, string[], strin
         }
 
         var output = (await _run(agent, project.Root, ["pr", "view", address, Fields, "title,body,headRefName"], string.Empty, cancellationToken).ConfigureAwait(false)).Require();
-        var (text, branch) = ReadRequest(output, address);
+        var (text, branch) = ReadRequest(output, address, sink);
         sink.Text(OutputChannel.Answer, Encoding.UTF8.GetBytes(text));
         sink.Session(branch);
         var merged = await project.MergeAsync(branch, branch, cancellationToken).ConfigureAwait(false);

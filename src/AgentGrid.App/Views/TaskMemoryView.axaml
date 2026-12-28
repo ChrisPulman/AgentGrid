@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels" x:Class="AgentGrid.App.Views.TaskMemoryView"
+             x:ClassModifier="internal" x:DataType="vm:TaskMemoryViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="12" Spacing="8">
+      <TextBlock Classes="title" Text="Selected task memory" />
+      <TextBlock Text="Memory stays on the task orchestrator. New tasks require explicit memory consent in the composer. Cloud export requires separate consent." TextWrapping="Wrap" />
+      <TextBlock Text="{Binding Health}" TextWrapping="Wrap" AutomationProperties.Name="Shared memory owner and provider health" AutomationProperties.LiveSetting="Polite" />
+      <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+        <Button Content="Refresh status" Command="{Binding RefreshAsync}" AutomationProperties.Name="Refresh selected task memory status" />
+        <TextBox Text="{Binding Search}" PlaceholderText="Search approved facts" MaxLength="4000" AutomationProperties.Name="Memory search" />
+        <Button Content="Search memory" Command="{Binding SearchAsync}" />
+        <TextBox Text="{Binding Fact}" PlaceholderText="Fact to store" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" AutomationProperties.Name="Reviewed memory fact" />
+        <CheckBox Content="I approve storing this fact on the task orchestrator" IsChecked="{Binding ApprovesFact}" />
+        <Button Content="Add approved fact" Command="{Binding RememberAsync}" />
+        <Button Content="Clear task memory…" Command="{Binding RequestClear}" />
+        <StackPanel IsVisible="{Binding IsConfirmingClear}" Spacing="8">
+          <TextBlock Text="Delete the current memory store for this conversation? This cannot be undone." TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+          <Button Content="Confirm clear task memory" Command="{Binding ConfirmClearAsync}" />
+          <Button Content="Cancel" Command="{Binding CancelClear}" />
+        </StackPanel>
+      </StackPanel>
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Memory status and results" AutomationProperties.LiveSetting="Polite" />
+      <TextBlock Text="{Binding Recovery}" TextWrapping="Wrap" AutomationProperties.Name="Memory recovery actions" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -59,6 +59,11 @@ internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, A
     {
         await using var process = _start(agent, request.WorkingDirectory, _arguments);
         await InitializeAsync(process, cancellationToken).ConfigureAwait(false);
+        if (!await CheckMemoryServerAsync(process, request, cancellationToken).ConfigureAwait(false))
+        {
+            return RunOutcome.Failure("Could not check the agent's MCP server names.");
+        }
+
         if (await SettleAsync(process, request, cancellationToken).ConfigureAwait(false) is not { } settled)
         {
             return RunOutcome.Failure(await process.DescribeExitAsync().ConfigureAwait(false));
@@ -90,6 +95,28 @@ internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, A
         }
 
         return turn.Outcome ?? RunOutcome.Failure(await process.DescribeExitAsync().ConfigureAwait(false));
+    }
+
+    /// <summary>Checks whether the reserved memory server name is available for this run.</summary>
+    /// <param name="process">The agent.</param>
+    /// <param name="request">The run.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    /// <returns>Whether the check completed.</returns>
+    private static async Task<bool> CheckMemoryServerAsync(AgentProcess process, RunRequest request, CancellationToken cancellationToken)
+    {
+        if (request.MemoryEndpoint.Length == 0)
+        {
+            return true;
+        }
+
+        var probe = new CodexProbe(process, Path.GetFullPath(request.WorkingDirectory));
+        if (!await probe.AskAsync(CodexProbe.ModelQuestions, cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        MemoryServer.EnsureAvailable(probe.MemoryNameInUse ? [MemoryServer.Name] : []);
+        return true;
     }
 
     /// <summary>Fills in the agent's own model and effort for a conversation that goes on. Codex would keep those of the last turn, which the user may have changed back since.</summary>
@@ -167,6 +194,7 @@ internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, A
         };
         writer.WriteString("approvalPolicy", approval);
         writer.WriteString("sandbox", sandbox);
+        MemoryServer.WriteCodexConfiguration(writer, request.MemoryEndpoint);
         writer.WriteEndObject();
     }
 

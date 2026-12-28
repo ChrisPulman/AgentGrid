@@ -42,14 +42,20 @@ internal sealed class FakeDriver : IAgentDriver
         new(string.Empty, "What is its name?", IsMultiple: false, []),
     ];
 
-    /// <inheritdoc/>
-    public AgentKind Kind => AgentKind.Claude;
+    /// <summary>Gets or sets the provider identity exercised by the common run pipeline.</summary>
+    public AgentKind Kind { get; set; } = AgentKind.Claude;
+
+    /// <summary>Gets or sets a value indicating whether this scripted provider uses the cloud route.</summary>
+    public bool IsCloud { get; set; }
 
     /// <inheritdoc/>
     public string CommandName => "agentgrid-agent-that-is-not-installed";
 
     /// <summary>Gets the requests the agent received.</summary>
     public ConcurrentQueue<RunRequest> Requests { get; } = [];
+
+    /// <summary>Gets or sets a test response that depends on the current provider turn.</summary>
+    public Func<RunRequest, string?>? Respond { get; set; }
 
     /// <summary>Gets or sets an optional cumulative provider usage report for each attempt.</summary>
     public RunUsage? UsageReport { get; set; }
@@ -97,7 +103,7 @@ internal sealed class FakeDriver : IAgentDriver
             await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
         }
 
-        if (Answers.TryDequeue(out var next))
+        if (NextAnswer(request) is { } next)
         {
             sink.Text(OutputChannel.Answer, Encoding.UTF8.GetBytes(next));
             return RunOutcome.Success;
@@ -166,4 +172,9 @@ internal sealed class FakeDriver : IAgentDriver
 
         sink.Usage(usage);
     }
+
+    /// <summary>Supplies a scripted answer, optionally using the current turn.</summary>
+    /// <param name="request">The current run.</param>
+    /// <returns>The next scripted answer, if any.</returns>
+    private string? NextAnswer(RunRequest request) => Respond?.Invoke(request) ?? (Answers.TryDequeue(out var answer) ? answer : null);
 }

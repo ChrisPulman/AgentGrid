@@ -42,9 +42,14 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
             var request = await ContinueAsync(run).ConfigureAwait(false);
             request = request with { BundleDirectories = bundles.Prepare(run.Request.WorkingDirectory, agent.Kind, request.Permission, driver.IsCloud) };
             run.Stopping.ThrowIfCancellationRequested();
-            var outcome = await driver.RunAsync(agent, request, run, run.Stopping).ConfigureAwait(false);
+            var outcome = await SharedMemoryTurn.RunAsync(driver, agent, request, run).ConfigureAwait(false);
 
             // The limit is published before the run ends, so an orchestrator never picks the same node again by mistake.
+            if (request.SharedMemory)
+            {
+                _ = run.Servers.Remove(MemoryServer.Name);
+            }
+
             catalog.SetServers(id, run.Servers);
             if (outcome.Reason == RunFailure.UsageLimit)
             {

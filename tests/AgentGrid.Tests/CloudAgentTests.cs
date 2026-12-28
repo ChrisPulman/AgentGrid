@@ -4,7 +4,9 @@
 
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Drivers;
+using AgentGrid.Engine.Orchestration;
 using AgentGrid.Engine.Projects;
+using AgentGrid.Engine.Runs;
 using AgentGrid.Engine.Settings;
 using AgentGrid.Tests.Fakes;
 
@@ -43,11 +45,96 @@ internal sealed class CloudAgentTests
     /// <summary>The identifier of the task on GitHub.</summary>
     private const string TaskId = "e2fa49d2-f164-4a56-ab99-498090b8fcdf";
 
+    /// <summary>Structured contribution sent by both simulated cloud providers.</summary>
+    private const string CloudReply = """{\"agentGridMemory\":\"cloud-job\",\"operation\":\"remember\",\"text\":\"The greenhouse panels use amber glass insulation.\"}""";
+
+    /// <summary>Output from the simulated Codex job.</summary>
+    private static readonly string[] _jobOutput = [TurnStart, $$$"""{"type":"item.completed","item":{"type":"agent_message","text":"{{{CloudReply}}}"}}""", TurnEnd];
+
     /// <summary>An agent in an environment of Codex Cloud.</summary>
     private static readonly AgentSpec _codex = new("id", AgentKind.Codex, "Codex cloud", "codex", new Dictionary<string, string>()) { Cloud = "env_1" };
 
     /// <summary>The cloud agent of GitHub.</summary>
     private static readonly AgentSpec _copilot = new("id", AgentKind.Copilot, "Copilot cloud", "gh", new Dictionary<string, string>()) { Cloud = "github" };
+
+    /// <summary>Neither hosted route may start without explicit consent.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task CloudMemoryRequiresConsent()
+    {
+        using var cloud = await CloudRepository.CreateAsync();
+        var request = cloud.CreateRun() with { SharedMemory = true };
+        using var run = new RunExecution(request, TimeProvider.System);
+        var codex = await SharedMemoryTurn.RunAsync(new CodexCloudDriver(), _codex, request, run);
+        var copilot = await SharedMemoryTurn.RunAsync(new CopilotCloudDriver(), _copilot, request, run);
+        await Assert.That(codex.Message).Contains("explicit cloud export");
+        await Assert.That(copilot.Message).Contains("explicit cloud export");
+    }
+
+    /// <summary>Real host storage and both cloud parsers exchange a reviewed fact through simulated jobs.</summary>
+    /// <param name="copilot">Selects the pull request transport.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    internal async Task CloudMemoryRoundTrip(bool copilot)
+    {
+        const string fact = "The observatory panels use cobalt ceramic insulation.";
+        const string update = "The greenhouse panels use amber glass insulation.";
+        const string owner = "Master";
+        const string search = "recall";
+        const string challenge = "cloud-job";
+        using var folder = new TestFolder();
+        using var cloud = await CloudRepository.CreateAsync();
+        await using var memory = new TaskMemory(folder.Path, new(Guid.NewGuid(), Guid.NewGuid(), 0, Guid.Empty), TimeProvider.System);
+        _ = await memory.ExecuteAsync("remember", fact, owner, CancellationToken.None);
+        var context = await memory.ExecuteAsync(search, "observatory panels", owner, CancellationToken.None);
+        var request = cloud.CreateRun() with { SharedMemory = true, AllowCloudMemory = true, MemoryBinding = memory.Binding, Instructions = context };
+        var sink = new SharedMemoryTurn.MemorySink(new RecordingSink(isAllowed: true), challenge, true);
+        var received = string.Empty;
+        async Task<GitResult> InvokeAsync(string[] arguments, string text)
+        {
+            if (arguments[1] == "create")
+            {
+                received = text;
+                await cloud.PushAsync(RequestBranch, First);
+                return new(0, $"https://github.com/{CloudRepository.Name}/pull/7/agent-sessions/{TaskId}\n", string.Empty);
+            }
+
+            var payload = arguments[0] == "pr"
+                ? $$"""{"body":"{{CloudReply}}","headRefName":"{{RequestBranch}}"}"""
+                : $$"""{"state":"completed","pullRequestUrl":"https://github.com/{{CloudRepository.Name}}/pull/7"}""";
+            return new(0, payload, string.Empty);
+        }
+
+        var agent = new CloudAgent(text =>
+        {
+            received = text;
+            return Task.FromResult(_jobOutput);
+        });
+        IAgentDriver driver = copilot
+            ? new CopilotCloudDriver((_, _, arguments, text, _) => InvokeAsync(arguments, text), TimeSpan.Zero)
+            : new CodexCloudDriver((_, _, arguments) => agent.Start(arguments));
+        await Assert.That(await driver.RunAsync(copilot ? _copilot : _codex, request, sink, CancellationToken.None)).IsEqualTo(RunOutcome.Success);
+        await Assert.That(received).Contains(fact);
+        await Assert.That(SharedMemoryTurn.TryRead(sink.Answer, challenge, true, out var operation, out var value)).IsTrue();
+        _ = await memory.Bind(request, CancellationToken.None)(operation, value, CancellationToken.None);
+        await Assert.That(await memory.ExecuteAsync(search, "greenhouse panels", owner, CancellationToken.None)).Contains(update);
+    }
+
+    /// <summary>Only a complete reply from the current job may request a follow-up.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task CloudMemoryBindsToJob()
+    {
+        const string reply = """{"agentGridMemory":"job-a","operation":"remember","text":"Use cobalt ceramic panels."}""";
+        var sink = new RecordingSink(true);
+        var active = new SharedMemoryTurn.MemorySink(sink, "job-a", true);
+        await Assert.That(active.IsMemoryReply(reply)).IsTrue();
+        await Assert.That(active.IsMemoryReply($"Example: {reply}")).IsFalse();
+        await Assert.That(new SharedMemoryTurn.MemorySink(sink, "job-b", true).IsMemoryReply(reply)).IsFalse();
+        await Assert.That(new SharedMemoryTurn.MemorySink(sink, "job-a").IsMemoryReply(reply)).IsFalse();
+    }
 
     /// <summary>Codex gets the task and the commit, its events are shown, and its branch gets into the project. A second turn only merges what is new.</summary>
     /// <returns>The test.</returns>

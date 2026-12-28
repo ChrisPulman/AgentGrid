@@ -10,6 +10,9 @@ namespace AgentGrid.Node;
 /// <summary>Runs authenticated task automation with JSON output and no approval resolution.</summary>
 internal static class TaskCommand
 {
+    /// <summary>The task memory command.</summary>
+    private const string Memory = "memory";
+
     /// <summary>The largest accepted prompt.</summary>
     private const int MaximumPrompt = 1_000_000;
 
@@ -34,6 +37,13 @@ internal static class TaskCommand
                 return await TaskCatalog.RunAsync(await LoadEndpointAsync().ConfigureAwait(false), output, deadline.Token).ConfigureAwait(false);
             }
 
+            if (args is [Memory, ..])
+            {
+                var memory = MemoryCommand.Parse(args[1..]);
+                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(DeadlineMinutes));
+                return await MemoryCommand.RunAsync(await LoadEndpointAsync().ConfigureAwait(false), memory.Id, memory.Operation, memory.Text, output, deadline.Token).ConfigureAwait(false);
+            }
+
             var options = TaskOptions.Parse(args);
             var endpoint = await LoadEndpointAsync().ConfigureAwait(false);
             var prompt = await ReadPromptAsync(options, input).ConfigureAwait(false);
@@ -43,6 +53,12 @@ internal static class TaskCommand
         catch (ArgumentException)
         {
             return await ErrorAsync(output, TaskExit.Usage, "usage", "Check task options, stdin and AGENTGRID_TASK_CONFIG. See docs/issue-11.md.").ConfigureAwait(false);
+        }
+        catch (InvalidOperationException)
+        {
+            return await ErrorAsync(output, Program.Failure, "refused", args is [Memory, ..]
+                ? "The memory host refused the request. Check task memory consent, permissions and the current orchestrator. Reconnect there, then run task memory status --id <uuid>."
+                : "The host refused the request. Check task memory consent and permissions.").ConfigureAwait(false);
         }
         catch (JsonException)
         {
@@ -54,7 +70,9 @@ internal static class TaskCommand
         }
         catch (Exception exception) when (exception is IOException or System.Net.Sockets.SocketException or OperationCanceledException or UnauthorizedAccessException)
         {
-            return await ErrorAsync(output, TaskExit.Transport, "transport", "The operation could not be confirmed. Retry with the same task identifier.").ConfigureAwait(false);
+            return await ErrorAsync(output, TaskExit.Transport, "transport", args is [Memory, ..]
+                ? "Reconnect the current orchestrator and run task memory status --id <uuid> before retrying. Check network access and private cache permissions for automatic setup."
+                : "The operation could not be confirmed. Retry with the same task identifier.").ConfigureAwait(false);
         }
     }
 

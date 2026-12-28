@@ -21,6 +21,28 @@ internal static class HostCalls
     /// <summary>What a host says to a call that its version does not have yet.</summary>
     internal const string UnknownCall = "This host does not answer such a call.";
 
+    /// <summary>Uses the memory of an existing task on an authenticated host.</summary>
+    /// <param name="link">The host.</param>
+    /// <param name="taskId">The task scope.</param>
+    /// <param name="operation">Status, recall, remember or clear.</param>
+    /// <param name="text">The query, memory or explicit clear confirmation.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    /// <returns>The host's answer.</returns>
+    internal static async Task<string> MemoryAsync(NodeLink link, Guid taskId, string operation, string text, CancellationToken cancellationToken)
+    {
+        var reply = await link.CallAsync(
+            HostCall.Memory,
+            (taskId, operation, text),
+            static (buffer, value) =>
+            {
+                buffer.WriteGuid(value.taskId);
+                buffer.WriteString(value.operation);
+                buffer.WriteString(value.text);
+            },
+            cancellationToken).ConfigureAwait(false);
+        return Encoding.UTF8.GetString(reply);
+    }
+
     /// <summary>Works with a project folder.</summary>
     /// <param name="link">The host.</param>
     /// <param name="command">What to do.</param>

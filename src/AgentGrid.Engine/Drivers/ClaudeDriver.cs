@@ -76,6 +76,12 @@ internal sealed class ClaudeDriver(Func<AgentSpec, string, IEnumerable<string>, 
         }
 
         var images = await PromptImages.ReadAsync(request, cancellationToken).ConfigureAwait(false);
+        if (request.MemoryEndpoint.Length > 0)
+        {
+            await MemoryServer.CheckSettingsAsync(agent, "CLAUDE_CONFIG_DIR", string.Empty, ".claude.json", cancellationToken).ConfigureAwait(false);
+            await MemoryServer.CheckProjectAsync(request.WorkingDirectory, cancellationToken).ConfigureAwait(false);
+        }
+
         await using var process = _start(agent with { Environment = variables }, request.WorkingDirectory, CreateArguments(request, sink.DeniedTools));
 
         // Claude can wait until somebody reads its first messages, and would not read a large task before that.
@@ -118,6 +124,10 @@ internal sealed class ClaudeDriver(Func<AgentSpec, string, IEnumerable<string>, 
         }
 
         Add(arguments, "--resume", request.SessionId);
+        if (request.MemoryEndpoint.Length > 0)
+        {
+            Add(arguments, "--mcp-config", MemoryServer.ClaudeConfiguration(request.MemoryEndpoint));
+        }
 
         foreach (var plugin in request.BundleDirectories)
         {

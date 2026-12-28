@@ -25,6 +25,11 @@ internal static class ToolPicker
     /// <summary>How much more a word in a name counts than one in a description.</summary>
     private const int NameWeight = 3;
 
+    /// <summary>Identifies either the task bridge or the ReactiveMemory family.</summary>
+    /// <param name="tool">The name from the plan.</param>
+    /// <returns>Whether this task can supply the tool through mediation.</returns>
+    internal static bool IsSharedMemory(string tool) => ToolFamily.IsSame(tool, "agentgrid_memory") || ToolFamily.IsSame(tool, "ReactiveMemory");
+
     /// <summary>Describes the skills and servers of an agent.</summary>
     /// <param name="text">Receives the description.</param>
     /// <param name="agent">The agent.</param>

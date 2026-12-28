@@ -82,6 +82,36 @@ internal sealed class GridDirectory(NodeStore store)
         }
     }
 
+    /// <summary>Resolves a peer only when its credential names exactly one local grid member.</summary>
+    /// <param name="hash">The authenticated peer credential hash.</param>
+    /// <returns>The local master and peer host, or empty values when missing or ambiguous.</returns>
+    internal (string Master, Guid Host) FindMemoryPeer(string hash)
+    {
+        lock (_gate)
+        {
+            var result = (Master: string.Empty, Host: Guid.Empty);
+            foreach (var (master, members) in _grids)
+            {
+                foreach (var member in members)
+                {
+                    if (!Secrets.AreEqual(member.TrustHash, hash))
+                    {
+                        continue;
+                    }
+
+                    if (result.Host != Guid.Empty)
+                    {
+                        return (string.Empty, Guid.Empty);
+                    }
+
+                    result = (master, member.HostId);
+                }
+            }
+
+            return result;
+        }
+    }
+
     /// <summary>Checks whether a master has the same host in its grid that another master introduced.</summary>
     /// <param name="master">The hash that identifies the master.</param>
     /// <param name="hash">The hash of the secret the host shows.</param>
@@ -104,6 +134,20 @@ internal sealed class GridDirectory(NodeStore store)
             }
 
             return false;
+        }
+    }
+
+    /// <summary>Checks that a peer connection uses the credentials of a particular master's grid.</summary>
+    /// <param name="master">The locally authenticated master.</param>
+    /// <param name="member">The selected peer connection.</param>
+    /// <returns>Whether the connection belongs to that master's grid.</returns>
+    internal bool OwnsConnection(string master, GridMember member)
+    {
+        lock (_gate)
+        {
+            return _grids.TryGetValue(master, out var members)
+                && Array.Exists(members, item => item.HostId == member.HostId && item.Fingerprint == member.Fingerprint
+                    && Secrets.AreEqual(item.TrustHash, member.TrustHash) && Secrets.AreEqual(item.Token, member.Token));
         }
     }
 
