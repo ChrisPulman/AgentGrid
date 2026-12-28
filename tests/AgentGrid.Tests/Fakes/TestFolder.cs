@@ -11,8 +11,8 @@ namespace AgentGrid.Tests.Fakes;
 /// <summary>Owns an empty folder that is deleted after the test.</summary>
 internal sealed class TestFolder : IDisposable
 {
-    /// <summary>Gets the folder.</summary>
-    public string Path { get; } = Directory.CreateTempSubdirectory("agentgrid-").FullName;
+    /// <summary>Gets the physical folder so system aliases such as /var on macOS stay outside the test profile.</summary>
+    public string Path { get; } = BranchWorktrees.PhysicalPath(Directory.CreateTempSubdirectory("agentgrid-").FullName);
 
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
