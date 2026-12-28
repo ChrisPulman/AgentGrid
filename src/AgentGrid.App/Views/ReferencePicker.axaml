@@ -15,7 +15,8 @@
                  TextWrapping="Wrap" />
     </StackPanel>
     <DockPanel Grid.Row="1">
-      <Button DockPanel.Dock="Right" Content="Search" Command="{Binding SearchAsync}" IsEnabled="{Binding !IsBusy}" Margin="8,0,0,0" AutomationProperties.Name="Search project files" />
+      <Button DockPanel.Dock="Right"
+              ContentTemplate="{StaticResource Glyph-magnify}" ToolTip.Tip="Search" Content="Search" Command="{Binding SearchAsync}" IsEnabled="{Binding !IsBusy}" Margin="8,0,0,0" AutomationProperties.Name="Search project files" />
       <TextBox Name="SearchBox" Text="{Binding Query}" IsReadOnly="{Binding IsBusy}" PlaceholderText="Search file names on the selected host" AutomationProperties.Name="Search project file names" />
     </DockPanel>
     <TextBlock Grid.Row="2" Classes="quiet" Text="Ignored files are excluded. Choose a file, then review the exact text below." TextWrapping="Wrap" />
@@ -45,8 +46,10 @@
     <TextBlock Grid.Row="4" Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
     <DockPanel Grid.Row="5">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-        <Button Name="CancelReference" Content="Cancel" AutomationProperties.Name="Cancel reference" />
-        <Button Name="AddReference" Classes="primary" Content="Add reference" IsEnabled="{Binding CanAdd}"
+        <Button Name="CancelReference"
+                ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" Content="Cancel" AutomationProperties.Name="Cancel reference" />
+        <Button Name="AddReference" Classes="primary"
+                ContentTemplate="{StaticResource Glyph-link-plus}" Content="Add reference" IsEnabled="{Binding CanAdd}"
                 AutomationProperties.Name="Add project reference" ToolTip.Tip="Add the reviewed text (Ctrl+Enter or ⌘+Enter)" />
       </StackPanel>
       <TextBlock Classes="quiet" Text="Enter opens a file · Ctrl/⌘+Enter adds it · Esc cancels" TextWrapping="Wrap" VerticalAlignment="Center" />

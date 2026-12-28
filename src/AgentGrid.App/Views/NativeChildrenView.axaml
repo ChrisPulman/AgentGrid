@@ -41,7 +41,8 @@
                             AutomationProperties.Name="Native subagent details">
                 <StackPanel Spacing="8">
                   <DockPanel>
-                    <Button DockPanel.Dock="Right" Classes="small" Content="Stop" IsEnabled="{Binding CanStop}"
+                    <Button DockPanel.Dock="Right" Classes="small"
+                            ContentTemplate="{StaticResource Glyph-stop}" Content="Stop" IsEnabled="{Binding CanStop}"
                             ToolTip.Tip="Interrupt only this child. The parent may keep waiting until its own timeout."
                             Click="OnStop" AutomationProperties.Name="Stop selected native subagent" />
                     <StackPanel Spacing="2">
@@ -66,7 +67,8 @@
                   <TextBox Text="{Binding FollowUp, Mode=TwoWay}" MaxLength="4000" AcceptsReturn="True" TextWrapping="Wrap"
                            MinHeight="56" MaxHeight="100" IsEnabled="{Binding CanFollowUp}"
                            PlaceholderText="Follow up with this subagent" AutomationProperties.Name="Native subagent follow-up" />
-                  <Button Classes="small" Content="Send follow-up" HorizontalAlignment="Right" IsEnabled="{Binding CanFollowUp}"
+                  <Button Classes="small"
+                          ContentTemplate="{StaticResource Glyph-send-outline}" ToolTip.Tip="Send follow-up" Content="Send follow-up" HorizontalAlignment="Right" IsEnabled="{Binding CanFollowUp}"
                           Click="OnSend" AutomationProperties.Name="Send follow-up to selected native subagent" />
                   <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
                              IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

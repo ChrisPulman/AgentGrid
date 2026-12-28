@@ -20,7 +20,8 @@
                 <TextBlock Classes="title" Text="1. Review the exact history"/>
                 <TextBlock Classes="quiet" Text="Capture the selected task before granting access." TextWrapping="Wrap"/>
               </StackPanel>
-              <Button Name="GuestCapture" Grid.Column="1" Content="Capture history" Click="OnCapture" IsEnabled="{Binding !IsSharing}" VerticalAlignment="Top"/>
+              <Button Name="GuestCapture" Grid.Column="1"
+                      ContentTemplate="{StaticResource Glyph-history}" ToolTip.Tip="Capture history" AutomationProperties.Name="Capture history" Content="Capture history" Click="OnCapture" IsEnabled="{Binding !IsSharing}" VerticalAlignment="Top"/>
             </Grid>
             <Border Grid.Row="1" Classes="code" Padding="14">
               <Grid>
@@ -45,16 +46,19 @@
                 <CheckBox Name="GuestConsent" IsChecked="{Binding Consents}" IsEnabled="{Binding HasPreview}">
                   <TextBlock Text="I reviewed this exact history and consent to sharing it with my guest." TextWrapping="Wrap"/>
                 </CheckBox>
-                <Button Name="GuestShare" Classes="primary" Content="Create guest link" Click="OnShare" IsEnabled="{Binding Consents}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                <Button Name="GuestShare" Classes="primary"
+                        ContentTemplate="{StaticResource Caption-link-plus}" ToolTip.Tip="Create guest link" AutomationProperties.Name="Create guest link" Content="Create guest link" Click="OnShare" IsEnabled="{Binding Consents}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
               </StackPanel>
               <Border Classes="box" Padding="14" IsVisible="{Binding IsSharing}">
                 <StackPanel Spacing="10">
                   <TextBlock Text="Guest link is live" FontWeight="SemiBold"/>
                   <TextBlock Classes="quiet" Text="Transfer privately. Anyone with this link can read the approved history until access expires or is revoked." TextWrapping="Wrap"/>
                   <TextBox Name="GuestLink" Text="{Binding Link, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AutomationProperties.Name="Private guest link"/>
-                  <Button Name="GuestCopy" Content="Copy guest link" Click="OnCopy" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                  <Button Name="GuestCopy"
+                          ContentTemplate="{StaticResource Caption-link-variant}" ToolTip.Tip="Copy guest link" AutomationProperties.Name="Copy guest link" Content="Copy guest link" Click="OnCopy" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                   <TextBlock Name="GuestCopyStatus" Classes="quiet" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                  <Button Name="GuestRevoke" Content="Revoke guest access" Click="OnRevoke" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                  <Button Name="GuestRevoke"
+                          ContentTemplate="{StaticResource Caption-account-remove}" ToolTip.Tip="Revoke guest access" AutomationProperties.Name="Revoke guest access" Content="Revoke guest access" Click="OnRevoke" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                 </StackPanel>
               </Border>
               <Border Classes="notice">
@@ -103,8 +107,10 @@
           </Grid>
           <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
             <TextBlock Classes="quiet" Text="Accepting forwards the selected message and attachment to the provider." TextWrapping="Wrap" VerticalAlignment="Center"/>
-            <Button Name="GuestReject" Grid.Column="1" Content="Reject reply" Click="OnReject" IsEnabled="{Binding CanModerate}"/>
-            <Button Name="GuestAccept" Grid.Column="2" Classes="primary" Content="Accept and send to provider" Click="OnAccept" IsEnabled="{Binding CanModerate}"/>
+            <Button Name="GuestReject" Grid.Column="1"
+                    ContentTemplate="{StaticResource Caption-message-off}" ToolTip.Tip="Reject reply" AutomationProperties.Name="Reject reply" Content="Reject reply" Click="OnReject" IsEnabled="{Binding CanModerate}"/>
+            <Button Name="GuestAccept" Grid.Column="2" Classes="primary"
+                    ContentTemplate="{StaticResource Caption-send-check}" ToolTip.Tip="Accept and send to provider" AutomationProperties.Name="Accept and send to provider" Content="Accept and send to provider" Click="OnAccept" IsEnabled="{Binding CanModerate}"/>
           </Grid>
         </Grid>
       </TabItem>

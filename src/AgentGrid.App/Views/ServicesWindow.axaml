@@ -30,7 +30,8 @@
                 <StackPanel Spacing="8">
                   <TextBlock Text="Find an approved listener" FontWeight="SemiBold"/>
                   <TextBlock Text="The node owner authorizes each workspace and port. Refresh checks which approved services are listening now." Classes="quiet" TextWrapping="Wrap"/>
-                  <Button Name="ServicesRefresh" Content="Refresh services" Click="OnList" HorizontalAlignment="Left" IsEnabled="{Binding CanList}"/>
+                  <Button Name="ServicesRefresh"
+                          ContentTemplate="{StaticResource Glyph-refresh-circle}" ToolTip.Tip="Refresh services" AutomationProperties.Name="Refresh services" Content="Refresh services" Click="OnList" HorizontalAlignment="Left" IsEnabled="{Binding CanList}"/>
                   <TextBlock Text="No approved services are listed for this workspace." Classes="quiet" TextWrapping="Wrap" IsVisible="{Binding !HasPorts}"/>
                   <Grid ColumnDefinitions="*,*" ColumnSpacing="16" IsVisible="{Binding HasPorts}">
                     <StackPanel Spacing="6">
@@ -56,7 +57,8 @@
               <TextBlock Text="Forward exposes the selected service only on this computer's loopback interface. Existing forwards stay open when this window closes." Classes="quiet" TextWrapping="Wrap"/>
             </StackPanel>
           </ScrollViewer>
-          <Button Name="ServicesOpen" Grid.Row="1" Content="Forward selected service" Classes="primary" Click="OnOpen" HorizontalAlignment="Right" IsEnabled="{Binding CanOpen}"/>
+          <Button Name="ServicesOpen" Grid.Row="1"
+                  ContentTemplate="{StaticResource Glyph-arrow-right-bold}" ToolTip.Tip="Forward selected service" AutomationProperties.Name="Forward selected service" Content="Forward selected service" Classes="primary" Click="OnOpen" HorizontalAlignment="Right" IsEnabled="{Binding CanOpen}"/>
         </Grid>
       </TabItem>
       <TabItem Header="Active forwards">
@@ -77,16 +79,20 @@
             </ListBox.ItemTemplate>
           </ListBox>
           <WrapPanel Grid.Row="2" ItemSpacing="10" LineSpacing="10">
-            <Button Name="ServicesPreview" Content="Open preview" Click="OnPreview" Classes="primary" IsEnabled="{Binding CanPreview}"/>
-            <Button Name="ServicesClose" Content="Stop selected forward" Click="OnClose" IsEnabled="{Binding CanClose}"/>
-            <Button Content="Refresh forwards" Click="OnRefresh"/>
+            <Button Name="ServicesPreview"
+                    ContentTemplate="{StaticResource Glyph-box-shadow}" ToolTip.Tip="Open preview" AutomationProperties.Name="Open preview" Content="Open preview" Click="OnPreview" Classes="primary" IsEnabled="{Binding CanPreview}"/>
+            <Button Name="ServicesClose"
+                    ContentTemplate="{StaticResource Glyph-network-off}" ToolTip.Tip="Stop selected forward" AutomationProperties.Name="Stop selected forward" Content="Stop selected forward" Click="OnClose" IsEnabled="{Binding CanClose}"/>
+            <Button
+                    ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh forwards" AutomationProperties.Name="Refresh forwards" Content="Refresh forwards" Click="OnRefresh"/>
           </WrapPanel>
         </Grid>
       </TabItem>
     </TabControl>
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
       <SelectableTextBlock Name="ServicesStatus" Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="95" VerticalAlignment="Center" AutomationProperties.Name="Workspace service result"/>
-      <Button Grid.Column="1" Content="Cancel request" Click="OnCancel" IsVisible="{Binding Busy}"/>
+      <Button Grid.Column="1"
+              ContentTemplate="{StaticResource Glyph-message-off}" ToolTip.Tip="Cancel request" AutomationProperties.Name="Cancel request" Content="Cancel request" Click="OnCancel" IsVisible="{Binding Busy}"/>
     </Grid>
   </Grid>
 </Window>

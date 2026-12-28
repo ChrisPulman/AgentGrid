@@ -21,14 +21,16 @@
         <PathIcon Classes="used" Classes.refilling="{Binding IsRefilling}" Data="{StaticResource EmptyIcon}" Margin="0,3,12,0" VerticalAlignment="Top" />
         <StackPanel Spacing="8">
           <TextBlock Text="{Binding UsageAdvice}" TextWrapping="Wrap" />
-          <Button Content="Use again" Command="{Binding UseAgain}" IsVisible="{Binding CanUseAgain}" />
+          <Button
+                  ContentTemplate="{StaticResource Caption-check-circle}" ToolTip.Tip="Use again" AutomationProperties.Name="Use again" Content="Use again" Command="{Binding UseAgain}" IsVisible="{Binding CanUseAgain}" />
         </StackPanel>
       </DockPanel>
     </Border>
     <Border Classes="notice" IsVisible="{Binding News.IsShown}">
       <DockPanel DataContext="{Binding News}">
         <PathIcon Classes="news" Data="{StaticResource UpdateIcon}" IsVisible="{Binding IsOutdated}" Margin="0,2,12,0" VerticalAlignment="Top" />
-        <Button DockPanel.Dock="Right" Classes="primary" Content="{Binding Action}" Command="{Binding UpdateAsync}" IsVisible="{Binding CanUpdate}" ToolTip.Tip="{Binding Tip}" VerticalAlignment="Top" Margin="12,0,0,0" />
+        <Button DockPanel.Dock="Right" Classes="primary"
+                ContentTemplate="{StaticResource Caption-update}" AutomationProperties.Name="{Binding Action}" Content="{Binding Action}" Command="{Binding UpdateAsync}" IsVisible="{Binding CanUpdate}" ToolTip.Tip="{Binding Tip}" VerticalAlignment="Top" Margin="12,0,0,0" />
         <StackPanel Spacing="8">
           <v:AdviceView Classes.error="{Binding HasFailed}" Text="{Binding Text}" />
           <ProgressBar Classes="load" IsIndeterminate="{Binding IsBusy}" IsVisible="{Binding IsBusy}" AutomationProperties.Name="Updating" />
@@ -51,19 +53,22 @@
       <TextBlock Grid.Row="4" Grid.Column="1" Classes="quiet" TextWrapping="Wrap" Text="{Binding PermissionNote}" IsVisible="{Binding PermissionNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <TextBlock Grid.Row="5" Text="Folder without a project" VerticalAlignment="Center" />
       <DockPanel Grid.Row="5" Grid.Column="1">
-        <Button x:Name="FolderButton" DockPanel.Dock="Right" Content="Choose…" Command="{Binding BrowseAsync}" Margin="8,0,0,0" ToolTip.Tip="Shows the folders of the computer this node runs on">
+        <Button x:Name="FolderButton" DockPanel.Dock="Right"
+                ContentTemplate="{StaticResource Caption-folder-open}" AutomationProperties.Name="Choose" Content="Choose…" Command="{Binding BrowseAsync}" Margin="8,0,0,0" ToolTip.Tip="Shows the folders of the computer this node runs on">
           <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedRight">
               <StackPanel Width="420" Spacing="8">
                 <TextBlock Classes="title" Text="{Binding HostName, StringFormat='Folder on {0}'}" />
                 <v:FolderBrowserView DataContext="{Binding Folders}" />
-                <Button x:Name="UseFolderButton" Classes="primary" Content="Use this folder" IsEnabled="{Binding !Folders.IsBusy}" />
+                <Button x:Name="UseFolderButton" Classes="primary"
+                        ContentTemplate="{StaticResource Caption-folder-check}" ToolTip.Tip="Use this folder" AutomationProperties.Name="Use this folder" Content="Use this folder" IsEnabled="{Binding !Folders.IsBusy}" />
                 <TextBlock Classes="quiet" Text="{Binding Folders.Message}" TextWrapping="Wrap" IsVisible="{Binding Folders.Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               </StackPanel>
             </Flyout>
           </Button.Flyout>
         </Button>
-        <Button DockPanel.Dock="Right" Content="Reset" Command="{Binding ResetFolder}" IsVisible="{Binding HasFolder}" Margin="8,0,0,0" ToolTip.Tip="Uses the folder from the node's own setup again" />
+        <Button DockPanel.Dock="Right"
+                ContentTemplate="{StaticResource Caption-restore}" AutomationProperties.Name="Reset" Content="Reset" Command="{Binding ResetFolder}" IsVisible="{Binding HasFolder}" Margin="8,0,0,0" ToolTip.Tip="Uses the folder from the node's own setup again" />
         <TextBox Text="{Binding WorkingDirectory, UpdateSourceTrigger=LostFocus}" PlaceholderText="{Binding Folders.Hint}" AutomationProperties.Name="Folder" />
       </DockPanel>
       <TextBlock Grid.Row="6" Text="Instructions" Margin="0,8,0,0" />

@@ -7,7 +7,8 @@
   <Border Classes="box" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1" Padding="14">
     <StackPanel Spacing="10">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Name="Toggle" Content="Open preview" Margin="8,0,0,0" />
+        <Button DockPanel.Dock="Right" Name="Toggle"
+                ContentTemplate="{StaticResource Glyph-eye}" ToolTip.Tip="Open preview" AutomationProperties.Name="Open preview" Content="Open preview" Margin="8,0,0,0" />
         <StackPanel Spacing="3">
           <TextBlock Text="Untrusted interactive reply" FontWeight="SemiBold" TextWrapping="Wrap" />
           <TextBlock Classes="quiet" Text="{Binding Server, StringFormat='MCP server  ·  {0}'}" IsVisible="{Binding Server, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -29,7 +30,8 @@
           <v:BrowserCanvas Name="Screen" Height="350" AutomationProperties.Name="Untrusted offline content. Text alternative above." />
         </Border>
         <DockPanel>
-          <Button DockPanel.Dock="Right" Name="CloseLive" Content="Close preview" Margin="8,0,0,0" />
+          <Button DockPanel.Dock="Right" Name="CloseLive"
+                  ContentTemplate="{StaticResource Glyph-eye-off}" ToolTip.Tip="Close preview" AutomationProperties.Name="Close preview" Content="Close preview" Margin="8,0,0,0" />
           <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"
                      Text="Untrusted content · Never enter secrets. Only AgentGrid dialogs can grant access." />
         </DockPanel>

@@ -15,7 +15,7 @@ internal sealed partial class PhoneView
     /// <summary>Shows the selected task answer, questions, changes and follow-up.</summary>
     private void Detail()
     {
-        _body.Children.Add(Action("← All tasks", () =>
+        _body.Children.Add(Action("All tasks", PhoneAction.Back, () =>
         {
             _selected = Guid.Empty;
             Render();
@@ -35,7 +35,7 @@ internal sealed partial class PhoneView
         Files(detail);
         _body.Children.Add(Label("FOLLOW UP", Size12, Accent));
         _body.Children.Add(_message);
-        _body.Children.Add(Action("Send or queue follow-up", () => Run(async token =>
+        _body.Children.Add(Action("Send or queue follow-up", PhoneAction.Send, () => Run(async token =>
         {
             if (string.IsNullOrWhiteSpace(_message.Text))
             {
@@ -74,10 +74,10 @@ internal sealed partial class PhoneView
         }
 
         var permission = Array.Exists(detail.Questions, static question => question.Permission);
-        _body.Children.Add(Action(permission ? "Allow this request" : "Submit answers", () => Answer(detail, inputs, true)));
+        _body.Children.Add(Action(permission ? "Allow this request" : "Submit answers", permission ? PhoneAction.Allow : PhoneAction.Submit, () => Answer(detail, inputs, true)));
         if (permission)
         {
-            _body.Children.Add(Action("Deny this request", () => Answer(detail, inputs, false)));
+            _body.Children.Add(Action("Deny this request", PhoneAction.Deny, () => Answer(detail, inputs, false)));
         }
     }
 
@@ -145,10 +145,10 @@ internal sealed partial class PhoneView
     private void Files(MobileDetail detail)
     {
         _body.Children.Add(Label("FILES & CHANGES", Size12, Accent));
-        _body.Children.Add(Action("View changes", () => ReadFile("diff", string.Empty, detail)));
+        _body.Children.Add(Action("View changes", PhoneAction.Changes, () => ReadFile("diff", string.Empty, detail)));
         foreach (var path in detail.Files)
         {
-            _body.Children.Add(Action(path, () => ReadFile("file", path, detail)));
+            _body.Children.Add(Action(path, PhoneAction.File, () => ReadFile("file", path, detail)));
         }
     }
 
@@ -168,7 +168,7 @@ internal sealed partial class PhoneView
 
         _readingFile = true;
         _body.Children.Clear();
-        _body.Children.Add(Action("← Back to task", () =>
+        _body.Children.Add(Action("Back to task", PhoneAction.Back, () =>
         {
             _readingFile = false;
             Render();

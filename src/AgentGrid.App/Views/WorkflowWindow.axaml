@@ -36,24 +36,31 @@
             </StackPanel>
             <StackPanel Grid.Row="1" Spacing="9" IsVisible="{Binding HasRun}">
               <WrapPanel Orientation="Horizontal">
-                <Button Content="Approve step" Click="OnApprove" Classes="primary" IsVisible="{Binding CanApprove}" Margin="0,0,8,6"/>
-                <Button Content="Decline step" Click="OnDecline" IsVisible="{Binding CanApprove}" Margin="0,0,8,6"/>
-                <Button Content="Retry failed step" Click="OnRetry" IsVisible="{Binding CanRetry}" Margin="0,0,8,6"/>
-                <Button Content="Resume after policy review" Click="OnResume" IsVisible="{Binding CanResume}" Margin="0,0,8,6"/>
-                <Button Content="Cancel workflow" Click="OnCancel" IsVisible="{Binding CanCancel}" Margin="0,0,8,6"/>
+                <Button
+                        ContentTemplate="{StaticResource Caption-clipboard-check}" ToolTip.Tip="Approve step" AutomationProperties.Name="Approve step" Content="Approve step" Click="OnApprove" Classes="primary" IsVisible="{Binding CanApprove}" Margin="0,0,8,6"/>
+                <Button
+                        ContentTemplate="{StaticResource Glyph-close-octagon}" ToolTip.Tip="Decline step" AutomationProperties.Name="Decline step" Content="Decline step" Click="OnDecline" IsVisible="{Binding CanApprove}" Margin="0,0,8,6"/>
+                <Button
+                        ContentTemplate="{StaticResource Glyph-replay}" ToolTip.Tip="Retry failed step" AutomationProperties.Name="Retry failed step" Content="Retry failed step" Click="OnRetry" IsVisible="{Binding CanRetry}" Margin="0,0,8,6"/>
+                <Button
+                        ContentTemplate="{StaticResource Glyph-shield-check}" ToolTip.Tip="Resume after policy review" AutomationProperties.Name="Resume after policy review" Content="Resume after policy review" Click="OnResume" IsVisible="{Binding CanResume}" Margin="0,0,8,6"/>
+                <Button
+                        ContentTemplate="{StaticResource Glyph-close-network}" ToolTip.Tip="Cancel workflow" AutomationProperties.Name="Cancel workflow" Content="Cancel workflow" Click="OnCancel" IsVisible="{Binding CanCancel}" Margin="0,0,8,6"/>
               </WrapPanel>
               <StackPanel Spacing="6" IsVisible="{Binding CanSignal}">
                 <TextBlock Text="Required signal (exact match)" FontWeight="SemiBold"/>
                 <SelectableTextBlock Text="{Binding ExpectedSignal}" TextWrapping="Wrap"/>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                   <TextBox Text="{Binding Signal}" MaxLength="80" PlaceholderText="Enter the exact signal" AutomationProperties.Name="Signal value"/>
-                  <Button Grid.Column="1" Content="Deliver signal" Click="OnSignal"/>
+                  <Button Grid.Column="1"
+                          ContentTemplate="{StaticResource Glyph-broadcast}" ToolTip.Tip="Deliver signal" AutomationProperties.Name="Deliver signal" Content="Deliver signal" Click="OnSignal"/>
                 </Grid>
               </StackPanel>
               <StackPanel Spacing="6" IsVisible="{Binding CanConfirmAbsent}">
                 <TextBlock Text="The child task could not be found. Verify on the target node that it did not run before confirming. An incorrect confirmation can duplicate work." TextWrapping="Wrap"/>
                 <CheckBox IsChecked="{Binding ConfirmAbsent}" Content="I verified that this child task did not run"/>
-                <Button Content="Confirm child did not run" IsEnabled="{Binding ConfirmAbsent}" Click="OnAbsent"/>
+                <Button
+                        ContentTemplate="{StaticResource Caption-shield-check}" ToolTip.Tip="Confirm child did not run" AutomationProperties.Name="Confirm child did not run" Content="Confirm child did not run" IsEnabled="{Binding ConfirmAbsent}" Click="OnAbsent"/>
               </StackPanel>
             </StackPanel>
             <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto,*" RowSpacing="8" IsVisible="{Binding HasRun}">
@@ -70,7 +77,8 @@
                 </ListBox.ItemTemplate>
               </ListBox>
               <DockPanel Grid.Row="2">
-                <Button DockPanel.Dock="Right" Content="Open child conversation" Click="OnOpenChild" IsEnabled="{Binding CanOpenChild}"/>
+                <Button DockPanel.Dock="Right"
+                        ContentTemplate="{StaticResource Glyph-comment-arrow-right}" ToolTip.Tip="Open child conversation" AutomationProperties.Name="Open child conversation" Content="Open child conversation" Click="OnOpenChild" IsEnabled="{Binding CanOpenChild}"/>
                 <TextBlock Text="Event detail &amp; output" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </DockPanel>
               <TextBox Grid.Row="3" Text="{Binding EventDetail, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Selected event detail and output"/>
@@ -99,10 +107,14 @@
                 </ListBox.ItemTemplate>
               </ListBox>
               <WrapPanel Grid.Row="1">
-                <Button Content="Add" Click="OnAdd" Margin="0,0,6,6"/>
-                <Button Content="Remove" Click="OnRemove" Margin="0,0,6,6"/>
-                <Button Content="↑" Click="OnUp" AutomationProperties.Name="Move step up" Margin="0,0,6,6"/>
-                <Button Content="↓" Click="OnDown" AutomationProperties.Name="Move step down" Margin="0,0,6,6"/>
+                <Button
+                        ContentTemplate="{StaticResource Glyph-plus}" ToolTip.Tip="Add" AutomationProperties.Name="Add" Content="Add" Click="OnAdd" Margin="0,0,6,6"/>
+                <Button
+                        ContentTemplate="{StaticResource Glyph-minus-circle}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove" Content="Remove" Click="OnRemove" Margin="0,0,6,6"/>
+                <Button
+                        ContentTemplate="{StaticResource Glyph-arrow-up}" ToolTip.Tip="Move up" Content="↑" Click="OnUp" AutomationProperties.Name="Move step up" Margin="0,0,6,6"/>
+                <Button
+                        ContentTemplate="{StaticResource Glyph-arrow-down}" ToolTip.Tip="Move down" Content="↓" Click="OnDown" AutomationProperties.Name="Move step down" Margin="0,0,6,6"/>
               </WrapPanel>
             </Grid>
             <ScrollViewer Grid.Column="1">
@@ -128,7 +140,8 @@
               </StackPanel>
             </ScrollViewer>
           </Grid>
-          <Button Grid.Row="2" Content="Start workflow" Classes="primary" Click="OnCreate" HorizontalAlignment="Right"/>
+          <Button Grid.Row="2"
+                  ContentTemplate="{StaticResource Glyph-play-network}" ToolTip.Tip="Start workflow" AutomationProperties.Name="Start workflow" Content="Start workflow" Classes="primary" Click="OnCreate" HorizontalAlignment="Right"/>
         </Grid>
       </TabItem>
     </TabControl>

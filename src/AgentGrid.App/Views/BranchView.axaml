@@ -6,14 +6,19 @@
              x:DataType="vm:BranchViewModel">
   <StackPanel Spacing="6">
     <WrapPanel>
-      <Button Name="BranchConversation" Content="Branch conversation" AutomationProperties.Name="Branch conversation" />
-      <Button Name="SwitchProvider" Content="Switch provider" Margin="6,0,0,0" AutomationProperties.Name="Switch provider for the next turn" />
-      <Button Name="CompareAgents" Content="Compare agents" Margin="6,0,0,0" IsVisible="{Binding HasProject}"
+      <Button Name="BranchConversation"
+              ContentTemplate="{StaticResource Glyph-source-fork}" ToolTip.Tip="Branch conversation" Content="Branch conversation" AutomationProperties.Name="Branch conversation" />
+      <Button Name="SwitchProvider"
+              ContentTemplate="{StaticResource Glyph-account-switch}" ToolTip.Tip="Switch provider" Content="Switch provider" Margin="6,0,0,0" AutomationProperties.Name="Switch provider for the next turn" />
+      <Button Name="CompareAgents"
+              ContentTemplate="{StaticResource Glyph-account-multiple-check}" AutomationProperties.Name="Compare agents" Content="Compare agents" Margin="6,0,0,0" IsVisible="{Binding HasProject}"
               ToolTip.Tip="Run one prompt in independent Git worktrees" />
-      <Button Name="VisitSource" Content="{Binding OriginText}" IsVisible="{Binding HasOrigin}" AutomationProperties.Name="Open original conversation" />
+      <Button Name="VisitSource"
+              ContentTemplate="{StaticResource Caption-source-branch}" ToolTip.Tip="{Binding OriginText}" Content="{Binding OriginText}" IsVisible="{Binding HasOrigin}" AutomationProperties.Name="Open original conversation" />
     </WrapPanel>
     <SelectableTextBlock Text="{Binding Folder}" IsVisible="{Binding HasWorktree}" TextWrapping="Wrap" />
-    <Button Name="CleanupWorktree" Content="Clean up worktree" IsVisible="{Binding HasWorktree}" IsEnabled="{Binding !IsBusy}"
+    <Button Name="CleanupWorktree"
+            ContentTemplate="{StaticResource Glyph-broom}" Content="Clean up worktree" IsVisible="{Binding HasWorktree}" IsEnabled="{Binding !IsBusy}"
             AutomationProperties.Name="Clean up unchanged experimental worktree"
             ToolTip.Tip="Stop all experiment tasks first. Changed, untracked and ignored files prevent cleanup. The Git branch stays." />
     <Border Classes="item" IsVisible="{Binding IsOpen}" Padding="10">
@@ -42,8 +47,10 @@
                 <TextBox Text="{Binding Summary}" MaxLength="4000" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54"
                          PlaceholderText="Summarise decisions or omitted context (optional)" AutomationProperties.Name="Handoff summary" />
                 <WrapPanel>
-                  <Button Content="Include text file" Click="OnAttachReference" ToolTip.Tip="Include one UTF-8 .txt, .md or .csv file up to 12 KB" />
-                  <Button Content="Remove file" Click="OnRemoveReference" IsVisible="{Binding HasReference}" />
+                  <Button
+                          ContentTemplate="{StaticResource Glyph-file-plus}" AutomationProperties.Name="Include text file" Content="Include text file" Click="OnAttachReference" ToolTip.Tip="Include one UTF-8 .txt, .md or .csv file up to 12 KB" />
+                  <Button
+                          ContentTemplate="{StaticResource Caption-file-remove}" ToolTip.Tip="Remove file" AutomationProperties.Name="Remove file" Content="Remove file" Click="OnRemoveReference" IsVisible="{Binding HasReference}" />
                 </WrapPanel>
                 <TextBlock Text="{Binding Budget}" Classes="quiet" />
                 <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled">
@@ -66,9 +73,12 @@
                        TextWrapping="Wrap" />
           </StackPanel>
           <WrapPanel>
-            <Button Name="ContinueProvider" Classes="primary" IsVisible="{Binding IsHandoff}" IsEnabled="{Binding HasDestination}" Content="Send follow-up" />
-            <Button Name="StartBranch" IsVisible="{Binding !IsHandoff}" Content="Start branch" AutomationProperties.Name="Start independent branch task" />
-            <Button Margin="6,0,0,0" Name="CancelBranch" Content="Cancel" AutomationProperties.Name="Cancel conversation branch" />
+            <Button Name="ContinueProvider" Classes="primary" IsVisible="{Binding IsHandoff}" IsEnabled="{Binding HasDestination}"
+                    ContentTemplate="{StaticResource Glyph-send-outline}" ToolTip.Tip="Send follow-up" AutomationProperties.Name="Send follow-up" Content="Send follow-up" />
+            <Button Name="StartBranch" IsVisible="{Binding !IsHandoff}"
+                    ContentTemplate="{StaticResource Glyph-source-branch-plus}" ToolTip.Tip="Start branch" Content="Start branch" AutomationProperties.Name="Start independent branch task" />
+            <Button Margin="6,0,0,0" Name="CancelBranch"
+                    ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" Content="Cancel" AutomationProperties.Name="Cancel conversation branch" />
           </WrapPanel>
         </StackPanel>
       </Grid>

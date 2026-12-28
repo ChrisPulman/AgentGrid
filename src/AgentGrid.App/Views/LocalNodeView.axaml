@@ -14,7 +14,8 @@
       <TextBox Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Name}" AutomationProperties.Name="Name of this computer" />
       <TextBlock Grid.Row="1" Text="Folder without a project" VerticalAlignment="Center" />
       <DockPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3">
-        <Button DockPanel.Dock="Right" Content="Choose…" Click="OnChooseFolder" Margin="8,0,0,0" />
+        <Button DockPanel.Dock="Right"
+                ContentTemplate="{StaticResource Glyph-folder-open}" ToolTip.Tip="Choose" AutomationProperties.Name="Choose" Content="Choose…" Click="OnChooseFolder" Margin="8,0,0,0" />
         <TextBox Text="{Binding Folder}" AutomationProperties.Name="Folder without a project" />
       </DockPanel>
       <CheckBox Grid.Row="2" Grid.ColumnSpan="2" IsChecked="{Binding IsShared}" Content="Other computers may connect" />
@@ -59,7 +60,8 @@
       <NumericUpDown Grid.Row="11" Grid.Column="3" Width="130" Value="{Binding Takeover}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Next orchestrator takes over after" />
     </Grid>
     <DockPanel DataContext="{Binding Local}">
-      <Button Classes="primary" Content="Save" Command="{Binding Save}" />
+      <Button Classes="primary"
+              ContentTemplate="{StaticResource Glyph-floppy}" ToolTip.Tip="Save" AutomationProperties.Name="Save" Content="Save" Command="{Binding Save}" />
       <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0,0,0" />
     </DockPanel>
     <v:AccessView DataContext="{Binding Access}" />
@@ -85,7 +87,8 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:LocalAgentViewModel">
             <DockPanel Margin="0,0,0,6">
-              <Button DockPanel.Dock="Right" Classes="plain" Content="Remove" Command="{Binding Remove}" IsVisible="{Binding CanRemove}" />
+              <Button DockPanel.Dock="Right" Classes="plain"
+                      ContentTemplate="{StaticResource Glyph-minus-circle}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove" Content="Remove" Command="{Binding Remove}" IsVisible="{Binding CanRemove}" />
               <CheckBox IsChecked="{Binding IsEnabled}" ToolTip.Tip="Let the grid use this agent">
                 <StackPanel>
                   <TextBlock Text="{Binding Name}" />
@@ -96,7 +99,8 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <Button Content="Install agents…" Command="{Binding $parent[v:LocalNodeView].((vm:SettingsViewModel)DataContext).Missing.ToggleAsync}" ToolTip.Tip="Lists the agents that this computer does not have" />
+      <Button
+              ContentTemplate="{StaticResource Glyph-download}" AutomationProperties.Name="Install agents" Content="Install agents…" Command="{Binding $parent[v:LocalNodeView].((vm:SettingsViewModel)DataContext).Missing.ToggleAsync}" ToolTip.Tip="Lists the agents that this computer does not have" />
       <v:MissingAgentsView DataContext="{Binding $parent[v:LocalNodeView].((vm:SettingsViewModel)DataContext).Missing}" />
       <TextBlock Classes="section" Text="Add an agent" />
       <TextBlock Classes="quiet" TextWrapping="Wrap" Text="AgentGrid finds installed products by itself. Add a second account here with a settings folder of its own, and sign in to it once in a terminal that uses that folder." />
@@ -105,7 +109,8 @@
         <TextBox Grid.Column="1" Text="{Binding Name}" PlaceholderText="Name" AutomationProperties.Name="Name of the agent" />
         <TextBox Grid.Column="2" Text="{Binding Home}" PlaceholderText="Settings folder" AutomationProperties.Name="Settings folder" />
         <TextBox Grid.Column="3" Text="{Binding Program}" PlaceholderText="Program, if not found" AutomationProperties.Name="Program" />
-        <Button Grid.Column="4" Content="Add" Command="{Binding Add}" />
+        <Button Grid.Column="4"
+                ContentTemplate="{StaticResource Glyph-plus}" ToolTip.Tip="Add" AutomationProperties.Name="Add" Content="Add" Command="{Binding Add}" />
         <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Arguments}" IsVisible="{Binding IsOther}"
                  PlaceholderText="Arguments that make it speak ACP, such as acp" AutomationProperties.Name="Arguments" />
         <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Cloud}" IsVisible="{Binding IsCodex}"
@@ -116,7 +121,8 @@
       <v:AdviceView Classes="error" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <StackPanel DataContext="{Binding Registry}" Spacing="8">
         <DockPanel IsVisible="{Binding !IsOpen}">
-          <Button Content="More agents…" Command="{Binding OpenAsync}" ToolTip.Tip="Loads the public list of agents that speak the Agent Client Protocol" />
+          <Button
+                  ContentTemplate="{StaticResource Glyph-account-multiple-plus}" AutomationProperties.Name="More agents" Content="More agents…" Command="{Binding OpenAsync}" ToolTip.Tip="Loads the public list of agents that speak the Agent Client Protocol" />
           <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0,0,0" />
         </DockPanel>
         <TextBox Text="{Binding Search}" PlaceholderText="Search the ACP registry" IsVisible="{Binding IsOpen}" AutomationProperties.Name="Search the registry" />
@@ -125,7 +131,8 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:RegistryAgentViewModel">
                 <DockPanel Margin="0,0,14,8">
-                  <Button DockPanel.Dock="Right" Content="Add" Command="{Binding Add}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                  <Button DockPanel.Dock="Right"
+                          ContentTemplate="{StaticResource Glyph-plus}" ToolTip.Tip="Add" AutomationProperties.Name="Add" Content="Add" Command="{Binding Add}" VerticalAlignment="Center" Margin="12,0,0,0" />
                   <StackPanel>
                     <TextBlock Text="{Binding Name}" />
                     <TextBlock Classes="quiet" Text="{Binding Detail}" TextWrapping="Wrap" />
@@ -144,7 +151,8 @@
         <TextBlock TextWrapping="Wrap" Text="Each trusted device has full Master privileges within this computer’s limits. Revoke a device to stop its Master access. Manage temporary browser sharing separately." />
       </Border>
       <DockPanel>
-        <Button Name="RefreshDevices" DockPanel.Dock="Right" Content="Refresh devices" Command="{Binding Refresh}" AutomationProperties.Name="Refresh trusted devices" />
+        <Button Name="RefreshDevices" DockPanel.Dock="Right"
+                ContentTemplate="{StaticResource Glyph-devices}" ToolTip.Tip="Refresh devices" Content="Refresh devices" Command="{Binding Refresh}" AutomationProperties.Name="Refresh trusted devices" />
         <TextBlock Classes="section" Text="Devices with access" VerticalAlignment="Center" />
       </DockPanel>
       <TextBlock Classes="quiet" Text="No other devices are trusted yet." IsVisible="{Binding IsEmpty}" />
@@ -153,7 +161,8 @@
           <DataTemplate x:DataType="vm:TrustedMasterViewModel">
             <Border Classes="box" Padding="12,10" Margin="0,0,0,6">
               <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Revoke" Command="{Binding Revoke}" AutomationProperties.Name="{Binding DeviceId, StringFormat='Revoke {0}'}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                <Button DockPanel.Dock="Right"
+                        ContentTemplate="{StaticResource Caption-shield-remove}" ToolTip.Tip="Revoke" Content="Revoke" Command="{Binding Revoke}" AutomationProperties.Name="{Binding DeviceId, StringFormat='Revoke {0}'}" VerticalAlignment="Center" Margin="12,0,0,0" />
                 <StackPanel Spacing="3">
                   <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
                   <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
@@ -169,7 +178,8 @@
       <TextBlock Classes="section" Text="Pair another device" Margin="0,8,0,0" />
       <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Send the pairing code privately to the person using the other device. It can be used once and expires after 10 minutes." />
       <DockPanel>
-        <Button DockPanel.Dock="Left" Content="Create pairing code" Command="{Binding CreateCodeAsync}" />
+        <Button DockPanel.Dock="Left"
+                ContentTemplate="{StaticResource Caption-qrcode-plus}" ToolTip.Tip="Create pairing code" AutomationProperties.Name="Create pairing code" Content="Create pairing code" Command="{Binding CreateCodeAsync}" />
         <TextBox Text="{Binding Code, Mode=OneWay}" IsReadOnly="True" Margin="8,0,0,0" PlaceholderText="Paste the code into Settings, Computers on the other computer" AutomationProperties.Name="Pairing code of this computer" />
       </DockPanel>
       <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShortCode, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">

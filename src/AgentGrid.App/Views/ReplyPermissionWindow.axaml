@@ -21,8 +21,10 @@
       <SelectableTextBlock Text="{Binding Request}" FontFamily="monospace" TextWrapping="Wrap" AutomationProperties.Name="Exact JSON-RPC tool and arguments" />
     </ScrollViewer>
     <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
-      <Button Name="DenyButton" Content="Deny" IsDefault="True" IsCancel="True" />
-      <Button Name="AllowButton" Content="Allow once" IsEnabled="{Binding CanAllow}" />
+      <Button Name="DenyButton"
+              ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Deny" AutomationProperties.Name="Deny" Content="Deny" IsDefault="True" IsCancel="True" />
+      <Button Name="AllowButton"
+              ContentTemplate="{StaticResource Caption-check-circle-outline}" ToolTip.Tip="Allow once" AutomationProperties.Name="Allow once" Content="Allow once" IsEnabled="{Binding CanAllow}" />
     </StackPanel>
   </Grid>
 </Window>

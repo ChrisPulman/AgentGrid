@@ -32,20 +32,24 @@
           </ListBox>
           <StackPanel Grid.Row="2" Spacing="8">
             <WrapPanel>
-              <Button Classes="small" Content="New group" Tag="new" Click="OnAction" Margin="0,0,6,0" />
-              <Button Classes="small" Content="Remove group…" Tag="remove" Click="OnAction" />
+              <Button Classes="small"
+                      ContentTemplate="{StaticResource Glyph-folder-multiple-plus}" ToolTip.Tip="New group" AutomationProperties.Name="New group" Content="New group" Tag="new" Click="OnAction" Margin="0,0,6,0" />
+              <Button Classes="small"
+                      ContentTemplate="{StaticResource Caption-folder-multiple-outline}" ToolTip.Tip="Remove group" AutomationProperties.Name="Remove group" Content="Remove group…" Tag="remove" Click="OnAction" />
             </WrapPanel>
             <TextBlock Classes="quiet" Text="Group name" />
             <TextBox Text="{Binding Name, Mode=TwoWay}" PlaceholderText="Group name" AutomationProperties.Name="Project group name" />
             <TextBlock Classes="quiet" Text="Shared branch" />
             <TextBox Text="{Binding Branch, Mode=TwoWay}" PlaceholderText="Optional branch name" AutomationProperties.Name="Project group shared branch" />
-            <Button Classes="primary small" Content="Save group" Tag="save" Click="OnAction" HorizontalAlignment="Stretch" />
+            <Button Classes="primary small"
+                    ContentTemplate="{StaticResource Caption-content-save-all}" ToolTip.Tip="Save group" AutomationProperties.Name="Save group" Content="Save group" Tag="save" Click="OnAction" HorizontalAlignment="Stretch" />
           </StackPanel>
         </Grid>
         <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="8" Margin="0,0,8,4" IsEnabled="{Binding !Busy}">
             <DockPanel>
-              <Button DockPanel.Dock="Right" Classes="small" Content="Refresh" Tag="refresh" Click="OnAction" />
+              <Button DockPanel.Dock="Right" Classes="small"
+                      ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh" Content="Refresh" Tag="refresh" Click="OnAction" />
               <TextBlock Classes="section" Text="Project roots" VerticalAlignment="Center" />
             </DockPanel>
             <TextBlock Classes="quiet" Text="Select projects and save the group. Open a project to review changes, commit or create a pull request." TextWrapping="Wrap" />
@@ -64,10 +68,14 @@
                         <TextBlock Grid.Column="3" Text="{Binding Checkpoint}" TextWrapping="Wrap" />
                       </Grid>
                       <WrapPanel IsEnabled="{Binding Included}">
-                        <Button Classes="small" Content="Open project" Tag="open" Click="OnRootAction" IsEnabled="{Binding Available}" Margin="0,2,6,2" />
-                        <Button Classes="small" Content="Add reference" Click="OnReference" IsEnabled="{Binding Available}" Margin="0,2,6,2" />
-                        <Button Classes="small" Content="Retry" Tag="retry" Click="OnRootAction" IsVisible="{Binding Failed}" Margin="0,2,6,2" />
-                        <Button Classes="small" Content="Restore…" Tag="restore" Click="OnRootAction" IsEnabled="{Binding CanRestore}" Margin="0,2,0,2" ToolTip.Tip="Preview restoring this root's checkpoint" />
+                        <Button Classes="small"
+                                ContentTemplate="{StaticResource Glyph-folder-open}" ToolTip.Tip="Open project" AutomationProperties.Name="Open project" Content="Open project" Tag="open" Click="OnRootAction" IsEnabled="{Binding Available}" Margin="0,2,6,2" />
+                        <Button Classes="small"
+                                ContentTemplate="{StaticResource Glyph-link-plus}" ToolTip.Tip="Add reference" AutomationProperties.Name="Add reference" Content="Add reference" Click="OnReference" IsEnabled="{Binding Available}" Margin="0,2,6,2" />
+                        <Button Classes="small"
+                                ContentTemplate="{StaticResource Glyph-reload}" ToolTip.Tip="Retry" AutomationProperties.Name="Retry" Content="Retry" Tag="retry" Click="OnRootAction" IsVisible="{Binding Failed}" Margin="0,2,6,2" />
+                        <Button Classes="small"
+                                ContentTemplate="{StaticResource Caption-restore}" AutomationProperties.Name="Restore" Content="Restore…" Tag="restore" Click="OnRootAction" IsEnabled="{Binding CanRestore}" Margin="0,2,0,2" ToolTip.Tip="Preview restoring this root's checkpoint" />
                       </WrapPanel>
                     </StackPanel>
                   </Border>
@@ -80,13 +88,18 @@
       </Grid>
       <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
         <WrapPanel IsEnabled="{Binding !Busy}">
-          <Button Classes="small" Content="Align branches…" Tag="align" Click="OnAction" Margin="0,0,6,4" />
-          <Button Classes="small" Content="Begin checkpoint…" Tag="begin" Click="OnAction" Margin="0,0,6,4" />
-          <Button Classes="small" Content="Seal checkpoints…" Tag="seal" Click="OnAction" Margin="0,0,0,4" />
+          <Button Classes="small"
+                  ContentTemplate="{StaticResource Glyph-source-branch-sync}" ToolTip.Tip="Align branches" AutomationProperties.Name="Align branches" Content="Align branches…" Tag="align" Click="OnAction" Margin="0,0,6,4" />
+          <Button Classes="small"
+                  ContentTemplate="{StaticResource Glyph-flag-checkered}" ToolTip.Tip="Begin checkpoint" AutomationProperties.Name="Begin checkpoint" Content="Begin checkpoint…" Tag="begin" Click="OnAction" Margin="0,0,6,4" />
+          <Button Classes="small"
+                  ContentTemplate="{StaticResource Glyph-lock-check}" ToolTip.Tip="Seal checkpoints" AutomationProperties.Name="Seal checkpoints" Content="Seal checkpoints…" Tag="seal" Click="OnAction" Margin="0,0,0,4" />
         </WrapPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-          <Button Classes="small" Content="Cancel operation" Tag="cancel" Click="OnAction" IsVisible="{Binding Busy}" />
-          <Button Classes="small" Content="Close" Click="OnClose" IsEnabled="{Binding !Busy}" />
+          <Button Classes="small"
+                  ContentTemplate="{StaticResource Glyph-cancel}" ToolTip.Tip="Cancel operation" AutomationProperties.Name="Cancel operation" Content="Cancel operation" Tag="cancel" Click="OnAction" IsVisible="{Binding Busy}" />
+          <Button Classes="small"
+                  ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" Click="OnClose" IsEnabled="{Binding !Busy}" />
         </StackPanel>
       </Grid>
     </Grid>

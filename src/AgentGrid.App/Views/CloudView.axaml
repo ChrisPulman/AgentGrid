@@ -17,15 +17,18 @@
           <TextBox Text="{Binding Name}" AutomationProperties.Name="Codex Cloud node name" />
           <CheckBox Content="Allow project edits without asking (AutoEdit)" IsChecked="{Binding AllowEdits}" />
           <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Leave unchecked for read-only work. Hosted jobs cannot pause to ask for approval." />
-          <Button Classes="primary" Content="Add node" AutomationProperties.Name="Save Codex Cloud node" Command="{Binding Add}" />
+          <Button Classes="primary"
+                  ContentTemplate="{StaticResource Glyph-lan-connect}" ToolTip.Tip="Add node" Content="Add node" AutomationProperties.Name="Save Codex Cloud node" Command="{Binding Add}" />
           <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                      IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </StackPanel>
         <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Saving starts no job. Tasks need a Git remote available to the environment and can use cloud credits." />
-        <Button Content="Advanced account settings" Command="{Binding ShowCodex}" />
+        <Button
+                ContentTemplate="{StaticResource Glyph-account-cog}" ToolTip.Tip="Advanced account settings" AutomationProperties.Name="Advanced account settings" Content="Advanced account settings" Command="{Binding ShowCodex}" />
       </StackPanel>
     </Expander>
-    <Button Content="Pair a cloud computer…" Command="{Binding ToggleAsync}" ToolTip.Tip="Connect to a separate computer using a private network" />
+    <Button
+            ContentTemplate="{StaticResource Glyph-cloud-plus}" AutomationProperties.Name="Pair a cloud computer" Content="Pair a cloud computer…" Command="{Binding ToggleAsync}" ToolTip.Tip="Connect to a separate computer using a private network" />
     <Border Classes="box" Padding="18,14" IsVisible="{Binding IsOpen}">
       <StackPanel Spacing="12">
         <TextBlock Classes="title" Text="Pair a separate cloud node" />
@@ -45,7 +48,7 @@
         <v:TailnetView DataContext="{Binding Network}" />
         <TextBlock FontWeight="SemiBold" Text="2. Give this task to the agent in the cloud" />
         <DockPanel>
-          <v:CopyButton DockPanel.Dock="Right" Classes="primary" Content="Copy the task" Text="{Binding Task}" Margin="8,0,0,0" />
+          <v:CopyButton DockPanel.Dock="Right" Classes="primary" Content="Copy the task" ContentTemplate="{StaticResource Caption-content-copy}" ToolTip.Tip="Copy the task" AutomationProperties.Name="Copy the task" Text="{Binding Task}" Margin="8,0,0,0" />
           <TextBox Text="{Binding Name}" PlaceholderText="Name of the node" AutomationProperties.Name="Name of the cloud node" />
         </DockPanel>
         <TextBox Text="{Binding Task, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="150" AutomationProperties.Name="Task for the agent in the cloud" />

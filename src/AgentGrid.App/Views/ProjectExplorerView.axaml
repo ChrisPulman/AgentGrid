@@ -7,16 +7,20 @@
              x:DataType="vm:WorkspaceBoard">
   <DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="4,4,4,6">
-      <Button DockPanel.Dock="Right" Classes="small" Content="Back to panes" Command="{Binding BrowseAsync}" />
-      <Button DockPanel.Dock="Right" Classes="small" Margin="8,0" Content="Stop" Command="{Binding Explorer.Cancel}" IsVisible="{Binding Explorer.Busy}" />
+      <Button DockPanel.Dock="Right" Classes="small"
+              ContentTemplate="{StaticResource Glyph-view-split-vertical}" ToolTip.Tip="Back to panes" AutomationProperties.Name="Back to panes" Content="Back to panes" Command="{Binding BrowseAsync}" />
+      <Button DockPanel.Dock="Right" Classes="small" Margin="8,0"
+              ContentTemplate="{StaticResource Glyph-stop}" ToolTip.Tip="Stop" AutomationProperties.Name="Stop" Content="Stop" Command="{Binding Explorer.Cancel}" IsVisible="{Binding Explorer.Busy}" />
       <TextBlock Classes="quiet" Text="{Binding Explorer.Message}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Explorer.Message}" />
     </DockPanel>
     <Grid ColumnDefinitions="2*,3*" ColumnSpacing="8" DataContext="{Binding Explorer}" x:DataType="vm:ProjectExplorer" IsEnabled="{Binding !Busy}">
       <Border Classes="box" Padding="8">
         <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="5">
           <DockPanel>
-            <Button DockPanel.Dock="Right" Classes="small" Content="Refresh" Command="{Binding RefreshAsync}" />
-            <Button DockPanel.Dock="Right" Classes="small" Content="Open" Margin="6,0" Command="{Binding OpenAsync}" />
+            <Button DockPanel.Dock="Right" Classes="small"
+                    ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh" Content="Refresh" Command="{Binding RefreshAsync}" />
+            <Button DockPanel.Dock="Right" Classes="small"
+                    ContentTemplate="{StaticResource Glyph-open-in-new}" ToolTip.Tip="Open" AutomationProperties.Name="Open" Content="Open" Margin="6,0" Command="{Binding OpenAsync}" />
             <TextBlock Classes="title" Text="Local files" VerticalAlignment="Center" />
           </DockPanel>
           <ListBox Name="Tree" Grid.Row="1" ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected}" DoubleTapped="OnEntry" KeyDown="OnTreeKey" AutomationProperties.Name="Project file tree">
@@ -31,9 +35,12 @@
           </ListBox>
           <TextBox Grid.Row="2" Text="{Binding Destination}" PlaceholderText="New project-relative path" AutomationProperties.Name="Destination path" />
           <WrapPanel Grid.Row="3">
-            <Button Classes="small" Content="New file" Command="{Binding NewFileAsync}" />
-            <Button Classes="small" Margin="4,0" Content="New folder" Command="{Binding NewFolderAsync}" />
-            <Button Classes="small" Content="Rename or move" Command="{Binding MoveAsync}" />
+            <Button Classes="small"
+                    ContentTemplate="{StaticResource Glyph-file-plus}" ToolTip.Tip="New file" AutomationProperties.Name="New file" Content="New file" Command="{Binding NewFileAsync}" />
+            <Button Classes="small" Margin="4,0"
+                    ContentTemplate="{StaticResource Glyph-folder-plus}" ToolTip.Tip="New folder" AutomationProperties.Name="New folder" Content="New folder" Command="{Binding NewFolderAsync}" />
+            <Button Classes="small"
+                    ContentTemplate="{StaticResource Glyph-pencil-box}" ToolTip.Tip="Rename or move" AutomationProperties.Name="Rename or move" Content="Rename or move" Command="{Binding MoveAsync}" />
           </WrapPanel>
         </Grid>
       </Border>
@@ -46,7 +53,8 @@
           <Grid Grid.Row="1" ColumnDefinitions="*,*,Auto" ColumnSpacing="5">
             <TextBox Text="{Binding Query}" PlaceholderText="Find text" AutomationProperties.Name="Search project contents" />
             <TextBox Grid.Column="1" Text="{Binding Replacement}" PlaceholderText="Replace with" AutomationProperties.Name="Replacement text" />
-            <Button Grid.Column="2" Classes="small primary" Content="Find" Command="{Binding FindAsync}" />
+            <Button Grid.Column="2" Classes="small primary"
+                    ContentTemplate="{StaticResource Glyph-magnify}" ToolTip.Tip="Find" AutomationProperties.Name="Find" Content="Find" Command="{Binding FindAsync}" />
           </Grid>
           <ListBox Grid.Row="2" ItemsSource="{Binding Hits}" SelectedItem="{Binding Hit}" DoubleTapped="OnHit" AutomationProperties.Name="Matching files">
             <ListBox.ItemTemplate>
@@ -62,9 +70,12 @@
             </ListBox.ItemTemplate>
           </ListBox>
           <WrapPanel Grid.Row="3">
-            <Button Classes="small" Content="Open file" Command="{Binding OpenHitAsync}" />
-            <Button Classes="small" Content="Replace in file…" Margin="5,0" Command="{Binding ReplaceFile}" />
-            <Button Classes="small" Content="Replace all…" Command="{Binding ReplaceAll}" IsEnabled="{Binding CanReplaceAll}" />
+            <Button Classes="small"
+                    ContentTemplate="{StaticResource Glyph-file-document}" ToolTip.Tip="Open file" AutomationProperties.Name="Open file" Content="Open file" Command="{Binding OpenHitAsync}" />
+            <Button Classes="small"
+                    ContentTemplate="{StaticResource Glyph-file-replace}" ToolTip.Tip="Replace in file" AutomationProperties.Name="Replace in file" Content="Replace in file…" Margin="5,0" Command="{Binding ReplaceFile}" />
+            <Button Classes="small"
+                    ContentTemplate="{StaticResource Glyph-find-replace}" ToolTip.Tip="Replace all" AutomationProperties.Name="Replace all" Content="Replace all…" Command="{Binding ReplaceAll}" IsEnabled="{Binding CanReplaceAll}" />
           </WrapPanel>
         </Grid>
       </Border>

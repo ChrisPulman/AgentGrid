@@ -27,10 +27,10 @@ internal sealed class TableEditor : DockPanel
     private readonly TextBlock _summary = new() { VerticalAlignment = VerticalAlignment.Center };
 
     /// <summary>The backward navigation action.</summary>
-    private readonly Button _previous = new() { Content = "Previous" };
+    private readonly Button _previous = ButtonPresentation.Create("Previous", "Glyph-chevron-left");
 
     /// <summary>The forward navigation action.</summary>
-    private readonly Button _next = new() { Content = "Next" };
+    private readonly Button _next = ButtonPresentation.Create("Next", "Glyph-chevron-right");
 
     /// <summary>The current parse snapshot.</summary>
     private DelimitedTable _table;

@@ -3,8 +3,10 @@
              x:ClassModifier="internal" x:DataType="vm:BrowserSharingViewModel">
   <ScrollViewer>
     <StackPanel Spacing="10" Margin="4">
-      <Button Name="WorkspaceBrowser" Content="Open workspace browser" Classes="primary" Click="OnBrowser"/>
-      <Button Name="OpenGuestReview" Content="Guest review…" Click="OnGuests" HorizontalAlignment="Left" AutomationProperties.Name="Open guest history sharing and reply review"/>
+      <Button Name="WorkspaceBrowser"
+              ContentTemplate="{StaticResource Glyph-web}" ToolTip.Tip="Open workspace browser" AutomationProperties.Name="Open workspace browser" Content="Open workspace browser" Classes="primary" Click="OnBrowser"/>
+      <Button Name="OpenGuestReview"
+              ContentTemplate="{StaticResource Glyph-account-eye}" ToolTip.Tip="Guest review" Content="Guest review…" Click="OnGuests" HorizontalAlignment="Left" AutomationProperties.Name="Open guest history sharing and reply review"/>
       <TextBlock Classes="title" Text="Browser task companion" />
       <TextBlock TextWrapping="Wrap" Text="Select an active task first. Share only with a trusted browser. Access lasts 30 minutes and ends when AgentGrid quits. A phone needs your own private HTTPS tunnel to loopback port 8788." />
       <StackPanel IsEnabled="{Binding !IsEnabled}" Spacing="8">
@@ -19,12 +21,14 @@
         <CheckBox IsChecked="{Binding AllowsAnswering}" AutomationProperties.Name="Allow answers and permission decisions">
           <TextBlock Text="Allow answers and permission decisions" TextWrapping="Wrap" Margin="0,0,6,0" />
         </CheckBox>
-        <Button Content="Enable for selected task" Command="{Binding Enable}" />
+        <Button
+                ContentTemplate="{StaticResource Caption-toggle-switch}" ToolTip.Tip="Enable for selected task" AutomationProperties.Name="Enable for selected task" Content="Enable for selected task" Command="{Binding Enable}" />
       </StackPanel>
       <TextBlock TextWrapping="Wrap" Text="{Binding Status}" AutomationProperties.LiveSetting="Polite" />
       <TextBlock IsVisible="{Binding IsEnabled}" Text="Access secret. Transfer privately" />
       <TextBox IsVisible="{Binding IsEnabled}" Text="{Binding Secret, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AutomationProperties.Name="Access secret" />
-      <Button Content="Revoke browser access" Command="{Binding RevokeAsync}" IsEnabled="{Binding IsEnabled}" />
+      <Button
+              ContentTemplate="{StaticResource Caption-web-off}" ToolTip.Tip="Revoke browser access" AutomationProperties.Name="Revoke browser access" Content="Revoke browser access" Command="{Binding RevokeAsync}" IsEnabled="{Binding IsEnabled}" />
     </StackPanel>
   </ScrollViewer>
 </UserControl>

@@ -15,15 +15,19 @@
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
-          <Button Grid.Column="1" Content="Refresh accounts" Command="{Binding RefreshAccounts}" />
+          <Button Grid.Column="1"
+                  ContentTemplate="{StaticResource Glyph-account-sync}" ToolTip.Tip="Refresh accounts" AutomationProperties.Name="Refresh accounts" Content="Refresh accounts" Command="{Binding RefreshAccounts}" />
         </Grid>
         <TextBox Text="{Binding Source}" PlaceholderText="JSONL file, history folder or Git worktree path" AutomationProperties.Name="Session import source" />
         <StackPanel Orientation="Horizontal" Spacing="8">
-          <Button Content="Preview source" Command="{Binding PreviewAsync}" />
-          <Button Content="Show retained sessions" Command="{Binding CancelPreview}" />
+          <Button
+                  ContentTemplate="{StaticResource Glyph-code-tags}" ToolTip.Tip="Preview source" AutomationProperties.Name="Preview source" Content="Preview source" Command="{Binding PreviewAsync}" />
+          <Button
+                  ContentTemplate="{StaticResource Glyph-file-clock}" ToolTip.Tip="Show retained sessions" AutomationProperties.Name="Show retained sessions" Content="Show retained sessions" Command="{Binding CancelPreview}" />
         </StackPanel>
       </StackPanel>
-      <Button Content="Cancel preview" Command="{Binding CancelPreview}" IsVisible="{Binding IsBusy}" />
+      <Button
+              ContentTemplate="{StaticResource Glyph-eye-off}" ToolTip.Tip="Cancel preview" AutomationProperties.Name="Cancel preview" Content="Cancel preview" Command="{Binding CancelPreview}" IsVisible="{Binding IsBusy}" />
       <TextBox Text="{Binding Search}" PlaceholderText="Search full transcript, host ID, account, project ID or workspace" AutomationProperties.Name="Search imported sessions" />
       <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" MaxHeight="200" AutomationProperties.Name="Imported session results">
         <ListBox.ItemTemplate>
@@ -52,20 +56,23 @@
       <StackPanel Orientation="Horizontal" Spacing="8">
         <TextBlock Text="Retention days" VerticalAlignment="Center" />
         <NumericUpDown Value="{Binding RetentionDays}" Minimum="1" Maximum="365" Width="138" AutomationProperties.Name="Session retention days" />
-        <Button Content="Retain all previewed sessions" Command="{Binding Retain}" IsEnabled="{Binding !IsBusy}" />
+        <Button
+                ContentTemplate="{StaticResource Caption-archive-check}" ToolTip.Tip="Retain all previewed sessions" AutomationProperties.Name="Retain all previewed sessions" Content="Retain all previewed sessions" Command="{Binding Retain}" IsEnabled="{Binding !IsBusy}" />
       </StackPanel>
       </StackPanel>
       <TextBlock Classes="quiet" Text="Expiry removes retained imports when the library is read. Delete removes the Master copy. Source histories, worktrees, provider-side retention and existing backups have separate lifetimes." TextWrapping="Wrap" />
       <StackPanel IsVisible="{Binding CanDelete}" Spacing="6">
       <CheckBox Content="Delete the selected retained Master copy" IsChecked="{Binding ApprovesDeletion}" />
-      <Button Content="Delete retained import" Command="{Binding DeleteSelected}" IsEnabled="{Binding !IsBusy}" />
+      <Button
+              ContentTemplate="{StaticResource Caption-delete-forever}" ToolTip.Tip="Delete retained import" AutomationProperties.Name="Delete retained import" Content="Delete retained import" Command="{Binding DeleteSelected}" IsEnabled="{Binding !IsBusy}" />
       </StackPanel>
       <StackPanel IsVisible="{Binding CanResume}" Spacing="6">
       <TextBlock Classes="title" Text="Resume a native session" Margin="0,8,0,0" />
       <TextBlock Text="A native resume uses the original paired host, account and workspace with its current node permissions. The provider must still have the session. Enter a follow-up and explicitly resume. Read-only imports cannot be resumed." TextWrapping="Wrap" />
       <TextBox Text="{Binding Prompt}" PlaceholderText="Follow-up for the original provider" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72"
                AutomationProperties.Name="Imported session follow-up" />
-      <Button Content="Resume selected native session" Command="{Binding ResumeAsync}" IsEnabled="{Binding CanResume}" />
+      <Button
+              ContentTemplate="{StaticResource Glyph-play-circle}" ToolTip.Tip="Resume selected native session" AutomationProperties.Name="Resume selected native session" Content="Resume selected native session" Command="{Binding ResumeAsync}" IsEnabled="{Binding CanResume}" />
       </StackPanel>
       <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Session import status" AutomationProperties.LiveSetting="Polite" />
     </StackPanel>

@@ -7,7 +7,8 @@
              x:DataType="vm:FolderBrowserViewModel">
   <StackPanel Spacing="8">
     <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Go" Command="{Binding GoAsync}" Margin="6,0,0,0" />
+      <Button DockPanel.Dock="Right"
+              ContentTemplate="{StaticResource Glyph-arrow-right-circle}" ToolTip.Tip="Go" AutomationProperties.Name="Go" Content="Go" Command="{Binding GoAsync}" Margin="6,0,0,0" />
       <TextBox Text="{Binding Folder}" PlaceholderText="Folder on the host" AutomationProperties.Name="Folder on the host" />
     </DockPanel>
     <Border Classes="box" Padding="4">

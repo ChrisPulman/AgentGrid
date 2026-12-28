@@ -23,8 +23,10 @@
           </ScrollViewer>
         </Border>
         <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="8">
-          <Button Name="RollbackButton" Content="Review rollback" IsEnabled="{Binding CanRollback}" ToolTip.Tip="Review the previous revision and permissions before activating it" />
-          <Button Name="RevokeButton" Content="Revoke access" IsEnabled="{Binding CanRevoke}" ToolTip.Tip="Disable the selected plugin and revoke its permissions" />
+          <Button Name="RollbackButton"
+                  ContentTemplate="{StaticResource Caption-backup-restore}" AutomationProperties.Name="Review rollback" Content="Review rollback" IsEnabled="{Binding CanRollback}" ToolTip.Tip="Review the previous revision and permissions before activating it" />
+          <Button Name="RevokeButton"
+                  ContentTemplate="{StaticResource Caption-key-remove}" AutomationProperties.Name="Revoke access" Content="Revoke access" IsEnabled="{Binding CanRevoke}" ToolTip.Tip="Disable the selected plugin and revoke its permissions" />
         </WrapPanel>
       </Grid>
       <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
@@ -40,9 +42,12 @@
           <TextBlock IsVisible="{Binding IsCatalog}" Text="Private catalog JSON path" />
           <TextBox Text="{Binding Location, Mode=TwoWay}" PlaceholderText="Source location" AutomationProperties.Name="Plugin source location" />
           <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding !IsGit}">
-            <Button Name="BrowseFileButton" Content="Browse JSON…" />
-            <Button Name="BrowseFolderButton" Content="Browse folder…" IsVisible="{Binding IsLocal}" />
-            <Button Name="LoadCatalogButton" Content="Load catalog" IsVisible="{Binding IsCatalog}" />
+            <Button Name="BrowseFileButton"
+                    ContentTemplate="{StaticResource Glyph-code-json}" ToolTip.Tip="Browse JSON" AutomationProperties.Name="Browse JSON" Content="Browse JSON…" />
+            <Button Name="BrowseFolderButton"
+                    ContentTemplate="{StaticResource Glyph-folder-open}" ToolTip.Tip="Browse folder" AutomationProperties.Name="Browse folder" Content="Browse folder…" IsVisible="{Binding IsLocal}" />
+            <Button Name="LoadCatalogButton"
+                    ContentTemplate="{StaticResource Glyph-book-open-variant}" ToolTip.Tip="Load catalog" AutomationProperties.Name="Load catalog" Content="Load catalog" IsVisible="{Binding IsCatalog}" />
           </WrapPanel>
           <StackPanel Spacing="6" IsVisible="{Binding IsGit}">
             <TextBlock Text="Pinned commit" />
@@ -54,13 +59,15 @@
             <ComboBox ItemsSource="{Binding Entries}" SelectedItem="{Binding Entry, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Private catalog plugin entry" />
             <SelectableTextBlock Classes="quiet" Text="{Binding CatalogSource}" TextWrapping="Wrap" />
           </StackPanel>
-          <Button Name="ReviewButton" Content="Review plugin" HorizontalAlignment="Left" />
+          <Button Name="ReviewButton"
+                  ContentTemplate="{StaticResource Caption-puzzle-check}" ToolTip.Tip="Review plugin" AutomationProperties.Name="Review plugin" Content="Review plugin" HorizontalAlignment="Left" />
           <TextBlock FontWeight="SemiBold" Text="2. Review permissions" Margin="0,12,0,0" />
           <TextBlock Classes="quiet" Text="Installation and rollback both require a review. Activation grants the permissions shown below to the reviewed revision." TextWrapping="Wrap" />
           <Border Classes="box" Padding="14" MinHeight="170">
             <SelectableTextBlock Text="{Binding Review}" TextWrapping="Wrap" AutomationProperties.Name="Pending plugin permission review" />
           </Border>
-          <Button Name="ActivateButton" Classes="primary" Content="Approve permissions and activate" IsEnabled="{Binding CanActivate}" HorizontalAlignment="Left" />
+          <Button Name="ActivateButton" Classes="primary"
+                  ContentTemplate="{StaticResource Caption-shield-key}" ToolTip.Tip="Approve permissions and activate" AutomationProperties.Name="Approve permissions and activate" Content="Approve permissions and activate" IsEnabled="{Binding CanActivate}" HorizontalAlignment="Left" />
         </StackPanel>
       </ScrollViewer>
     </Grid>
@@ -72,6 +79,7 @@
         </ScrollViewer>
       </StackPanel>
     </Border>
-    <Button Grid.Row="3" Name="CloseButton" Content="Close" HorizontalAlignment="Right" IsEnabled="{Binding !Busy}" />
+    <Button Grid.Row="3" Name="CloseButton"
+            ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" HorizontalAlignment="Right" IsEnabled="{Binding !Busy}" />
   </Grid>
 </Window>

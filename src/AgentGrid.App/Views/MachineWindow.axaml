@@ -19,7 +19,8 @@
                     <TextBlock Classes="quiet" Text="Choose the trusted provider program installed on this computer. It uses your configured cloud account to estimate, provision, recover and release the machine." TextWrapping="Wrap"/>
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                       <TextBox Name="MachineProvider" Text="{Binding Provider}" PlaceholderText="Absolute path to the provider program" AutomationProperties.Name="Machine provider executable"/>
-                      <Button Grid.Column="1" Content="Browse…" Click="OnBrowse"/>
+                      <Button Grid.Column="1"
+                              ContentTemplate="{StaticResource Glyph-folder-search}" ToolTip.Tip="Browse" AutomationProperties.Name="Browse" Content="Browse…" Click="OnBrowse"/>
                     </Grid>
                   </StackPanel>
                 </Border>
@@ -63,7 +64,8 @@
                   <TextBox Name="MachinePrompt" Text="{Binding Prompt}" AcceptsReturn="True" MinHeight="90" TextWrapping="Wrap" PlaceholderText="Describe the work for this machine" AutomationProperties.Name="Task machine prompt"/>
                   <TextBlock Classes="quiet" Text="The selected agent runs with supervised access in its checkout. This task has no grid delegation or shared grid credentials." TextWrapping="Wrap"/>
                 </StackPanel>
-                <Button Name="MachineQuote" Content="Get cost quote" Click="OnQuote" HorizontalAlignment="Left" IsEnabled="{Binding CanQuote}"/>
+                <Button Name="MachineQuote"
+                        ContentTemplate="{StaticResource Glyph-calculator}" ToolTip.Tip="Get cost quote" AutomationProperties.Name="Get cost quote" Content="Get cost quote" Click="OnQuote" HorizontalAlignment="Left" IsEnabled="{Binding CanQuote}"/>
               </StackPanel>
               <Border Name="MachineReview" Classes="box" Padding="16" IsVisible="{Binding HasQuote}">
                 <StackPanel Spacing="10">
@@ -81,7 +83,8 @@
               </Border>
             </StackPanel>
           </ScrollViewer>
-          <Button Name="MachineLaunch" Grid.Row="1" Content="Provision and start task" Classes="primary" Click="OnLaunch" HorizontalAlignment="Right" IsEnabled="{Binding CanLaunch}"/>
+          <Button Name="MachineLaunch" Grid.Row="1"
+                  ContentTemplate="{StaticResource Glyph-rocket-launch}" ToolTip.Tip="Provision and start task" AutomationProperties.Name="Provision and start task" Content="Provision and start task" Classes="primary" Click="OnLaunch" HorizontalAlignment="Right" IsEnabled="{Binding CanLaunch}"/>
         </Grid>
       </TabItem>
       <TabItem Header="Machine history">
@@ -110,16 +113,20 @@
             </ListBox.ItemTemplate>
           </ListBox>
           <WrapPanel Grid.Row="2" ItemSpacing="10" LineSpacing="10">
-            <Button Name="MachineCancelLease" Content="Recover and release selected" Click="OnCancelLease" IsEnabled="{Binding CanCancel}"/>
-            <Button Name="MachineRetry" Content="Retry recovery and release" Click="OnRetry" IsEnabled="{Binding CanRetry}"/>
-            <Button Content="Refresh" Click="OnRefresh"/>
+            <Button Name="MachineCancelLease"
+                    ContentTemplate="{StaticResource Glyph-restore}" ToolTip.Tip="Recover and release selected" AutomationProperties.Name="Recover and release selected" Content="Recover and release selected" Click="OnCancelLease" IsEnabled="{Binding CanCancel}"/>
+            <Button Name="MachineRetry"
+                    ContentTemplate="{StaticResource Glyph-restore}" ToolTip.Tip="Retry recovery and release" AutomationProperties.Name="Retry recovery and release" Content="Retry recovery and release" Click="OnRetry" IsEnabled="{Binding CanRetry}"/>
+            <Button
+                    ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh" Content="Refresh" Click="OnRefresh"/>
           </WrapPanel>
         </Grid>
       </TabItem>
     </TabControl>
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
       <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="95" VerticalAlignment="Center" AutomationProperties.Name="Task machine result"/>
-      <Button Grid.Column="1" Content="Cancel request" Click="OnCancelRequest" IsVisible="{Binding Busy}"/>
+      <Button Grid.Column="1"
+              ContentTemplate="{StaticResource Glyph-message-off}" ToolTip.Tip="Cancel request" AutomationProperties.Name="Cancel request" Content="Cancel request" Click="OnCancelRequest" IsVisible="{Binding Busy}"/>
     </Grid>
   </Grid>
 </Window>

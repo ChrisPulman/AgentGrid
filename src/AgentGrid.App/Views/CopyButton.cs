@@ -43,6 +43,6 @@ internal sealed class CopyButton : Button
         }
 
         await clipboard.SetTextAsync(Text);
-        Content = "Copied";
+        ButtonPresentation.Set(this, "Copied", "Caption-check");
     }
 }

@@ -11,7 +11,8 @@
           <StackPanel Spacing="4">
             <TextBlock Classes="title" Text="Compare independent solutions" />
           </StackPanel>
-          <Button Grid.Column="1" Content="Close" Click="OnToggle" VerticalAlignment="Top"
+          <Button Grid.Column="1"
+                  ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" Content="Close" Click="OnToggle" VerticalAlignment="Top"
                   AutomationProperties.Name="Close agent comparison" />
         </Grid>
         <StackPanel Spacing="10" IsVisible="{Binding !HasRun}" IsEnabled="{Binding !IsBusy}">
@@ -33,7 +34,8 @@
           <TextBox Name="ComparisonPrompt" Text="{Binding Prompt, Mode=TwoWay}" AcceptsReturn="True"
                    TextWrapping="Wrap" MinHeight="80" MaxHeight="150"
                    PlaceholderText="What should each agent implement?" AutomationProperties.Name="Prompt for every candidate" />
-          <Button Content="Start comparison" Classes="primary" Click="OnStart"
+          <Button
+                  ContentTemplate="{StaticResource Glyph-compare}" ToolTip.Tip="Start comparison" Content="Start comparison" Classes="primary" Click="OnStart"
                   AutomationProperties.Name="Start the selected agent comparison" />
         </StackPanel>
         <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" Height="3"
@@ -41,7 +43,8 @@
         <StackPanel IsVisible="{Binding HasRun}" Spacing="10" IsEnabled="{Binding !IsBusy}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <TextBlock Text="Candidate results" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="New comparison" Click="OnNewComparison"
+            <Button Grid.Column="1"
+                    ContentTemplate="{StaticResource Glyph-compare-horizontal}" AutomationProperties.Name="New comparison" Content="New comparison" Click="OnNewComparison"
                     ToolTip.Tip="Keep existing tasks and worktrees and prepare another comparison" />
           </Grid>
           <Expander Header="Review shared prompt" HorizontalAlignment="Stretch">
@@ -80,15 +83,18 @@
                                  IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                       <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
                         <WrapPanel>
-                          <Button Content="Refresh diff" Click="OnRefresh" IsEnabled="{Binding HasThread}" Margin="0,0,6,0" />
-                          <Button Content="Open task / cleanup" Click="OnVisit" IsEnabled="{Binding HasThread}"
+                          <Button
+                                  ContentTemplate="{StaticResource Glyph-file-refresh}" ToolTip.Tip="Refresh diff" AutomationProperties.Name="Refresh diff" Content="Refresh diff" Click="OnRefresh" IsEnabled="{Binding HasThread}" Margin="0,0,6,0" />
+                          <Button
+                                  ContentTemplate="{StaticResource Glyph-broom}" AutomationProperties.Name="Open task / cleanup" Content="Open task / cleanup" Click="OnVisit" IsEnabled="{Binding HasThread}"
                                   ToolTip.Tip="Open this task to inspect its output, stop it, or clean up its worktree" />
                         </WrapPanel>
                         <Expander Header="Select this candidate…" HorizontalAlignment="Stretch" IsEnabled="{Binding CanApply}">
                           <StackPanel Spacing="8">
                             <TextBlock TextWrapping="Wrap"
                                        Text="Apply this reviewed candidate to the original project? Its changes will be staged for review. Other candidate tasks and worktrees remain available." />
-                            <Button Content="Confirm and apply candidate" Classes="primary" Click="OnApply"
+                            <Button
+                                    ContentTemplate="{StaticResource Caption-check-decagram}" ToolTip.Tip="Confirm and apply candidate" Content="Confirm and apply candidate" Classes="primary" Click="OnApply"
                                     IsEnabled="{Binding CanApply}" AutomationProperties.Name="Confirm applying this candidate to the original project" />
                           </StackPanel>
                         </Expander>

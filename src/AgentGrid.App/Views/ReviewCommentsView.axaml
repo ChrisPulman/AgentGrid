@@ -10,10 +10,13 @@
         <StackPanel Orientation="Horizontal" Spacing="6">
           <TextBox x:Name="ReviewFirst" Width="85" Text="{Binding First}" PlaceholderText="First row" AutomationProperties.Name="First diff row" />
           <TextBox x:Name="ReviewLast" Width="85" Text="{Binding Last}" PlaceholderText="Last row" AutomationProperties.Name="Last diff row" />
-          <Button x:Name="ReviewAdd" Content="Add comment" Command="{Binding Add}" AutomationProperties.Name="Add review comment" />
-          <Button x:Name="ReviewPrepare" Content="Review request" Command="{Binding Prepare}" />
+          <Button x:Name="ReviewAdd"
+                  ContentTemplate="{StaticResource Glyph-comment-plus}" ToolTip.Tip="Add comment" Content="Add comment" Command="{Binding Add}" AutomationProperties.Name="Add review comment" />
+          <Button x:Name="ReviewPrepare"
+                  ContentTemplate="{StaticResource Caption-clipboard-search}" ToolTip.Tip="Review request" AutomationProperties.Name="Review request" Content="Review request" Command="{Binding Prepare}" />
         </StackPanel>
-        <Button Classes="small" Content="Dictate feedback" Click="OnVoice" />
+        <Button Classes="small"
+                ContentTemplate="{StaticResource Glyph-microphone}" ToolTip.Tip="Dictate feedback" AutomationProperties.Name="Dictate feedback" Content="Dictate feedback" Click="OnVoice" />
         <TextBox x:Name="ReviewDraft" Text="{Binding Draft}" PlaceholderText="Feedback for these diff rows" AcceptsReturn="True" MaxHeight="85" AutomationProperties.Name="Review feedback" />
         <ItemsControl ItemsSource="{Binding Comments}">
           <ItemsControl.ItemTemplate>
@@ -37,8 +40,10 @@
         <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
         <TextBox Text="{Binding Preview}" IsReadOnly="True" AcceptsReturn="True" MaxHeight="80" AutomationProperties.Name="Revision request preview" />
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <Button x:Name="ReviewConfirm" Content="Confirm revision request" Command="{Binding ConfirmAsync}" />
-          <Button Content="Cancel request" Command="{Binding CancelRequest}" />
+          <Button x:Name="ReviewConfirm"
+                  ContentTemplate="{StaticResource Caption-file-document-check}" ToolTip.Tip="Confirm revision request" AutomationProperties.Name="Confirm revision request" Content="Confirm revision request" Command="{Binding ConfirmAsync}" />
+          <Button
+                  ContentTemplate="{StaticResource Glyph-message-off}" ToolTip.Tip="Cancel request" AutomationProperties.Name="Cancel request" Content="Cancel request" Command="{Binding CancelRequest}" />
         </StackPanel>
       </StackPanel>
     </ScrollViewer>

@@ -23,11 +23,13 @@
                   </DataTemplate>
                 </ContentControl.ContentTemplate>
               </ContentControl>
-              <Button Classes="plain" Content="Open AgentGrid to see more" Command="{Binding $parent[v:NoticeWindow].Open}" CommandParameter="{Binding}" />
+              <Button Classes="plain"
+                      ContentTemplate="{StaticResource Glyph-open-in-app}" ToolTip.Tip="Open AgentGrid to see more" AutomationProperties.Name="Open AgentGrid to see more" Content="Open AgentGrid to see more" Command="{Binding $parent[v:NoticeWindow].Open}" CommandParameter="{Binding}" />
             </StackPanel>
-            <Button DockPanel.Dock="Right" Classes="close" VerticalAlignment="Top" Content="×" AutomationProperties.Name="Close"
+            <Button DockPanel.Dock="Right" Classes="close" VerticalAlignment="Top"
+                    ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" Content="×" AutomationProperties.Name="Close"
                     Command="{Binding $parent[v:NoticeWindow].Remove}" CommandParameter="{Binding}" />
-            <Button Classes="plain" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" ToolTip.Tip="Show it in AgentGrid"
+            <Button Classes="plain" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}" ToolTip.Tip="Show it in AgentGrid"
                     Command="{Binding $parent[v:NoticeWindow].Open}" CommandParameter="{Binding}">
               <StackPanel Spacing="4">
                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />

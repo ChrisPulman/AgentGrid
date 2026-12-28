@@ -13,8 +13,10 @@
         <TextBlock Text="Saved presets" FontWeight="SemiBold" />
         <ListBox Grid.Row="1" Name="Presets" SelectionChanged="PresetChanged" AutomationProperties.Name="Saved account presets" />
         <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
-          <Button Content="New preset" Click="NewPreset" />
-          <Button Name="DeleteButton" Content="Remove" Click="RemovePreset" />
+          <Button
+                  ContentTemplate="{StaticResource Glyph-tune-variant}" ToolTip.Tip="New preset" AutomationProperties.Name="New preset" Content="New preset" Click="NewPreset" />
+          <Button Name="DeleteButton"
+                  ContentTemplate="{StaticResource Glyph-minus-circle}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove" Content="Remove" Click="RemovePreset" />
         </StackPanel>
       </Grid>
       <ScrollViewer Grid.Column="1">
@@ -29,15 +31,19 @@
           <TextBlock Text="Reasoning effort" FontWeight="SemiBold" />
           <ComboBox Name="Efforts" HorizontalAlignment="Stretch" AutomationProperties.Name="Reasoning effort for next turn" />
           <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Models and effort come from the selected provider. Agent's default follows that provider's advertised default." />
-          <Button Name="SaveButton" Content="Save preset" Click="SavePreset" HorizontalAlignment="Left" />
+          <Button Name="SaveButton"
+                  ContentTemplate="{StaticResource Glyph-tune-variant}" ToolTip.Tip="Save preset" AutomationProperties.Name="Save preset" Content="Save preset" Click="SavePreset" HorizontalAlignment="Left" />
         </StackPanel>
       </ScrollViewer>
     </Grid>
     <TextBlock Grid.Row="2" Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
     <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-      <Button Content="Clear next selection" Click="ClearSelection" HorizontalAlignment="Left" />
-      <Button Grid.Column="1" Content="Close" Click="Dismiss" IsCancel="True" />
-      <Button Grid.Column="2" Name="UseButton" Content="Use for next turn" Click="UseAccount" IsDefault="True" />
+      <Button
+              ContentTemplate="{StaticResource Glyph-account-remove}" ToolTip.Tip="Clear next selection" AutomationProperties.Name="Clear next selection" Content="Clear next selection" Click="ClearSelection" HorizontalAlignment="Left" />
+      <Button Grid.Column="1"
+              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" Click="Dismiss" IsCancel="True" />
+      <Button Grid.Column="2" Name="UseButton"
+              ContentTemplate="{StaticResource Caption-account-arrow-right}" ToolTip.Tip="Use for next turn" AutomationProperties.Name="Use for next turn" Content="Use for next turn" Click="UseAccount" IsDefault="True" />
     </Grid>
   </Grid>
 </Window>

@@ -13,8 +13,10 @@
           <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
         </ScrollViewer>
         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-          <Button Name="CloseButton" Content="{Binding Close}" Command="{Binding Cancel}" IsCancel="True" />
-          <Button Classes="primary" Content="{Binding Action}" Command="{Binding Accept}" IsVisible="{Binding Action, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <Button Name="CloseButton"
+                  ContentTemplate="{StaticResource Caption-close}" ToolTip.Tip="{Binding Close}" AutomationProperties.Name="{Binding Close}" Content="{Binding Close}" Command="{Binding Cancel}" IsCancel="True" />
+          <Button Classes="primary"
+                  ContentTemplate="{StaticResource Caption-check-circle}" ToolTip.Tip="{Binding Action}" AutomationProperties.Name="{Binding Action}" Content="{Binding Action}" Command="{Binding Accept}" IsVisible="{Binding Action, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </StackPanel>
       </StackPanel>
     </Border>

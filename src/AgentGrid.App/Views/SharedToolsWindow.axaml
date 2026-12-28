@@ -17,12 +17,14 @@
     <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" IsEnabled="{Binding !Busy}">
       <TextBlock Text="Manage on host" VerticalAlignment="Center" />
       <ComboBox Grid.Column="1" ItemsSource="{Binding Hosts}" SelectedItem="{Binding Host}" PlaceholderText="Choose an online host" HorizontalAlignment="Stretch" AutomationProperties.Name="Host to manage project tools" />
-      <Button Grid.Column="2" Name="RefreshButton" Content="Refresh" IsEnabled="{Binding CanManage}" />
+      <Button Grid.Column="2" Name="RefreshButton"
+              ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh" Content="Refresh" IsEnabled="{Binding CanManage}" />
     </Grid>
     <Grid Grid.Row="2" ColumnDefinitions="2*,3*" ColumnSpacing="18" IsEnabled="{Binding !Busy}">
       <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Name="NewButton" Content="New entry" Classes="small" IsEnabled="{Binding CanManage}" />
+          <Button DockPanel.Dock="Right" Name="NewButton"
+                  ContentTemplate="{StaticResource Glyph-note-plus}" ToolTip.Tip="New entry" AutomationProperties.Name="New entry" Content="New entry" Classes="small" IsEnabled="{Binding CanManage}" />
           <TextBlock Text="Installed on this host" FontWeight="SemiBold" VerticalAlignment="Center" />
         </DockPanel>
         <Border Grid.Row="1" Classes="box" Padding="4">
@@ -39,8 +41,10 @@
           </ListBox>
         </Border>
         <WrapPanel Grid.Row="2" ItemSpacing="8" LineSpacing="8">
-          <Button Name="RemoveButton" Content="Remove" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Remove the selected installed revision" />
-          <Button Name="RollbackButton" Content="Roll back" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Restore the previous version of the selected entry" />
+          <Button Name="RemoveButton"
+                  ContentTemplate="{StaticResource Glyph-minus-circle}" AutomationProperties.Name="Remove" Content="Remove" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Remove the selected installed revision" />
+          <Button Name="RollbackButton"
+                  ContentTemplate="{StaticResource Glyph-backup-restore}" AutomationProperties.Name="Roll back" Content="Roll back" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Restore the previous version of the selected entry" />
         </WrapPanel>
       </Grid>
       <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
@@ -64,9 +68,12 @@
           <TextBlock Text="Or skill Markdown" FontWeight="SemiBold" Margin="0,5,0,0" />
           <TextBox Text="{Binding Skill}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120" MaxHeight="220" PlaceholderText="Skill instructions…" AutomationProperties.Name="Skill Markdown" />
           <WrapPanel ItemSpacing="8" LineSpacing="8">
-            <Button Name="TestButton" Content="Test connection" IsEnabled="{Binding CanManage}" />
-            <Button Name="InstallButton" Classes="primary" Content="Install new" IsEnabled="{Binding CanManage}" />
-            <Button Name="UpdateButton" Content="Update selected" IsEnabled="{Binding HasSelection}" />
+            <Button Name="TestButton"
+                    ContentTemplate="{StaticResource Glyph-lan-check}" ToolTip.Tip="Test connection" AutomationProperties.Name="Test connection" Content="Test connection" IsEnabled="{Binding CanManage}" />
+            <Button Name="InstallButton" Classes="primary"
+                    ContentTemplate="{StaticResource Glyph-package-down}" ToolTip.Tip="Install new" AutomationProperties.Name="Install new" Content="Install new" IsEnabled="{Binding CanManage}" />
+            <Button Name="UpdateButton"
+                    ContentTemplate="{StaticResource Glyph-package-down}" ToolTip.Tip="Update selected" AutomationProperties.Name="Update selected" Content="Update selected" IsEnabled="{Binding HasSelection}" />
           </WrapPanel>
           <Expander Header="Provider compatibility and effective tool names" IsExpanded="True" Margin="0,8,0,0">
             <SelectableTextBlock Text="{Binding Compatibility}" TextWrapping="Wrap" Margin="0,8" />
@@ -79,6 +86,7 @@
         <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Project tool operation status" AutomationProperties.LiveSetting="Polite" />
       </ScrollViewer>
     </Border>
-    <Button Grid.Row="4" Name="CloseButton" Content="Close" HorizontalAlignment="Right" />
+    <Button Grid.Row="4" Name="CloseButton"
+            ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" HorizontalAlignment="Right" />
   </Grid>
 </Window>

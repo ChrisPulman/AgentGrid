@@ -9,10 +9,12 @@
       <ComboBox ItemsSource="{Binding Labels}" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
                 HorizontalAlignment="Stretch" IsEnabled="{Binding !Running}" PlaceholderText="Choose a cell"
                 AutomationProperties.Name="Notebook cell" />
-      <Button Grid.Column="1" Classes="small primary" Content="Run cell…" Click="OnRun" IsEnabled="{Binding CanRun}"
+      <Button Grid.Column="1" Classes="small primary"
+              ContentTemplate="{StaticResource Glyph-play-box}" Content="Run cell…" Click="OnRun" IsEnabled="{Binding CanRun}"
               AutomationProperties.Name="Review consent to run selected notebook cell"
               ToolTip.Tip="Review the host, folder and interpreter before approving this cell." />
-      <Button Grid.Column="2" Classes="small" Content="Stop" Click="OnStop" AutomationProperties.Name="Stop notebook kernel session">
+      <Button Grid.Column="2" Classes="small"
+              ContentTemplate="{StaticResource Glyph-stop}" ToolTip.Tip="Stop" Content="Stop" Click="OnStop" AutomationProperties.Name="Stop notebook kernel session">
         <Button.IsEnabled>
           <MultiBinding Converter="{x:Static BoolConverters.Or}">
             <Binding Path="Running" />
@@ -20,7 +22,8 @@
           </MultiBinding>
         </Button.IsEnabled>
       </Button>
-      <Button Grid.Column="3" Classes="small" Content="Apply result" Click="OnApply" IsEnabled="{Binding CanApply}"
+      <Button Grid.Column="3" Classes="small"
+              ContentTemplate="{StaticResource Caption-check-decagram}" Content="Apply result" Click="OnApply" IsEnabled="{Binding CanApply}"
               AutomationProperties.Name="Apply reviewed notebook result to editor buffer"
               ToolTip.Tip="Update the notebook buffer with the reviewed result. Save the file separately." />
     </Grid>

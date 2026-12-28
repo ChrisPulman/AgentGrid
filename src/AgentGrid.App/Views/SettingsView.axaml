@@ -9,7 +9,8 @@
     <DockPanel>
       <Border DockPanel.Dock="Top" Classes="panel" BorderThickness="0,0,0,1" Padding="20,12">
         <DockPanel>
-          <Button Name="DoneSettings" DockPanel.Dock="Right" Classes="primary" Content="Done" Command="{Binding Settings.Close}" IsCancel="True" />
+          <Button Name="DoneSettings" DockPanel.Dock="Right" Classes="primary"
+                  ContentTemplate="{StaticResource Caption-check}" ToolTip.Tip="Done" AutomationProperties.Name="Done" Content="Done" Command="{Binding Settings.Close}" IsCancel="True" />
           <TextBlock Text="Settings" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
         </DockPanel>
       </Border>
@@ -20,14 +21,18 @@
             <StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Left">
               <TextBlock Classes="title" Text="Appearance" />
               <v:ThemePicker HorizontalAlignment="Left" />
-              <Button Name="EditPreferences" Content="Keyboard and accessibility" Click="OnPreferences" />
+              <Button Name="EditPreferences"
+                      ContentTemplate="{StaticResource Caption-keyboard}" ToolTip.Tip="Keyboard and accessibility" AutomationProperties.Name="Keyboard and accessibility" Content="Keyboard and accessibility" Click="OnPreferences" />
               <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Change shortcuts, workspace themes, math, motion and screen reader announcements." />
               <TextBlock TextWrapping="Wrap" IsVisible="{Binding PreferencesRecovered}" Foreground="{DynamicResource WarningBrush}"
                          Text="Invalid keyboard or accessibility settings. Defaults are active. Review and save to repair them." />
               <TextBlock Classes="title" Text="Operations and extensions" Margin="0,10,0,0" />
-              <Button Name="DiagnosticsButton" Content="Diagnostics and repair" Click="OnDiagnostics" ToolTip.Tip="Review host health, timings and redacted evidence" />
-              <Button Name="FleetReport" Content="Fleet usage and quotas" Click="OnFleet" ToolTip.Tip="Review token history, estimated model costs and shared quotas" />
-              <Button Content="Manage plugins" Click="OnPlugins" ToolTip.Tip="Review panels, themes, editor actions and languages" />
+              <Button Name="DiagnosticsButton"
+                      ContentTemplate="{StaticResource Caption-stethoscope}" AutomationProperties.Name="Diagnostics and repair" Content="Diagnostics and repair" Click="OnDiagnostics" ToolTip.Tip="Review host health, timings and redacted evidence" />
+              <Button Name="FleetReport"
+                      ContentTemplate="{StaticResource Caption-chart-box}" AutomationProperties.Name="Fleet usage and quotas" Content="Fleet usage and quotas" Click="OnFleet" ToolTip.Tip="Review token history, estimated model costs and shared quotas" />
+              <Button
+                      ContentTemplate="{StaticResource Caption-puzzle}" AutomationProperties.Name="Manage plugins" Content="Manage plugins" Click="OnPlugins" ToolTip.Tip="Review panels, themes, editor actions and languages" />
               <TextBlock Classes="title" Text="Window" Margin="0,18,0,0" />
               <CheckBox IsChecked="{Binding StaysOpen}" Content="Keep working in the background when I close the window"
                         ToolTip.Tip="AgentGrid stays next to the clock and tells you when a task needs you. Quit in its menu closes it." />
@@ -36,7 +41,8 @@
                 <Border Classes="notice">
                   <StackPanel Spacing="8">
                     <v:AdviceView Text="{Binding Advice}" />
-                    <Button Content="Check again" Command="{Binding Check}" />
+                    <Button
+                            ContentTemplate="{StaticResource Caption-refresh}" ToolTip.Tip="Check again" AutomationProperties.Name="Check again" Content="Check again" Command="{Binding Check}" />
                   </StackPanel>
                 </Border>
               </StackPanel>
@@ -44,17 +50,21 @@
               <CheckBox IsChecked="{Binding QueuesByDefault}" Content="Enter queues a prompt while a task is running"
                         ToolTip.Tip="When off, Enter steers the running task. Shift+Enter always adds a new line." />
               <TextBlock Classes="title" Text="Updates" Margin="0,18,0,0" />
-              <Button Name="UpdatesButton" Content="AgentGrid updates" ToolTip.Tip="Check for updates, choose a channel and manage installation" />
+              <Button Name="UpdatesButton"
+                      ContentTemplate="{StaticResource Caption-update}" AutomationProperties.Name="AgentGrid updates" Content="AgentGrid updates" ToolTip.Tip="Check for updates, choose a channel and manage installation" />
               <TextBlock Classes="quiet" Text="{Binding UpdateLabel}" IsVisible="{Binding HasUpdate}" />
               <TextBlock Classes="title" Text="About" Margin="0,18,0,0" />
               <TextBlock Text="{Binding Settings.Version}" />
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Author: " VerticalAlignment="Center" />
-                <HyperlinkButton Classes="about" NavigateUri="https://github.com/ChrisPulman" Content="ChrisPulman" ToolTip.Tip="https://github.com/ChrisPulman" />
+                <HyperlinkButton Classes="about" NavigateUri="https://github.com/ChrisPulman"
+                        ContentTemplate="{StaticResource Caption-account}" AutomationProperties.Name="ChrisPulman" Content="ChrisPulman" ToolTip.Tip="https://github.com/ChrisPulman" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="18">
-                <HyperlinkButton Classes="about" NavigateUri="https://github.com/ChrisPulman/AgentGrid" Content="AgentGrid on GitHub" ToolTip.Tip="https://github.com/ChrisPulman/AgentGrid" />
-                <HyperlinkButton Classes="about" NavigateUri="https://github.com/ChrisPulman/AgentGrid#readme" Content="Documentation" ToolTip.Tip="https://github.com/ChrisPulman/AgentGrid#readme" />
+                <HyperlinkButton Classes="about" NavigateUri="https://github.com/ChrisPulman/AgentGrid"
+                        ContentTemplate="{StaticResource Caption-github}" AutomationProperties.Name="AgentGrid on GitHub" Content="AgentGrid on GitHub" ToolTip.Tip="https://github.com/ChrisPulman/AgentGrid" />
+                <HyperlinkButton Classes="about" NavigateUri="https://github.com/ChrisPulman/AgentGrid#readme"
+                        ContentTemplate="{StaticResource Caption-book-open-page-variant}" AutomationProperties.Name="Documentation" Content="Documentation" ToolTip.Tip="https://github.com/ChrisPulman/AgentGrid#readme" />
               </StackPanel>
               <SelectableTextBlock Text="{Binding Settings.Place}" TextWrapping="Wrap" Foreground="{DynamicResource QuietBrush}" FontSize="12" />
             </StackPanel>
@@ -81,7 +91,8 @@
                         <Border DockPanel.Dock="Left" Classes="rank" Margin="0,0,12,0">
                           <TextBlock Text="{Binding RankText}" />
                         </Border>
-                        <Button DockPanel.Dock="Right" Classes="plain" Content="Remove"
+                        <Button DockPanel.Dock="Right" Classes="plain"
+                                ContentTemplate="{StaticResource Caption-minus-circle}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove" Content="Remove"
                                 Command="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).ToggleOrchestrator}" CommandParameter="{Binding}" />
                         <Button DockPanel.Dock="Right" Classes="plain" IsVisible="{Binding !IsFirst}" ToolTip.Tip="Move up" AutomationProperties.Name="Move up"
                                 Command="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).MoveUp}" CommandParameter="{Binding}">
@@ -102,7 +113,8 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:NodeViewModel">
                     <DockPanel IsVisible="{Binding !IsOrchestrator}" Margin="12,2,0,4">
-                      <Button DockPanel.Dock="Right" Content="Add"
+                      <Button DockPanel.Dock="Right"
+                              ContentTemplate="{StaticResource Caption-plus}" ToolTip.Tip="Add" AutomationProperties.Name="Add" Content="Add"
                               Command="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).ToggleOrchestrator}" CommandParameter="{Binding}" />
                       <v:NodeStateView />
                       <StackPanel>
@@ -129,7 +141,8 @@
                 <v:CloudView DataContext="{Binding Settings.Cloud}" />
                 <TextBlock Classes="section" Text="I have a pairing code" Margin="0,6,0,0" />
                 <DockPanel>
-                  <Button DockPanel.Dock="Right" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />
+                  <Button DockPanel.Dock="Right"
+                          ContentTemplate="{StaticResource Caption-plus}" ToolTip.Tip="Add" AutomationProperties.Name="Add" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />
                   <TextBox Text="{Binding Ticket}" PlaceholderText="agentgrid://…" AutomationProperties.Name="Pairing code" />
                 </DockPanel>
                 <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" IsVisible="{Binding PairingMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -199,10 +212,12 @@
               <TextBlock Text="Volume" VerticalAlignment="Center" />
               <Slider Minimum="0" Maximum="100" Width="240" Value="{Binding Volume}" SmallChange="5" LargeChange="20" AutomationProperties.Name="Volume" />
               <TextBlock Text="{Binding VolumeText}" Width="44" VerticalAlignment="Center" />
-              <Button Content="Play" Command="{Binding TestSound}" />
+              <Button
+                      ContentTemplate="{StaticResource Caption-play}" ToolTip.Tip="Play" AutomationProperties.Name="Play" Content="Play" Command="{Binding TestSound}" />
             </StackPanel>
             <CheckBox IsChecked="{Binding IncludesDone}" Content="Also tell me when a task is done" />
-            <Button Content="Show an example" Command="{Binding Test}" />
+            <Button
+                    ContentTemplate="{StaticResource Caption-lightbulb}" ToolTip.Tip="Show an example" AutomationProperties.Name="Show an example" Content="Show an example" Command="{Binding Test}" />
           </StackPanel>
         </TabItem>
       </TabControl>

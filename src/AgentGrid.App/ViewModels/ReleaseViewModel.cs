@@ -79,7 +79,7 @@ internal sealed class ReleaseViewModel(HostUpdateViewModel? own) : ViewModel, ID
     public string Title => $"AgentGrid {_version} is available";
 
     /// <summary>Gets how far the update is, or what was found.</summary>
-    public string Text { get; private set => Set(ref field, value); } = string.Empty;
+    public string Text { get; private set => Set(ref field, value); } = "Check for a newer release on the selected channel.";
 
     /// <summary>Gets a value indicating whether the program is looking for a version or loading one.</summary>
     public bool IsBusy { get; private set => Set(ref field, value); }

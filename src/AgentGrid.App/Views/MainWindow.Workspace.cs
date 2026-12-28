@@ -116,7 +116,7 @@ internal sealed partial class MainWindow
         row.MinHeight = open ? minimum : 0;
         row.MaxHeight = limit;
         row.Height = new(open ? Math.Min(_board!.Height, limit) : 0);
-        ToggleBoard.Content = open ? "Hide panes" : "Workspace";
+        ButtonPresentation.Set(ToggleBoard, open ? "Hide panes" : "Workspace", open ? "Glyph-view-dashboard-outline" : "Glyph-view-dashboard");
     }
 
     /// <summary>Reflects expansion and the destination of keyboard actions.</summary>

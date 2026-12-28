@@ -50,7 +50,7 @@ internal sealed partial class AdviceView : UserControl
         ToolTip.SetTip(PageLink, _advice.Page?.AbsoluteUri);
         PageLink.IsVisible = _advice.Page is not null;
         PageCopy.IsVisible = PageLink.IsVisible;
-        CommandCopy.Content = new TextBlock { Text = $"Copy {_advice.Command}", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        ButtonPresentation.Set(CommandCopy, $"Copy {_advice.Command}", "Caption-content-copy");
         CommandCopy.IsVisible = _advice.Command.Length > 0;
         Actions.IsVisible = PageLink.IsVisible || CommandCopy.IsVisible;
     }

@@ -49,7 +49,8 @@
             <TabItem Header="Grid">
               <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                  <Button DockPanel.Dock="Right" Classes="plain" Content="Manage" Command="{Binding Settings.ShowHosts}" ToolTip.Tip="Add computers and set their limits" />
+                  <Button DockPanel.Dock="Right" Classes="plain"
+                          ContentTemplate="{StaticResource Glyph-tune}" AutomationProperties.Name="Manage" Content="Manage" Command="{Binding Settings.ShowHosts}" ToolTip.Tip="Add computers and set their limits" />
                   <TextBlock Classes="quiet" Text="Computers and their agents" VerticalAlignment="Center" />
                 </DockPanel>
                 <ScrollViewer>
@@ -83,7 +84,8 @@
             <TabItem Header="Project">
               <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding !Projects.Selected.IsNone}">
-                  <Button DockPanel.Dock="Right" Classes="plain" Content="Remove…" Command="{Binding Tasks.RemoveProject}" ToolTip.Tip="Remove the project with its tasks from AgentGrid. Its files stay." />
+                  <Button DockPanel.Dock="Right" Classes="plain"
+                          ContentTemplate="{StaticResource Glyph-minus}" AutomationProperties.Name="Remove" Content="Remove…" Command="{Binding Tasks.RemoveProject}" ToolTip.Tip="Remove the project with its tasks from AgentGrid. Its files stay." />
                   <TextBlock Classes="title" Text="{Binding Projects.Selected.Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
                 <v:ProjectView DataContext="{Binding Projects.Selected}" />
@@ -100,12 +102,16 @@
       </Grid>
       <Border Grid.Row="1" Classes="panel" Padding="10,4" BorderThickness="0,1,0,0">
         <DockPanel LastChildFill="True">
-          <Button Name="ToggleBoard" DockPanel.Dock="Left" Classes="small" Content="Workspace" Click="OnToggleBoard"
+          <Button Name="ToggleBoard" DockPanel.Dock="Left" Classes="small"
+                  ContentTemplate="{StaticResource Glyph-view-dashboard}" AutomationProperties.Name="Workspace" Content="Workspace" Click="OnToggleBoard"
                   ToolTip.Tip="Show or hide workspace panes" Margin="0,0,8,0" />
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
-            <Button Classes="small" Content="Files" Command="{Binding Board.BrowseAsync}" ToolTip.Tip="Project tree and search and replace" />
-            <Button Classes="small" Content="+ Terminal" Click="OnBoardTerminal" />
-            <Button Classes="small" Content="Changes" Click="OnBoardDiff" />
+            <Button Classes="small"
+                    ContentTemplate="{StaticResource Glyph-file-multiple}" AutomationProperties.Name="Files" Content="Files" Command="{Binding Board.BrowseAsync}" ToolTip.Tip="Project tree and search and replace" />
+            <Button Classes="small"
+                    ContentTemplate="{StaticResource Glyph-console-line}" ToolTip.Tip="+ Terminal" AutomationProperties.Name="+ Terminal" Content="+ Terminal" Click="OnBoardTerminal" />
+            <Button Classes="small"
+                    ContentTemplate="{StaticResource Glyph-file-document-edit}" ToolTip.Tip="Changes" AutomationProperties.Name="Changes" Content="Changes" Click="OnBoardDiff" />
           </StackPanel>
           <TextBox Name="QuickOpen" PlaceholderText="{Binding SearchHint}"
                    AutomationProperties.Name="Quick open" TextChanged="OnBoardQuery" GotFocus="OnQuickFocus" />

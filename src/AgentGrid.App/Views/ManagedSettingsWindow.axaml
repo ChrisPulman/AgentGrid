@@ -15,7 +15,8 @@
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
       <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding Host}" PlaceholderText="Choose an online host" HorizontalAlignment="Stretch" AutomationProperties.Name="Host for effective settings" />
       <CheckBox Grid.Column="1" Content="Machine scope" IsChecked="{Binding Machine}" IsEnabled="{Binding HasProject}" VerticalAlignment="Center" ToolTip.Tip="Inspect machine defaults without a project folder" />
-      <Button Grid.Column="2" Name="RefreshButton" Content="Refresh" IsEnabled="{Binding !Busy}" />
+      <Button Grid.Column="2" Name="RefreshButton"
+              ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh" Content="Refresh" IsEnabled="{Binding !Busy}" />
     </Grid>
     <Grid Grid.Row="2" RowDefinitions="*,Auto" RowSpacing="14">
       <Border Classes="box" Padding="12">
@@ -69,6 +70,7 @@
         <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Effective settings status" AutomationProperties.LiveSetting="Polite" />
       </Border>
     </StackPanel>
-    <Button Grid.Row="4" Name="CloseButton" Content="Close" HorizontalAlignment="Right" />
+    <Button Grid.Row="4" Name="CloseButton"
+            ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" HorizontalAlignment="Right" />
   </Grid>
 </Window>

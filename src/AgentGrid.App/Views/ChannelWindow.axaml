@@ -23,8 +23,10 @@
       </DockPanel>
       <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
         <DockPanel>
-          <Button Content="Disconnect" Click="OnAction" Tag="Disconnect" DockPanel.Dock="Right" IsVisible="{Binding Connected}" />
-          <Button Content="Refresh" Click="OnAction" Tag="Read" DockPanel.Dock="Right" Margin="8,0" IsEnabled="{Binding !Busy}" IsVisible="{Binding Connected}" />
+          <Button
+                  ContentTemplate="{StaticResource Caption-lan-disconnect}" ToolTip.Tip="Disconnect" AutomationProperties.Name="Disconnect" Content="Disconnect" Click="OnAction" Tag="Disconnect" DockPanel.Dock="Right" IsVisible="{Binding Connected}" />
+          <Button
+                  ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh" Content="Refresh" Click="OnAction" Tag="Read" DockPanel.Dock="Right" Margin="8,0" IsEnabled="{Binding !Busy}" IsVisible="{Binding Connected}" />
           <TextBlock Classes="title" VerticalAlignment="Center" Text="{Binding Kind}" />
         </DockPanel>
         <Border Grid.Row="1" Classes="box" Padding="14">
@@ -35,7 +37,8 @@
               <TextBox Grid.Column="1" Text="{Binding Sender}" PlaceholderText="{Binding SenderHint}" MaxLength="256" />
             </Grid>
             <DockPanel IsVisible="{Binding !Connected}">
-              <Button DockPanel.Dock="Right" Classes="primary" Content="Connect and read" Tag="Read" Click="OnAction" Margin="10,0,0,0" IsEnabled="{Binding !Busy}" />
+              <Button DockPanel.Dock="Right" Classes="primary"
+                      ContentTemplate="{StaticResource Caption-book-open-variant}" ToolTip.Tip="Connect and read" AutomationProperties.Name="Connect and read" Content="Connect and read" Tag="Read" Click="OnAction" Margin="10,0,0,0" IsEnabled="{Binding !Busy}" />
               <TextBox PasswordChar="●" Text="{Binding Credential}" PlaceholderText="Access token or API key for this session" />
             </DockPanel>
           </StackPanel>
@@ -68,19 +71,23 @@
                   <TextBlock FontWeight="SemiBold" Text="Review with a read-only agent" />
                   <ComboBox ItemsSource="{Binding Projects}" SelectedItem="{Binding Project}" PlaceholderText="Choose project" HorizontalAlignment="Stretch" />
                   <ComboBox ItemsSource="{Binding Agents}" SelectedItem="{Binding Agent}" PlaceholderText="Choose an agent on that computer" HorizontalAlignment="Stretch" />
-                  <Button Classes="primary" Content="Review task" Tag="Start" Click="OnAction" />
+                  <Button Classes="primary"
+                          ContentTemplate="{StaticResource Caption-clipboard-check}" ToolTip.Tip="Review task" AutomationProperties.Name="Review task" Content="Review task" Tag="Start" Click="OnAction" />
                 </StackPanel>
                 <StackPanel Spacing="10" IsVisible="{Binding Linked, Converter={x:Static ObjectConverters.IsNotNull}}">
                   <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="Open task" Tag="Open" Click="OnAction" />
+                    <Button DockPanel.Dock="Right"
+                            ContentTemplate="{StaticResource Glyph-clipboard-arrow-right}" ToolTip.Tip="Open task" AutomationProperties.Name="Open task" Content="Open task" Tag="Open" Click="OnAction" />
                     <TextBlock FontWeight="SemiBold" Text="{Binding Linked.StateText}" VerticalAlignment="Center" />
                   </DockPanel>
                   <TextBlock Text="Reply" FontWeight="SemiBold" />
                   <TextBox Text="{Binding Reply}" PlaceholderText="Write a reviewed result or draft a progress update" AcceptsReturn="True"
                            TextWrapping="Wrap" MinHeight="92" MaxHeight="180" MaxLength="2000" />
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Content="Draft progress" Tag="Progress" Click="OnAction" />
-                    <Button Classes="primary" Content="Review reply" Tag="Send" Click="OnAction" />
+                    <Button
+                            ContentTemplate="{StaticResource Glyph-progress-pencil}" ToolTip.Tip="Draft progress" AutomationProperties.Name="Draft progress" Content="Draft progress" Tag="Progress" Click="OnAction" />
+                    <Button Classes="primary"
+                            ContentTemplate="{StaticResource Caption-message-text-outline}" ToolTip.Tip="Review reply" AutomationProperties.Name="Review reply" Content="Review reply" Tag="Send" Click="OnAction" />
                   </StackPanel>
                 </StackPanel>
               </StackPanel>

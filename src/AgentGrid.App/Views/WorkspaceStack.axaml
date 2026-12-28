@@ -19,10 +19,14 @@
           </ComboBox.ItemTemplate>
         </ComboBox>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <Button Classes="small" Content="Pin" IsVisible="{Binding !Selected.Pinned, FallbackValue=False}" Click="OnPin" ToolTip.Tip="Protect tab from closing" />
-          <Button Classes="small" Content="Unpin" IsVisible="{Binding Selected.Pinned, FallbackValue=False}" Click="OnPin" />
-          <Button Classes="small" Content="Move" Click="OnMove" ToolTip.Tip="Move to the other group" />
-          <Button Classes="small" Content="×" Click="OnClosePage" AutomationProperties.Name="Close workspace tab" />
+          <Button Classes="small"
+                  ContentTemplate="{StaticResource Glyph-pin}" AutomationProperties.Name="Pin" Content="Pin" IsVisible="{Binding !Selected.Pinned, FallbackValue=False}" Click="OnPin" ToolTip.Tip="Protect tab from closing" />
+          <Button Classes="small"
+                  ContentTemplate="{StaticResource Glyph-pin-off}" ToolTip.Tip="Unpin" AutomationProperties.Name="Unpin" Content="Unpin" IsVisible="{Binding Selected.Pinned, FallbackValue=False}" Click="OnPin" />
+          <Button Classes="small"
+                  ContentTemplate="{StaticResource Glyph-cursor-move}" AutomationProperties.Name="Move" Content="Move" Click="OnMove" ToolTip.Tip="Move to the other group" />
+          <Button Classes="small"
+                  ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" Content="×" Click="OnClosePage" AutomationProperties.Name="Close workspace tab" />
         </StackPanel>
       </Grid>
       <TextBlock Grid.Row="1" Classes="quiet" Text="Select this group, then use quick open or add a terminal."

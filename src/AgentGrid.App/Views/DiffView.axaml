@@ -7,11 +7,15 @@
              x:DataType="vm:ProjectViewModel">
   <DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="20,14,20,10">
-      <Button DockPanel.Dock="Right" Content="Close" Command="{Binding CloseComparison}" />
+      <Button DockPanel.Dock="Right"
+              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" Command="{Binding CloseComparison}" />
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="0,0,6,0" IsVisible="{Binding Change.HasConflict, FallbackValue=False}">
-        <Button Content="Use ours" Command="{Binding TakeOursAsync}" CommandParameter="{Binding Change}" ToolTip.Tip="Keep the version of the current branch" />
-        <Button Content="Use theirs" Command="{Binding TakeTheirsAsync}" CommandParameter="{Binding Change}" ToolTip.Tip="Keep the version of the other branch" />
-        <Button Content="Mark solved" Command="{Binding MarkSolvedAsync}" CommandParameter="{Binding Change}" ToolTip.Tip="You edited the file and it has no conflict markers left" />
+        <Button
+                ContentTemplate="{StaticResource Caption-arrow-left-bold}" AutomationProperties.Name="Use ours" Content="Use ours" Command="{Binding TakeOursAsync}" CommandParameter="{Binding Change}" ToolTip.Tip="Keep the version of the current branch" />
+        <Button
+                ContentTemplate="{StaticResource Caption-arrow-right-bold}" AutomationProperties.Name="Use theirs" Content="Use theirs" Command="{Binding TakeTheirsAsync}" CommandParameter="{Binding Change}" ToolTip.Tip="Keep the version of the other branch" />
+        <Button
+                ContentTemplate="{StaticResource Glyph-check-circle}" AutomationProperties.Name="Mark solved" Content="Mark solved" Command="{Binding MarkSolvedAsync}" CommandParameter="{Binding Change}" ToolTip.Tip="You edited the file and it has no conflict markers left" />
       </StackPanel>
       <StackPanel Spacing="2">
         <DockPanel>
