@@ -16,6 +16,9 @@ internal sealed class ProjectPolicies(string folder)
     /// <summary>Gets the store used by the local owner.</summary>
     internal static ProjectPolicies Owner => new(AgentGridPaths.Node);
 
+    /// <summary>Gets the managed settings from the same node profile.</summary>
+    internal Managed.ManagedPolicy Management => new(folder);
+
     /// <summary>Reports which restrictions Claude process flags can enforce.</summary>
     /// <param name="policy">The validated policy.</param>
     /// <returns>Whether all required restrictions are supported.</returns>

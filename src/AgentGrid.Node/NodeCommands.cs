@@ -112,6 +112,8 @@ internal static class NodeCommands
           policy set <json-file>    Import owner project tool, path and network rules.
           policy preview <project-id> <tool|path|network> <target>
                                     Show the effective decision and enforcement support.
+          settings effective [<project-guid> <absolute-folder>]
+                                    Show the local node's effective managed settings and their sources.
           allow <level>             Set the most access a master may ask for: ReadOnly, Supervised, AutoEdit or Full.
 
         The node's own settings are in node.json. A master can tighten them but never loosen them.
@@ -138,6 +140,7 @@ internal static class NodeCommands
             "task" => TaskCommand.RunAsync(args[1..], Console.In, output),
             "terminal" => TerminalCommand.RunAsync(args[1..], Console.In, output),
             "policy" => ProjectPolicyCommand.RunAsync(args, output),
+            "settings" => ManagedSettingsCommand.RunAsync(args[1..], output, AgentGridPaths.Node, CancellationToken.None),
             "run" => NodeRunner.RunAsync(value, output),
             "service" when ServicesCommand.Handles(value) => ServicesCommand.RunAsync(args[1..], output),
             "service" => ServiceManager.RunServiceAsync(value, detail),
