@@ -393,6 +393,7 @@ internal sealed class SubTaskBoard(
         Attachments = state.Request.Attachments,
         MasterHostId = state.Request.MasterHostId,
         IsUltracode = worker.IsUltracode,
+        ToolProjectId = state.Request.Project?.Id ?? Guid.Empty,
         MemoryBinding = state.Binding,
         SharedMemory = state.Request.SharedMemory,
         AllowCloudMemory = state.Request.AllowCloudMemory,

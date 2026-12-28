@@ -76,10 +76,11 @@ internal sealed class ClaudeDriver(Func<AgentSpec, string, IEnumerable<string>, 
         }
 
         var images = await PromptImages.ReadAsync(request, cancellationToken).ConfigureAwait(false);
-        if (request.MemoryEndpoint.Length > 0)
+        if (request.MemoryEndpoint.Length > 0 || request.SharedServers.Count > 0)
         {
-            await MemoryServer.CheckSettingsAsync(agent, "CLAUDE_CONFIG_DIR", string.Empty, ".claude.json", cancellationToken).ConfigureAwait(false);
-            await MemoryServer.CheckProjectAsync(request.WorkingDirectory, cancellationToken).ConfigureAwait(false);
+            var reserved = MemoryServer.Combine(request.MemoryEndpoint, request.SharedServers);
+            await MemoryServer.CheckSettingsAsync(agent, "CLAUDE_CONFIG_DIR", string.Empty, ".claude.json", cancellationToken, reserved).ConfigureAwait(false);
+            await MemoryServer.CheckProjectAsync(request.WorkingDirectory, cancellationToken, reserved).ConfigureAwait(false);
         }
 
         await using var process = _start(agent with { Environment = variables }, request.WorkingDirectory, CreateArguments(request, sink.DeniedTools));
@@ -124,9 +125,9 @@ internal sealed class ClaudeDriver(Func<AgentSpec, string, IEnumerable<string>, 
         }
 
         Add(arguments, "--resume", request.SessionId);
-        if (request.MemoryEndpoint.Length > 0)
+        if (request.MemoryEndpoint.Length > 0 || request.SharedServers.Count > 0)
         {
-            Add(arguments, "--mcp-config", MemoryServer.ClaudeConfiguration(request.MemoryEndpoint));
+            Add(arguments, "--mcp-config", MemoryServer.ClaudeConfiguration(request.MemoryEndpoint, request.SharedServers));
         }
 
         foreach (var plugin in request.BundleDirectories)

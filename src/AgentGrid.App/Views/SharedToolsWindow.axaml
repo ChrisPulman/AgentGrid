@@ -1,0 +1,84 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:contracts="using:AgentGrid.Core.Contracts"
+        x:Class="AgentGrid.App.Views.SharedToolsWindow" x:ClassModifier="internal"
+        x:DataType="vm:SharedToolsViewModel"
+        Title="Project tools" Width="1020" Height="850" MinWidth="740" MinHeight="600"
+        Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="14">
+    <StackPanel Spacing="5">
+      <TextBlock Classes="title" Text="{Binding ProjectName, StringFormat='Tools for {0}'}" />
+      <TextBlock Classes="quiet" Text="Shared skills and MCP servers take effect in new runs of this project. Task tool selection remains separate." TextWrapping="Wrap" />
+      <Border Classes="box" Padding="10" Margin="0,6,0,0">
+        <TextBlock Text="First grant access on the chosen node: agentgrid-node shared-tools allow [master]. Review the endpoint and tools before installing. Credentials stay in the node environment." TextWrapping="Wrap" />
+      </Border>
+    </StackPanel>
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" IsEnabled="{Binding !Busy}">
+      <TextBlock Text="Manage on host" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding Hosts}" SelectedItem="{Binding Host}" PlaceholderText="Choose an online host" HorizontalAlignment="Stretch" AutomationProperties.Name="Host to manage project tools" />
+      <Button Grid.Column="2" Name="RefreshButton" Content="Refresh" IsEnabled="{Binding CanManage}" />
+    </Grid>
+    <Grid Grid.Row="2" ColumnDefinitions="2*,3*" ColumnSpacing="18" IsEnabled="{Binding !Busy}">
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Name="NewButton" Content="New entry" Classes="small" IsEnabled="{Binding CanManage}" />
+          <TextBlock Text="Installed on this host" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </DockPanel>
+        <Border Grid.Row="1" Classes="box" Padding="4">
+          <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Installed project tools">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="contracts:SharedTool">
+                <StackPanel Spacing="3" Margin="4,6">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                  <TextBlock Classes="quiet" Text="{Binding Version, StringFormat='Version {0}'}" />
+                  <TextBlock Classes="quiet" Text="{Binding Url}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+        <WrapPanel Grid.Row="2" ItemSpacing="8" LineSpacing="8">
+          <Button Name="RemoveButton" Content="Remove" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Remove the selected installed revision" />
+          <Button Name="RollbackButton" Content="Roll back" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Restore the previous version of the selected entry" />
+        </WrapPanel>
+      </Grid>
+      <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="9" Margin="0,0,8,0">
+          <TextBlock Text="Review an entry" FontWeight="SemiBold" />
+          <Grid ColumnDefinitions="3*,2*" ColumnSpacing="10">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Name" />
+              <TextBox Text="{Binding Name}" PlaceholderText="project-tool" AutomationProperties.Name="Tool name" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="Version" />
+              <TextBox Text="{Binding Version}" PlaceholderText="1.0.0" AutomationProperties.Name="Tool version" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Text="MCP endpoint" />
+          <TextBox Text="{Binding Url}" PlaceholderText="https://… or http://127.0.0.1:…" AutomationProperties.Name="MCP endpoint URL" />
+          <TextBlock Text="Credential environment variable (optional)" />
+          <TextBox Text="{Binding Credential}" PlaceholderText="AGENTGRID_MCP_EXAMPLE" AutomationProperties.Name="Credential environment variable name" />
+          <TextBlock Classes="quiet" Text="Enter the name only. On the node, set the secret and bind its matching _URL variable to this exact endpoint." TextWrapping="Wrap" />
+          <TextBlock Text="Or skill Markdown" FontWeight="SemiBold" Margin="0,5,0,0" />
+          <TextBox Text="{Binding Skill}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120" MaxHeight="220" PlaceholderText="Skill instructions…" AutomationProperties.Name="Skill Markdown" />
+          <WrapPanel ItemSpacing="8" LineSpacing="8">
+            <Button Name="TestButton" Content="Test connection" IsEnabled="{Binding CanManage}" />
+            <Button Name="InstallButton" Classes="primary" Content="Install new" IsEnabled="{Binding CanManage}" />
+            <Button Name="UpdateButton" Content="Update selected" IsEnabled="{Binding HasSelection}" />
+          </WrapPanel>
+          <Expander Header="Provider compatibility and effective tool names" IsExpanded="True" Margin="0,8,0,0">
+            <SelectableTextBlock Text="{Binding Compatibility}" TextWrapping="Wrap" Margin="0,8" />
+          </Expander>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+    <Border Grid.Row="3" Classes="box" Padding="12">
+      <ScrollViewer MaxHeight="130">
+        <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Project tool operation status" AutomationProperties.LiveSetting="Polite" />
+      </ScrollViewer>
+    </Border>
+    <Button Grid.Row="4" Name="CloseButton" Content="Close" HorizontalAlignment="Right" />
+  </Grid>
+</Window>

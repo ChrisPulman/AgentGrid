@@ -298,9 +298,14 @@ internal static class WireCodec
             buffer.WriteGuid(value.MemoryBinding.Project);
         }
 
-        if (value.ProviderCommand.Length > 0)
+        if (value.ProviderCommand.Length > 0 || value.ToolProjectId != Guid.Empty)
         {
             buffer.WriteString(value.ProviderCommand);
+        }
+
+        if (value.ToolProjectId != Guid.Empty)
+        {
+            buffer.WriteGuid(value.ToolProjectId);
         }
     }
 
@@ -330,7 +335,8 @@ internal static class WireCodec
         request = request.SharedMemory
             ? request with { MemoryBinding = new(reader.ReadGuid(), reader.ReadGuid(), reader.ReadNumber(), reader.ReadGuid()) }
             : request;
-        return reader.HasMore ? request with { ProviderCommand = reader.ReadString() } : request;
+        request = reader.HasMore ? request with { ProviderCommand = reader.ReadString() } : request;
+        return reader.HasMore ? request with { ToolProjectId = reader.ReadGuid() } : request;
     }
 
     /// <summary>Writes remembered runs.</summary>

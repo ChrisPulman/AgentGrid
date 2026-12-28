@@ -21,8 +21,13 @@ internal static class PreviewSession
     /// <returns>The session lifetime.</returns>
     internal static async Task RunAsync(string node, string hash, int controlPort, Stream stream, CancellationTokenSource ending)
     {
-        var token = ending.Token;
-        var request = await Handshake.ReadAsync(stream, token).ConfigureAwait(false);
+        var request = await Handshake.ReadAsync(stream, ending.Token).ConfigureAwait(false);
+        if (request.Kind == MessageKind.SharedToolRequest && request.Payload.Length == 0)
+        {
+            await SharedTools.SharedToolWire.RunAsync(node, hash, stream, ending).ConfigureAwait(false);
+            return;
+        }
+
         if (request.Kind == MessageKind.DeviceRequest)
         {
             await TestDevices.DeviceServer.RunAsync(node, hash, request.Payload, stream, ending).ConfigureAwait(false);
@@ -40,7 +45,21 @@ internal static class PreviewSession
             return;
         }
 
-        var reader = new WireReader(request.Payload);
+        await ServePortAsync(node, hash, controlPort, stream, ending, request.Payload).ConfigureAwait(false);
+    }
+
+    /// <summary>Handles workspace listener operations after authentication.</summary>
+    /// <param name="node">Node profile.</param>
+    /// <param name="hash">Master identity.</param>
+    /// <param name="controlPort">Excluded node listener.</param>
+    /// <param name="stream">Authenticated connection.</param>
+    /// <param name="ending">Connection lifetime.</param>
+    /// <param name="payload">Port selection.</param>
+    /// <returns>The operation lifetime.</returns>
+    private static async Task ServePortAsync(string node, string hash, int controlPort, Stream stream, CancellationTokenSource ending, byte[] payload)
+    {
+        var token = ending.Token;
+        var reader = new WireReader(payload);
         var folder = reader.ReadString();
         var port = reader.ReadNumber();
         if (reader.HasMore || port == controlPort || port > IPEndPoint.MaxPort)

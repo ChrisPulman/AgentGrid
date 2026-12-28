@@ -84,6 +84,9 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     /// <summary>Gets whether the run has been permanently stopped.</summary>
     internal bool IsStopped => _stop.IsCancellationRequested;
 
+    /// <summary>Gets the authenticated identity that submitted the run.</summary>
+    internal string? ToolOwner { get; init; }
+
     /// <summary>Gets or sets whether the user wants this run suspended.</summary>
     internal bool PauseRequested { get; set; }
 

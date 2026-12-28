@@ -51,6 +51,20 @@ internal sealed partial class ComposerView : UserControl
     /// <summary>Gets what the user is about to send.</summary>
     private ComposerViewModel? Composer => (DataContext as MainViewModel)?.Composer;
 
+    /// <summary>Opens project-scoped management independently of task tool selection.</summary>
+    /// <param name="sender">The management button.</param>
+    /// <param name="args">The activation event.</param>
+    internal void OnManageProjectTools(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not MainViewModel main || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var window = new SharedToolsWindow(new(main));
+        window.Show(owner);
+    }
+
     /// <summary>Inserts a command without submitting the draft.</summary>
     /// <param name="sender">Chosen provider command.</param>
     /// <param name="args">Activation event.</param>

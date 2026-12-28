@@ -99,7 +99,7 @@ internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, A
     /// <returns>Whether the check completed.</returns>
     private static async Task<bool> CheckMemoryServerAsync(AgentProcess process, RunRequest request, CancellationToken cancellationToken)
     {
-        if (request.MemoryEndpoint.Length == 0)
+        if (request.MemoryEndpoint.Length == 0 && request.SharedServers.Count == 0)
         {
             return true;
         }
@@ -110,7 +110,7 @@ internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, A
             return false;
         }
 
-        MemoryServer.EnsureAvailable(probe.MemoryNameInUse ? [MemoryServer.Name] : []);
+        MemoryServer.EnsureAvailable(probe.ConfiguredServers, MemoryServer.Combine(request.MemoryEndpoint, request.SharedServers));
         return true;
     }
 
@@ -189,7 +189,7 @@ internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, A
         };
         writer.WriteString("approvalPolicy", approval);
         writer.WriteString("sandbox", sandbox);
-        MemoryServer.WriteCodexConfiguration(writer, request.MemoryEndpoint);
+        MemoryServer.WriteCodexConfiguration(writer, request.MemoryEndpoint, request.SharedServers);
         writer.WriteEndObject();
     }
 

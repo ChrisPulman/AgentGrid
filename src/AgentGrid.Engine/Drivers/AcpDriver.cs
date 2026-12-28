@@ -80,9 +80,10 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
     /// <inheritdoc/>
     public async Task<RunOutcome> RunAsync(AgentSpec agent, RunRequest request, IRunSink sink, CancellationToken cancellationToken)
     {
-        if (request.MemoryEndpoint.Length > 0 && product.ServersFile.Length > 0)
+        if ((request.MemoryEndpoint.Length > 0 || request.SharedServers.Count > 0) && product.ServersFile.Length > 0)
         {
-            await MemoryServer.CheckSettingsAsync(agent, product.HomeVariable, product.Home, product.ServersFile, cancellationToken).ConfigureAwait(false);
+            var reserved = MemoryServer.Combine(request.MemoryEndpoint, request.SharedServers);
+            await MemoryServer.CheckSettingsAsync(agent, product.HomeVariable, product.Home, product.ServersFile, cancellationToken, reserved).ConfigureAwait(false);
         }
 
         await using var process = Start(agent, request.WorkingDirectory, product.Arguments);
@@ -196,13 +197,36 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
         return endpoint.Length > 0 && error is { Code: invalidParameters } && error.Message.Contains("mcp", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Chooses the supported session opening method.</summary>
+    /// <param name="features">The provider capabilities.</param>
+    /// <param name="previous">The requested session, cleared when continuation is unavailable.</param>
+    /// <returns>The opening method.</returns>
+    private static string SelectOpening(AcpFeatures features, ref string previous)
+    {
+        if (previous.Length > 0 && (features.CanResume || features.CanLoad))
+        {
+            return features.CanResume ? "session/resume" : "session/load";
+        }
+
+        previous = string.Empty;
+        return "session/new";
+    }
+
+    /// <summary>Allows memory mediation only when no shared native servers would be lost.</summary>
+    /// <param name="error">The opening error.</param>
+    /// <param name="endpoint">The memory endpoint.</param>
+    /// <param name="shared">The shared endpoints.</param>
+    /// <returns>Whether a memory-only retry is safe.</returns>
+    private static bool CanRetryMemory(AcpError? error, string endpoint, Dictionary<string, string>? shared) =>
+        RejectsMcp(error, endpoint) && (shared is null || shared.Count == 0);
+
     /// <summary>Begins or continues a conversation.</summary>
     /// <param name="client">The agent.</param>
     /// <param name="features">What the agent can do.</param>
     /// <param name="previous">The conversation to continue, or an empty string.</param>
     /// <param name="folder">The working folder.</param>
     /// <param name="cancellationToken">Stops the wait.</param>
-    /// <param name="memoryEndpoint">The ephemeral memory endpoint, or empty for probing.</param>
+    /// <param name="endpoints">The ephemeral memory and shared endpoints, or empty for probing.</param>
     /// <param name="sink">Receives the effective memory transport after negotiation.</param>
     /// <returns>The conversation and the error, if there is one.</returns>
     private static async Task<(string Session, AcpError? Error)> OpenAsync(
@@ -211,26 +235,25 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
         string previous,
         string folder,
         CancellationToken cancellationToken,
-        string memoryEndpoint = "",
+        (string? Memory, Dictionary<string, string>? Shared) endpoints = default,
         IRunSink? sink = null)
     {
-        var method = "session/new";
-        if (previous.Length > 0 && (features.CanResume || features.CanLoad))
-        {
-            method = features.CanResume ? "session/resume" : "session/load";
-        }
-        else
-        {
-            previous = string.Empty;
-        }
-
+        var method = SelectOpening(features, ref previous);
+        var memoryEndpoint = endpoints.Memory ?? string.Empty;
+        var sharedServers = endpoints.Shared;
         client.IsRepeating = previous.Length > 0;
         var nativeMemory = features.CanUseHttpMcp;
-        var error = await client.CallAsync(method, (previous, folder, nativeMemory ? memoryEndpoint : string.Empty), WriteOpening, cancellationToken).ConfigureAwait(false);
-        if (features.CanUseHttpMcp && RejectsMcp(error, memoryEndpoint))
+        if (!nativeMemory && sharedServers is { Count: > 0 })
+        {
+            return (string.Empty, new(0, "This agent does not support HTTP MCP servers required by the shared server configuration."));
+        }
+
+        var opening = (previous, folder, nativeMemory ? memoryEndpoint : string.Empty, sharedServers);
+        var error = await client.CallAsync(method, opening, WriteOpening, cancellationToken).ConfigureAwait(false);
+        if (features.CanUseHttpMcp && CanRetryMemory(error, memoryEndpoint, sharedServers))
         {
             // Retry only an explicit invalid MCP parameter before sending a prompt. Mediation remains available.
-            error = await client.CallAsync(method, (previous, folder, string.Empty), WriteOpening, cancellationToken).ConfigureAwait(false);
+            error = await client.CallAsync(method, (previous, folder, string.Empty, sharedServers), WriteOpening, cancellationToken).ConfigureAwait(false);
             nativeMemory = false;
         }
 
@@ -266,7 +289,9 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
     /// <summary>Writes the parameters that open a conversation.</summary>
     /// <param name="writer">The target.</param>
     /// <param name="state">The conversation to continue and the working folder.</param>
-    private static void WriteOpening(Utf8JsonWriter writer, (string Previous, string Folder, string MemoryEndpoint) state)
+    private static void WriteOpening(
+        Utf8JsonWriter writer,
+        (string Previous, string Folder, string MemoryEndpoint, Dictionary<string, string>? SharedServers) state)
     {
         if (state.Previous.Length > 0)
         {
@@ -277,7 +302,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
 
         // The agent uses the servers from its own settings.
         writer.WriteStartArray("mcpServers");
-        MemoryServer.WriteAcpServer(writer, state.MemoryEndpoint);
+        MemoryServer.WriteAcpServers(writer, state.MemoryEndpoint, state.SharedServers);
         writer.WriteEndArray();
     }
 
@@ -432,7 +457,8 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
         var session = string.Empty;
         if (error is null)
         {
-            (session, error) = await OpenAsync(client, features, request.SessionId, request.WorkingDirectory, cancellationToken, request.MemoryEndpoint, sink).ConfigureAwait(false);
+            var endpoints = (request.MemoryEndpoint, request.SharedServers);
+            (session, error) = await OpenAsync(client, features, request.SessionId, request.WorkingDirectory, cancellationToken, endpoints, sink).ConfigureAwait(false);
         }
 
         error ??= await ConfigureAsync(client, access, session, request, sink, cancellationToken).ConfigureAwait(false);

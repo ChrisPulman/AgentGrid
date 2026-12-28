@@ -46,6 +46,7 @@ internal static class NodeCommands
           browser status|inspect|navigate <url>|click <x> <y>|type|screenshot
                                     Control this session's browser. Type reads stdin; screenshot writes base64 JPEG.
           desktop status|invoke <id> Control this session's granted desktop.
+          shared-tools allow|revoke [paired-master-name]  Manage project tool access for this Master.
           test-devices allow|revoke [paired-master-name]   Explicit node-local approval, including local access.
           test-devices status|frame|tap <x> <y>|swipe <x> <y> <x2> <y2>|portrait|landscape
                                     Control this session's granted device. Frame writes base64 PNG.
@@ -126,6 +127,7 @@ internal static class NodeCommands
             "mcp" => McpCommand.RunAsync(args, Console.In, output),
             "browser" => BrowserCommand.RunConsoleAsync(args[1..], output),
             "desktop" => DesktopCommand.RunConsoleAsync(args[1..], output),
+            "shared-tools" => SharedToolsCommand.RunAsync(args[1..], output),
             "test-devices" => TestDevicesCommand.RunOwnerOrConsoleAsync(args[1..], output),
             "remote" => RemoteCommand.RunAsync(args[1..], Console.In, output),
             "task" => TaskCommand.RunAsync(args[1..], Console.In, output),
