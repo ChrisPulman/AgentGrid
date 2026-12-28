@@ -10,6 +10,7 @@ using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 using AgentGrid.Engine.Projects;
+using AgentGrid.Engine.Runs;
 using AgentGrid.Engine.Updates;
 
 namespace AgentGrid.Engine.Hosting;
@@ -58,6 +59,21 @@ internal sealed class CallService(
     /// <summary>Stops the work when the host stops.</summary>
     private readonly CancellationTokenSource _stop = new();
 
+    /// <summary>Gets the running attempts owned by this particular node.</summary>
+    public required RunScheduler Scheduler { get; init; }
+
+    /// <summary>Gets the node-owned automation registry.</summary>
+    public Orchestration.BotService? Bots { get; init; }
+
+    /// <summary>Gets the task owner check for provider child operations.</summary>
+    public Func<Guid, string, bool> CanControlTask { get; init; } = static (_, _) => true;
+
+    /// <summary>Gets the node's interactive sessions.</summary>
+    public required Terminals.TerminalService Terminals { get; init; }
+
+    /// <summary>Gets the node's explicitly approved notebook kernels.</summary>
+    public required Notebooks.NotebookService Notebooks { get; init; }
+
     /// <summary>Gets a value indicating whether no call is at work that must not be cut off.</summary>
     public bool IsIdle
     {
@@ -88,6 +104,9 @@ internal sealed class CallService(
             await _room.WaitAsync().ConfigureAwait(false);
         }
 
+        await Terminals.DisposeAsync().ConfigureAwait(false);
+        Bots?.Dispose();
+        await Notebooks.DisposeAsync().ConfigureAwait(false);
         _stop.Dispose();
         _room.Dispose();
     }
@@ -134,8 +153,9 @@ internal sealed class CallService(
     /// <summary>Checks whether a call is about what is installed and set up here.</summary>
     /// <param name="call">The call.</param>
     /// <returns>Whether it is.</returns>
-    private static bool IsSetup(HostCall call) =>
-        call is HostCall.ListOffers or HostCall.InstallAgent or HostCall.UpdateAgent or HostCall.FindAgents or HostCall.Tailnet;
+    private static bool IsMasterCall(HostCall call) =>
+        call is HostCall.Bots or HostCall.Terminal or HostCall.Notebook or HostCall.Memory or HostCall.NativeChild
+            or HostCall.ListOffers or HostCall.InstallAgent or HostCall.UpdateAgent or HostCall.FindAgents or HostCall.Tailnet;
 
     /// <summary>Sends a reply.</summary>
     /// <param name="sender">The connection of the caller.</param>
@@ -281,21 +301,17 @@ internal sealed class CallService(
     private async Task<byte[]> AnswerAsync(PeerAccess access, HostCall call, byte[] body, CancellationToken cancellationToken)
     {
         var role = access.Role;
-        if (role == PeerRole.Master && IsSetup(call))
+        if (role == PeerRole.Master && IsMasterCall(call))
         {
-            return await AnswerSetupAsync(call, body, cancellationToken).ConfigureAwait(false);
+            return await AnswerMasterAsync(access, call, body, cancellationToken).ConfigureAwait(false);
         }
 
         switch (call)
         {
-            case HostCall.Memory when role == PeerRole.Master:
-                {
-                    return await AnswerMemoryAsync(access.Hash, body, cancellationToken).ConfigureAwait(false);
-                }
-
             case HostCall.Project when role == PeerRole.Master:
                 {
                     var command = Read(body, ControlJsonContext.Default.ProjectCommand);
+                    command = CheckProject(access.Hash, command);
                     var answer = await projects.RunAsync(command, limits.Current.Value.MaxPermission, cancellationToken).ConfigureAwait(false);
                     return Write(answer, ControlJsonContext.Default.ProjectAnswer);
                 }
@@ -331,6 +347,19 @@ internal sealed class CallService(
         }
     }
 
+    /// <summary>Answers notebook operations for the authenticated paired Master.</summary>
+    /// <param name="master">The credential hash.</param>
+    /// <param name="body">The bounded notebook request.</param>
+    /// <param name="token">Stops waiting for the session lock.</param>
+    /// <returns>The accepted execution or retained result.</returns>
+    private async Task<byte[]> AnswerNotebookAsync(string master, byte[] body, CancellationToken token)
+    {
+        var request = Read(body, ControlJsonContext.Default.NotebookRequest);
+        RequireWorkspace(master, request.Folder);
+        var result = await Notebooks.ExecuteAsync(master, request, token).ConfigureAwait(false);
+        return Write(result, ControlJsonContext.Default.NotebookReply);
+    }
+
     /// <summary>Answers a call about what is installed and set up here.</summary>
     /// <param name="call">What is asked for.</param>
     /// <param name="body">The question.</param>
@@ -352,6 +381,101 @@ internal sealed class CallService(
             HostCall.UpdateAgent => Encoding.UTF8.GetBytes(await updater.UpdateForMasterAsync(new WireReader(body).ReadString(), cancellationToken).ConfigureAwait(false)),
             _ => Write(await setup.Tailnet.AnswerAsync((TailnetWish)new WireReader(body).ReadVarint(), cancellationToken).ConfigureAwait(false), ControlJsonContext.Default.TailnetReport),
         };
+    }
+
+    /// <summary>Handles services bound to a paired Master's identity.</summary>
+    /// <param name="access">Authenticated caller.</param>
+    /// <param name="call">Service command.</param>
+    /// <param name="body">Request bytes.</param>
+    /// <param name="cancellationToken">Stops processing.</param>
+    /// <returns>The service reply.</returns>
+    private async Task<byte[]> AnswerMasterAsync(PeerAccess access, HostCall call, byte[] body, CancellationToken cancellationToken)
+    {
+        if (call == HostCall.Bots && Bots is { } bots)
+        {
+            var command = Read(body, ControlJsonContext.Default.BotCommand);
+            var answer = await bots.ExecuteAsync(access.Hash, command, cancellationToken).ConfigureAwait(false);
+            return Write(answer, ControlJsonContext.Default.BotReply);
+        }
+
+        switch (call)
+        {
+            case HostCall.Notebook:
+                {
+                    return await AnswerNotebookAsync(access.Hash, body, cancellationToken).ConfigureAwait(false);
+                }
+
+            case HostCall.Terminal:
+                {
+                    var request = Read(body, ControlJsonContext.Default.TerminalRequest);
+                    RequireWorkspace(access.Hash, request.Folder);
+                    var result = await Terminals.ExecuteAsync(access.Hash, request, cancellationToken).ConfigureAwait(false);
+                    return Write(result, ControlJsonContext.Default.TerminalReply);
+                }
+
+            case HostCall.Memory:
+                {
+                    return await AnswerMemoryAsync(access.Hash, body, cancellationToken).ConfigureAwait(false);
+                }
+
+            case HostCall.NativeChild:
+                {
+                    return await AnswerChildAsync(access.Hash, body, cancellationToken).ConfigureAwait(false);
+                }
+
+            default:
+                return await AnswerSetupAsync(call, body, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Checks both sides of cross-worktree commands and resolves the default once.</summary>
+    /// <param name="master">Authenticated caller.</param>
+    /// <param name="command">Proposed project operation.</param>
+    /// <returns>The checked command.</returns>
+    private ProjectCommand CheckProject(string master, ProjectCommand command)
+    {
+        var folder = command.Folder.Length == 0 ? projects.DefaultFolder : command.Folder;
+        RequireWorkspace(master, folder);
+        if (command.Action == ProjectAction.ReadReference)
+        {
+            RequireWorkspace(master, Path.Combine(folder, command.Name));
+        }
+
+        if (Path.IsPathFullyQualified(command.Target))
+        {
+            RequireWorkspace(master, command.Target);
+        }
+
+        return command with { Folder = folder };
+    }
+
+    /// <summary>Checks the private owner of a bot checkout.</summary>
+    /// <param name="master">Paired credential.</param>
+    /// <param name="folder">Requested workspace.</param>
+    private void RequireWorkspace(string master, string folder)
+    {
+        if (Bots is { } bots)
+        {
+            Orchestration.BotPaths.Require(bots.Registry, master, folder);
+        }
+    }
+
+    /// <summary>Only a Master may address a registered child of an active physical attempt.</summary>
+    /// <param name="master">Authenticated caller.</param>
+    /// <param name="body">The task, run, route and operation.</param>
+    /// <param name="token">Stops the call.</param>
+    /// <returns>An empty success or a user-facing explanation.</returns>
+    private async Task<byte[]> AnswerChildAsync(string master, byte[] body, CancellationToken token)
+    {
+        var reader = new WireReader(body);
+        var task = reader.ReadGuid();
+        var run = Scheduler.Find(reader.ReadGuid());
+        var route = reader.ReadGuid();
+        var stop = reader.ReadBoolean();
+        var text = reader.ReadString();
+        return !CanControlTask(task, master) || run?.Controls is not { } controls || run.Request.TaskId != task || run.Log.Phase.IsFinished || run.IsStopped || run.PauseRequested
+            ? "The provider attempt has ended or is paused."u8.ToArray()
+            : Encoding.UTF8.GetBytes(await controls.SendAsync(route, stop, text, token).ConfigureAwait(false));
     }
 
     /// <summary>Answers a validated task memory request.</summary>

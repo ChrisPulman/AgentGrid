@@ -55,10 +55,11 @@ internal sealed class ClaudeProbe(AgentProcess process)
 
         var problem = Answer["account"u8]["tokenSource"u8].Is("none"u8) ? SignInHint : string.Empty;
         var skills = ToolLists.ReadSkills(Answer["commands"u8]);
+        var commands = ToolLists.ReadSkills(Answer["commands"u8], commands: true);
         var models = ReadModels(Answer["models"u8]);
         var isComplete = await AddDetailsAsync(models, cancellationToken).ConfigureAwait(false);
         var usage = isComplete && problem.Length == 0 ? await AskUsageAsync(cancellationToken).ConfigureAwait(false) : null;
-        return new(agent.Id, agent.Kind, agent.Name, version, problem, models, default) { Skills = skills, IsPartial = !isComplete, Usage = usage ?? [] };
+        return new(agent.Id, agent.Kind, agent.Name, version, problem, models, default) { Commands = commands, Skills = skills, IsPartial = !isComplete, Usage = usage ?? [] };
     }
 
     /// <summary>Starts the agent only to ask how much of the limits of the account is used.</summary>

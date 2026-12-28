@@ -33,6 +33,9 @@ internal sealed record CloudProject(string Root, string Repository, string Branc
     /// <summary>The start of the options that list the branches of a server.</summary>
     private static readonly string[] _list = ["ls-remote", "--heads", Origin];
 
+    /// <summary>Gets the hosted run responsible for an applied branch.</summary>
+    private OriginActor? Actor { get; init; }
+
     /// <summary>Opens the project of a run.</summary>
     /// <param name="request">The run.</param>
     /// <param name="cancellationToken">Stops the work.</param>
@@ -48,12 +51,13 @@ internal sealed record CloudProject(string Root, string Repository, string Branc
         }
 
         var repository = ReadName(remote);
+        var actor = new OriginActor(request.TaskId, request.RunId, $"{request.AgentName} · {request.InstallationId}");
         if (request.SessionId.Length > 0)
         {
             var last = await Git.RunAsync(root, ["rev-parse", "--verify", Quiet, CreateName(request.SessionId)], cancellationToken).ConfigureAwait(false);
             if (last.IsSuccess)
             {
-                return new(root, repository, string.Empty, last.Output.Trim());
+                return new(root, repository, string.Empty, last.Output.Trim()) { Actor = actor };
             }
         }
 
@@ -69,7 +73,7 @@ internal sealed record CloudProject(string Root, string Repository, string Branc
         var changes = await Snapshot.CompareAsync(root, start, now, cancellationToken).ConfigureAwait(false);
         var branch = changes.Count == 0 ? FindBranch(await Git.ReadAsync(root, _list, cancellationToken).ConfigureAwait(false), start) : string.Empty;
         return branch.Length > 0
-            ? new(root, repository, branch, start)
+            ? new CloudProject(root, repository, branch, start) { Actor = actor }
             : throw new InvalidOperationException(
                 "An agent in the cloud only sees what is on GitHub, and this project has changes that are not there. Commit and push them first, or use an agent on a computer.");
     }
@@ -106,7 +110,7 @@ internal sealed record CloudProject(string Root, string Repository, string Branc
         }
 
         _ = await Git.ReadAsync(Root, ["fetch", Quiet, "--no-tags", "--no-write-fetch-head", Origin, $"+{Heads}{branch}:{name}"], cancellationToken).ConfigureAwait(false);
-        return await Merging.MergeAsync(Root, $"merge-{Guid.NewGuid():N}", Start, name, cancellationToken).ConfigureAwait(false);
+        return await Merging.MergeAsync(Root, $"merge-{Guid.NewGuid():N}", Start, name, cancellationToken, Actor).ConfigureAwait(false);
     }
 
     /// <summary>Creates the name under which the last state of a conversation is kept.</summary>

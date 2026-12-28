@@ -12,7 +12,7 @@ namespace AgentGrid.Engine.Drivers;
 /// <param name="process">The agent.</param>
 /// <param name="sink">Receives progress.</param>
 /// <param name="permission">What Claude may do without asking a person.</param>
-internal sealed class ClaudeTurn(AgentProcess process, IRunSink sink, PermissionLevel permission)
+internal sealed partial class ClaudeTurn(AgentProcess process, IRunSink sink, PermissionLevel permission)
 {
     /// <summary>The name of the mode in which Claude runs a whole workflow.</summary>
     private const string Ultracode = "Ultracode";
@@ -120,7 +120,7 @@ internal sealed class ClaudeTurn(AgentProcess process, IRunSink sink, Permission
         }
         else if (type.Is(JsonNames.ControlResponse))
         {
-            return ReadAnswer(root[JsonNames.Response]);
+            return ReadControlAnswer(root[JsonNames.Response]);
         }
         else
         {
@@ -227,6 +227,7 @@ internal sealed class ClaudeTurn(AgentProcess process, IRunSink sink, Permission
     /// <param name="line">The whole line.</param>
     private void Follow(JsonCursor type, JsonCursor root, ReadOnlySpan<byte> line)
     {
+        FollowChildren(type, root, line);
         if (type.Is("stream_event"u8))
         {
             ReadPiece(root);

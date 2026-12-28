@@ -51,4 +51,16 @@ internal enum HostCall
 
     /// <summary>Uses the scoped memory of an existing task.</summary>
     Memory = 14,
+
+    /// <summary>Directs input or an interrupt to a live provider child.</summary>
+    NativeChild = 15,
+
+    /// <summary>Controls a terminal authorized by the node owner.</summary>
+    Terminal = 16,
+
+    /// <summary>Runs or polls an explicitly approved cell in an owner-authorized kernel.</summary>
+    Notebook = 17,
+
+    /// <summary>Manages scoped bot identities on the selected node.</summary>
+    Bots = 18,
 }

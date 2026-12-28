@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Text.Json;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 
@@ -58,7 +59,7 @@ internal static class RunEventReader
 
             case MessageKind.RunActivity:
                 {
-                    observer.OnActivity(lane, new(reader.ReadString(), reader.ReadString()));
+                    observer.OnActivity(lane, ReadActivity(ref reader));
                     break;
                 }
 
@@ -101,6 +102,29 @@ internal static class RunEventReader
 
             default:
                 break;
+        }
+    }
+
+    /// <summary>Reads the optional native child section after the legacy activity fields.</summary>
+    /// <param name="reader">The activity frame.</param>
+    /// <returns>The live or replayed update.</returns>
+    /// <exception cref="InvalidDataException">The metadata is malformed.</exception>
+    private static RunActivity ReadActivity(ref WireReader reader)
+    {
+        var activity = new RunActivity(reader.ReadString(), reader.ReadString());
+        if (!reader.HasMore)
+        {
+            return activity;
+        }
+
+        try
+        {
+            var child = JsonSerializer.Deserialize(reader.ReadUtf8(), ControlJsonContext.Default.NativeChildEvent);
+            return child is { Id.Length: > 0 } ? activity with { Child = child } : activity;
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException("Invalid native subagent activity.", exception);
         }
     }
 }

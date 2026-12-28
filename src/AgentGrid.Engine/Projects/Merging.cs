@@ -19,8 +19,9 @@ internal static class Merging
     /// <param name="start">The state the work started from.</param>
     /// <param name="result">The state that the work has led to.</param>
     /// <param name="cancellationToken">Stops the work.</param>
+    /// <param name="actor">The actual returned worker, when this merge belongs to a task.</param>
     /// <returns>What changed, in words.</returns>
-    internal static async Task<string> MergeAsync(string root, string name, string start, string result, CancellationToken cancellationToken)
+    internal static async Task<string> MergeAsync(string root, string name, string start, string result, CancellationToken cancellationToken, OriginActor? actor = null)
     {
         var now = await Snapshot.TakeAsync(root, name, string.Empty, cancellationToken).ConfigureAwait(false);
         var merge = await Git.RunAsync(root, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", $"--merge-base={start}", now, result], cancellationToken).ConfigureAwait(false);
@@ -40,7 +41,9 @@ internal static class Merging
             AppendPaths(text, [.. fields.AsSpan(1)]);
         }
 
-        return text.Append('.').ToString();
+        _ = text.Append('.');
+        var attribution = await OriginMerge.RecordAsync(root, start, now, fields[0], [.. fields.AsSpan(1)], actor, cancellationToken).ConfigureAwait(false);
+        return text.Append(attribution).ToString();
     }
 
     /// <summary>Lists files in a sentence.</summary>

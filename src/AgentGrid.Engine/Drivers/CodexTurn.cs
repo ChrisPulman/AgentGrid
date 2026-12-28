@@ -14,7 +14,7 @@ namespace AgentGrid.Engine.Drivers;
 /// <param name="sink">Receives progress.</param>
 /// <param name="permission">What Codex may do without asking a person.</param>
 /// <param name="helperPatience">How long helpers may be silent after the end of the turn before they are stopped.</param>
-internal sealed class CodexTurn(AgentProcess process, IRunSink sink, PermissionLevel permission, TimeSpan helperPatience)
+internal sealed partial class CodexTurn(AgentProcess process, IRunSink sink, PermissionLevel permission, TimeSpan helperPatience)
 {
     /// <summary>The identifier of the request that opens a conversation.</summary>
     internal const int ThreadId = 2;
@@ -181,6 +181,11 @@ internal sealed class CodexTurn(AgentProcess process, IRunSink sink, PermissionL
     /// <param name="root">The answer.</param>
     private void HandleAnswer(JsonCursor root)
     {
+        if (_childControls.TryCodexReply(root))
+        {
+            return;
+        }
+
         if (root[JsonNames.Error].Exists)
         {
             Outcome = _limit.Fail(root[JsonNames.Error][JsonNames.Message].GetString());
@@ -205,12 +210,11 @@ internal sealed class CodexTurn(AgentProcess process, IRunSink sink, PermissionL
         }
         else if (method.Is("item/started"u8))
         {
-            ReportItem(parameters["item"u8]);
+            ReportItem(parameters["item"u8], isHelper ? thread.GetString() : string.Empty);
         }
-        else if (isHelper && parameters[TextMember].Exists)
+        else if (isHelper)
         {
-            // The helper tells this to Codex, which uses it for its own answer.
-            sink.Working();
+            HandleChildNews(method, parameters, thread.GetString());
         }
         else if (method.Is("item/agentMessage/delta"u8))
         {
@@ -241,8 +245,9 @@ internal sealed class CodexTurn(AgentProcess process, IRunSink sink, PermissionL
         else if (isStart)
         {
             _ = _helpers.Add(helper);
+            StartChild(helper, turn[JsonNames.Id].GetString());
         }
-        else
+        else if (FinishChild(helper, turn))
         {
             _ = _helpers.Remove(helper);
         }
@@ -253,7 +258,15 @@ internal sealed class CodexTurn(AgentProcess process, IRunSink sink, PermissionL
     /// <param name="parameters">The news.</param>
     private void HandleState(JsonCursor method, JsonCursor parameters)
     {
-        if (method.Is("thread/tokenUsage/updated"u8))
+        if (method.Is("item/completed"u8))
+        {
+            DescribeCollaboration(parameters["item"u8]);
+        }
+        else if (method.Is("thread/started"u8))
+        {
+            DescribeChild(parameters["thread"u8]);
+        }
+        else if (method.Is("thread/tokenUsage/updated"u8))
         {
             CountTokens(parameters[ThreadMember].GetString(), parameters["tokenUsage"u8]);
         }
@@ -282,6 +295,15 @@ internal sealed class CodexTurn(AgentProcess process, IRunSink sink, PermissionL
         }
 
         _usage[thread] = (known.Before, total);
+        if (_hasBegun && thread.Length > 0 && thread != Thread)
+        {
+            sink.Activity(new NativeChildEvent(ChildId(thread), string.Empty)
+            {
+                InputTokens = total.InputTokens - known.Before.InputTokens,
+                OutputTokens = total.OutputTokens - known.Before.OutputTokens,
+            }.ToActivity());
+        }
+
         var (input, output) = (0L, 0L);
         foreach (var (before, all) in _usage.Values)
         {
@@ -327,34 +349,42 @@ internal sealed class CodexTurn(AgentProcess process, IRunSink sink, PermissionL
 
     /// <summary>Reports a tool.</summary>
     /// <param name="item">The item that started.</param>
-    private void ReportItem(JsonCursor item)
+    /// <param name="helper">Child thread or empty for the parent.</param>
+    private void ReportItem(JsonCursor item, string helper)
     {
         var type = item["type"u8];
         if (type.Is("commandExecution"u8))
         {
-            Report("Command", item["command"u8].GetString());
+            Report(helper, "Command", item["command"u8].GetString());
         }
         else if (type.Is("fileChange"u8))
         {
             var files = string.Join('\n', JsonLists.ReadStrings(item["changes"u8], "path"u8));
             _edits[item[JsonNames.Id].GetString()] = files;
-            Report("Edit", files);
+            Report(helper, "Edit", files);
         }
         else if (type.Is("mcpToolCall"u8))
         {
-            Report(item["server"u8].GetString(), item["tool"u8].GetString());
+            Report(helper, item["server"u8].GetString(), item["tool"u8].GetString());
         }
         else if (type.Is("webSearch"u8))
         {
-            Report("Web search", item["query"u8].GetString());
+            Report(helper, "Web search", item["query"u8].GetString());
         }
     }
 
     /// <summary>Shows a tool.</summary>
+    /// <param name="helper">Child thread or empty for the parent.</param>
     /// <param name="title">What it is.</param>
     /// <param name="detail">What it does.</param>
-    private void Report(string title, string detail)
+    private void Report(string helper, string title, string detail)
     {
+        if (helper.Length > 0)
+        {
+            sink.Activity(new NativeChildEvent(ChildId(helper), string.Empty) { Tool = $"{title} {detail}".Trim() }.ToActivity());
+            return;
+        }
+
         _message = [];
         sink.Activity(new(title, detail));
     }

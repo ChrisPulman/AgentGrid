@@ -171,9 +171,20 @@ internal static class SettingsEditor
             throw new InvalidOperationException("Only Codex and Copilot take tasks for their cloud from here. For Claude, run a node in its cloud: Settings, Computers, Use a cloud environment.");
         }
 
-        return environment.Length > 0 && ArgumentGuard.IsSafe(environment)
+        return environment.Length > 0 && (ArgumentGuard.IsSafe(environment) || (agent.Kind == AgentKind.Codex && IsCodexConfiguration(environment)))
             ? agent with { Cloud = environment, Path = agent.Kind == AgentKind.Copilot ? AgentLocator.FindProgram(CopilotCloudDriver.Program) ?? string.Empty : agent.Path }
-            : throw new InvalidOperationException($"\"{environment}\" is not the identifier of an environment.");
+            : throw new InvalidOperationException("Enter a valid cloud environment identifier.");
+    }
+
+    /// <summary>Validates a scoped Codex environment configuration without relaxing the command argument rules.</summary>
+    /// <param name="value">The complete environment ID.</param>
+    /// <returns>Whether the ID contains the expected account and configuration parts.</returns>
+    private static bool IsCodexConfiguration(string value)
+    {
+        const string separator = "~asenvcfg_";
+        var index = value.IndexOf(separator, StringComparison.Ordinal);
+        return index > 0 && Guid.TryParseExact(value.AsSpan(0, index), "D", out _)
+            && Guid.TryParseExact(value.AsSpan(index + separator.Length), "N", out _);
     }
 
     /// <summary>Checks that a new agent gets a name of its own.</summary>

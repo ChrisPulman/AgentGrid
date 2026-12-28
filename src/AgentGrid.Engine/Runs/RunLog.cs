@@ -4,6 +4,8 @@
 
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using System.Text.Json;
+using AgentGrid.Core;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 
@@ -117,6 +119,11 @@ internal sealed class RunLog(Guid runId, LifecycleHooks? hooks = null) : IDispos
             var start = Begin(MessageKind.RunActivity, lane);
             _log.WriteString(activity.Title);
             _log.WriteString(activity.Detail);
+            if (activity.Child is { } child)
+            {
+                _log.WriteUtf8(JsonSerializer.SerializeToUtf8Bytes(child, ControlJsonContext.Default.NativeChildEvent));
+            }
+
             Commit(start);
         }
     }

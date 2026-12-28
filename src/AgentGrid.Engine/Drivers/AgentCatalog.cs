@@ -515,6 +515,7 @@ internal sealed class AgentCatalog(
             }
 
             _ = KeepUsage(agent.Id, result.Usage.Length > 0 ? result.Usage : null);
+            result = result with { IsHosted = agent.Cloud.Length > 0 };
             results[index] = result.IsPartial ? result with { Models = KeepDetails(result.Models, results[index].Models) } : result;
             Publish(results);
         }

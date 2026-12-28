@@ -19,6 +19,13 @@ internal sealed record TaskRequest(
     string SessionId,
     string History)
 {
+    /// <summary>Gets the service identity assigned only by the local bot registry.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid BotId { get; init; }
+
+    /// <summary>Gets the explicitly selected provider command, without its leading slash.</summary>
+    public string ProviderCommand { get; init; } = string.Empty;
+
     /// <summary>Gets whether this task uses shared memory on its selected leader.</summary>
     public bool SharedMemory { get; init; }
 

@@ -140,13 +140,7 @@ internal static class WireCodec
                 WriteModel(buffer, model);
             }
 
-            buffer.WriteCount(item.Skills.Length);
-            foreach (var skill in item.Skills)
-            {
-                buffer.WriteString(skill.Name);
-                buffer.WriteString(skill.Description);
-            }
-
+            WriteSkills(buffer, item.Skills);
             WriteStrings(buffer, item.Servers);
         }
 
@@ -165,6 +159,13 @@ internal static class WireCodec
         {
             WriteUsage(buffer, item.Usage);
         }
+
+        foreach (var item in value)
+        {
+            buffer.WriteBoolean(item.IsHosted);
+        }
+
+        WriteCommands(buffer, value);
     }
 
     /// <summary>Reads installed agents.</summary>
@@ -191,19 +192,10 @@ internal static class WireCodec
             items[index] = new(id, kind, name, version, problem, models, limitedUntil) { Skills = ReadSkills(ref reader), Servers = ReadStrings(ref reader) };
         }
 
+        ReadCatalogExtensions(ref reader, items);
         for (var index = 0; index < items.Length && reader.HasMore; index++)
         {
-            items[index] = items[index] with { Account = (AccountState)reader.ReadNumber() };
-        }
-
-        for (var index = 0; index < items.Length && reader.HasMore; index++)
-        {
-            items[index] = ReadDetails(ref reader, items[index]);
-        }
-
-        for (var index = 0; index < items.Length && reader.HasMore; index++)
-        {
-            items[index] = items[index] with { Usage = ReadUsage(ref reader) };
+            items[index] = items[index] with { Commands = ReadSkills(ref reader) };
         }
 
         return items;
@@ -298,15 +290,18 @@ internal static class WireCodec
         buffer.WriteBoolean(value.IsUltracode);
         buffer.WriteBoolean(value.SharedMemory);
         buffer.WriteBoolean(value.AllowCloudMemory);
-        if (!value.SharedMemory)
+        if (value.SharedMemory)
         {
-            return;
+            buffer.WriteGuid(value.MemoryBinding.Id);
+            buffer.WriteGuid(value.MemoryBinding.Owner);
+            buffer.WriteCount(value.MemoryBinding.Generation);
+            buffer.WriteGuid(value.MemoryBinding.Project);
         }
 
-        buffer.WriteGuid(value.MemoryBinding.Id);
-        buffer.WriteGuid(value.MemoryBinding.Owner);
-        buffer.WriteCount(value.MemoryBinding.Generation);
-        buffer.WriteGuid(value.MemoryBinding.Project);
+        if (value.ProviderCommand.Length > 0)
+        {
+            buffer.WriteString(value.ProviderCommand);
+        }
     }
 
     /// <summary>Reads a run request.</summary>
@@ -332,9 +327,10 @@ internal static class WireCodec
         request = reader.HasMore ? request with { MasterHostId = reader.ReadGuid() } : request;
         request = reader.HasMore ? request with { IsUltracode = reader.ReadBoolean() } : request;
         request = reader.HasMore ? request with { SharedMemory = reader.ReadBoolean(), AllowCloudMemory = reader.ReadBoolean() } : request;
-        return request.SharedMemory
+        request = request.SharedMemory
             ? request with { MemoryBinding = new(reader.ReadGuid(), reader.ReadGuid(), reader.ReadNumber(), reader.ReadGuid()) }
             : request;
+        return reader.HasMore ? request with { ProviderCommand = reader.ReadString() } : request;
     }
 
     /// <summary>Writes remembered runs.</summary>
@@ -666,5 +662,60 @@ internal static class WireCodec
     {
         var seconds = reader.ReadInt64();
         return seconds is > 0 and < MaxTime ? DateTimeOffset.FromUnixTimeSeconds(seconds) : default;
+    }
+
+    /// <summary>Reads optional catalog sections published by newer hosts.</summary>
+    /// <param name="reader">The remaining frame.</param>
+    /// <param name="items">The installations in wire order.</param>
+    private static void ReadCatalogExtensions(ref WireReader reader, AgentInstallation[] items)
+    {
+        for (var index = 0; index < items.Length && reader.HasMore; index++)
+        {
+            items[index] = items[index] with { Account = (AccountState)reader.ReadNumber() };
+        }
+
+        for (var index = 0; index < items.Length && reader.HasMore; index++)
+        {
+            items[index] = ReadDetails(ref reader, items[index]);
+        }
+
+        for (var index = 0; index < items.Length && reader.HasMore; index++)
+        {
+            items[index] = items[index] with { Usage = ReadUsage(ref reader) };
+        }
+
+        for (var index = 0; index < items.Length && reader.HasMore; index++)
+        {
+            items[index] = items[index] with { IsHosted = reader.ReadBoolean() };
+        }
+    }
+
+    /// <summary>Appends a command catalog only when the provider advertises one.</summary>
+    /// <param name="buffer">Destination.</param>
+    /// <param name="items">Installations.</param>
+    private static void WriteCommands(FrameBuffer buffer, AgentInstallation[] items)
+    {
+        if (!Array.Exists(items, static item => item.Commands.Length > 0))
+        {
+            return;
+        }
+
+        foreach (var item in items)
+        {
+            WriteSkills(buffer, item.Commands);
+        }
+    }
+
+    /// <summary>Writes advertised skills or commands without local paths.</summary>
+    /// <param name="buffer">Destination.</param>
+    /// <param name="skills">Provider entries.</param>
+    private static void WriteSkills(FrameBuffer buffer, SkillInfo[] skills)
+    {
+        buffer.WriteCount(skills.Length);
+        foreach (var skill in skills)
+        {
+            buffer.WriteString(skill.Name);
+            buffer.WriteString(skill.Description);
+        }
     }
 }

@@ -114,7 +114,7 @@ internal sealed class CodexScript
     {
         "account/read" => Account,
         "account/rateLimits/read" => Limits,
-        "skills/list" => """{"data":[{"cwd":"x","skills":[{"name":"fix-tests","description":"Fixes them","enabled":true}]}]}""",
+        "skills/list" => """{"data":[{"cwd":"x","skills":[{"name":"fix-tests","description":"Fixes them","enabled":true,"path":"/skills/repair/SKILL.md"}]}]}""",
         "model/list" => ListModels(parameters),
         "config/read" => $$$"""{"config":{{{Config}}},"origins":{}}""",
         "thread/start" or "thread/resume" => $$$"""{"thread":{"id":"{{{Main}}}"}}""",
@@ -139,7 +139,7 @@ internal sealed class CodexScript
     /// <returns>The lines.</returns>
     private string[] Follow(string method)
     {
-        if (method != "turn/start")
+        if (method is not ("turn/start" or "thread/compact/start"))
         {
             return method.StartsWith("thread/", StringComparison.Ordinal) ? Opening : [];
         }

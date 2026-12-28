@@ -45,8 +45,9 @@ internal sealed class UserMessages
 
     /// <summary>Adds a message.</summary>
     /// <param name="text">What the user has written.</param>
+    /// <param name="acknowledge">Records acceptance before the runner can consume the message and finish.</param>
     /// <returns>Whether the task still reads it.</returns>
-    internal bool Add(string text)
+    internal bool Add(string text, Action? acknowledge = null)
     {
         lock (_gate)
         {
@@ -55,6 +56,7 @@ internal sealed class UserMessages
                 return false;
             }
 
+            acknowledge?.Invoke();
             Waiting = [.. Waiting, text];
             _ = _arrival.TrySetResult();
             _arrival = new(TaskCreationOptions.RunContinuationsAsynchronously);

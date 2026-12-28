@@ -14,4 +14,8 @@ internal readonly record struct RunActivity(string Title, string Detail)
 
     /// <summary>The title of something that the user has written while a task works.</summary>
     internal const string UserMessage = "Your message";
+
+    /// <summary>Gets an optional provider-native event, independent of the parent transcript.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public NativeChildEvent? Child { get; init; }
 }

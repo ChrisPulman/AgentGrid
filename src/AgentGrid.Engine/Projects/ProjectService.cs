@@ -30,6 +30,9 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
     /// <summary>The start of the line that opens a conflict.</summary>
     private const string ConflictMark = "<<<<<<< ";
 
+    /// <summary>Gets the current default for a command without an explicit root.</summary>
+    internal string DefaultFolder => defaultFolder();
+
     /// <summary>Carries out a command.</summary>
     /// <param name="command">The command.</param>
     /// <param name="permission">The most the owner of this host allows.</param>
@@ -40,6 +43,11 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
         if (permission == PermissionLevel.ReadOnly && !IsReading(command.Action))
         {
             return new() { Problem = "The owner of this host allows masters to read only." };
+        }
+
+        if (BlocksForgeWrite(command.Action))
+        {
+            return new() { Problem = "Wait for running work on this host to finish before changing the repository." };
         }
 
         var folder = Path.GetFullPath(command.Folder.Length > 0 ? command.Folder : defaultFolder());
@@ -59,6 +67,7 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
     /// <returns>Whether it does.</returns>
     private static bool IsReading(ProjectAction action) =>
         action is ProjectAction.Read or ProjectAction.Browse or ProjectAction.ShowChanges or ProjectAction.ListPullRequests
+            or (>= ProjectAction.ForgeList and <= ProjectAction.ForgeGenerate)
             or ProjectAction.SearchReferences or ProjectAction.ReadReference or ProjectAction.ListCheckpoints or ProjectAction.PreviewCheckpoint;
 
     /// <summary>Describes a failure together with the state it left behind.</summary>
@@ -153,8 +162,13 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
             return new() { Folder = folder, Problem = command.Action == ProjectAction.Read ? string.Empty : "This folder is not a Git repository." };
         }
 
+        if (command.Action is >= ProjectAction.ForgeList and <= ProjectAction.ForgeMerge)
+        {
+            return await ForgeService.Default.RunAsync(root, command, cancellationToken).ConfigureAwait(false);
+        }
+
         var text = await ChangeAsync(root, command, cancellationToken).ConfigureAwait(false);
-        var requests = command.Action is ProjectAction.ListPullRequests or ProjectAction.CreatePullRequest or ProjectAction.MergePullRequest
+        var requests = command.Action == ProjectAction.ListPullRequests
             ? await PullRequests.ListAsync(root, cancellationToken).ConfigureAwait(false)
             : [];
         return new() { Folder = folder, State = await Repository.ReadAsync(root, cancellationToken).ConfigureAwait(false), Text = text, PullRequests = requests };
@@ -165,6 +179,7 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
     /// <param name="command">The command.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>Text for the user.</returns>
+    /// <exception cref="InvalidOperationException">A legacy review cannot be applied without inspection.</exception>
     private static async Task<string> ChangeAsync(string root, ProjectCommand command, CancellationToken cancellationToken)
     {
         switch (command.Action)
@@ -205,20 +220,8 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
                     return await DiscardAsync(root, command.Paths, cancellationToken).ConfigureAwait(false);
                 }
 
-            case ProjectAction.CreatePullRequest:
-                {
-                    return await PullRequests.CreateAsync(root, command, cancellationToken).ConfigureAwait(false);
-                }
-
-            case ProjectAction.CheckOutPullRequest:
-                {
-                    return await PullRequests.CheckOutAsync(root, command.Number, cancellationToken).ConfigureAwait(false);
-                }
-
-            case ProjectAction.MergePullRequest:
-                {
-                    return await PullRequests.MergeAsync(root, command.Number, command.Target, cancellationToken).ConfigureAwait(false);
-                }
+            case ProjectAction.CreatePullRequest or ProjectAction.MergePullRequest or ProjectAction.CheckOutPullRequest:
+                throw new InvalidOperationException("Open Change requests in an updated Master to inspect and confirm this action.");
 
             default:
                 {
@@ -412,6 +415,11 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
         return $"The changes are kept in {Snapshot.Prefix}{name}.";
     }
 
+    /// <summary>Checks whether a write races active node work.</summary>
+    /// <param name="action">Selected action.</param>
+    /// <returns>Whether to wait.</returns>
+    private bool BlocksForgeWrite(ProjectAction action) => action is >= ProjectAction.ForgePublish and <= ProjectAction.ForgeMerge && isBusy?.Invoke() == true;
+
     /// <summary>Carries out a command that is allowed.</summary>
     /// <param name="folder">The folder.</param>
     /// <param name="command">The command.</param>
@@ -421,7 +429,10 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
     {
         ProjectAction.ListCheckpoints or ProjectAction.PreviewCheckpoint or ProjectAction.RestoreCheckpoint => await RunCheckpointAsync(folder, command, cancellationToken).ConfigureAwait(false),
         ProjectAction.Browse => Browse(folder),
-        ProjectAction.CreateWorktree or ProjectAction.RemoveWorktree => await BranchWorktrees.RunAsync(folder, command, cancellationToken).ConfigureAwait(false),
+        ProjectAction.ApplyCandidate when isBusy?.Invoke() == true => new() { Problem = "Wait for tasks on this host to finish before applying a candidate." },
+        ProjectAction.PrepareComparison => await CandidateReview.PrepareAsync(folder, cancellationToken).ConfigureAwait(false),
+        ProjectAction.CreateCandidate or ProjectAction.PreviewCandidate or ProjectAction.ApplyCandidate or ProjectAction.CreateWorktree or ProjectAction.RemoveWorktree =>
+            await BranchWorktrees.RunAsync(folder, command, cancellationToken).ConfigureAwait(false),
         ProjectAction.SearchReferences => await ReferenceFiles.SearchAsync(folder, command.Text, cancellationToken).ConfigureAwait(false),
         ProjectAction.ReadReference => await ReferenceFiles.ReadAsync(folder, command.Name, cancellationToken).ConfigureAwait(false),
         ProjectAction.Clone => await CloneAsync(folder, command, cancellationToken).ConfigureAwait(false),

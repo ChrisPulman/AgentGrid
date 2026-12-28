@@ -175,6 +175,20 @@ internal sealed class AcpTests
         await Assert.That(agent.Find(PromptCall)[0].GetRawText()).Contains(context);
     }
 
+    /// <summary>Provider commands precede the orchestration instructions in a separate text block.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task SlashCommandStartsFirstBlock()
+    {
+        using var folder = new TestFolder();
+        var agent = new ScriptedAgent(static message => Answer(message));
+        var request = CreateRequest(folder.Path, PermissionLevel.Full) with { ProviderCommand = "release-notes", Prompt = "/release-notes v1", Instructions = "Use local history." };
+        _ = await new AcpDriver(_product, agent.Start).RunAsync(_agent, request, new RecordingSink(true), CancellationToken.None);
+        var blocks = agent.Find(PromptCall)[0].GetProperty(Parameters).GetProperty("prompt");
+        await Assert.That(blocks[0].GetProperty("text").GetString()).IsEqualTo(request.Prompt);
+        await Assert.That(blocks[1].GetProperty("text").GetString()).IsEqualTo(request.Instructions);
+    }
+
     /// <summary>An edit elsewhere on the computer needs a person, even when edits in the project do not.</summary>
     /// <returns>The test.</returns>
     [Test]

@@ -95,7 +95,7 @@ internal sealed class PeerSession(
         if (access.Role != PeerRole.Updater)
         {
             // The list of runs comes first, so that a peer knows what it can attach to.
-            subscriptions.Add(node.Orchestrator.Changes.Subscribe(_ => sender.Send(MessageKind.Runs, node.ListRuns(), WireCodec.WriteRuns)));
+            subscriptions.Add(node.Orchestrator.Changes.Subscribe(_ => sender.Send(MessageKind.Runs, node.ListRuns(access), WireCodec.WriteRuns)));
             subscriptions.Add(node.Addresses.Subscribe(value => sender.Send(MessageKind.Addresses, value, WireCodec.WriteAddresses)));
             subscriptions.Add(node.Limits.Current.Subscribe(value => sender.Send(MessageKind.Limits, value, WireCodec.WriteLimits)));
             subscriptions.Add(node.Catalog.Installations.Subscribe(value => sender.Send(MessageKind.Catalog, value, WireCodec.WriteCatalog)));
@@ -175,7 +175,12 @@ internal sealed class PeerSession(
 
             case MessageKind.StartRun:
                 {
-                    node.Scheduler.Submit(node.Complete(access, WireCodec.ReadRequest(reader.Payload)), sender, access.Hash);
+                    var request = WireCodec.ReadRequest(reader.Payload);
+                    if (node.AllowsRun(access, request.RunId) && node.AllowsRun(access, request.TaskId))
+                    {
+                        node.Scheduler.Submit(node.Complete(access, request), sender, access.Hash);
+                    }
+
                     break;
                 }
 
@@ -233,7 +238,12 @@ internal sealed class PeerSession(
 
             case MessageKind.SetTaskBudget:
                 {
-                    node.Orchestrator.SetBudget(ReadJson(reader.Payload, ControlJsonContext.Default.TaskBudgetChange));
+                    var budget = ReadJson(reader.Payload, ControlJsonContext.Default.TaskBudgetChange);
+                    if (node.AllowsRun(access, budget.TaskId))
+                    {
+                        node.Orchestrator.SetBudget(budget);
+                    }
+
                     break;
                 }
 
@@ -246,7 +256,7 @@ internal sealed class PeerSession(
             case MessageKind.SetQueue:
                 {
                     var queue = ReadJson(reader.Payload, ControlJsonContext.Default.TaskQueue);
-                    node.Orchestrator.SetQueue(queue.TaskId, queue.Tasks);
+                    ApplyQueue(queue);
                     break;
                 }
 
@@ -279,6 +289,23 @@ internal sealed class PeerSession(
         }
     }
 
+    /// <summary>Checks task ownership and workspace scope before changing follow-up work.</summary>
+    /// <param name="queue">Requested continuation.</param>
+    private void ApplyQueue(TaskQueue queue)
+    {
+        if (!node.AllowsRun(access, queue.TaskId) || node.Orchestrator.IsBotTask(queue.TaskId))
+        {
+            return;
+        }
+
+        if (node.Orchestrator.Find(queue.TaskId) is { } existing)
+        {
+            node.RequireTaskPaths(access, existing.State.Request);
+        }
+
+        node.Orchestrator.SetQueue(queue.TaskId, queue.Tasks);
+    }
+
     /// <summary>Directs a pause command to either a leader or a worker.</summary>
     /// <param name="id">The task or run.</param>
     private void DispatchPause(Guid id)
@@ -298,6 +325,11 @@ internal sealed class PeerSession(
     private void DispatchRun(WireReader message)
     {
         var id = message.ReadGuid();
+        if (!node.AllowsRun(access, id))
+        {
+            return;
+        }
+
         var task = node.Orchestrator.Find(id);
         var log = task?.Log ?? node.Scheduler.Find(id)?.Log;
         switch (reader.Kind)

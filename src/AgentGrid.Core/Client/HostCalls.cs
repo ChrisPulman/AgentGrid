@@ -21,6 +21,30 @@ internal static class HostCalls
     /// <summary>What a host says to a call that its version does not have yet.</summary>
     internal const string UnknownCall = "This host does not answer such a call.";
 
+    /// <summary>Runs, polls or closes one host-authorized notebook session.</summary>
+    /// <param name="link">The authenticated host link.</param>
+    /// <param name="request">The approved execution or session operation.</param>
+    /// <param name="token">Stops waiting without implicitly rerunning a cell.</param>
+    /// <returns>The current execution state.</returns>
+    internal static async Task<NotebookReply> NotebookAsync(NodeLink link, NotebookRequest request, CancellationToken token)
+    {
+        var body = JsonSerializer.SerializeToUtf8Bytes(request, ControlJsonContext.Default.NotebookRequest);
+        var reply = await link.CallAsync(HostCall.Notebook, body, static (buffer, bytes) => buffer.WriteRaw(bytes), token).ConfigureAwait(false);
+        return JsonSerializer.Deserialize(reply, ControlJsonContext.Default.NotebookReply) ?? new() { Error = "Missing notebook response." };
+    }
+
+    /// <summary>Controls one host-authorized terminal.</summary>
+    /// <param name="link">The authenticated host link.</param>
+    /// <param name="request">The session operation.</param>
+    /// <param name="token">Stops waiting for a response.</param>
+    /// <returns>The remote state.</returns>
+    internal static async Task<TerminalReply> TerminalAsync(NodeLink link, TerminalRequest request, CancellationToken token)
+    {
+        var body = JsonSerializer.SerializeToUtf8Bytes(request, ControlJsonContext.Default.TerminalRequest);
+        var reply = await link.CallAsync(HostCall.Terminal, body, static (buffer, bytes) => buffer.WriteRaw(bytes), token).ConfigureAwait(false);
+        return JsonSerializer.Deserialize(reply, ControlJsonContext.Default.TerminalReply) ?? new() { Error = "Missing terminal response." };
+    }
+
     /// <summary>Uses the memory of an existing task on an authenticated host.</summary>
     /// <param name="link">The host.</param>
     /// <param name="taskId">The task scope.</param>
@@ -41,6 +65,44 @@ internal static class HostCalls
             },
             cancellationToken).ConfigureAwait(false);
         return Encoding.UTF8.GetString(reply);
+    }
+
+    /// <summary>Routes an operation to one live native turn without targeting the parent.</summary>
+    /// <param name="link">The original host.</param>
+    /// <param name="task">The owning task.</param>
+    /// <param name="child">The last advertised route.</param>
+    /// <param name="stop">Whether to interrupt the turn.</param>
+    /// <param name="text">The explicit follow-up.</param>
+    /// <param name="token">The request deadline.</param>
+    /// <returns>The provider's result.</returns>
+    internal static async Task<string> ControlChildAsync(NodeLink link, Guid task, NativeChildEvent child, bool stop, string text, CancellationToken token)
+    {
+        var reply = await link.CallAsync(
+            HostCall.NativeChild,
+            (task, child, stop, text),
+            static (buffer, value) =>
+            {
+                buffer.WriteGuid(value.task);
+                buffer.WriteGuid(value.child.RunId);
+                buffer.WriteGuid(value.child.ControlId);
+                buffer.WriteBoolean(value.stop);
+                buffer.WriteString(value.text);
+            },
+            token).ConfigureAwait(false);
+        return Encoding.UTF8.GetString(reply);
+    }
+
+    /// <summary>Runs a paired bot operation on a specific host.</summary>
+    /// <param name="link">Authenticated connection.</param>
+    /// <param name="command">Requested bot action.</param>
+    /// <param name="token">Stops waiting.</param>
+    /// <returns>The caller's visible bots.</returns>
+    /// <exception cref="IOException">The reply was missing.</exception>
+    internal static async Task<BotReply> BotsAsync(NodeLink link, BotCommand command, CancellationToken token)
+    {
+        var body = JsonSerializer.SerializeToUtf8Bytes(command, ControlJsonContext.Default.BotCommand);
+        var reply = await link.CallAsync(HostCall.Bots, body, static (buffer, bytes) => buffer.WriteRaw(bytes), token).ConfigureAwait(false);
+        return JsonSerializer.Deserialize(reply, ControlJsonContext.Default.BotReply) ?? throw new IOException("The bot reply was empty.");
     }
 
     /// <summary>Works with a project folder.</summary>

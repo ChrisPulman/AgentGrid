@@ -28,34 +28,30 @@ internal static class BranchWorktrees
         }
 
         var target = Path.GetFullPath(command.Target);
-        if (command.Action == ProjectAction.CreateWorktree)
+        if (command.Action is ProjectAction.CreateWorktree or ProjectAction.CreateCandidate)
         {
             RequireNewTarget(root, target);
-            _ = await Git.ReadAsync(root, ["worktree", "add", "-b", command.Name, "--", target, "HEAD"], cancellationToken).ConfigureAwait(false);
+            var revision = command.Action == ProjectAction.CreateCandidate
+                ? await CandidateReview.RequireBaseAsync(root, command.ComparisonBase, cancellationToken).ConfigureAwait(false)
+                : "HEAD";
+            _ = await Git.ReadAsync(root, ["worktree", "add", "-b", command.Name, "--", target, revision], cancellationToken).ConfigureAwait(false);
             return new() { Folder = target, Text = command.Name };
         }
 
-        await RequireUnchangedAsync(root, target, command.Name, cancellationToken).ConfigureAwait(false);
+        await RequireIdentityAsync(root, target, command.Name, cancellationToken).ConfigureAwait(false);
+        if (command.Action != ProjectAction.RemoveWorktree)
+        {
+            return await CandidateReview.RunAsync(root, command with { Target = target }, cancellationToken).ConfigureAwait(false);
+        }
+
+        var changes = await Git.ReadAsync(target, ["status", "--porcelain", "--untracked-files=all", "--ignored"], cancellationToken).ConfigureAwait(false);
+        if (changes.Length > 0)
+        {
+            throw new InvalidOperationException("The worktree contains changed, untracked or ignored files. Commit or move them before cleanup. Its files were kept.");
+        }
+
         _ = await Git.ReadAsync(root, ["worktree", "remove", "--", target], cancellationToken).ConfigureAwait(false);
         return new() { Folder = target, Text = $"Worktree removed. Commits remain on {command.Name}." };
-    }
-
-    /// <summary>Keeps experiments out of the source checkout and refuses existing files.</summary>
-    /// <param name="root">The source checkout.</param>
-    /// <param name="target">The new checkout.</param>
-    /// <exception cref="InvalidOperationException">The folder is occupied or nested in the source.</exception>
-    private static void RequireNewTarget(string root, string target)
-    {
-        if (Path.Exists(target))
-        {
-            throw new InvalidOperationException("The target already exists. Choose a new folder.");
-        }
-
-        var relative = Path.GetRelativePath(PhysicalPath(root), PhysicalPath(target));
-        if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("Choose a target outside the source checkout so its files stay independent.");
-        }
     }
 
     /// <summary>Matches Git's physical checkout path even beneath aliases such as /var on macOS.</summary>
@@ -63,7 +59,7 @@ internal static class BranchWorktrees
     /// <param name="depth">The number of redirected parent paths already resolved.</param>
     /// <returns>The resolved existing prefix followed by the requested new folders.</returns>
     /// <exception cref="InvalidOperationException">The path contains too many redirects.</exception>
-    private static string PhysicalPath(string path, int depth = 0)
+    internal static string PhysicalPath(string path, int depth = 0)
     {
         const int MaxRedirects = 40;
         if (depth > MaxRedirects)
@@ -86,14 +82,32 @@ internal static class BranchWorktrees
         return current;
     }
 
-    /// <summary>Checks identity and files before asking Git to remove a worktree without force.</summary>
+    /// <summary>Keeps experiments out of the source checkout and refuses existing files.</summary>
+    /// <param name="root">The source checkout.</param>
+    /// <param name="target">The new checkout.</param>
+    /// <exception cref="InvalidOperationException">The folder is occupied or nested in the source.</exception>
+    private static void RequireNewTarget(string root, string target)
+    {
+        if (Path.Exists(target))
+        {
+            throw new InvalidOperationException("The target already exists. Choose a new folder.");
+        }
+
+        var relative = Path.GetRelativePath(PhysicalPath(root), PhysicalPath(target));
+        if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Choose a target outside the source checkout so its files stay independent.");
+        }
+    }
+
+    /// <summary>Checks the worktree identity before comparing or removing it.</summary>
     /// <param name="root">The source repository.</param>
     /// <param name="target">The experimental worktree.</param>
     /// <param name="branch">The branch it must still use.</param>
     /// <param name="cancellationToken">Stops Git.</param>
     /// <returns>The check.</returns>
     /// <exception cref="InvalidOperationException">The checkout is changed or unrelated.</exception>
-    private static async Task RequireUnchangedAsync(string root, string target, string branch, CancellationToken cancellationToken)
+    private static async Task RequireIdentityAsync(string root, string target, string branch, CancellationToken cancellationToken)
     {
         // A linked worktree has a .git file. Never remove the main checkout or another experiment.
         if (!File.Exists(Path.Combine(target, ".git"))
@@ -108,12 +122,6 @@ internal static class BranchWorktrees
         if (!string.Equals(sourceGit, targetGit, comparison))
         {
             throw new InvalidOperationException("The target belongs to another repository. Its files were kept.");
-        }
-
-        var changes = await Git.ReadAsync(target, ["status", "--porcelain", "--untracked-files=all", "--ignored"], cancellationToken).ConfigureAwait(false);
-        if (changes.Length > 0)
-        {
-            throw new InvalidOperationException("The worktree contains changed, untracked or ignored files. Commit or move them before cleanup. Its files were kept.");
         }
     }
 }

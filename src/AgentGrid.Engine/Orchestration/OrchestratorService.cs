@@ -30,6 +30,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <summary>The tasks this host leads or has led.</summary>
     private readonly OrderedDictionary<Guid, ActiveTask> _tasks = [];
 
+    /// <summary>Retains ownership while provider attempts may outlive a forgotten task summary.</summary>
+    private readonly Dictionary<Guid, string> _botOwners = [];
+
     /// <summary>All turns of a conversation use the same serialised access to its store.</summary>
     private readonly Dictionary<(Guid Id, int Generation), TaskMemory> _memory = [];
 
@@ -171,8 +174,10 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="request">The task.</param>
     /// <param name="follower">The master, or <see langword="null"/> when this host starts the task by itself.</param>
     /// <param name="master">The locally authenticated master credential hash.</param>
+    /// <exception cref="InvalidOperationException">Bot continuations require their approved policy.</exception>
     internal void Start(TaskRequest request, FrameSender? follower, string master = "")
     {
+        RequireNormalContinuation(request);
         request = request with { MemoryBinding = default };
         var state = new TaskState { Request = request, Active = FindOwn(request), Session = request.SessionId, MemoryMaster = master };
         new ProjectPolicies(_store.Folder).RequireSupported(request.Project?.Id ?? Guid.Empty, request.Project?.FindFolder(_selfId) ?? string.Empty);
@@ -219,7 +224,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
     internal void Receive(TaskState state, string master = "", Guid host = default)
     {
         var id = state.Request.TaskId;
-        if (!AcceptsMemory(state))
+        if (!AcceptsCheckpoint(state))
         {
             return;
         }
@@ -314,13 +319,10 @@ internal sealed class OrchestratorService : IAsyncDisposable
         }
 
         text = text.Length > 0 ? text : "Read the attached files.";
-        if (!task.State.Messages.Add(text))
+        if (task.State.Messages.Add(text, () => task.Log.Activity(0, new(RunActivity.UserMessage, text))))
         {
-            return;
+            Save(task);
         }
-
-        Save(task);
-        task.Log.Activity(0, new(RunActivity.UserMessage, text));
     }
 
     /// <summary>Takes what the user wants done after a task. When the task is done already, the first one starts now.</summary>
@@ -406,21 +408,56 @@ internal sealed class OrchestratorService : IAsyncDisposable
     }
 
     /// <summary>Lists the tasks this host leads or has led.</summary>
-    /// <returns>The tasks.</returns>
-    internal RunSummary[] Snapshot()
+    /// <param name="master">Authenticated caller, or empty for a peer host.</param>
+    /// <returns>The visible tasks.</returns>
+    internal RunSummary[] Snapshot(string master = "")
     {
         lock (_gate)
         {
             var items = new List<RunSummary>(_tasks.Count);
             foreach (var task in _tasks.Values)
             {
-                if (task.End != TaskEnd.TakenOver)
+                if (task.End != TaskEnd.TakenOver && BotGuard.Allows(task.State, master))
                 {
                     items.Add(Describe(task));
                 }
             }
 
             return [.. items];
+        }
+    }
+
+    /// <summary>Checks ordinary wire access to a task without exposing its content.</summary>
+    /// <param name="id">Task identity.</param>
+    /// <param name="master">Authenticated local credential hash.</param>
+    /// <returns>Whether the caller may read or control the task.</returns>
+    internal bool AllowsTask(Guid id, string master)
+    {
+        lock (_gate)
+        {
+            return !_botOwners.TryGetValue(id, out var owner) || SameMaster(owner, master);
+        }
+    }
+
+    /// <summary>Checks whether queued or resumed work would inherit a bot policy.</summary>
+    /// <param name="id">Task identity.</param>
+    /// <returns>Whether the retained task is a bot run.</returns>
+    internal bool IsBotTask(Guid id)
+    {
+        lock (_gate)
+        {
+            return _botOwners.ContainsKey(id);
+        }
+    }
+
+    /// <summary>Gets local authority only for an already registered bot parent.</summary>
+    /// <param name="id">Known parent task.</param>
+    /// <returns>The retained owner or an empty value.</returns>
+    internal string BotMaster(Guid id)
+    {
+        lock (_gate)
+        {
+            return _botOwners.GetValueOrDefault(id) ?? string.Empty;
         }
     }
 
@@ -470,7 +507,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="state">The existing task.</param>
     /// <param name="master">The authenticated master.</param>
     /// <returns>Whether attaching is permitted.</returns>
-    private static bool CanAttach(TaskState state, string master) => !state.Request.SharedMemory || SameMaster(master, state.MemoryMaster);
+    private static bool CanAttach(TaskState state, string master) => BotGuard.Allows(state, master) && (!state.Request.SharedMemory || SameMaster(master, state.MemoryMaster));
 
     /// <summary>Checks that a continuation belongs to the same local master and project.</summary>
     /// <param name="state">The requested continuation.</param>
@@ -544,6 +581,12 @@ internal sealed class OrchestratorService : IAsyncDisposable
         foreach (var state in _store.LoadTasks())
         {
             state.MemoryMaster = _store.LoadTaskMaster(state.Request.TaskId);
+            if (BotGuard.Recover(state))
+            {
+                RestoreBot(state);
+                continue;
+            }
+
             RecoverMemoryTransfer(state);
             if (state.Leader.HostId != _selfId && state.MemorySnapshot is not null)
             {
@@ -584,6 +627,19 @@ internal sealed class OrchestratorService : IAsyncDisposable
         }
 
         Announce();
+    }
+
+    /// <summary>Restores a bot's terminal history without launching or following its queue.</summary>
+    /// <param name="state">The interrupted or finished bot checkpoint.</param>
+    private void RestoreBot(TaskState state)
+    {
+        lock (_gate)
+        {
+            var task = Add(state);
+            Show(task);
+            _queues.Forget(state.Request.TaskId);
+            _store.SaveTask(state.Request.TaskId, JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState));
+        }
     }
 
     /// <summary>Reconstructs a sealed handover if the process stopped before saving its task checkpoint.</summary>
@@ -631,6 +687,22 @@ internal sealed class OrchestratorService : IAsyncDisposable
         !state.Request.SharedMemory || (state.MemoryId != Guid.Empty && state.Active >= 0 && state.Active < state.Request.Orchestrators.Length
             && (state.Request.MemoryBinding == default || state.Request.MemoryBinding == state.Binding)
             && (state.Leader.HostId != _selfId || (state.MemorySnapshot is not null && state.MemoryGeneration > 0)));
+
+    /// <summary>Prevents peer checkpoints from creating or replacing local bot work.</summary>
+    /// <param name="state">Incoming task checkpoint.</param>
+    /// <returns>Whether the peer can transfer the checkpoint.</returns>
+    private bool AcceptsCheckpoint(TaskState state) => state.Request.BotId == Guid.Empty && !IsBotTask(state.Request.TaskId) && AcceptsMemory(state);
+
+    /// <summary>Requires fresh policy evaluation for every bot run.</summary>
+    /// <param name="request">Proposed task.</param>
+    /// <exception cref="InvalidOperationException">A normal task tries to reuse a bot.</exception>
+    private void RequireNormalContinuation(TaskRequest request)
+    {
+        if (IsBotTask(request.PreviousId) || IsBotTask(request.BranchSourceId) || (request.BotId == Guid.Empty && IsBotTask(request.TaskId)))
+        {
+            throw new InvalidOperationException("Start bot runs through their approved bot policy.");
+        }
+    }
 
     /// <summary>Reuses the preceding conversation only within the same Master and project.</summary>
     /// <param name="state">The new turn.</param>
@@ -757,6 +829,11 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <returns>The task.</returns>
     private ActiveTask Add(TaskState state)
     {
+        if (state.Request.BotId != Guid.Empty)
+        {
+            _botOwners[state.Request.TaskId] = state.MemoryMaster;
+        }
+
         if (state.MemoryMaster.Length > 0)
         {
             _store.SaveTaskMaster(state.Request.TaskId, state.MemoryMaster);
@@ -829,6 +906,11 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="task">The task.</param>
     private void GoOn(ActiveTask task)
     {
+        if (task.State.Request.BotId != Guid.Empty)
+        {
+            return;
+        }
+
         ActiveTask next;
         lock (_gate)
         {
@@ -899,7 +981,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="host">The host.</param>
     private void Send(ActiveTask task, PeerHost? host)
     {
-        if (host is null || host.Member.HostId == _selfId || !CanSend(task.State, host))
+        if (task.State.Request.BotId != Guid.Empty || host is null || host.Member.HostId == _selfId || !CanSend(task.State, host))
         {
             return;
         }
@@ -944,7 +1026,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="host">The peer reporting ownership.</param>
     /// <returns>Whether it is.</returns>
     private bool IsBehind(TaskState state, int epoch, PeerHost host) =>
-        (!state.Request.SharedMemory || (state.MemorySnapshot is not null && host.Member.HostId == state.Leader.HostId))
+        state.Request.BotId == Guid.Empty && (!state.Request.SharedMemory || (state.MemorySnapshot is not null && host.Member.HostId == state.Leader.HostId))
         && (epoch > state.Epoch || (epoch == state.Epoch && (state.Active < 0 || state.Leader.HostId != _selfId)));
 
     /// <summary>Compares the tasks of another host with the ones here.</summary>

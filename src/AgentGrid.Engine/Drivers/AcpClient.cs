@@ -36,6 +36,9 @@ internal sealed class AcpClient(AgentProcess process, AcpAccess access, IRunSink
     /// <summary>Gets the commands and skills the agent has listed, or null when it has not listed them yet.</summary>
     public SkillInfo[]? Skills { get; private set; }
 
+    /// <summary>Gets the provider commands including provider-specific names.</summary>
+    public SkillInfo[] Commands { get; private set; } = [];
+
     /// <summary>Gets why the agent gave up, or null when it did not. Copilot ends such a turn like a finished one.</summary>
     public CopilotFailure? Failure { get; private set; }
 
@@ -257,6 +260,7 @@ internal sealed class AcpClient(AgentProcess process, AcpAccess access, IRunSink
         if (type.Is("available_commands_update"u8))
         {
             Skills = ToolLists.ReadSkills(update["availableCommands"u8]);
+            Commands = ToolLists.ReadSkills(update["availableCommands"u8], commands: true);
         }
         else if (type.Is("config_option_update"u8))
         {

@@ -139,18 +139,33 @@ internal sealed class NodeHost : IAsyncDisposable
         _promptFiles = new(store.AttachedPath, _files, TimeProvider.System);
         _workspaces = new(store.ProjectsPath, store.WorkPath, _files);
         var launcher = new RunLauncher(catalog, _workspaces, _promptFiles, new(Path.Combine(store.Folder, "bundles")), new(store.Folder));
-        var scheduler = new RunScheduler(launcher.LaunchAsync, launcher.Release, limits.Current.Value, TimeProvider.System, Environment.ProcessorCount);
+        var scheduler = new RunScheduler(launcher.LaunchAsync, launcher.Release, limits.Current.Value, TimeProvider.System, Environment.ProcessorCount, identity.Id);
         _endpoint = new([], settings.Port, CertificatePin.GetFingerprint(_certificate), store.LoadLocalToken());
         var grid = new GridDirectory(store) { Search = packaging.FindUpdate is null ? null : LocalNetwork.Shared };
-        var orchestrator = new OrchestratorService(identity, () => Endpoint, owner, store, grid, _files, TimeProvider.System);
+        var authority = new NodeAuthority(store, grid, TimeProvider.System);
+        var orchestrator = new OrchestratorService(identity, () => Endpoint with { Token = authority.ProviderToken }, owner, store, grid, _files, TimeProvider.System);
         _installer = new(owner, drivers, packaging.Install);
         var updates = new UpdateService(store.Folder, setup, _files, owner, TryHold, TimeProvider.System);
         var updater = new AgentUpdater(_installer, owner, drivers, packaging, TryHoldAgents);
         _tailnet = new(tailnet, owner);
         var projects = new ProjectService(() => owner.Current.DefaultFolder, identity.Id, () => orchestrator.HasWork || !scheduler.IsIdle);
-        var calls = new CallService(limits, _files, _workspaces, projects, new(updater, _tailnet), updates, (catalog.FindAsync, orchestrator.MemoryAsync));
-        var authority = new NodeAuthority(store, grid, TimeProvider.System);
-        var schedule = new ScheduleService(store, identity.Id, (request, master) => orchestrator.Start(request, null, master), catalog.IsReady, authority.IsMaster, TimeProvider.System);
+        var runtime = new BotRuntime(
+            identity.Id,
+            authority.IsMaster,
+            id => catalog.IsReady(id) == true && catalog.TryFind(id, out var agent, out _) && agent.Cloud.Length == 0,
+            () => limits.Current.Value.MaxPermission,
+            (request, master) => orchestrator.Start(request, null, master),
+            orchestrator.Find,
+            TimeProvider.System);
+        var calls = new CallService(limits, _files, _workspaces, projects, new(updater, _tailnet), updates, (catalog.FindAsync, orchestrator.MemoryAsync))
+        {
+            Scheduler = scheduler,
+            Bots = new(store.Folder, runtime),
+            CanControlTask = orchestrator.AllowsTask,
+            Terminals = new(store.Folder),
+            Notebooks = new(store.Folder, () => limits.Current.Value, () => scheduler.Status.Value, TimeProvider.System),
+        };
+        var schedule = new ScheduleService(store, identity.Id, StartScheduled, catalog.IsReady, authority.IsMaster, TimeProvider.System);
         _services = new(owner, identity, limits, catalog, scheduler, grid, orchestrator, schedule, calls, updates, new(identity.Addresses));
         _limitChanges = limits.Current.Subscribe(scheduler.SetLimits);
         _server = new(_services, authority, _certificate);
@@ -358,6 +373,15 @@ internal sealed class NodeHost : IAsyncDisposable
         }
     }
 
+    /// <summary>Rechecks checkout ownership when a stored agenda fires.</summary>
+    /// <param name="request">The due task.</param>
+    /// <param name="master">Authenticated agenda owner.</param>
+    private void StartScheduled(TaskRequest request, string master)
+    {
+        _services.RequireTaskPaths(new(PeerRole.Master, master, false), request);
+        _services.Orchestrator.Start(request, null, master);
+    }
+
     /// <summary>Opens the port and starts the background work.</summary>
     private void Start()
     {
@@ -374,6 +398,7 @@ internal sealed class NodeHost : IAsyncDisposable
             Task.Run(CleanUpAsync),
             Task.Run(() => _services.Updates.RunAsync(_stop.Token)),
             Task.Run(WatchAgentsAsync),
+            Task.Run(() => _services.Calls.Bots!.RunAsync(_stop.Token)),
             Task.Run(() => _services.Schedule.RunAsync(_stop.Token)));
     }
 

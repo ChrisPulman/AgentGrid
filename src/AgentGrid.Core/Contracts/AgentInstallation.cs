@@ -30,6 +30,9 @@ internal sealed record AgentInstallation(
     /// <summary>Gets whether the account has usage left.</summary>
     public AccountState Account { get; init; }
 
+    /// <summary>Gets the provider commands that can also include built-in actions.</summary>
+    public SkillInfo[] Commands { get; init; } = [];
+
     /// <summary>Gets the skills that are installed for the agent.</summary>
     public SkillInfo[] Skills { get; init; } = [];
 
@@ -47,6 +50,9 @@ internal sealed record AgentInstallation(
 
     /// <summary>Gets a value indicating whether the agent was too slow to say everything about its models. Only its host knows this, and asks again soon.</summary>
     public bool IsPartial { get; init; }
+
+    /// <summary>Gets whether the provider runs in a hosted job outside the local worktree.</summary>
+    public bool IsHosted { get; init; }
 
     /// <summary>Gets a value indicating whether the agent can take work.</summary>
     public bool IsUsable => Problem.Length == 0;

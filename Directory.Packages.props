@@ -6,6 +6,7 @@
     <AvaloniaVersion>12.2.2</AvaloniaVersion>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="Porta.Pty" Version="2.2.7" />
     <PackageVersion Include="ReactiveUI.Primitives" Version="$(PrimitivesVersion)" />
     <PackageVersion Include="ReactiveUI.Primitives.Async" Version="$(PrimitivesVersion)" />
     <PackageVersion Include="ReactiveUI.Primitives.Avalonia" Version="$(PrimitivesVersion)" />

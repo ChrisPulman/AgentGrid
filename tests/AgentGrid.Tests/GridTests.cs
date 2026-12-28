@@ -25,6 +25,25 @@ internal sealed class GridTests
     /// <summary>The second host.</summary>
     private static readonly GridHost _south = new(Guid.NewGuid(), "South", ["s"], Port, "f2");
 
+    /// <summary>Switching memory consent starts a screened session with public history and steering.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task QueuedTransferScreensHistory()
+    {
+        var state = CreateState();
+        state.Request = state.Request with { History = "earlier decision" };
+        state.Session = "old account session";
+        state.RememberSteering(["keep the tests", "password=private-value"]);
+        state.Result = "token=private-answer";
+        state.IsFinished = true;
+        state.End = new(RunPhase.Completed);
+        state.SetQueue([new(state.Request.TaskId, "next") { SharedMemory = true }]);
+        var next = state.CreateNext()!;
+        await Assert.That(next.Request.SessionId).IsEmpty();
+        await Assert.That(next.Request.History).Contains("earlier decision").And.Contains("keep the tests").And.Contains("Sensitive message omitted");
+        await Assert.That(next.Request.History).DoesNotContain("private-value").And.DoesNotContain("private-answer").And.DoesNotContain("old account session");
+    }
+
     /// <summary>A plan is found at the end of an answer, even when its prompts contain code.</summary>
     /// <returns>The test.</returns>
     [Test]

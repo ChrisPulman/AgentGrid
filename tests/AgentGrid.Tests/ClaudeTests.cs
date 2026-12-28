@@ -414,7 +414,7 @@ internal sealed class ClaudeTests
         const string Command = """{"type":"system","subtype":"task_started","task_id":"s","task_type":"local_bash","description":"npm start"}""";
         const string Upkeep = """{"type":"system","subtype":"task_started","task_id":"m","ambient":true,"description":"Tidies up"}""";
         var (_, sink) = await RunAsync(new(Script(Start, Review, Search, Search, Command, Upkeep, FirstEnd)), CreateRequest());
-        await Assert.That(sink.Activities).IsEquivalentTo([new RunActivity("Workflow review", "Reads the code"), new RunActivity("Helper", "Searches")]);
+        await Assert.That(sink.Activities.FindAll(static a => a.Child is null)).IsEquivalentTo([new RunActivity("Workflow review", "Reads the code"), new RunActivity("Helper", "Searches")]);
         await Assert.That(sink.Signs).IsEqualTo(1);
     }
 
@@ -426,7 +426,90 @@ internal sealed class ClaudeTests
         const string Words = """{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"I look."}},"parent_tool_use_id":"t-1"}""";
         var (_, sink) = await RunAsync(new(Script(Start, Words, HelperWords, FirstText, FirstEnd)), CreateRequest());
         await Assert.That(sink.Answer.ToString()).IsEqualTo(FirstWord);
-        await Assert.That(sink.Activities).IsEquivalentTo([new RunActivity("Grep", "TODO")]);
+        await Assert.That(sink.Activities.FindAll(static a => a.Child is null)).IsEquivalentTo([new RunActivity("Grep", "TODO")]);
+    }
+
+    /// <summary>Native tool and task identifiers share a child; its public stream and usage stay outside the parent answer.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task NativeChildrenAreCorrelatedWithoutRepeatingText()
+    {
+        const string Spawn = """{"type":"assistant","message":{"id":"spawn","content":[{"type":"tool_use","id":"tool-1","""
+            + """ "name":"Agent","input":{"description":"Reviewer","prompt":"private task input"}}]}}""";
+        const string Started = """{"type":"system","subtype":"task_started","task_id":"task-1","tool_use_id":"tool-1","description":"Reviewing"}""";
+        const string BeginChild = """{"type":"stream_event","parent_tool_use_id":"tool-1","event":{"type":"message_start","message":{"id":"child-message"}}}""";
+        const string Piece = """{"type":"stream_event","parent_tool_use_id":"tool-1","event":{"delta":{"type":"text_delta","text":"Review complete"}}}""";
+        const string Thinking = """{"type":"stream_event","parent_tool_use_id":"tool-1","event":{"delta":{"type":"thinking_delta","thinking":"private reasoning"}}}""";
+        const string Whole = """{"type":"assistant","parent_tool_use_id":"tool-1","message":{"id":"child-message","content":[{"type":"text","""
+            + """ "text":"Review complete"},{"type":"thinking","thinking":"private reasoning"},{"type":"tool_use","""
+            + """ "name":"Grep","input":{"pattern":"TODO"}}],"usage":{"input_tokens":12,"output_tokens":4}}}""";
+        const string End = """{"type":"system","subtype":"task_notification","task_id":"task-1","status":"completed","summary":"private reasoning"}""";
+        var (outcome, sink) = await RunAsync(new(Script(Start, Spawn, Started, BeginChild, Piece, Thinking, Whole, Whole, End, End, FirstText, FirstEnd)), CreateRequest());
+        var children = sink.Activities.FindAll(static a => a.Child is not null).ConvertAll(static a => a.Child!).ToArray();
+        await Assert.That(outcome).IsEqualTo(RunOutcome.Success);
+        await Assert.That(Array.TrueForAll(children, child => child.Id == children[0].Id)).IsTrue();
+        await Assert.That(Array.FindAll(children, static child => child.Text == "Review complete")).HasSingleItem();
+        await Assert.That(Array.FindAll(children, static child => child.State == "Completed")).HasSingleItem();
+        await Assert.That(Array.Exists(children, static child => child.Tool == "Grep")).IsTrue();
+        const int Input = 12;
+        const int Output = 4;
+        await Assert.That(Array.Exists(children, static child => child.InputTokens == Input && child.OutputTokens == Output)).IsTrue();
+        await Assert.That(Array.Exists(children, static child => child.Text.Contains("private", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(sink.Answer.ToString()).IsEqualTo(FirstWord);
+    }
+
+    /// <summary>Sparse task progress preserves native controls and messaging capabilities.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task NativeChildControlsSurviveSparseProgress()
+    {
+        const string Started = """{"type":"system","subtype":"task_started","task_id":"child","task_type":"local_agent","accepts_messages":true,"description":"Started"}""";
+        const string Progress = """{"type":"system","subtype":"task_progress","task_id":"child","description":"Progress"}""";
+        var (_, sink) = await RunAsync(new(Script(Start, Started, Progress, FirstEnd)), CreateRequest());
+        var children = sink.Activities.FindAll(static a => a.Child is not null).ConvertAll(static a => a.Child!).ToArray();
+        const int Reports = 2;
+        await Assert.That(children.Length).IsEqualTo(Reports);
+        await Assert.That(children[0].ControlId).IsNotEqualTo(Guid.Empty);
+        await Assert.That(children[1].ControlId).IsEqualTo(children[0].ControlId);
+        await Assert.That(children[1].CanMessage).IsTrue();
+    }
+
+    /// <summary>Native local agents can first appear in a background task snapshot.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task NativeChildSnapshotsExposeOnlyAgentControls()
+    {
+        const string Snapshot = """{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"child","task_type":"local_agent"},{"task_id":"command","task_type":"local_bash"}]}""";
+        var (_, sink) = await RunAsync(new(Script(Start, Snapshot, NoTasks, FirstEnd)), CreateRequest());
+        var child = sink.Activities.Find(static activity => activity.Child is not null).Child!;
+        await Assert.That(child.ControlId).IsNotEqualTo(Guid.Empty);
+        await Assert.That(child.CanMessage).IsFalse();
+    }
+
+    /// <summary>Explicit unsuccessful child notifications preserve their native state.</summary>
+    /// <param name="status">The CLI state.</param>
+    /// <param name="expected">The normalized state.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("failed", "Failed")]
+    [Arguments("stopped", "Stopped")]
+    internal async Task NativeChildTerminalStatesArePreserved(string status, string expected)
+    {
+        var end = $$"""{"type":"system","subtype":"task_notification","task_id":"child","status":"{{status}}"}""";
+        var (_, sink) = await RunAsync(new(Script(Start, end, FirstEnd)), CreateRequest());
+        await Assert.That(sink.Activities.Find(static activity => activity.Child is not null).Child!.State).IsEqualTo(expected);
+    }
+
+    /// <summary>Child identifiers cannot collide when a later process reuses its local tool identifier.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task NativeChildIdentifiersAreScopedToTheProcess()
+    {
+        const string End = """{"type":"system","subtype":"task_notification","task_id":"child","status":"completed"}""";
+        var (_, first) = await RunAsync(new(Script(Start, End, FirstEnd)), CreateRequest());
+        var (_, second) = await RunAsync(new(Script(Start, End, FirstEnd)), CreateRequest());
+        await Assert.That(first.Activities.Find(static activity => activity.Child is not null).Child!.Id)
+            .IsNotEqualTo(second.Activities.Find(static activity => activity.Child is not null).Child!.Id);
     }
 
     /// <summary>Text that Claude did not stream arrives too, and streamed text only once.</summary>

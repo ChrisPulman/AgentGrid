@@ -20,6 +20,9 @@ internal sealed class CodexProbe(AgentProcess process, string folder = "")
     /// <summary>The question about the usage and the number of its request.</summary>
     internal static readonly ImmutableArray<(int Id, string Method)> AccountQuestions = [(LimitsId, "account/rateLimits/read")];
 
+    /// <summary>Resolves skills in the active folder.</summary>
+    internal static readonly ImmutableArray<(int Id, string Method)> SkillQuestions = [(SkillsId, "skills/list")];
+
     /// <summary>All questions and the numbers of their requests.</summary>
     internal static readonly ImmutableArray<(int Id, string Method)> AllQuestions =
         [(AccountId, "account/read"), .. AccountQuestions, (SkillsId, "skills/list"), .. ModelQuestions];
@@ -81,6 +84,12 @@ internal sealed class CodexProbe(AgentProcess process, string folder = "")
     /// <summary>Gets whether the owner has already configured the reserved memory server name.</summary>
     internal bool MemoryNameInUse { get; private set; }
 
+    /// <summary>Gets or sets the name of the skill to resolve for the current turn.</summary>
+    internal string RequestedSkill { get; init; } = string.Empty;
+
+    /// <summary>Gets the unique enabled path returned by the provider on this node.</summary>
+    internal string SkillPath { get; private set; } = string.Empty;
+
     /// <summary>Sends questions and collects the answers. An older agent answers some with an error, which is fine.</summary>
     /// <param name="questions">The questions.</param>
     /// <param name="cancellationToken">Stops the wait.</param>
@@ -122,7 +131,14 @@ internal sealed class CodexProbe(AgentProcess process, string folder = "")
     /// <param name="version">The version.</param>
     /// <returns>The description.</returns>
     internal AgentInstallation Describe(AgentSpec agent, string version) =>
-        new(agent.Id, agent.Kind, agent.Name, version, _problem, ListModels(), _limit.LimitedUntil) { Account = _limit.State, Usage = _usage ?? [], Skills = _skills, Servers = _servers };
+        new(agent.Id, agent.Kind, agent.Name, version, _problem, ListModels(), _limit.LimitedUntil)
+        {
+            Account = _limit.State,
+            Usage = _usage ?? [],
+            Skills = _skills,
+            Servers = _servers,
+            Commands = [new(CodexCompaction.Name, "Summarise this Codex session to free context space")],
+        };
 
     /// <summary>Finds the model and the effort that Codex uses by itself. A model from the settings of the owner need not be in the list.</summary>
     /// <param name="id">The model of the run, or an empty string for Codex's own.</param>
@@ -159,6 +175,13 @@ internal sealed class CodexProbe(AgentProcess process, string folder = "")
         {
             // Codex leaves out hidden models by itself, but the owner can use one.
             writer.WriteBoolean("includeHidden", true);
+        }
+
+        if (question.Id == SkillsId && question.Folder.Length > 0)
+        {
+            writer.WriteStartArray("cwds");
+            writer.WriteStringValue(question.Folder);
+            writer.WriteEndArray();
         }
 
         if (question.Id == SettingsId && question.Folder.Length > 0)
@@ -199,6 +222,33 @@ internal sealed class CodexProbe(AgentProcess process, string folder = "")
         }
 
         return [.. models];
+    }
+
+    /// <summary>Resolves command names only against the provider's own enabled skills.</summary>
+    /// <param name="skills">The workspace listing.</param>
+    private void ReadSkills(JsonCursor skills)
+    {
+        _skills = ToolLists.ReadSkills(skills);
+        if (RequestedSkill.Length == 0)
+        {
+            return;
+        }
+
+        while (skills.MoveNext(out var item))
+        {
+            if (item["enabled"u8].Token == JsonTokenType.False || item["name"u8].GetString() != RequestedSkill)
+            {
+                continue;
+            }
+
+            if (SkillPath.Length > 0)
+            {
+                SkillPath = string.Empty;
+                return;
+            }
+
+            SkillPath = item["path"u8].GetString();
+        }
     }
 
     /// <summary>Reads the current line.</summary>
@@ -248,7 +298,11 @@ internal sealed class CodexProbe(AgentProcess process, string folder = "")
             case SkillsId:
                 {
                     var folders = result["data"u8];
-                    _skills = folders.MoveNext(out var folder) ? ToolLists.ReadSkills(folder["skills"u8]) : [];
+                    if (folders.MoveNext(out var folder))
+                    {
+                        ReadSkills(folder["skills"u8]);
+                    }
+
                     break;
                 }
 

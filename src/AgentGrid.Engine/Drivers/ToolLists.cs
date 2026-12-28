@@ -28,20 +28,23 @@ internal static class ToolLists
 
     /// <summary>Reads a list of skills.</summary>
     /// <param name="list">A cursor on the list.</param>
+    /// <param name="commands">Whether to include built-in commands and preserve provider prefixes.</param>
     /// <returns>The skills that are installed and switched on.</returns>
-    internal static SkillInfo[] ReadSkills(JsonCursor list)
+    internal static SkillInfo[] ReadSkills(JsonCursor list, bool commands = false)
     {
         var skills = new List<SkillInfo>();
         while (list.MoveNext(out var item))
         {
             // Commands that belong to the agent itself are no reason to choose a node.
-            if (item["builtin"u8].Token == JsonTokenType.True || item["source"u8].Is("builtin"u8) || item["enabled"u8].Token == JsonTokenType.False)
+            var builtin = item["builtin"u8].Token == JsonTokenType.True || item["source"u8].Is("builtin"u8);
+            if ((!commands && builtin) || item["enabled"u8].Token == JsonTokenType.False)
             {
                 continue;
             }
 
             var description = item["description"u8].GetString();
-            skills.Add(new(ReadName(item["name"u8].GetString()), description.Length > MaxDescription ? $"{description.AsSpan(0, MaxDescription)}…" : description));
+            var name = item["name"u8].GetString();
+            skills.Add(new(commands ? name : ReadName(name), description.Length > MaxDescription ? $"{description.AsSpan(0, MaxDescription)}…" : description));
         }
 
         return [.. skills];

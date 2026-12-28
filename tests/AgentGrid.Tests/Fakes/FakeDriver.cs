@@ -54,6 +54,9 @@ internal sealed class FakeDriver : IAgentDriver
     /// <summary>Gets the requests the agent received.</summary>
     public ConcurrentQueue<RunRequest> Requests { get; } = [];
 
+    /// <summary>Gets or sets additional progress from the scripted provider.</summary>
+    public Action<IRunSink>? Progress { get; set; }
+
     /// <summary>Gets or sets a test response that depends on the current provider turn.</summary>
     public Func<RunRequest, string?>? Respond { get; set; }
 
@@ -84,7 +87,8 @@ internal sealed class FakeDriver : IAgentDriver
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Task<AgentInstallation> ProbeAsync(AgentSpec agent, CancellationToken cancellationToken) =>
-        Task.FromResult(new AgentInstallation(agent.Id, agent.Kind, agent.Name, "1.0", string.Empty, [new(Model, Model, string.Empty, IsDefault: true, ["low"])], default) { Skills = [.. Skills] });
+        Task.FromResult(new AgentInstallation(agent.Id, agent.Kind, agent.Name, "1.0", string.Empty, [new(Model, Model, string.Empty, IsDefault: true, ["low"])], default)
+        { Skills = [.. Skills], Commands = [.. Skills] });
 
     /// <inheritdoc/>
     public async Task<RunOutcome> RunAsync(AgentSpec agent, RunRequest request, IRunSink sink, CancellationToken cancellationToken)
@@ -165,6 +169,7 @@ internal sealed class FakeDriver : IAgentDriver
     /// <param name="sink">The run events.</param>
     private void ReportUsage(IRunSink sink)
     {
+        Progress?.Invoke(sink);
         if (UsageReport is not { } usage)
         {
             return;
