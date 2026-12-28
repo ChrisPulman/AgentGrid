@@ -43,6 +43,8 @@ internal static class NodeCommands
           task memory <action> --id <uuid> [--text <text>] [--confirm true]
                                     Task memory status, search, write or clear. Clear requires explicit confirmation.
           mcp                       Serve a session granted by the Master over standard input and output.
+          browser status|inspect|navigate <url>|click <x> <y>|type|screenshot
+                                    Control this session's browser. Type reads stdin; screenshot writes base64 JPEG.
           task project|environment list|show|set|select|remove ...
           task environment pair --name NAME [--relay-port PORT]   Read the full one-use ticket from stdin.
           task environment forget --name NAME   Remove this local pairing. Revoke access separately on the node.
@@ -118,6 +120,7 @@ internal static class NodeCommands
         return command switch
         {
             "mcp" => McpCommand.RunAsync(args, Console.In, output),
+            "browser" => BrowserCommand.RunConsoleAsync(args[1..], output),
             "remote" => RemoteCommand.RunAsync(args[1..], Console.In, output),
             "task" => TaskCommand.RunAsync(args[1..], Console.In, output),
             "terminal" => TerminalCommand.RunAsync(args[1..], Console.In, output),

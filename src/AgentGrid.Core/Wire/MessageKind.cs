@@ -144,4 +144,7 @@ internal enum MessageKind
 
     /// <summary>Master connects over a configured relay with its existing device credential.</summary>
     RelayHello = 164,
+
+    /// <summary>Paired Master publishes a node-local browser request pipe.</summary>
+    BrowserRequest = 165,
 }

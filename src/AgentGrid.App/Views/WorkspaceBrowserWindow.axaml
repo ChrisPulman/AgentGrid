@@ -39,9 +39,40 @@
     </ItemsControl>
    </ScrollViewer>
   </StackPanel>
-  <Border Grid.Row="2" Name="BrowserApproval" Classes="box" Margin="12,0,12,8" Padding="12" IsVisible="{Binding NeedsApproval}">
+  <StackPanel Grid.Row="2" Margin="12,0,12,8" Spacing="8">
+   <Border Name="BrowserControlBanner" Classes="box" Padding="12" IsVisible="{Binding Controlled}">
+    <DockPanel>
+     <Button DockPanel.Dock="Right" Name="BrowserRevokeControl" Content="Revoke control" Click="OnRevokeControl" Margin="12,0,0,0"/>
+     <StackPanel Spacing="3"><TextBlock FontWeight="SemiBold" Text="Agent control is active"/><TextBlock Text="{Binding Controller}" TextWrapping="Wrap"/><TextBlock Classes="quiet" Text="Each page action needs your approval. Revoke access at any time." TextWrapping="Wrap"/></StackPanel>
+    </DockPanel>
+   </Border>
+   <Border Name="BrowserControlDecision" Classes="box" Padding="12" IsVisible="{Binding RequestPending}">
+    <StackPanel Spacing="8">
+     <TextBlock FontWeight="SemiBold" Text="Review agent action"/>
+     <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><SelectableTextBlock Name="BrowserControlRequest" Text="{Binding RequestSummary}" TextWrapping="Wrap"/></ScrollViewer>
+     <WrapPanel ItemSpacing="8"><Button Name="BrowserAllowAction" Content="Allow once" Click="OnAllowAction"/><Button Name="BrowserDenyAction" Content="Deny" Click="OnDenyAction"/><Button Name="BrowserRevokePending" Content="Revoke control" Click="OnRevokeControl"/></WrapPanel>
+    </StackPanel>
+   </Border>
+   <Expander Name="BrowserAgentControl" Header="Agent control" IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+    <Border Classes="box" Padding="12">
+     <StackPanel Spacing="8">
+      <TextBlock Classes="quiet" Text="Choose a paired node and an agent label, then grant control of the selected tab and exact origin for 10 minutes. Anyone holding the key can request actions under this label. You approve each action separately." TextWrapping="Wrap"/>
+      <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8" IsEnabled="{Binding !Controlled}">
+       <ComboBox Name="BrowserControlNode" ItemsSource="{Binding NodeNames}" SelectedItem="{Binding ControlNode, Mode=TwoWay}" PlaceholderText="Choose a paired node" HorizontalAlignment="Stretch" AutomationProperties.Name="Paired node for browser control"/>
+       <TextBox Grid.Column="1" Name="BrowserControlAgent" Text="{Binding AgentName, Mode=TwoWay}" PlaceholderText="Agent label" AutomationProperties.Name="Agent label for browser control"/>
+       <Button Grid.Column="2" Name="BrowserGrantControl" Content="Grant for 10 min" IsEnabled="{Binding Running}" Click="OnGrantControl"/>
+      </Grid>
+      <StackPanel Spacing="5" IsVisible="{Binding Controlled}">
+       <WrapPanel ItemSpacing="8"><Button Name="BrowserCopyControlKey" Content="Copy key" Click="OnCopyControlKey"/><TextBlock Text="Set AGENTGRID_BROWSER to this key in the agent's environment." VerticalAlignment="Center" TextWrapping="Wrap"/></WrapPanel>
+       <TextBlock Name="BrowserControlCopyStatus" Classes="quiet" TextWrapping="Wrap"/>
+      </StackPanel>
+     </StackPanel>
+    </Border>
+   </Expander>
+  <Border Name="BrowserApproval" Classes="box" Padding="12" IsVisible="{Binding NeedsApproval}">
    <DockPanel><Button DockPanel.Dock="Right" Name="BrowserApprove" Content="Allow this exact origin" Click="OnApprove" Margin="12,0,0,0"/><StackPanel Spacing="3"><TextBlock FontWeight="SemiBold" Text="Navigation needs your approval"/><TextBlock Text="{Binding PendingOrigin}" TextWrapping="Wrap"/><TextBlock Classes="quiet" Text="Review the scheme, host and port before continuing. Other origins require separate approval." TextWrapping="Wrap"/></StackPanel></DockPanel>
   </Border>
+  </StackPanel>
   <Grid Grid.Row="3" RowDefinitions="Auto,*,Auto">
    <Border Name="BrowserSettings" IsVisible="{Binding #BrowserSettingsToggle.IsChecked}" Classes="panel" Padding="16" BorderThickness="0,1,0,1">
     <StackPanel Spacing="8">
