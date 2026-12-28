@@ -55,13 +55,21 @@ internal sealed class ProjectTests
     internal async Task FilesAreComparedTogether()
     {
         using var repository = await TestRepository.CreateAsync();
+        repository.Write(TestRepository.FileName, "staged version\n");
+        _ = await repository.GitAsync("add", TestRepository.FileName);
+        var staged = await repository.GitAsync("diff", "--cached");
+        var objects = await repository.GitAsync("count-objects", "-v");
         repository.Write(TestRepository.FileName, Changed);
-        var answers = await Task.WhenAll(Array.ConvertAll(new int[6], _ => repository.RunAsync(ProjectAction.ShowChanges, string.Empty, TestRepository.FileName)));
+        repository.Write(NewFile, "untracked version\n");
+        var answers = await Task.WhenAll(Array.ConvertAll(new int[6], _ => repository.RunAsync(ProjectAction.ShowChanges, string.Empty, TestRepository.FileName, NewFile)));
         foreach (var answer in answers)
         {
             await Assert.That(answer.Problem).IsEmpty();
-            await Assert.That(answer.Text).Contains("+changed");
+            await Assert.That(answer.Text).Contains("+changed").And.Contains("+untracked version");
         }
+
+        await Assert.That(await repository.GitAsync("diff", "--cached")).IsEqualTo(staged);
+        await Assert.That(await repository.GitAsync("count-objects", "-v")).IsEqualTo(objects);
 
         await Assert.That(await repository.GitAsync("for-each-ref", "refs/agentgrid")).IsEmpty();
     }
