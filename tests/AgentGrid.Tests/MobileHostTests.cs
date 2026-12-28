@@ -7,6 +7,7 @@ using System.Security.Authentication;
 using System.Text;
 using AgentGrid.App.Services.Mobile;
 using AgentGrid.Core.Mobile;
+using AgentGrid.Mobile;
 using AgentGrid.Mobile.Client;
 using AgentGrid.Tests.Fakes;
 
@@ -31,6 +32,9 @@ internal sealed class MobileHostTests
         var first = await MobileTransport.PairAsync(ticket, "Review phone", default);
         await Assert.That(host.Devices.Length).IsEqualTo(1);
         await Assert.That(host.Devices[0].Id).IsEqualTo(first.DeviceId);
+        var taskId = Guid.NewGuid();
+        await Assert.That(PhoneRuntime.TryReadAlert(first.DeviceId, taskId.ToString("D"), out var destination)).IsTrue();
+        await Assert.That(destination).IsEqualTo(taskId);
         await Assert.That(host.Devices[0].MayReview).IsTrue();
         await Assert.That(host.Devices[0].MayAnswer).IsFalse();
         await Assert.That(host.Devices[0].MayQueue).IsTrue();

@@ -2,8 +2,8 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
+using AgentGrid.Mobile;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -32,7 +32,7 @@ public sealed class AlertMessagingService : FirebaseMessagingService
         if (!AndroidPush.Enabled(this) || message.GetNotification() is not null
             || !message.Data.TryGetValue("deviceId", out var deviceId)
             || !message.Data.TryGetValue("taskId", out var taskId)
-            || !ValidIdentifier(deviceId) || !ValidIdentifier(taskId))
+            || !PhoneRuntime.TryReadAlert(deviceId, taskId, out _))
         {
             return;
         }
@@ -45,12 +45,6 @@ public sealed class AlertMessagingService : FirebaseMessagingService
 
         ShowAlert(deviceId, taskId);
     }
-
-    /// <summary>Checks the opaque task identifier format.</summary>
-    /// <param name="value">The supplied identifier.</param>
-    /// <returns>Whether it is a supported identifier.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool ValidIdentifier(string? value) => Guid.TryParse(value, out _);
 
     /// <summary>Posts a fixed generic preview with an explicit private tap destination.</summary>
     /// <param name="deviceId">The paired device identifier.</param>
