@@ -22,7 +22,10 @@ internal sealed partial class MainViewModel
     private BrowserSharingViewModel? _browser;
 
     /// <summary>Gets the explicitly enabled browser companion.</summary>
-    public BrowserSharingViewModel Browser => _browser ??= new(() => Selected, ReadBrowserAsync, BrowserRevision, ApplyBrowserAsync);
+    public BrowserSharingViewModel Browser => _browser ??= new(() => Selected, ReadBrowserAsync, BrowserRevision, ApplyBrowserAsync)
+    {
+        Guests = new(() => Selected, Threads.Contains, DeliverGuestAsync),
+    };
 
     /// <summary>Validates every required answer before changing any desktop state.</summary>
     /// <param name="approval">The pending request.</param>

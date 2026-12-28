@@ -41,6 +41,9 @@ internal sealed class BrowserSharingViewModel(
     /// <summary>The captured answering grant.</summary>
     private bool _answering;
 
+    /// <summary>Gets the independent guest moderation session.</summary>
+    public GuestReviewViewModel Guests { get; init; } = new(static () => null, static _ => false, static (_, _, _) => Task.FromResult(false));
+
     /// <summary>Gets or sets the exact browser origin of a user-provisioned private HTTPS tunnel.</summary>
     public string Origin { get; set => Set(ref field, value); } = "http://127.0.0.1:8788";
 
@@ -66,7 +69,11 @@ internal sealed class BrowserSharingViewModel(
     public string Status { get; private set => Set(ref field, value); } = "Browser access is off.";
 
     /// <inheritdoc/>
-    public async ValueTask DisposeAsync() => await RevokeAsync().ConfigureAwait(false);
+    public async ValueTask DisposeAsync()
+    {
+        await Guests.DisposeAsync();
+        await RevokeAsync().ConfigureAwait(false);
+    }
 
     /// <summary>Starts only after explicit consent for the selected task.</summary>
     internal void Enable()
