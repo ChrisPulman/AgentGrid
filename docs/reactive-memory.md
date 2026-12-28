@@ -27,7 +27,7 @@ The leader resolves the conversation and generation for each task. Workers recei
 | Pi and other providers without MCP | Structured responses through the node. |
 | Codex Cloud and Copilot cloud | Explicit export consent required. A response comes through the job output or pull request body. Follow-ups may start additional billable jobs. |
 
-Cloud consent governs the two hosted job drivers. A locally installed CLI may also send its prompts to an external model. Check the provider's own privacy settings before enabling shared memory. Copilot pull request bodies may be visible to repository readers. Never include sensitive data. Disable independently configured private memory tools if they would create a second source of facts.
+Cloud consent governs the two hosted job drivers. A locally installed CLI may also send its prompts to an external model. Check the provider's own privacy settings before enabling shared memory. For Copilot, AgentGrid checks the session ID on each poll and accepts a completed job only with a pull request in the expected GitHub repository. If the creation response includes a session link, the pull request must also match that link. Copilot pull request bodies may be visible to repository readers. Never include sensitive data. Disable independently configured private memory tools if they would create a second source of facts.
 
 ## Use and manage
 
