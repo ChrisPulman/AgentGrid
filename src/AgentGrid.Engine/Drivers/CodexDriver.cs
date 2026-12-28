@@ -69,32 +69,27 @@ internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, A
             return RunOutcome.Failure(await process.DescribeExitAsync().ConfigureAwait(false));
         }
 
-        await process.WriteAsync(settled, WriteThread, cancellationToken).ConfigureAwait(false);
-        var turn = new CodexTurn(process, sink, request.Permission, helperPatience ?? HelperPatience);
-        while (await process.ReadLineAsync(turn.Patience, cancellationToken).ConfigureAwait(false))
+        return await ResolveSkillAsync(process, settled, cancellationToken).ConfigureAwait(false) is { } path
+            ? await RunTurnAsync(process, settled, sink, path, cancellationToken).ConfigureAwait(false)
+            : RunOutcome.Failure("Codex could not resolve one enabled skill with that name in this workspace.");
+    }
+
+    /// <summary>Looks up a selected skill on the provider host before opening a thread.</summary>
+    /// <param name="process">Provider connection.</param>
+    /// <param name="request">Selected command and workspace.</param>
+    /// <param name="token">Stops the operation.</param>
+    /// <returns>The path, empty for plain text or null when the skill is unavailable.</returns>
+    private static async Task<string?> ResolveSkillAsync(AgentProcess process, RunRequest request, CancellationToken token)
+    {
+        if (request.ProviderCommand.Length == 0 || request.ProviderCommand == CodexCompaction.Name)
         {
-            if (!process.IsMessage)
-            {
-                continue;
-            }
-
-            var wasOpen = turn.Thread.Length > 0;
-            if (turn.Handle(cancellationToken) is { } outcome)
-            {
-                return outcome;
-            }
-
-            if (wasOpen || turn.Thread.Length == 0)
-            {
-                continue;
-            }
-
-            sink.Session(turn.Thread);
-            await process.WriteAsync((turn.Thread, settled), WriteTurn, cancellationToken).ConfigureAwait(false);
-            sink.Started();
+            return string.Empty;
         }
 
-        return turn.Outcome ?? RunOutcome.Failure(await process.DescribeExitAsync().ConfigureAwait(false));
+        var probe = new CodexProbe(process, Path.GetFullPath(request.WorkingDirectory)) { RequestedSkill = request.ProviderCommand };
+        return await probe.AskAsync(CodexProbe.SkillQuestions, token).ConfigureAwait(false) && probe.SkillPath.Length > 0
+            ? probe.SkillPath
+            : null;
     }
 
     /// <summary>Checks whether the reserved memory server name is available for this run.</summary>
@@ -201,7 +196,7 @@ internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, A
     /// <summary>Writes the request that starts the turn.</summary>
     /// <param name="writer">The writer.</param>
     /// <param name="state">The conversation and the run.</param>
-    private static void WriteTurn(Utf8JsonWriter writer, (string Thread, RunRequest Request) state)
+    private static void WriteTurn(Utf8JsonWriter writer, (string Thread, RunRequest Request, string Path) state)
     {
         writer.WriteNumber(JsonNames.Id, TurnId);
         writer.WriteString(JsonNames.Method, "turn/start");
@@ -213,6 +208,15 @@ internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, A
         writer.WriteString("type", "text");
         writer.WriteString("text", state.Request.Prompt);
         writer.WriteEndObject();
+        if (state.Path.Length > 0)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", "skill");
+            writer.WriteString("name", state.Request.ProviderCommand);
+            writer.WriteString("path", state.Path);
+            writer.WriteEndObject();
+        }
+
         for (var index = 0; index < state.Request.Files.Length; index++)
         {
             if (!state.Request.Attachments[index].IsImage)
@@ -240,5 +244,47 @@ internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, A
         {
             writer.WriteString(name, value);
         }
+    }
+
+    /// <summary>Runs one resolved turn.</summary>
+    /// <param name="process">The agent connection.</param>
+    /// <param name="settled">Resolved request.</param>
+    /// <param name="sink">Progress receiver.</param>
+    /// <param name="path">Optional provider-resolved skill.</param>
+    /// <param name="cancellationToken">Stops the run.</param>
+    /// <returns>The outcome.</returns>
+    private async Task<RunOutcome> RunTurnAsync(AgentProcess process, RunRequest settled, IRunSink sink, string path, CancellationToken cancellationToken)
+    {
+        await process.WriteAsync(settled, WriteThread, cancellationToken).ConfigureAwait(false);
+        var turn = new CodexTurn(process, sink, settled.Permission, helperPatience ?? HelperPatience);
+        while (await process.ReadLineAsync(turn.Patience, cancellationToken).ConfigureAwait(false))
+        {
+            if (!process.IsMessage)
+            {
+                continue;
+            }
+
+            var wasOpen = turn.Thread.Length > 0;
+            if (turn.Handle(cancellationToken) is { } outcome)
+            {
+                return outcome;
+            }
+
+            if (wasOpen || turn.Thread.Length == 0)
+            {
+                continue;
+            }
+
+            if (settled.ProviderCommand == CodexCompaction.Name)
+            {
+                return await CodexCompaction.RunAsync(process, settled, turn.Thread, sink, cancellationToken).ConfigureAwait(false);
+            }
+
+            sink.Session(turn.Thread);
+            await process.WriteAsync((turn.Thread, settled, path), WriteTurn, cancellationToken).ConfigureAwait(false);
+            sink.Started();
+        }
+
+        return turn.Outcome ?? RunOutcome.Failure(await process.DescribeExitAsync().ConfigureAwait(false));
     }
 }

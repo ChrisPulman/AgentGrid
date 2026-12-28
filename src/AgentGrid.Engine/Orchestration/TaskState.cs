@@ -11,9 +11,6 @@ namespace AgentGrid.Engine.Orchestration;
 /// <summary>Holds everything another orchestrator needs to continue a task.</summary>
 internal sealed class TaskState
 {
-    /// <summary>The longest conversation that is given to an orchestrator that does not know it.</summary>
-    private const int MaxHistory = 40_000;
-
     /// <summary>What the user wants done after this task.</summary>
     private QueuedTask[] _queue = [];
 
@@ -78,6 +75,9 @@ internal sealed class TaskState
 
     /// <summary>Gets or sets the answer of a finished task. Only its own host keeps it.</summary>
     public string Result { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the bounded public steering text already read by the current leader.</summary>
+    public string SteeringHistory { get; set; } = string.Empty;
 
     /// <summary>Gets or sets recovery context independently of the master's retained original transcript.</summary>
     public string CheckpointConversation { get; set; } = string.Empty;
@@ -178,6 +178,16 @@ internal sealed class TaskState
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void AddSteeringFiles(Attachment[] files) => _steeringAttachments = [.. _steeringAttachments, .. files];
 
+    /// <summary>Keeps user steering for a fresh leader without copying private agent prompts.</summary>
+    /// <param name="messages">User text consumed by the current turn.</param>
+    internal void RememberSteering(string[] messages)
+    {
+        foreach (var message in messages)
+        {
+            SteeringHistory = ConversationContext.LimitHistory($"{SteeringHistory}\nUser: {ConversationContext.SafeHistory(message)}");
+        }
+    }
+
     /// <summary>Creates the task that is next in the queue. It goes on with the conversation of this one.</summary>
     /// <returns>The task, or <see langword="null"/> when this one was not completed, is followed already or nothing waits.</returns>
     internal TaskState? CreateNext()
@@ -189,13 +199,14 @@ internal sealed class TaskState
 
         var binding = next.SharedMemory ? Binding : default;
         var session = (next.SharedMemory, next.AllowCloudMemory) == (Request.SharedMemory, Request.AllowCloudMemory) ? Session : string.Empty;
-        var history = session.Length > 0 ? string.Empty : $"User: {Request.Prompt}\n\nAnswer: {Result}";
+        var history = session.Length > 0 ? string.Empty : CreateQueuedHistory();
         var request = Request with
         {
             TaskId = Guid.NewGuid(),
             Prompt = next.Prompt,
+            ProviderCommand = string.Empty,
             SessionId = session,
-            History = history.Length > MaxHistory ? history[^MaxHistory..] : history,
+            History = history,
             Attachments = next.Files,
             IsGoal = next.IsGoal,
             Budget = next.Budget,
@@ -246,7 +257,7 @@ internal sealed class TaskState
     internal void SwitchTo(int orchestrator)
     {
         Active = orchestrator;
-        Request = Request with { MemoryBinding = Binding };
+        Request = Request with { MemoryBinding = Binding, ProviderCommand = string.Empty };
         Session = string.Empty;
         IsBriefed = false;
     }
@@ -272,5 +283,15 @@ internal sealed class TaskState
 
         workers.Add(Leader);
         return workers;
+    }
+
+    /// <summary>Builds a screened portable fallback from public messages only.</summary>
+    /// <returns>The bounded text for a fresh provider.</returns>
+    private string CreateQueuedHistory()
+    {
+        var previous = ConversationContext.SafeHistory(Request.History);
+        var prompt = ConversationContext.SafeHistory(Request.Prompt);
+        var result = ConversationContext.SafeHistory(Result);
+        return ConversationContext.LimitHistory($"{previous}\nUser: {prompt}{SteeringHistory}\n\nAnswer: {result}");
     }
 }

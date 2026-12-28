@@ -28,6 +28,9 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
     /// <summary>The hash of the secret for programs of the same user.</summary>
     private readonly string _localHash = Secrets.Hash(store.LoadLocalToken());
 
+    /// <summary>Gets the process-only credential used by the local orchestrator.</summary>
+    internal string ProviderToken { get; } = Secrets.CreateToken();
+
     /// <summary>Accepts a pairing code for a while. An older code stops working.</summary>
     /// <param name="store">The node's folder.</param>
     /// <param name="timeProvider">The clock.</param>
@@ -94,6 +97,11 @@ internal sealed class NodeAuthority(NodeStore store, GridDirectory grid, TimePro
     /// <returns>The peer.</returns>
     private PeerAccess Identify(string hash)
     {
+        if (Secrets.AreEqual(hash, Secrets.Hash(ProviderToken)))
+        {
+            return new(PeerRole.Master, _localHash, true) { IsProviderLink = true };
+        }
+
         if (IsMaster(hash))
         {
             return new(PeerRole.Master, hash, IsOwn(hash));

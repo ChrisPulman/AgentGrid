@@ -19,13 +19,15 @@ namespace AgentGrid.Engine.Orchestration;
 /// <param name="inner">The folder the user opened, relative to the top folder.</param>
 /// <param name="files">The files that travel between hosts.</param>
 /// <param name="policies">The policies of this node owner.</param>
+/// <param name="taskId">The parent task whose workers return their changes.</param>
 internal sealed class ProjectExchange(
     Guid projectId,
     Guid hostId,
     string root,
     string inner,
     FileStore files,
-    ProjectPolicies policies) : IDisposable
+    ProjectPolicies policies,
+    Guid taskId = default) : IDisposable
 {
     /// <summary>Lets one snapshot or merge work on the folder at a time.</summary>
     private readonly SemaphoreSlim _folder = new(1, 1);
@@ -51,7 +53,7 @@ internal sealed class ProjectExchange(
         var root = await Repository.FindRootAsync(folder, cancellationToken).ConfigureAwait(false);
         return root.Length == 0
             ? null
-            : new(state.Request.Project!.Id, state.Leader.HostId, root, await Repository.FindInnerAsync(folder, cancellationToken).ConfigureAwait(false), files, policies);
+            : new(state.Request.Project!.Id, state.Leader.HostId, root, await Repository.FindInnerAsync(folder, cancellationToken).ConfigureAwait(false), files, policies, state.Request.TaskId);
     }
 
     /// <summary>Adds the project to the request for a run.</summary>
@@ -125,7 +127,10 @@ internal sealed class ProjectExchange(
         {
             var name = $"{Snapshot.Prefix}{task.RunId:N}";
             _ = await Git.ReadAsync(root, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", source, $"+{name}:{name}"], cancellationToken).ConfigureAwait(false);
-            return await Merging.MergeAsync(root, "merge", task.Commit, result.Commit, cancellationToken).ConfigureAwait(false);
+            var worker = task.Worker;
+            var identity = $"{worker?.Name} · {host.Member.HostId:N}/{worker?.InstallationId} · {task.Id}";
+            var actor = new OriginActor(taskId, task.RunId, identity);
+            return await Merging.MergeAsync(root, "merge", task.Commit, result.Commit, cancellationToken, actor).ConfigureAwait(false);
         }
         finally
         {

@@ -212,6 +212,9 @@ internal static class SharedMemoryTurn
         /// <inheritdoc/>
         public IReadOnlyList<string> DeniedTools => inner.DeniedTools;
 
+        /// <inheritdoc/>
+        public NativeChildControls? Controls { get => inner.Controls; set => inner.Controls = value; }
+
         /// <summary>Gets a complete bounded response or an empty value.</summary>
         internal string Answer => _overflow ? string.Empty : Encoding.UTF8.GetString(_answer.WrittenSpan);
 

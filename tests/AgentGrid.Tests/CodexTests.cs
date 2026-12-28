@@ -224,6 +224,51 @@ internal sealed class CodexTests
         await Assert.That(turn.GetProperty(Parameters).GetProperty("input").GetRawText()).IsEqualTo("""[{"type":"text","text":"go"},{"type":"localImage","path":"b.png"}]""");
     }
 
+    /// <summary>The compaction RPC must be matched to the completed item and turn.</summary>
+    /// <param name="itemTurn">Turn with the compaction event.</param>
+    /// <param name="expected">Expected outcome.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("t", RunFailure.None)]
+    [Arguments("unrelated", RunFailure.Agent)]
+    internal async Task CommandCompactionMatchesTurn(string itemTurn, RunFailure expected)
+    {
+        var item = Note("item/completed", $$$"""{"threadId":"main","turnId":"{{{itemTurn}}}","item":{"type":"contextCompaction"}}""");
+        var request = CreateRequest() with { SessionId = CodexScript.Main, ProviderCommand = CodexCompaction.Name, Prompt = "/compact" };
+        var (agent, outcome) = await RunAsync(new() { Turn = [Start(), item, End()] }, request);
+        await Assert.That(outcome.Reason).IsEqualTo(expected);
+        await Assert.That(agent.Find("thread/compact/start")).HasSingleItem();
+        await Assert.That(agent.Find(Work)).IsEmpty();
+    }
+
+    /// <summary>Skill input uses a path resolved on the provider in the selected project.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task CommandUsesNativeSkill()
+    {
+        const string Skill = "fix-tests";
+        var request = CreateRequest() with { ProviderCommand = Skill, Prompt = "/fix-tests parser" };
+        var (agent, outcome) = await RunAsync(new() { Turn = [Start(), End()] }, request);
+        await Assert.That(outcome).IsEqualTo(RunOutcome.Success);
+        var folder = agent.Find("skills/list")[0].GetProperty(Parameters).GetProperty("cwds")[0].GetString();
+        await Assert.That(folder).IsEqualTo(Path.GetFullPath(request.WorkingDirectory));
+        var input = agent.Find(Work)[0].GetProperty(Parameters).GetProperty("input");
+        await Assert.That(input[1].GetProperty("type").GetString()).IsEqualTo("skill");
+        await Assert.That(input[1].GetProperty("name").GetString()).IsEqualTo(Skill);
+        await Assert.That(input[1].GetProperty("path").GetString()).IsEqualTo("/skills/repair/SKILL.md");
+    }
+
+    /// <summary>An unavailable command never becomes a plain chat message.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task MissingSkillStopsBeforeOpening()
+    {
+        var (agent, outcome) = await RunAsync(new(), CreateRequest() with { ProviderCommand = "missing" });
+        await Assert.That(outcome.Reason).IsEqualTo(RunFailure.Agent);
+        await Assert.That(agent.Find(Begin)).IsEmpty();
+        await Assert.That(agent.Find(Work)).IsEmpty();
+    }
+
     /// <summary>A conversation that goes on gets the owner's model and effort in so many words. Codex would keep those of the last turn.</summary>
     /// <param name="config">The owner's settings.</param>
     /// <param name="model">The model of the run.</param>
@@ -287,9 +332,42 @@ internal sealed class CodexTests
         var (_, outcome) = await RunAsync(new() { Turn = turn }, CreateRequest(), sink);
         await Assert.That(outcome).IsEqualTo(RunOutcome.Success);
         await Assert.That(sink.Answer.ToString()).IsEqualTo("Main answer");
+        await Assert.That(sink.Activities[1].Child!.Text.Trim()).IsEqualTo("Secret");
+        await Assert.That(sink.Activities[2].Child!.State).IsEqualTo("Completed");
         await Assert.That(sink.Signs).IsEqualTo(1);
         await Assert.That(sink.SessionId).IsEqualTo(CodexScript.Main);
         await Assert.That(sink.HasStarted).IsTrue();
+    }
+
+    /// <summary>A v2 agent path makes direct messages unavailable on both sides of the link.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task DirectInputIsUnavailableOnV2()
+    {
+        var sink = new RecordingSink(true);
+        const string Child = "nested";
+        var thread = Note("thread/started", """{"thread":{"id":"nested","parentThreadId":"origin","source":{"subAgent":{"thread_spawn":{"agent_path":"root/nested"}}}}}""");
+        var (_, outcome) = await RunAsync(new() { Turn = [Start(), thread, Start(Child), End(Child), End()] }, CreateRequest(), sink);
+        await Assert.That(outcome).IsEqualTo(RunOutcome.Success);
+        var active = sink.Activities[1].Child!;
+        await Assert.That(active.CanMessage).IsFalse();
+        await Assert.That(active.ControlId).IsNotEqualTo(Guid.Empty);
+        await Assert.That(await sink.Controls!.SendAsync(active.ControlId, false, "No", CancellationToken.None)).Contains("unavailable");
+    }
+
+    /// <summary>Collaboration snapshots support providers without full child streams.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task ChildSnapshotsAreReadOnly()
+    {
+        var sink = new RecordingSink(true);
+        var report = Note("item/completed", """{"item":{"type":"collabAgentToolCall","agentsStates":{"sub":{"status":"errored","message":"No fixtures."}}}}""");
+        var (_, outcome) = await RunAsync(new() { Turn = [Start(), report, report, End()] }, CreateRequest(), sink);
+        await Assert.That(outcome).IsEqualTo(RunOutcome.Success);
+        await Assert.That(sink.Activities[0].Child!.State).IsEqualTo("Failed");
+        await Assert.That(sink.Activities[0].Child!.Text.Trim()).IsEqualTo("No fixtures.");
+        await Assert.That(sink.Activities[1].Child!.Text).IsEmpty();
+        await Assert.That(sink.Activities[0].Child!.ControlId).IsEqualTo(Guid.Empty);
     }
 
     /// <summary>Helpers can work longer than Codex itself. The run ends with the last one.</summary>
@@ -306,7 +384,10 @@ internal sealed class CodexTests
         string[] turn = [Start(), Start(Helper), Start(Second), End(CodexScript.Main, status), End(Helper), Use("ls", Second), End(Second)];
         var (_, outcome) = await RunAsync(new() { Turn = turn }, CreateRequest(), sink);
         await Assert.That(outcome.Reason).IsEqualTo(reason);
-        await Assert.That(sink.Activities).HasSingleItem();
+        const int Events = 5;
+        await Assert.That(sink.Activities.Count).IsEqualTo(Events);
+        await Assert.That(sink.Activities[3].Child!.Tool).IsEqualTo("Command ls");
+        await Assert.That(sink.Activities[3].Child!.Id).IsEqualTo(sink.Activities[1].Child!.Id);
     }
 
     /// <summary>Codex can go on after a helper has reported. Then only its last turn counts.</summary>

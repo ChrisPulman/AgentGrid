@@ -38,7 +38,7 @@ internal sealed class MemoryCore : IAsyncDisposable
         \b(?:Bearer|Basic)\s+\S+|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16})\b|
         \beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b|[a-z][a-z0-9+.-]*://[^\s/:]+:[^\s/@]+@)
         """,
-        RegexOptions.CultureInvariant,
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
         TimeSpan.FromSeconds(1));
 
     /// <summary>Serializes operations against the task's dedicated server.</summary>
@@ -104,7 +104,18 @@ internal sealed class MemoryCore : IAsyncDisposable
     /// <param name="text">The candidate content.</param>
     /// <returns>Whether a credential pattern was found.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool ContainsSecret(string text) => _secretPattern.IsMatch(text);
+    internal static bool ContainsSecret(string text)
+    {
+        try
+        {
+            return _secretPattern.IsMatch(text);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // Withhold anything that could not be checked in the allotted time.
+            return true;
+        }
+    }
 
     /// <summary>Executes one allowed task memory operation with caller authority.</summary>
     /// <param name="operation">The operation name.</param>

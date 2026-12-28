@@ -201,6 +201,7 @@ internal sealed class TaskRunner(
         var isAsked = _questions.HasQuestions;
         var text = isAsked ? await _questions.ReadAsync(cancellationToken).ConfigureAwait(false) : string.Empty;
         var messages = state.Messages.Take();
+        state.RememberSteering(messages);
         if (messages.Length > 0)
         {
             text = $"{text}\nThe user writes:\n{string.Join("\n\n", messages)}\n\nFollow this now, and go on with the rest of the task as far as it still applies.";
@@ -345,6 +346,7 @@ internal sealed class TaskRunner(
             state.Request.TaskId,
             state.Epoch)
         {
+            ProviderCommand = _writer.Command,
             Attachments = [.. state.IsBriefed ? [] : state.Request.Attachments, .. state.SteeringAttachments],
             MasterHostId = state.Request.MasterHostId,
             IsUltracode = leader.IsUltracode,

@@ -31,6 +31,9 @@ internal sealed record RunRequest(
     Guid TaskId,
     int Epoch)
 {
+    /// <summary>Gets the explicitly selected provider command, without its leading slash.</summary>
+    public string ProviderCommand { get; init; } = string.Empty;
+
     /// <summary>Gets the authority attached by the leader, never chosen by a provider.</summary>
     public MemoryBinding MemoryBinding { get; init; }
 

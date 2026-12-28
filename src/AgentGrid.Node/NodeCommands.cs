@@ -42,6 +42,14 @@ internal static class NodeCommands
                                     Task memory status, search, write or clear. Clear requires explicit confirmation.
           task submit ... --shared-memory true [--allow-cloud-memory true]
                                     Enable task memory, with separate consent for cloud export.
+          terminal allow|revoke --directory <absolute-folder> [--master <paired-name>]
+                                    Authorize or revoke terminal access locally for this exact project and Master. Omit --master for local access.
+          terminal create --id <uuid> --directory <absolute-folder> [--shell <shell>] [--local true]
+          terminal read|wait --id <uuid> [--cursor <number>] [--timeout <seconds>] [--local true]
+          terminal send --id <uuid> --sequence <number> --text <raw-input>|--stdin true [--local true]
+          terminal resize --id <uuid> --columns <20..300> --rows <5..100> [--local true]
+          terminal close --id <uuid> [--local true]
+                                    Use AGENTGRID_TERMINAL_CONFIG or --config <file> for a paired Master profile. Task credentials are never used.
           status                    Show the node's load and agents.
           agent list                List the agents of this machine.
           bundle                    Review and manage owner-approved project skill and MCP bundles.
@@ -91,6 +99,7 @@ internal static class NodeCommands
         return command switch
         {
             "task" => TaskCommand.RunAsync(args[1..], Console.In, output),
+            "terminal" => TerminalCommand.RunAsync(args[1..], Console.In, output),
             "policy" => ProjectPolicyCommand.RunAsync(args, output),
             "run" => NodeRunner.RunAsync(value, output),
             "service" => ServiceManager.RunServiceAsync(value, detail),

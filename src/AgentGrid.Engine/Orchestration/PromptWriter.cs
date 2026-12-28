@@ -81,11 +81,22 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
     /// <summary>Gets or sets a value indicating whether each sub-task gets its own copy of the project.</summary>
     public bool HasCopies { get; set; }
 
+    /// <summary>Gets the command for the first turn on the selected installation.</summary>
+    internal string Command => !state.IsBriefed && state.Leader.IsSameNode(state.Request.Orchestrators[0]) && state.SubTasks.Count == 0
+        ? state.Request.ProviderCommand
+        : string.Empty;
+
     /// <summary>Writes the standing instructions of the leader.</summary>
     /// <returns>The instructions.</returns>
     internal string WriteInstructions()
     {
         var text = new StringBuilder(Rules).AppendLine().AppendLine(HasCopies ? ProjectRules : FolderRules);
+        if (Command.Length > 0)
+        {
+            WriteTools(text);
+            WriteNodes(text);
+        }
+
         _ = state.Request.IsGoal ? text.AppendLine(GoalRules) : text;
         return state.Leader.Instructions.Length > 0 ? text.AppendLine().Append(state.Leader.Instructions).ToString() : text.ToString();
     }
@@ -94,6 +105,11 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
     /// <returns>The message.</returns>
     internal string WriteTurn()
     {
+        if (Command.Length > 0)
+        {
+            return state.Request.Prompt;
+        }
+
         var text = new StringBuilder();
         if (!state.IsBriefed)
         {
@@ -142,9 +158,13 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
     /// <param name="text">The target.</param>
     private void WriteTask(StringBuilder text)
     {
-        if (state.Session.Length == 0 && state.Request.History.Length > 0)
+        if (state.Session.Length == 0)
         {
-            _ = text.AppendLine("# Conversation so far").AppendLine(state.Request.History).AppendLine();
+            var context = ConversationContext.LimitHistory(state.Request.History + state.SteeringHistory);
+            if (context.Length > 0)
+            {
+                _ = text.AppendLine("# Conversation so far").AppendLine(context).AppendLine();
+            }
         }
 
         _ = text.AppendLine("# Task").AppendLine(state.Request.Prompt).AppendLine();

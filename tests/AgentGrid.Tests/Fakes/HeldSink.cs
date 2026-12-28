@@ -21,6 +21,9 @@ internal sealed class HeldSink : IRunSink
     public Task Question => _question.Task;
 
     /// <inheritdoc/>
+    public NativeChildControls? Controls { get; set; }
+
+    /// <inheritdoc/>
     public void Started()
     {
         // Only the question matters.

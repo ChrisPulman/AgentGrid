@@ -69,6 +69,10 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
         {
             Complete(run, new(RunPhase.Failed, RunFailure.Agent, exception.Message));
         }
+        finally
+        {
+            run.Controls = null;
+        }
 
         if (run.Log.Phase.IsFinished && run.Log.Phase != RunPhase.Completed)
         {

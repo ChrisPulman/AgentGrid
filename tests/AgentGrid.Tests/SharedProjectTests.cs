@@ -91,6 +91,37 @@ internal sealed class SharedProjectTests
         await Wait.UntilAsync(() => CountCopies(grid.Nodes[0]) + CountCopies(grid.Nodes[1]) == 0);
     }
 
+    /// <summary>Tracks both the local and remote workers back to the parent task through project exchange.</summary>
+    /// <returns>The end-to-end attribution check.</returns>
+    [Test]
+    internal async Task ReturnedChangesIdentifyActualHosts()
+    {
+        using var repository = await TestRepository.CreateAsync();
+        await using var grid = await TestGrid.StartAsync(North, South);
+        var root = repository.Root;
+        await OriginStore.SetEnabledAsync(root, true, CancellationToken.None);
+        try
+        {
+            var task = Start(grid, repository, SharedPlan);
+            await grid.Masters[0].ReachAsync(task, RunPhase.Completed);
+            string[] paths = ["a.txt", "b.txt"];
+            var rows = await OriginReview.ReadAsync(root, paths, CancellationToken.None);
+            await Assert.That(rows.Length).IsEqualTo(paths.Length);
+            for (var index = 0; index < paths.Length; index++)
+            {
+                var row = rows[index];
+                await Assert.That(row.Path).IsEqualTo(paths[index]);
+                await Assert.That(row.Kind).IsEqualTo("Worker").Because(row.Evidence);
+                await Assert.That(row.Actor).Contains(grid.Nodes[index].Settings.Id.ToString("N"));
+                await Assert.That(row.Task).IsEqualTo(task.ToString("D"));
+            }
+        }
+        finally
+        {
+            await OriginStore.SetEnabledAsync(root, false, CancellationToken.None);
+        }
+    }
+
     /// <summary>When two nodes change the same line, both versions are in the file and the orchestrator knows it.</summary>
     /// <returns>A task that ends with the test.</returns>
     [Test]

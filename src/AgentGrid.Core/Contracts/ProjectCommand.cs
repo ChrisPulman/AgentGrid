@@ -9,6 +9,21 @@ namespace AgentGrid.Core.Contracts;
 /// <param name="Folder">The folder on the host.</param>
 internal sealed record ProjectCommand(ProjectAction Action, string Folder)
 {
+    /// <summary>Gets the reviewed repository and account.</summary>
+    public ForgeTarget? Forge { get; init; }
+
+    /// <summary>Gets the reviewed change and merge gates.</summary>
+    public ForgeReview? Inspection { get; init; }
+
+    /// <summary>Gets the branch publication preview.</summary>
+    public ForgeDraft? Publication { get; init; }
+
+    /// <summary>Gets the pinned source commit and branch for a comparison.</summary>
+    public string ComparisonBase { get; init; } = string.Empty;
+
+    /// <summary>Gets the candidate tree that the user reviewed.</summary>
+    public string CandidateTree { get; init; } = string.Empty;
+
     /// <summary>Gets the branch, the address to clone from or the title of a pull request.</summary>
     public string Name { get; init; } = string.Empty;
 

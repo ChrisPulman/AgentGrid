@@ -1,0 +1,203 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Text;
+using System.Threading.Channels;
+using AgentGrid.Core.Wire;
+using Porta.Pty;
+
+namespace AgentGrid.Engine.Terminals;
+
+/// <summary>Owns one PTY and keeps a bounded, cursor-addressed output window.</summary>
+internal sealed class TerminalSession : IDisposable
+{
+    /// <summary>Maximum retained UTF-16 units.</summary>
+    private const int Capacity = 65_536;
+
+    /// <summary>Maximum UTF-8 bytes per send.</summary>
+    private const int MaxInput = 16 * 1024;
+
+    /// <summary>Read buffer length.</summary>
+    private const int Chunk = 4096;
+
+    /// <summary>Shell connection.</summary>
+    private readonly IPtyConnection _pty;
+
+    /// <summary>Limits pending input even when the shell stops reading.</summary>
+    private readonly Channel<string> _input = Channel.CreateBounded<string>(4);
+
+    /// <summary>Serializes output updates and reads.</summary>
+    private readonly Lock _gate = new();
+
+    /// <summary>Recent shell output.</summary>
+    private readonly StringBuilder _output = new();
+
+    /// <summary>Absolute output position.</summary>
+    private long _cursor;
+
+    /// <summary>Next acceptable input number.</summary>
+    private long _next = 1;
+
+    /// <summary>Detects conflicting retries.</summary>
+    private string _previous = string.Empty;
+
+    /// <summary>Whether output has ended.</summary>
+    private volatile bool _closed;
+
+    /// <summary>Initializes a new instance of the <see cref="TerminalSession"/> class.</summary>
+    /// <param name="pty">The connected shell.</param>
+    /// <param name="master">The owning credential.</param>
+    /// <param name="request">The original scope.</param>
+    internal TerminalSession(IPtyConnection pty, string master, TerminalRequest request)
+    {
+        _pty = pty;
+        Master = master;
+        Scope = request;
+        _ = Task.Run(ReadAsync);
+        _ = Task.Run(WriteAsync);
+    }
+
+    /// <summary>Gets the owning credential.</summary>
+    internal string Master { get; }
+
+    /// <summary>Gets the starting folder and shell.</summary>
+    internal TerminalRequest Scope { get; }
+
+    /// <summary>Gets the last client activity.</summary>
+    internal long LastUse { get; private set; } = Environment.TickCount64;
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _ = _input.Writer.TryComplete();
+        try
+        {
+            if (!_pty.WaitForExit(0))
+            {
+                _pty.Kill();
+            }
+        }
+        finally
+        {
+            _pty.Dispose();
+        }
+    }
+
+    /// <summary>Applies a serialized operation and snapshots available output.</summary>
+    /// <param name="request">The client operation.</param>
+    /// <returns>Session status with incremental output.</returns>
+    internal TerminalReply Apply(TerminalRequest request)
+    {
+        LastUse = Environment.TickCount64;
+        var error = request.Operation switch
+        {
+            "create" when request.Folder != Scope.Folder || request.Shell != Scope.Shell => "This terminal ID already has a different scope.",
+            "create" or "read" or "close" => string.Empty,
+            _ when _closed => "The shell has exited.",
+            "resize" => Resize(request),
+            "send" => Send(request),
+            _ => "Unknown terminal operation.",
+        };
+
+        lock (_gate)
+        {
+            var start = _cursor - _output.Length;
+            var offset = (int)(Math.Clamp(request.Cursor, start, _cursor) - start);
+            return new()
+            {
+                SessionId = Scope.SessionId,
+                Error = error,
+                Closed = _closed || request.Operation == "close",
+                Cursor = _cursor,
+                NextSequence = _next,
+                Truncated = request.Cursor < start,
+                Output = _output.ToString(offset, _output.Length - offset),
+            };
+        }
+    }
+
+    /// <summary>Changes the PTY dimensions.</summary>
+    /// <param name="request">Validated dimensions.</param>
+    /// <returns>An empty error.</returns>
+    private string Resize(TerminalRequest request)
+    {
+        _pty.Resize(request.Columns, request.Rows);
+        return string.Empty;
+    }
+
+    /// <summary>Accepts each input sequence at most once.</summary>
+    /// <param name="request">The input.</param>
+    /// <returns>An error or an empty string.</returns>
+    private string Send(TerminalRequest request)
+    {
+        if (request.Input is not { Length: > 0 and <= MaxInput } || Encoding.UTF8.GetByteCount(request.Input) > MaxInput)
+        {
+            return "Send between 1 byte and 16 KiB of UTF-8 input.";
+        }
+
+        if (request.Sequence != _next)
+        {
+            return request.Sequence == _next - 1 && request.Input == _previous ? string.Empty : "Read the terminal to check the next input sequence.";
+        }
+
+        if (!_input.Writer.TryWrite(request.Input))
+        {
+            return "The terminal cannot accept input right now.";
+        }
+
+        _previous = request.Input;
+        _next++;
+        return string.Empty;
+    }
+
+    /// <summary>Writes independently of host calls to avoid blocking other sessions.</summary>
+    /// <returns>The asynchronous pump.</returns>
+    private async Task WriteAsync()
+    {
+        try
+        {
+            await foreach (var text in _input.Reader.ReadAllAsync().ConfigureAwait(false))
+            {
+                await _pty.WriterStream.WriteAsync(Encoding.UTF8.GetBytes(text)).ConfigureAwait(false);
+                await _pty.WriterStream.FlushAsync().ConfigureAwait(false);
+            }
+        }
+        catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            _closed = true;
+        }
+    }
+
+    /// <summary>Decodes UTF-8 across read boundaries until shell exit.</summary>
+    /// <returns>The asynchronous pump.</returns>
+    private async Task ReadAsync()
+    {
+        try
+        {
+            using var reader = new StreamReader(_pty.ReaderStream, Encoding.UTF8, false, Chunk, true);
+            var buffer = new char[Chunk];
+            while (await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false) is var count && count > 0)
+            {
+                lock (_gate)
+                {
+                    _ = _output.Append(buffer, 0, count);
+                    _cursor += count;
+                    if (_output.Length > Capacity)
+                    {
+                        _ = _output.Remove(0, _output.Length - Capacity);
+                    }
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or ObjectDisposedException)
+        {
+            // Unix PTYs can report EIO when the slave exits.
+        }
+        finally
+        {
+            _closed = true;
+            _ = _input.Writer.TryComplete();
+        }
+    }
+}

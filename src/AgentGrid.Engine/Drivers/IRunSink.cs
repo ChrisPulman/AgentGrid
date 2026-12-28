@@ -9,6 +9,9 @@ namespace AgentGrid.Engine.Drivers;
 /// <summary>Receives what an agent reports during a run.</summary>
 internal interface IRunSink
 {
+    /// <summary>Gets or sets the current attempt's live native controls.</summary>
+    NativeChildControls? Controls { get; set; }
+
     /// <summary>Gets tool denials verified locally at admission, never from a peer request.</summary>
     IReadOnlyList<string> DeniedTools => [];
 

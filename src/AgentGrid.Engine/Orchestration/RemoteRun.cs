@@ -220,6 +220,11 @@ internal sealed class RemoteRun(
     {
         HasBegun = true;
         log.Activity(lane, activity);
+        if (activity.Child is not null)
+        {
+            return;
+        }
+
         var part = string.Empty;
         lock (_gate)
         {

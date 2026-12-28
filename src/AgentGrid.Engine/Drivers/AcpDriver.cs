@@ -327,8 +327,17 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
         writer.WriteStartObject();
         writer.WriteString(JsonNames.Type, "text");
 
-        // The protocol has no place for instructions, so they come first in the prompt.
-        writer.WriteString("text", instructions.Length > 0 ? $"{instructions}\n\n{state.Request.Prompt}" : state.Request.Prompt);
+        // ACP commands must start the first text block.
+        var command = state.Request.ProviderCommand.Length > 0;
+        writer.WriteString("text", instructions.Length > 0 && !command ? $"{instructions}\n\n{state.Request.Prompt}" : state.Request.Prompt);
+        if (command && instructions.Length > 0)
+        {
+            writer.WriteEndObject();
+            writer.WriteStartObject();
+            writer.WriteString(JsonNames.Type, "text");
+            writer.WriteString("text", instructions);
+        }
+
         writer.WriteEndObject();
         foreach (var (mediaType, content) in state.Images)
         {
@@ -404,6 +413,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
 
         return new(agent.Id, Kind, agent.Name, features.Version, string.Empty, models, default)
         {
+            Commands = client.Commands,
             Skills = IsCopilot ? [] : client.Skills ?? [],
             Servers = await ReadServersAsync(agent, cancellationToken).ConfigureAwait(false),
         };

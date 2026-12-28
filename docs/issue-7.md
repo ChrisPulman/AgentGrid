@@ -1,6 +1,30 @@
 # Branch a conversation
 
-Open a conversation and choose **Branch conversation**. Select a source request, write an independent prompt and choose **Start branch**. The new task receives visible requests and answers through that turn, capped at about 40,000 characters. Later turns, reasoning, approvals, attachments and provider session identifiers are not copied. Source tasks can keep running.
+## Switch provider in place
+
+After the current turn finishes, choose **Switch provider**. Select a ready orchestrator and account, then choose the model for this turn. When the same installation still owns a native session and the memory permissions match, AgentGrid offers to resume it. Shared task memory and cloud recall are separate opt-ins for each switch. Changing either permission starts a new provider session with a reviewed handoff. A change of provider or account starts a separate provider session within the current AgentGrid conversation. Review the text, add an optional summary or text file and choose **Send follow-up**. The source conversation remains in the Master. This operation does not require a native fork.
+
+The Master checks the task ID, current transcript, session identity, pending approvals, queue and destination availability again on submission. If the review is stale, reopen the form. When the destination disconnects before submission the draft stays editable. After submission a provider error is shown on the new turn. Earlier turns remain available for review or branching. The selected account's configured permissions apply. A per-turn model selection leaves its stored default unchanged.
+
+The handoff uses the Master's retained visible requests, steering and answers, independent of provider-side context compaction. If the Master never saw earlier messages it cannot recover them from a compacted session. The review includes a notice when older text is removed to make room. Text files are copied into the reviewed handoff, while earlier binary attachments and provider-native control messages are omitted. Review the destination and all visible text before sending. Credential filtering is pattern based.
+
+### Verify a handoff after compaction
+
+The optional live test requires signed-in local Codex and Claude installations. It uses a disposable Master profile and repository. It sends synthetic words to both providers and can incur charges for three turns and one compaction. The providers may retain those conversations.
+
+```sh
+dotnet test --project tests/AgentGrid.Tests --treenode-filter "/*/*/LiveHandoffTests/SwitchAfterCodexCompaction"
+```
+
+The test closes the first Master instance, requests compaction of its new Codex thread and waits for the completed compaction item and matching successful turn. It reopens the saved conversation in a fresh Master instance, checks native recall in Codex, then checks that Claude receives both the original word and a second word added to the reviewed summary. The node stays online throughout.
+
+## Start an independent branch
+
+Open a conversation and choose **Branch conversation**. Select a source request, write an independent prompt and choose **Start branch**. The new task receives visible requests, user steering messages and answers through that turn, capped at 40,000 characters including omission notices. Later turns, reasoning, approvals, original attachments and provider session identifiers are not copied. Source tasks can keep running.
+
+Choose a ready agent profile to pin the branch to one provider, model and account, or leave the field empty to use the ranked orchestrators. Choosing a different model applies only to this branch and uses that model’s default effort. A worktree requires a destination on the source host. Review the exact handoff before sending. The history is frozen until you change the source turn or reopen the form. You can add a summary of up to 4,000 characters and one UTF-8 .txt, .md or .csv file up to 12 KB. The preview uses a snapshot of the file. The oldest history is dropped first to fit the summary and file. Reopening the form clears these additions. The filter removes messages with recognized credential patterns. Review the remaining text for sensitive details.
+
+An ordinary follow-up on the same node can reuse its session. An independent branch starts a fresh provider session so the original transcript remains separate. Prior attachments are omitted. This view does not generate a new summary of older context.
 
 The new conversation has its own task identity, queue and approval questions. A **Branched from** link opens the original conversation. Deleting the source does not delete the experiment. The link remains identifiable when the source has been removed.
 

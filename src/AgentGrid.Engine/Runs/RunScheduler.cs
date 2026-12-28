@@ -15,12 +15,14 @@ namespace AgentGrid.Engine.Runs;
 /// <param name="limits">The limits in force.</param>
 /// <param name="timeProvider">The clock.</param>
 /// <param name="processors">The number of processors.</param>
+/// <param name="hostId">The node owning these attempts.</param>
 internal sealed class RunScheduler(
     Func<RunExecution, Task> launch,
     Action<RunRequest> release,
     NodeLimits limits,
     TimeProvider timeProvider,
-    int processors) : IDisposable
+    int processors,
+    Guid hostId = default) : IDisposable
 {
     /// <summary>The most runs that may wait.</summary>
     private const int MaxWaiting = 1000;
@@ -115,7 +117,7 @@ internal sealed class RunScheduler(
                 return;
             }
 
-            var run = new RunExecution(request, timeProvider);
+            var run = new RunExecution(request, timeProvider) { HostId = hostId };
             run.Log.Attach(follower, 0);
             if (memoryOwner is not null)
             {

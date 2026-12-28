@@ -8,4 +8,8 @@ namespace AgentGrid.Engine.Hosting;
 /// <param name="Role">What it may do.</param>
 /// <param name="Hash">The hash of its secret.</param>
 /// <param name="IsOwn">Whether it works for the user of this host: a program of that user, or a host that such a program introduced.</param>
-internal readonly record struct PeerAccess(PeerRole Role, string Hash, bool IsOwn);
+internal readonly record struct PeerAccess(PeerRole Role, string Hash, bool IsOwn)
+{
+    /// <summary>Gets whether this is the orchestrator's private provider connection.</summary>
+    internal bool IsProviderLink { get; init; }
+}

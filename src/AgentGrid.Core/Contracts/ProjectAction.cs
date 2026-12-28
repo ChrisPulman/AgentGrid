@@ -93,4 +93,34 @@ internal enum ProjectAction
 
     /// <summary>Removes an unchanged experimental worktree without deleting its branch.</summary>
     RemoveWorktree = 71,
+
+    /// <summary>Captures a clean source branch and revision for a comparison.</summary>
+    PrepareComparison = 72,
+
+    /// <summary>Starts an independent candidate at the pinned source revision.</summary>
+    CreateCandidate = 73,
+
+    /// <summary>Reviews the complete candidate against its starting revision.</summary>
+    PreviewCandidate = 74,
+
+    /// <summary>Stages the reviewed candidate in the unchanged source checkout.</summary>
+    ApplyCandidate = 75,
+
+    /// <summary>Lists open changes on the selected forge.</summary>
+    ForgeList = 80,
+
+    /// <summary>Reads the live review, checks and discussions.</summary>
+    ForgeRead = 81,
+
+    /// <summary>Generates an editable change proposal.</summary>
+    ForgeGenerate = 82,
+
+    /// <summary>Pushes the reviewed branch and opens the change.</summary>
+    ForgePublish = 83,
+
+    /// <summary>Checks out the inspected branch.</summary>
+    ForgeCheckout = 84,
+
+    /// <summary>Merges after rechecking the account and inspected state.</summary>
+    ForgeMerge = 85,
 }

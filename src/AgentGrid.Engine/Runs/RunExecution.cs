@@ -51,6 +51,12 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     /// <summary>Gets the owner controls verified for this local admission.</summary>
     public IReadOnlyList<string> DeniedTools { get; internal set; } = [];
 
+    /// <inheritdoc/>
+    public NativeChildControls? Controls { get => Volatile.Read(ref field); set => Volatile.Write(ref field, value); }
+
+    /// <summary>Gets the local node that actually owns the process.</summary>
+    public Guid HostId { get; init; }
+
     /// <summary>Gets the request that started the run.</summary>
     public RunRequest Request => request;
 
@@ -117,6 +123,11 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     public void Activity(RunActivity activity)
     {
         _heardAt = timeProvider.GetTimestamp();
+        if (activity.Child is { ControlId: var id } child && id != Guid.Empty)
+        {
+            activity = activity with { Child = child with { HostId = HostId, RunId = request.RunId } };
+        }
+
         Log.Activity(0, activity);
     }
 

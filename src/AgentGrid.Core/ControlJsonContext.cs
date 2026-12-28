@@ -9,7 +9,14 @@ namespace AgentGrid.Core;
 
 /// <summary>Serializes the rare messages that configure hosts and tasks.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(Wire.TerminalRequest))]
+[JsonSerializable(typeof(Wire.TerminalReply))]
+[JsonSerializable(typeof(Wire.NotebookRequest))]
+[JsonSerializable(typeof(Wire.NotebookReply))]
+[JsonSerializable(typeof(BotCommand))]
+[JsonSerializable(typeof(BotReply))]
 [JsonSerializable(typeof(TaskRequest))]
+[JsonSerializable(typeof(NativeChildEvent))]
 [JsonSerializable(typeof(TaskBudgetChange))]
 [JsonSerializable(typeof(GridMember[]))]
 [JsonSerializable(typeof(ProjectCommand))]

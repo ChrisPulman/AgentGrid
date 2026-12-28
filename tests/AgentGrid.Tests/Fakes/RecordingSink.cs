@@ -42,6 +42,9 @@ internal sealed class RecordingSink(bool isAllowed, params string[] texts) : IRu
     public bool HasStarted { get; private set; }
 
     /// <inheritdoc/>
+    public NativeChildControls? Controls { get; set; }
+
+    /// <inheritdoc/>
     public void Started() => HasStarted = true;
 
     /// <inheritdoc/>
