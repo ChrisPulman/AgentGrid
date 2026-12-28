@@ -114,15 +114,19 @@ internal static class ReviewTurns
         var directory = Directory.CreateTempSubdirectory("agentgrid-review-");
         try
         {
-            PrivateFile.CreateFolder(directory.FullName);
-            var left = Path.Combine(directory.FullName, "before");
-            var right = Path.Combine(directory.FullName, "after");
-            var output = Path.Combine(directory.FullName, "patch");
+            // macOS places temporary files beneath /var, an alias for /private/var.
+            // Resolve only the system parent, keeping the generated leaf subject to link checks.
+            var root = Path.Combine(BranchWorktrees.PhysicalPath(directory.Parent!.FullName), directory.Name);
+            RequireUnlinked(root);
+            PrivateFile.CreateFolder(root);
+            var left = Path.Combine(root, "before");
+            var right = Path.Combine(root, "after");
+            var output = Path.Combine(root, "patch");
             PrivateFile.Write(left, before ?? []);
             PrivateFile.Write(right, after ?? []);
             string[] whitespace = ignoreWhitespace ? ["--ignore-all-space", "--ignore-blank-lines"] : [];
             var result = await Git.RunAsync(
-                directory.FullName,
+                root,
                 ["diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", .. whitespace, $"--output={output}", "--", "before", "after"],
                 token).ConfigureAwait(false);
             if (result.Code is not (0 or 1))
