@@ -138,6 +138,23 @@ internal sealed class WrittenQuestionTests
         await Assert.That(driver.Requests.Count).IsEqualTo(1);
     }
 
+    /// <summary>The Master receives an acknowledgement before a fast answer can finish the task.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task AcknowledgesBeforeWakingTheRunner()
+    {
+        var messages = new UserMessages();
+        var next = messages.Next;
+        var acknowledged = false;
+        await Assert.That(messages.Add("answer", () => acknowledged = !next.IsCompleted && messages.Waiting.Length == 0)).IsTrue();
+        await Assert.That(acknowledged).IsTrue();
+        await Assert.That(next.IsCompleted).IsTrue();
+        await Assert.That(messages.Take()).IsEquivalentTo(["answer"]);
+        await Assert.That(messages.TryClose()).IsTrue();
+        await Assert.That(messages.Add("late", () => acknowledged = false)).IsFalse();
+        await Assert.That(acknowledged).IsTrue();
+    }
+
     /// <summary>Messages keep their order, and a task with one that waits does not end.</summary>
     /// <returns>The test.</returns>
     [Test]
