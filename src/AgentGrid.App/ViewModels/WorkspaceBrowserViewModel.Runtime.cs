@@ -17,34 +17,19 @@ internal sealed partial class WorkspaceBrowserViewModel
     /// <summary>Limit on local frame requests.</summary>
     private static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(160);
 
+    /// <summary>Shares the active shutdown across the stop button, profile manager and window close.</summary>
+    private Task<bool> _shutdown = Task.FromResult(true);
+
     /// <summary>Stops the renderer and clears all window-local approvals.</summary>
-    /// <returns>Shutdown completion.</returns>
-    internal async Task StopAsync()
+    /// <returns>Whether the profile was released successfully.</returns>
+    internal Task<bool> StopAsync()
     {
-        var stop = _stop;
-        var browser = _browser;
-        var frames = _frames;
-        _stop = null;
-        _browser = null;
-        _frames = Task.CompletedTask;
-        ClearApproval();
-        Selected = null;
-        Tabs.Clear();
-        ClearFrame?.Invoke();
-        Raise(nameof(Running));
-        if (stop is not null)
+        if (_shutdown.IsCompleted && (_browser is not null || _stop is not null))
         {
-            await stop.CancelAsync();
-            await frames;
-            stop.Dispose();
+            _shutdown = ShutdownAsync();
         }
 
-        if (browser is not null)
-        {
-            await browser.DisposeAsync();
-        }
-
-        Status = "Browser stopped. Profile data stays on this computer.";
+        return _shutdown;
     }
 
     /// <summary>Forwards a pointer event within the rendered page.</summary>
@@ -69,12 +54,53 @@ internal sealed partial class WorkspaceBrowserViewModel
         error is IOException or InvalidOperationException or ArgumentException or TimeoutException or UnauthorizedAccessException
         or OperationCanceledException or System.ComponentModel.Win32Exception or InvalidDataException or FormatException;
 
+    /// <summary>Releases the current session before offering the profile for reuse.</summary>
+    /// <returns>Whether the browser and profile were released successfully.</returns>
+    private async Task<bool> ShutdownAsync()
+    {
+        var stop = _stop;
+        var browser = _browser;
+        var frames = _frames;
+        _stop = null;
+        Status = "Closing browser and releasing the profile…";
+        _frames = Task.CompletedTask;
+        ClearApproval();
+        Selected = null;
+        Tabs.Clear();
+        ClearFrame?.Invoke();
+        try
+        {
+            using (stop)
+            await using (browser)
+            {
+                if (stop is not null)
+                {
+                    await stop.CancelAsync();
+                    await frames;
+                }
+            }
+
+            Status = "Browser stopped. Profile data stays on this computer.";
+            return true;
+        }
+        catch (Exception error) when (Recoverable(error))
+        {
+            Status = $"Browser shutdown failed. {error.Message}";
+            return false;
+        }
+        finally
+        {
+            _browser = null;
+            Raise(nameof(Running));
+        }
+    }
+
     /// <summary>Serializes owner actions and limits their lifetime.</summary>
     /// <param name="work">Action for the current window.</param>
     /// <returns>Completion including status reporting.</returns>
     private async Task RunAsync(Func<CancellationToken, Task> work)
     {
-        if (Busy || _disposed)
+        if (Busy || _disposed || !_shutdown.IsCompleted)
         {
             return;
         }

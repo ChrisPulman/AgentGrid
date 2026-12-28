@@ -7,7 +7,7 @@
    <DockPanel>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
      <TextBlock Text="{Binding ProfileName}" VerticalAlignment="Center" Classes="quiet"/>
-     <Button Name="BrowserProfiles"
+     <Button Name="BrowserProfiles" IsEnabled="{Binding !Busy}"
              ContentTemplate="{StaticResource Glyph-account-multiple}" ToolTip.Tip="Profiles" AutomationProperties.Name="Profiles" Content="Profiles…" Click="OnProfiles"/>
      <ToggleButton Name="BrowserTools"
              ContentTemplate="{StaticResource Glyph-code-tags}" ToolTip.Tip="Developer tools" AutomationProperties.Name="Developer tools" Content="Developer tools"/>

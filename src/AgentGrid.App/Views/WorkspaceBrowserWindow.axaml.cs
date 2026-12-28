@@ -134,14 +134,14 @@ internal sealed partial class WorkspaceBrowserWindow : Window
     /// <param name="args">Click event.</param>
     internal async void OnProfiles(object? sender, RoutedEventArgs args)
     {
-        if (_model.Running)
+        if (_model.Running && !await ConfirmAsync("Manage browser profiles?", "The current browser and all its tabs will close before you manage profile data.", "Close tabs and continue"))
         {
-            if (!await ConfirmAsync("Manage browser profiles?", "The current browser and all its tabs will close before you manage profile data.", "Close tabs and continue"))
-            {
-                return;
-            }
+            return;
+        }
 
-            await _model.StopAsync();
+        if (_model.Busy || !await _model.StopAsync())
+        {
+            return;
         }
 
         var manager = new BrowserProfilesWindow(_model.Profiles, _model.Profile);

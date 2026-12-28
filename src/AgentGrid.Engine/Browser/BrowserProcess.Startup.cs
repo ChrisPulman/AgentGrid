@@ -18,6 +18,9 @@ internal sealed partial class BrowserProcess
     /// <summary>Graceful shutdown deadline in seconds.</summary>
     private const int ShutdownSeconds = 10;
 
+    /// <summary>Maximum wait for delayed Windows file closure after forced termination.</summary>
+    private const int ProfileReleaseSeconds = 90;
+
     /// <summary>Port-file polling interval.</summary>
     private const int PollMilliseconds = 50;
 
@@ -54,7 +57,7 @@ internal sealed partial class BrowserProcess
         while (true)
         {
             timeout.Token.ThrowIfCancellationRequested();
-            if (_process!.HasExited)
+            if (_process!.Process.HasExited)
             {
                 throw new InvalidOperationException("Chromium exited before opening its debugging endpoint.");
             }
