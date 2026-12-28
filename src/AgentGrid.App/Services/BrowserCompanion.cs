@@ -183,6 +183,12 @@ internal sealed class BrowserCompanion : IAsyncDisposable
     private async Task ServeAsync(HttpListenerContext context)
     {
         using var response = context.Response;
+        if (_surface == BrowserSurface.Guest)
+        {
+            // Keep each one-use ticket exchange independent of the previous connection.
+            response.KeepAlive = false;
+        }
+
         response.Headers["Cache-Control"] = "no-store";
         response.Headers["Referrer-Policy"] = "no-referrer";
         response.Headers["X-Content-Type-Options"] = "nosniff";

@@ -208,7 +208,8 @@ internal sealed class GuestReviewTests
         fields[MessageField] = "Guest reply";
         fields[field] = value;
         using var response = await PostAsync(http, model, fields);
-        await Assert.That(response.IsSuccessStatusCode).IsFalse();
+        await Assert.That(response.Headers.ConnectionClose).IsTrue();
+        await Assert.That(response.StatusCode).IsEqualTo(System.Net.HttpStatusCode.Conflict);
         await Assert.That(model.Pending.Count).IsEqualTo(0);
     });
 
