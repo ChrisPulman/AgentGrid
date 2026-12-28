@@ -19,13 +19,39 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
     public string Search { get; set => Set(ref field, value); } = string.Empty;
 
     /// <summary>Gets or sets the fact reviewed by the user.</summary>
-    public string Fact { get; set => Set(ref field, value); } = string.Empty;
+    public string Fact
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value))
+            {
+                ApprovesFact = false;
+            }
+        }
+    } = string.Empty;
+
+    /// <summary>Gets whether an operation has a selected conversation.</summary>
+    public bool HasTask => selected() is not null;
+
+    /// <summary>Gets a result distinct from the health summary.</summary>
+    public string Result => Status == Health ? string.Empty : Status;
 
     /// <summary>Gets or sets a value indicating whether the fact is explicitly approved.</summary>
     public bool ApprovesFact { get; set => Set(ref field, value); }
 
     /// <summary>Gets the operation result and recovery guidance.</summary>
-    public string Status { get; private set => Set(ref field, value); } = "Select a task, then refresh its memory status. Memory is off unless enabled when sending the task.";
+    public string Status
+    {
+        get;
+        private set
+        {
+            if (Set(ref field, value))
+            {
+                Raise(nameof(Result));
+            }
+        }
+    } = string.Empty;
 
     /// <summary>Gets the last inspected owner, scope, generation and provider diagnostics.</summary>
     public string Health { get; private set => Set(ref field, value); } = "Refresh status to inspect the current memory owner and provider modes.";
@@ -44,12 +70,14 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
     internal void SelectionChanged()
     {
         _selectionRevision++;
+        Raise(nameof(HasTask));
         CancelClear();
         Search = string.Empty;
         Fact = string.Empty;
         ApprovesFact = false;
-        Status = "The selected task changed. Refresh to inspect its memory.";
-        Health = "The selected task changed. Refresh status to inspect its current owner and provider modes.";
+        Health = "The selected task changed. Refresh status to inspect its memory.";
+        Status = Health;
+        Raise(nameof(Result));
     }
 
     /// <summary>Reads status without changing memory.</summary>
@@ -146,7 +174,7 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
             var response = await call(thread, operation, text);
             if ((revision, thread.TaskId) == (_selectionRevision, selected()?.TaskId))
             {
-                Status = response;
+                Status = MemoryResults.Format(operation, response);
                 if (operation == "status")
                 {
                     Health = response;
@@ -167,6 +195,7 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
         }
         finally
         {
+            Raise(nameof(Result));
             IsBusy = false;
         }
     }

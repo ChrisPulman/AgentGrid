@@ -1,0 +1,113 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.ComparisonView"
+             x:ClassModifier="internal"
+             x:DataType="vm:ComparisonViewModel">
+  <Border Classes="box" Padding="14" IsVisible="{Binding IsOpen}">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="12" Margin="0,0,8,0">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="title" Text="Compare independent solutions" />
+          </StackPanel>
+          <Button Grid.Column="1" Content="Close" Click="OnToggle" VerticalAlignment="Top"
+                  AutomationProperties.Name="Close agent comparison" />
+        </Grid>
+        <StackPanel Spacing="10" IsVisible="{Binding !HasRun}" IsEnabled="{Binding !IsBusy}">
+          <TextBlock Text="Choose agents" FontWeight="SemiBold" />
+          <TextBlock Classes="quiet" TextWrapping="Wrap"
+                     Text="Select at least two ready orchestrators on the source host. Each starts from the same committed revision." />
+          <ItemsControl ItemsSource="{Binding Candidates}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:CandidateViewModel">
+                <CheckBox Content="{Binding Name}" IsChecked="{Binding Selected, Mode=TwoWay}" Margin="0,0,18,4"
+                          AutomationProperties.Name="{Binding Name}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="Shared prompt" FontWeight="SemiBold" />
+          <TextBox Name="ComparisonPrompt" Text="{Binding Prompt, Mode=TwoWay}" AcceptsReturn="True"
+                   TextWrapping="Wrap" MinHeight="80" MaxHeight="150"
+                   PlaceholderText="What should each agent implement?" AutomationProperties.Name="Prompt for every candidate" />
+          <Button Content="Start comparison" Classes="primary" Click="OnStart"
+                  AutomationProperties.Name="Start the selected agent comparison" />
+        </StackPanel>
+        <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" Height="3"
+                     AutomationProperties.Name="Preparing agent comparison" />
+        <StackPanel IsVisible="{Binding HasRun}" Spacing="10" IsEnabled="{Binding !IsBusy}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Text="Candidate results" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="New comparison" Click="OnNewComparison"
+                    ToolTip.Tip="Keep existing tasks and worktrees and prepare another comparison" />
+          </Grid>
+          <Expander Header="Review shared prompt" HorizontalAlignment="Stretch">
+            <ScrollViewer MaxHeight="120" HorizontalScrollBarVisibility="Disabled">
+              <SelectableTextBlock Text="{Binding Prompt}" TextWrapping="Wrap"
+                                   AutomationProperties.Name="Original comparison prompt" />
+            </ScrollViewer>
+          </Expander>
+          <TextBlock Classes="quiet" TextWrapping="Wrap"
+                     Text="Refresh after each task finishes. Confirming a candidate stages its changes in the original checkout." />
+          <ScrollViewer Name="Results" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                        AutomationProperties.Name="Candidate results side by side">
+            <ItemsControl ItemsSource="{Binding Candidates}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CandidateViewModel">
+                  <Border Classes="box" Width="{DynamicResource ComparisonColumnWidth}" Padding="12" Margin="0,0,0,8" VerticalAlignment="Top">
+                    <StackPanel Spacing="10">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                      <TextBlock Text="{Binding Usage}" Classes="quiet" MaxLines="1" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Usage}" />
+                      <ScrollViewer MaxHeight="80" HorizontalScrollBarVisibility="Disabled">
+                        <SelectableTextBlock Text="{Binding Verification}" TextWrapping="Wrap" />
+                      </ScrollViewer>
+                      <Border IsVisible="{Binding Diff, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Background="{DynamicResource CodeBrush}" CornerRadius="6" Padding="8">
+                        <ScrollViewer Height="152" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                          <SelectableTextBlock Text="{Binding Diff}" FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" FontSize="12"
+                                               AutomationProperties.Name="Candidate code diff" />
+                        </ScrollViewer>
+                      </Border>
+                      <SelectableTextBlock Text="{Binding Folder}" Classes="quiet" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Folder}"
+                                           AutomationProperties.Name="Candidate worktree folder" />
+                      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                 IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+                        <WrapPanel>
+                          <Button Content="Refresh diff" Click="OnRefresh" IsEnabled="{Binding HasThread}" Margin="0,0,6,0" />
+                          <Button Content="Open task / cleanup" Click="OnVisit" IsEnabled="{Binding HasThread}"
+                                  ToolTip.Tip="Open this task to inspect its output, stop it, or clean up its worktree" />
+                        </WrapPanel>
+                        <Expander Header="Select this candidate…" HorizontalAlignment="Stretch" IsEnabled="{Binding CanApply}">
+                          <StackPanel Spacing="8">
+                            <TextBlock TextWrapping="Wrap"
+                                       Text="Apply this reviewed candidate to the original project? Its changes will be staged for review. Other candidate tasks and worktrees remain available." />
+                            <Button Content="Confirm and apply candidate" Classes="primary" Click="OnApply"
+                                    IsEnabled="{Binding CanApply}" AutomationProperties.Name="Confirm applying this candidate to the original project" />
+                          </StackPanel>
+                        </Expander>
+                        <Expander Header="Usage details" HorizontalAlignment="Stretch">
+                          <SelectableTextBlock Text="{Binding Usage}" TextWrapping="Wrap" />
+                        </Expander>
+                      </StackPanel>
+                      <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" Height="3"
+                                   AutomationProperties.Name="Updating candidate review" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </StackPanel>
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                   IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+    </ScrollViewer>
+  </Border>
+</UserControl>

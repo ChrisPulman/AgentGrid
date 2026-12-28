@@ -15,4 +15,16 @@ internal sealed record ConversationBranch(Guid TaskId, string Title, Guid HostId
 {
     /// <summary>Gets the immutable public context inherited from the source turn.</summary>
     public string History { get; init; } = string.Empty;
+
+    /// <summary>Gets the group of alternatives created by one comparison.</summary>
+    public Guid ComparisonId { get; init; }
+
+    /// <summary>Gets the original position of this result in the comparison.</summary>
+    public int CandidateOrder { get; init; }
+
+    /// <summary>Gets the original commit and branch required to approve this candidate.</summary>
+    public string ComparisonBase { get; init; } = string.Empty;
+
+    /// <summary>Gets the selected agent identity for this alternative.</summary>
+    public string CandidateName { get; init; } = string.Empty;
 }

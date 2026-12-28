@@ -1,0 +1,95 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:AgentGrid.App.Views"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:s="using:AgentGrid.App.Services"
+        x:Class="AgentGrid.App.Views.ProjectGroupWindow" x:ClassModifier="internal"
+        x:DataType="vm:ProjectGroupManager" Title="Project groups"
+        Width="980" Height="720" MinWidth="780" MinHeight="560" WindowStartupLocation="CenterOwner">
+  <Panel>
+    <Grid Margin="20" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12" IsEnabled="{Binding !Confirm.IsOpen}">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="title" Text="Project groups" />
+        <TextBlock Classes="quiet" Text="Branch changes and checkpoints apply independently to each local Git repository." TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBlock Classes="quiet" Text="Current prompt destination" />
+          <TextBlock Text="{Binding CurrentProject}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </StackPanel>
+      <StackPanel Grid.Row="1" Spacing="6">
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" AutomationProperties.Name="Project group operation status" AutomationProperties.LiveSetting="Polite" />
+        <ProgressBar Height="3" IsIndeterminate="True" IsVisible="{Binding Busy}" AutomationProperties.Name="Project group operation in progress" />
+      </StackPanel>
+      <Grid Grid.Row="2" ColumnDefinitions="236,16,*">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8" IsEnabled="{Binding !Busy}">
+          <TextBlock Classes="section" Text="Saved groups" />
+          <ListBox Grid.Row="1" ItemsSource="{Binding Groups}" SelectedItem="{Binding Selected, Mode=TwoWay}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Saved project groups">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="s:ProjectGroup">
+                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Margin="2,6" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Grid.Row="2" Spacing="8">
+            <WrapPanel>
+              <Button Classes="small" Content="New group" Tag="new" Click="OnAction" Margin="0,0,6,0" />
+              <Button Classes="small" Content="Remove group…" Tag="remove" Click="OnAction" />
+            </WrapPanel>
+            <TextBlock Classes="quiet" Text="Group name" />
+            <TextBox Text="{Binding Name, Mode=TwoWay}" PlaceholderText="Group name" AutomationProperties.Name="Project group name" />
+            <TextBlock Classes="quiet" Text="Shared branch" />
+            <TextBox Text="{Binding Branch, Mode=TwoWay}" PlaceholderText="Optional branch name" AutomationProperties.Name="Project group shared branch" />
+            <Button Classes="primary small" Content="Save group" Tag="save" Click="OnAction" HorizontalAlignment="Stretch" />
+          </StackPanel>
+        </Grid>
+        <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="8" Margin="0,0,8,4" IsEnabled="{Binding !Busy}">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="small" Content="Refresh" Tag="refresh" Click="OnAction" />
+              <TextBlock Classes="section" Text="Project roots" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Classes="quiet" Text="Select projects and save the group. Open a project to review changes, commit or create a pull request." TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Roots}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:GroupRoot">
+                  <Border Classes="box" Padding="10,6" Margin="0,0,0,6">
+                    <StackPanel Spacing="3">
+                      <CheckBox Content="{Binding Name}" IsChecked="{Binding Included, Mode=TwoWay}" FontWeight="SemiBold" AutomationProperties.Name="{Binding Name}" />
+                      <SelectableTextBlock Classes="quiet" Text="{Binding Path}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Status}" Classes.error="{Binding Failed}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" AutomationProperties.LiveSetting="Polite" />
+                      <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6">
+                        <TextBlock Classes="quiet" Text="Branch" />
+                        <TextBlock Grid.Column="1" Text="{Binding Branch}" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="2" Classes="quiet" Text="Checkpoint" />
+                        <TextBlock Grid.Column="3" Text="{Binding Checkpoint}" TextWrapping="Wrap" />
+                      </Grid>
+                      <WrapPanel IsEnabled="{Binding Included}">
+                        <Button Classes="small" Content="Open project" Tag="open" Click="OnRootAction" IsEnabled="{Binding Available}" Margin="0,2,6,2" />
+                        <Button Classes="small" Content="Add reference" Click="OnReference" IsEnabled="{Binding Available}" Margin="0,2,6,2" />
+                        <Button Classes="small" Content="Retry" Tag="retry" Click="OnRootAction" IsVisible="{Binding Failed}" Margin="0,2,6,2" />
+                        <Button Classes="small" Content="Restore…" Tag="restore" Click="OnRootAction" IsEnabled="{Binding CanRestore}" Margin="0,2,0,2" ToolTip.Tip="Preview restoring this root's checkpoint" />
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="quiet" Text="Add reference attaches an excerpt to the current draft. Plain folders skip Git operations." TextWrapping="Wrap" />
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <WrapPanel IsEnabled="{Binding !Busy}">
+          <Button Classes="small" Content="Align branches…" Tag="align" Click="OnAction" Margin="0,0,6,4" />
+          <Button Classes="small" Content="Begin checkpoint…" Tag="begin" Click="OnAction" Margin="0,0,6,4" />
+          <Button Classes="small" Content="Seal checkpoints…" Tag="seal" Click="OnAction" Margin="0,0,0,4" />
+        </WrapPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+          <Button Classes="small" Content="Cancel operation" Tag="cancel" Click="OnAction" IsVisible="{Binding Busy}" />
+          <Button Classes="small" Content="Close" Click="OnClose" IsEnabled="{Binding !Busy}" />
+        </StackPanel>
+      </Grid>
+    </Grid>
+    <v:ConfirmView DataContext="{Binding Confirm}" IsVisible="{Binding IsOpen}" />
+  </Panel>
+</Window>

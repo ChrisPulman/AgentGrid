@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.App.ViewModels;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Orchestration;
@@ -320,6 +321,57 @@ internal sealed class CloudAgentTests
         await Assert.That((await signedOut.ProbeAsync(_copilot, CancellationToken.None)).Problem).Contains("gh auth login");
         var ready = new CopilotCloudDriver(static (_, _, _, _, _) => Task.FromResult(new GitResult(0, "gh version 2.91.0 (2026-11-05)", string.Empty)));
         await Assert.That((await ready.ProbeAsync(_copilot, CancellationToken.None)).IsUsable).IsTrue();
+    }
+
+    /// <summary>Saving a scoped Codex environment preserves local agents without launching a hosted job.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task AddCodexJobProfile()
+    {
+        using var folder = new TestFolder();
+        var store = new NodeStore(folder.Path);
+        var local = new LocalAgent { Kind = AgentKind.Codex, Name = "Local test", Path = Environment.ProcessPath! };
+        store.SaveSettings(new() { Agents = [local] });
+        var id = $"{Guid.NewGuid():D}~asenvcfg_{Guid.NewGuid():N}";
+        var refreshes = 0;
+        const string hosted = "Hosted test";
+        var form = new CodexCloudSetupViewModel(store, () => refreshes++) { Identifier = id, Name = hosted };
+        AgentGrid.App.Services.NodeSetup? policy = null;
+        form.Register = setup => policy = setup;
+        form.Add();
+        var saved = store.LoadSettings();
+        await Assert.That(policy!.Permission).IsEqualTo(PermissionLevel.ReadOnly);
+        await Assert.That(policy.IsWorker).IsTrue();
+        await Assert.That(policy.Rank).IsEqualTo(0);
+        await Assert.That(saved.Agents[0].Cloud).IsEmpty();
+        await Assert.That(saved.Agents[1].Cloud).IsEqualTo(id);
+        await Assert.That(saved.Agents[1].Name).IsEqualTo(hosted);
+        await Assert.That(form.Message).Contains(hosted);
+        await Assert.That(form.Identifier).IsEmpty();
+        form.Identifier = id;
+        form.Add();
+        await Assert.That(form.Message).Contains("already configured");
+        await Assert.That(refreshes).IsEqualTo(1);
+        await Assert.That(ArgumentGuard.IsSafe(id)).IsFalse();
+    }
+
+    /// <summary>Invalid setup input stays editable and cannot create a local fallback or a second account.</summary>
+    /// <param name="value">Invalid user input.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments("")]
+    [Arguments("Sample display name")]
+    [Arguments("env_bad --flag")]
+    [Arguments("bad~asenvcfg_fake")]
+    internal async Task RejectInvalidHostedProfile(string value)
+    {
+        using var folder = new TestFolder();
+        var store = new NodeStore(folder.Path);
+        var form = new CodexCloudSetupViewModel(store, static () => throw new InvalidOperationException()) { Identifier = value };
+        form.Add();
+        await Assert.That(store.LoadSettings().Agents).IsEmpty();
+        await Assert.That(form.Identifier).IsEqualTo(value);
+        await Assert.That(form.Message).IsNotEmpty();
     }
 
     /// <summary>The owner of a node adds an agent in the cloud by hand, and it never takes the place of the installed one.</summary>

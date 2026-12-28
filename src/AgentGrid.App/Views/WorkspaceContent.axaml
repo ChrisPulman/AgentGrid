@@ -1,0 +1,105 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.WorkspaceContent" x:ClassModifier="internal"
+             x:DataType="vm:WorkspaceResource">
+  <Grid RowDefinitions="Auto,*" Margin="6" RowSpacing="6">
+    <TextBlock Classes="quiet" Text="{Binding Status}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
+    <Grid Grid.Row="1" IsVisible="{Binding IsFile}" RowDefinitions="Auto,Auto,*" RowSpacing="5">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <Button Classes="small primary" Content="{Binding PreviewLabel}" Command="{Binding PreviewAsync}" IsVisible="{Binding CanPreview}" IsEnabled="{Binding Ready}" />
+          <Button Classes="small primary" Content="Preview in browser" Click="OnPlay" IsVisible="{Binding UsesBrowser}" IsEnabled="{Binding Ready}"
+                  ToolTip.Tip="Serve this file to the local browser for up to 15 minutes. Close the workspace tab to stop serving." />
+          <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding EditableText}">
+            <Button Classes="small primary" Content="Save" Click="OnSave" IsEnabled="{Binding Dirty}" AutomationProperties.Name="Save workspace file" />
+            <Button Classes="small" Content="Revert" Click="OnRevert" IsEnabled="{Binding Dirty}" />
+            <Button Classes="small" Content="Reload" Click="OnReload" IsEnabled="{Binding !Dirty}" />
+            <Button Classes="small" Content="Format" IsVisible="{Binding !Previewing}" Command="{Binding FormatAsync}" IsEnabled="{Binding !ReadOnly}" />
+            <Button Classes="small" Content="Blame" IsVisible="{Binding !Previewing}" Command="{Binding ToggleBlameAsync}" IsEnabled="{Binding Ready}" />
+            <Button Classes="small" Content="Save options" Click="OnOptions" IsEnabled="{Binding !ReadOnly}" />
+            <TextBlock Classes="quiet" Text="Read-only" IsVisible="{Binding ReadOnly}" VerticalAlignment="Center" />
+            <TextBlock Classes="quiet" Text="Unsaved" IsVisible="{Binding Dirty}" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+      <WrapPanel Grid.Row="1" IsVisible="{Binding OptionsVisible}">
+        <ComboBox Width="132" ItemsSource="{x:Static vm:WorkspaceResource.Encodings}" SelectedItem="{Binding EncodingName}" AutomationProperties.Name="Save encoding" />
+        <ComboBox Width="110" Margin="5,0" ItemsSource="{x:Static vm:WorkspaceResource.Endings}" SelectedItem="{Binding LineEnding}" AutomationProperties.Name="Save line endings" />
+        <TextBlock Text="{Binding DiskFormat}" Classes="quiet" VerticalAlignment="Center" />
+      </WrapPanel>
+      <Panel Grid.Row="2" IsVisible="{Binding Ready}">
+        <Panel IsVisible="{Binding !Previewing}">
+          <Panel IsVisible="{Binding EditableText}">
+          <v:CodeEditor KeyDown="OnEditorKey" Text="{Binding Text, Mode=TwoWay}" FilePath="{Binding Tab.Target}" IsReadOnly="{Binding ReadOnly}" IsVisible="{Binding !ShowingBlame}" />
+        <TextBox Text="{Binding Blame, Mode=OneWay}" IsVisible="{Binding ShowingBlame}" IsReadOnly="True" AcceptsReturn="True"
+                 FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12" TextWrapping="NoWrap"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 AutomationProperties.Name="Git attribution for saved lines" />
+          </Panel>
+        </Panel>
+        <ContentControl Content="{Binding PreviewSource}" IsVisible="{Binding Previewing}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+          <ContentControl.ContentTemplate>
+            <DataTemplate x:DataType="vm:WorkspaceResource">
+              <v:DocumentPreview />
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+      </Panel>
+    </Grid>
+    <Grid Grid.Row="1" IsVisible="{Binding IsTerminal}">
+      <Button Classes="small" Content="Retry connection" Click="OnReload" HorizontalAlignment="Center"
+              IsVisible="{Binding Terminal, Converter={x:Static ObjectConverters.IsNull}}" />
+      <ContentControl Content="{Binding Terminal}" IsVisible="{Binding Terminal, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <ContentControl.ContentTemplate>
+          <DataTemplate x:DataType="vm:TerminalPaneViewModel">
+            <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="5">
+              <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <ComboBox Width="110" ItemsSource="{x:Static vm:TerminalPaneViewModel.Shells}" SelectedItem="{Binding Shell}"
+                            IsEnabled="{Binding CanStart}" AutomationProperties.Name="Workspace shell" />
+                  <Button Classes="small" Content="Start" Command="{Binding StartAsync}" IsEnabled="{Binding CanStart}" />
+                  <Button Classes="small" Content="Reconnect" Command="{Binding ReadAsync}" IsEnabled="{Binding CanReconnect}" />
+                  <Button Classes="small" Content="End" Command="{Binding CloseAsync}" IsEnabled="{Binding CanReconnect}" />
+                  <Button Classes="small" Content="Use selection" Command="{Binding UseOutput}" CommandParameter="{Binding #Transcript.SelectedText}" />
+                </StackPanel>
+              </ScrollViewer>
+              <TextBox Name="Transcript" Grid.Row="1" Text="{Binding Output, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                       TextWrapping="Wrap" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Workspace terminal output" />
+              <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+                <TextBox Text="{Binding Input}" PlaceholderText="Enter a command" AutomationProperties.Name="Workspace terminal command" />
+                <Button Grid.Column="1" Classes="primary small" Content="Send" Command="{Binding SendAsync}" IsEnabled="{Binding CanSend}" />
+                <Button Grid.Column="2" Classes="small" Content="Ctrl+C" Command="{Binding InterruptAsync}" IsEnabled="{Binding CanSend}" />
+              </Grid>
+              <TextBlock Grid.Row="3" Classes="quiet" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
+            </Grid>
+          </DataTemplate>
+        </ContentControl.ContentTemplate>
+      </ContentControl>
+    </Grid>
+    <Grid Grid.Row="1" IsVisible="{Binding IsDiff}" RowDefinitions="Auto,Auto,*" RowSpacing="6">
+      <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Read diff" Classes="small" Click="OnReadDiff" Margin="6,0,0,0" AutomationProperties.Name="Read selected workspace diff" />
+      <ComboBox ItemsSource="{Binding Project.Changes}" SelectedItem="{Binding DiffFile}" HorizontalAlignment="Stretch"
+                PlaceholderText="Choose changed file" AutomationProperties.Name="Workspace diff file">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ChangeViewModel"><TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      </DockPanel>
+      <TextBox Grid.Row="2" Text="{Binding DiffText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+               FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
+               ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+               AutomationProperties.Name="Workspace diff; selectable read-only output" />
+    </Grid>
+    <ScrollViewer Grid.Row="1" IsVisible="{Binding IsUrl}" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="10" Margin="4">
+        <SelectableTextBlock Text="{Binding Tab.Target}" TextWrapping="Wrap" AutomationProperties.Name="Workspace web address" />
+        <Button Classes="small" Content="Open browser" Click="OnOpenBrowser" IsEnabled="{Binding CanOpen}"
+                HorizontalAlignment="Left" AutomationProperties.Name="Open reviewed workspace URL in browser" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:v="using:AgentGrid.App.Views"
              xmlns:vm="using:AgentGrid.App.ViewModels"
+             xmlns:contracts="using:AgentGrid.Core.Contracts"
              xmlns:services="using:AgentGrid.App.Services"
              x:Class="AgentGrid.App.Views.ComposerView"
              x:ClassModifier="internal"
@@ -39,6 +40,30 @@
       </StackPanel>
     </Border>
     <TextBlock Classes="quiet" Text="Pausing…" IsVisible="{Binding Selected.IsPausing, FallbackValue=False}" AutomationProperties.LiveSetting="Polite" />
+    <Border Classes="box" Padding="10,6" DataContext="{Binding ProviderCommands}" IsVisible="{Binding IsVisible}">
+      <StackPanel Spacing="4">
+        <DockPanel>
+          <CheckBox DockPanel.Dock="Right" Content="Ordinary text" IsChecked="{Binding Draft.AsText, Mode=TwoWay}" Margin="8,0,0,0"
+                    ToolTip.Tip="Include the slash text in a normal task without invoking a provider command." />
+          <TextBlock Classes="quiet" Text="{Binding Hint}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+        <ScrollViewer MaxHeight="144" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !Draft.AsText}">
+          <ItemsControl ItemsSource="{Binding Matches}" AutomationProperties.Name="Provider commands">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="contracts:SkillInfo">
+                <Button Classes="plain" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OnCommandChoice"
+                        AutomationProperties.Name="{Binding Name, StringFormat='Insert /{0}'}" ToolTip.Tip="{Binding Description}">
+                  <Grid ColumnDefinitions="2*,3*">
+                    <TextBlock Text="{Binding Name, StringFormat='/{0}'}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Classes="quiet" Text="{Binding Description}" TextTrimming="CharacterEllipsis" Margin="8,0,0,0" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
     <Border Name="Box" Classes="box" Padding="6">
       <DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="2,2,2,2">
@@ -69,8 +94,39 @@
               <PathIcon Data="{StaticResource StartActionIcon}" />
             </Button>
           </StackPanel>
-          <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="2" Margin="0,0,10,0">
+          <WrapPanel DockPanel.Dock="Left" ItemSpacing="2" LineSpacing="4" Margin="0,0,10,0">
             <Button Classes="plain" Content="Attach" Name="AttachButton" ToolTip.Tip="You can also paste or drop files and images" />
+            <Button Name="DraftsButton" Classes="plain" Content="Drafts" AutomationProperties.Name="Saved drafts and prompt links">
+              <Button.Flyout>
+                <Flyout Placement="TopEdgeAlignedLeft" Opened="OnDraftShelfOpened">
+                  <StackPanel Width="400" Spacing="8">
+                    <TextBlock Classes="title" Text="Drafts on this computer" />
+                    <TextBlock Classes="quiet" Text="Stashed drafts expire after seven days. Restoring never sends." TextWrapping="Wrap" />
+                    <Button Content="Stash current draft" Command="{Binding Composer.Drafts.Stash}" />
+                    <ListBox ItemsSource="{Binding Composer.Drafts.Items}" SelectedItem="{Binding Composer.Drafts.Selected}" MaxHeight="180" AutomationProperties.Name="Stashed drafts">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="services:ComposerDraft">
+                          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Content="Restore" Command="{Binding Composer.Drafts.Restore}" />
+                      <Button Content="Delete" Command="{Binding Composer.Drafts.Delete}" />
+                    </StackPanel>
+                    <TextBlock Classes="quiet" Text="{Binding Composer.Drafts.Status}" TextWrapping="Wrap" />
+                    <TextBlock Text="Preview a prompt link" FontWeight="SemiBold" />
+                    <TextBox Text="{Binding Composer.PromptLink}" PlaceholderText="agentgrid://prompt?text=...&amp;expires=..." AutomationProperties.Name="Prompt link to preview" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Content="Preview" Command="{Binding Composer.PreviewLink}" />
+                      <Button Content="Load prompt" Command="{Binding Composer.LoadLink}" />
+                    </StackPanel>
+                    <TextBlock Classes="quiet" Text="{Binding Composer.LinkStatus}" TextWrapping="Wrap" />
+                    <SelectableTextBlock Text="{Binding Composer.LinkPreview}" MaxHeight="120" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
             <Button Classes="icon" Name="ReferenceButton" Click="OnReferenceClick" IsEnabled="{Binding !IsSending}"
                     AutomationProperties.Name="Reference project file" ToolTip.Tip="Reference a project file or lines (Ctrl+Shift+F or ⌘+Shift+F)">
               <PathIcon Data="M8 4 0 12l8 8 1.5-1.5L3 12l6.5-6.5ZM16 4l-1.5 1.5L21 12l-6.5 6.5L16 20l8-8Z" />
@@ -105,9 +161,9 @@
                   <StackPanel Spacing="8" Width="380">
                     <TextBlock Text="Memory for this task" Classes="title" />
                     <CheckBox Content="Enable shared local task memory" IsChecked="{Binding Composer.SharedMemory}" />
-                    <TextBlock Text="Approved facts stay on the selected orchestrator. Both choices start off for each new task." TextWrapping="Wrap" />
+                    <TextBlock Text="The orchestrator stores facts. Local agent apps may send them to their model provider." TextWrapping="Wrap" />
                     <CheckBox Content="Allow recalled memory to be sent to cloud agents" IsChecked="{Binding Composer.AllowCloudMemory}" IsEnabled="{Binding Composer.SharedMemory}" />
-                    <TextBlock Text="Cloud agents may receive recalled facts only with this separate consent. Review facts in the Memory tab." TextWrapping="Wrap" />
+                    <TextBlock Text="This also shares recalled facts with hosted jobs. Both options start off for new tasks." TextWrapping="Wrap" />
                   </StackPanel>
                 </Flyout>
               </Button.Flyout>
@@ -127,7 +183,7 @@
             </Button>
             <ToggleButton Classes="plain" Content="Goal" IsChecked="{Binding Composer.IsGoal}"
                           ToolTip.Tip="The grid works until the goal is reached and checked. It asks you only for what it cannot decide." />
-          </StackPanel>
+          </WrapPanel>
           <TextBlock Classes="quiet" Text="{Binding Team}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" ToolTip.Tip="{Binding Team}" />
         </DockPanel>
 

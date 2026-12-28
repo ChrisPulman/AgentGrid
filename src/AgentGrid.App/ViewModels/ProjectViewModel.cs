@@ -18,6 +18,9 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
     /// <summary>The name for work without a project.</summary>
     public const string NoneName = "No project";
 
+    /// <summary>The timeout for a workspace diff read.</summary>
+    private const int WorkspaceDiffTimeoutSeconds = 15;
+
     /// <summary>The state of the repository.</summary>
     private RepositoryState? _state;
 
@@ -218,38 +221,6 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
     /// <summary>Gets the text of the button that writes the message.</summary>
     public string WriteText => IsWriting ? "Writing…" : "Write message";
 
-    /// <summary>Gets the open pull requests.</summary>
-    public PullRequestViewModel[] PullRequests
-    {
-        get;
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private set => Set(ref field, value);
-    } = [];
-
-    /// <summary>Gets or sets the title of a new pull request.</summary>
-    public string RequestTitle
-    {
-        get;
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        set => Set(ref field, value ?? string.Empty);
-    } = string.Empty;
-
-    /// <summary>Gets or sets the description of a new pull request.</summary>
-    public string RequestText
-    {
-        get;
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        set => Set(ref field, value ?? string.Empty);
-    } = string.Empty;
-
-    /// <summary>Gets or sets how to merge pull requests.</summary>
-    public string MergeMethod
-    {
-        get;
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        set => Set(ref field, value ?? MergeMethods[0]);
-    } = MergeMethods[0];
-
     /// <summary>Gets a value indicating whether the host is at work.</summary>
     public bool IsBusy
     {
@@ -273,6 +244,9 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private set => Set(ref field, value);
     } = string.Empty;
+
+    /// <summary>Gets the Master responsible for execution consent.</summary>
+    internal MainViewModel? NotebookOwner => owner as MainViewModel;
 
     /// <summary>Describes it for a screen reader, which reads the items of a list this way.</summary>
     /// <returns>The words to read.</returns>
@@ -474,33 +448,31 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void CloseComparison() => Change = null;
 
-    /// <summary>Lists the pull requests.</summary>
-    /// <returns>A task that ends when they are shown.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal Task ListPullRequestsAsync() => RunAsync(new(ProjectAction.ListPullRequests, string.Empty));
-
-    /// <summary>Opens a pull request for the current branch.</summary>
-    /// <returns>A task that ends when it is open.</returns>
-    internal async Task CreatePullRequestAsync()
+    /// <summary>Runs a forge operation only on the originally selected node and checkout.</summary>
+    /// <param name="place">Pinned location.</param>
+    /// <param name="command">Review or confirmed write.</param>
+    /// <returns>The node response.</returns>
+    /// <exception cref="IOException">The location changed or the host could not complete the request.</exception>
+    internal async Task<ProjectAnswer> ForgeAsync(PlaceViewModel place, ProjectCommand command)
     {
-        if (await RunAsync(new(ProjectAction.CreatePullRequest, string.Empty) { Name = RequestTitle.Trim(), Text = RequestText }))
+        if (Place != place || owner.FindHost(place.HostId) is not { IsOnline: true } host || IsBusy)
         {
-            (RequestTitle, RequestText) = (string.Empty, string.Empty);
+            throw new IOException("Wait for the selected project and node to be available.");
         }
+
+        var answer = await AskAsync(host, command with { Folder = place.Path });
+        if (answer is null || answer.Problem.Length != 0)
+        {
+            throw new IOException(Problem);
+        }
+
+        if (Place != place || answer.Forge is null)
+        {
+            throw new IOException("The project changed or the selected node needs an update. Refresh before continuing.");
+        }
+
+        return answer;
     }
-
-    /// <summary>Switches to the branch of a pull request.</summary>
-    /// <param name="request">The pull request.</param>
-    /// <returns>A task that ends when it is the current one.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal Task CheckOutAsync(PullRequest request) => RunAsync(new(ProjectAction.CheckOutPullRequest, string.Empty) { Number = request.Number });
-
-    /// <summary>Merges a pull request.</summary>
-    /// <param name="request">The pull request.</param>
-    /// <returns>A task that ends when it is merged.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal Task MergeRequestAsync(PullRequest request) =>
-        RunAsync(new(ProjectAction.MergePullRequest, string.Empty) { Number = request.Number, Target = MergeMethod });
 
     /// <summary>Clones the project on another host, so that it can lead there too.</summary>
     /// <param name="host">The host.</param>
@@ -515,6 +487,44 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
 
         AddFolder(new(host.Saved.Id, answer.Folder));
         await OpenAsync();
+    }
+
+    /// <summary>Creates terminal controls pinned to the current project location.</summary>
+    /// <param name="draft">Adds reviewed output to the prompt draft.</param>
+    /// <returns>The terminal context, or null when no online project location is selected.</returns>
+    internal TerminalViewModel? CreateTerminal(Action<string> draft)
+    {
+        if (Place is not { } place || owner.FindHost(place.HostId) is not { IsOnline: true } host)
+        {
+            Problem = "Choose a project folder on an online node to open a terminal.";
+            return null;
+        }
+
+        Problem = string.Empty;
+        return new(host.Link, place.Path, draft);
+    }
+
+    /// <summary>Prepares idle controls for a known project host even while it reconnects.</summary>
+    /// <param name="draft">Adds reviewed output to the prompt.</param>
+    /// <returns>The terminal context, or null for an unknown host.</returns>
+    internal TerminalViewModel? PrepareTerminal(Action<string> draft) =>
+        Place is { } place && owner.FindHost(place.HostId) is { } host ? new(host.Link, place.Path, draft) : null;
+
+    /// <summary>Reads a workspace diff without changing the main comparison selection.</summary>
+    /// <param name="path">The project-relative changed file.</param>
+    /// <param name="token">The tab lifetime.</param>
+    /// <returns>The diff and any host error.</returns>
+    internal async Task<(string Text, string Error)> ReadWorkspaceDiffAsync(string path, CancellationToken token)
+    {
+        if (Place is not { } place || owner.FindHost(place.HostId) is not { IsOnline: true } host)
+        {
+            return (string.Empty, "Select an online project host to read changes.");
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(WorkspaceDiffTimeoutSeconds));
+        var reply = await HostCalls.RunProjectAsync(host.Link, new(ProjectAction.ShowChanges, place.Path) { Paths = [path] }, timeout.Token);
+        return (reply.Text, reply.Problem);
     }
 
     /// <summary>Sends a command to a host.</summary>
@@ -632,11 +642,6 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
         if (command.Action != ProjectAction.Read)
         {
             Note = answer.Problem.Length == 0 ? answer.Text : string.Empty;
-        }
-
-        if (command.Action is ProjectAction.ListPullRequests or ProjectAction.CreatePullRequest or ProjectAction.MergePullRequest)
-        {
-            PullRequests = Array.ConvertAll(answer.PullRequests, request => new PullRequestViewModel(request, this));
         }
 
         // A slow answer to an older question must not replace a newer state.

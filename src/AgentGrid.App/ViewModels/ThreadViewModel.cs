@@ -13,9 +13,6 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Shows a conversation with the grid. Each request of the user is one task.</summary>
 internal sealed partial class ThreadViewModel : ViewModel
 {
-    /// <summary>The most characters of an earlier conversation to send to a new leader.</summary>
-    private const int MaxHistory = 40_000;
-
     /// <summary>The name of the orchestrator's part.</summary>
     private const string MainTitle = "Orchestrator";
 
@@ -79,6 +76,12 @@ internal sealed partial class ThreadViewModel : ViewModel
     /// <summary>Gets the orchestrator's part.</summary>
     public LaneViewModel Main { get; }
 
+    /// <summary>Gets or sets local organisation and the most recent inbox event.</summary>
+    public InboxState Triage { get; set; } = new();
+
+    /// <summary>Gets or sets whether the inbox controls are expanded in this window.</summary>
+    public bool InboxExpanded { get; set; }
+
     /// <summary>Gets the orchestrator's part followed by the sub-tasks.</summary>
     public ObservableCollection<LaneViewModel> Lanes { get; }
 
@@ -119,9 +122,6 @@ internal sealed partial class ThreadViewModel : ViewModel
     /// <summary>Gets a value indicating whether the task is waiting to pause.</summary>
     public bool IsPausing => Main.Phase == RunPhase.Pausing;
 
-    /// <summary>Gets a value indicating whether there are sub-tasks.</summary>
-    public bool HasSubTasks => Lanes.Count > 1;
-
     /// <summary>Gets the current task.</summary>
     public Guid TaskId { get; private set; }
 
@@ -154,6 +154,15 @@ internal sealed partial class ThreadViewModel : ViewModel
 
     /// <summary>Gets or sets a value indicating whether the task had ended before this program saw it.</summary>
     public bool IsHistory { get; set; }
+
+    /// <summary>Gets or sets whether the latest task opted in to shared memory.</summary>
+    internal bool SharedMemory { get; set; }
+
+    /// <summary>Gets or sets whether the latest task permitted cloud recall.</summary>
+    internal bool AllowCloudMemory { get; set; }
+
+    /// <summary>Gets or sets the original account and native session identity across Master restarts.</summary>
+    internal string ImportKey { get; set; } = string.Empty;
 
     /// <summary>Gets or sets whether the first reconnect must replay the current request.</summary>
     internal bool NeedsReplay { get; set; }
@@ -202,6 +211,10 @@ internal sealed partial class ThreadViewModel : ViewModel
             thread.Leader = saved.Leader;
             thread.NeedsReplay = true;
             thread.Origin = saved.Branch;
+            thread.Triage = saved.Triage;
+            thread.ImportKey = saved.ImportKey;
+            thread.SharedMemory = saved.SharedMemory;
+            thread.AllowCloudMemory = saved.AllowCloudMemory;
         }
 
         return thread;
@@ -209,7 +222,14 @@ internal sealed partial class ThreadViewModel : ViewModel
 
     /// <summary>Captures the conversation independently of mutable inbox buffers.</summary>
     /// <returns>The retained conversation.</returns>
-    internal SavedConversation Capture() => new([.. _entries], IsHistory, LogId, Queue.IsReleased, Name, Leader) { Branch = Origin };
+    internal SavedConversation Capture() => new([.. _entries], IsHistory, LogId, Queue.IsReleased, Name, Leader)
+    {
+        Branch = Origin,
+        Triage = Triage,
+        ImportKey = ImportKey,
+        SharedMemory = SharedMemory,
+        AllowCloudMemory = AllowCloudMemory,
+    };
 
     /// <summary>Finds the cursor represented by retained events for the current host log.</summary>
     /// <returns>The applied cursor.</returns>
@@ -237,6 +257,10 @@ internal sealed partial class ThreadViewModel : ViewModel
     /// <param name="hostId">The host that leads it.</param>
     internal void Begin(RunSummary summary, Guid hostId)
     {
+        Session = string.Empty;
+        Leader = null;
+        SharedMemory = false;
+        AllowCloudMemory = false;
         _entries.Add(new() { Summary = summary, HostId = hostId });
         if (Origin is null && summary.BranchSourceId != Guid.Empty)
         {
@@ -260,11 +284,8 @@ internal sealed partial class ThreadViewModel : ViewModel
 
     /// <summary>Repeats the conversation for a leader that has not seen it.</summary>
     /// <returns>The text.</returns>
-    internal string CreateHistory()
-    {
-        var text = $"{Origin?.History}User: {Prompt}\n\nAnswer: {Main.GetAnswer()}";
-        return text.Length > MaxHistory ? text[^MaxHistory..] : text;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal string CreateHistory() => CreateBranchHistory(TaskId);
 
     /// <summary>Checks whether the conversation carries out a queued or scheduled task.</summary>
     /// <param name="orderId">That task.</param>
@@ -335,9 +356,6 @@ internal sealed partial class ThreadViewModel : ViewModel
         ClearApprovals();
         SelectedLane = Main;
 
-        Session = string.Empty;
-        Leader = null;
-        Raise(nameof(HasSubTasks));
         Begin(summary, hostId);
         _entries[^1] = _entries[^1] with { Restarts = true };
     }
@@ -465,12 +483,11 @@ internal sealed partial class ThreadViewModel : ViewModel
     /// <param name="info">Who works on what.</param>
     private void AddLane(LaneKey key, LaneInfo info)
     {
-        var lane = new LaneViewModel(key, info);
+        var lane = new LaneViewModel(key, info) { ControlChild = Main.ControlChild };
         lane.Begin(key, info.Prompt);
         _lanes[key] = lane;
         Lanes.Add(lane);
         Place(lane);
-        Raise(nameof(HasSubTasks));
     }
 
     /// <summary>Puts the card of a sub-task behind the others of its group. The orchestrator stays first.</summary>
@@ -507,6 +524,28 @@ internal sealed partial class ThreadViewModel : ViewModel
         Questions.Clear();
     }
 
+    /// <summary>Retires only unfinished cards of a task whose host has lost its record.</summary>
+    /// <param name="item">The latest phase event.</param>
+    private void CheckLostWorkers(in FeedEvent item)
+    {
+        if (item.Lane.Lane != 0 || item.Value is not PhaseChange { Phase: RunPhase.Failed, Failure: RunFailure.Unreachable } change)
+        {
+            return;
+        }
+
+        foreach (var worker in _lanes.Values)
+        {
+            if (worker == Main || worker.Key.RunId != item.Lane.RunId || worker.Phase.IsFinished)
+            {
+                continue;
+            }
+
+            worker.Lose(change.Message);
+            RemoveApprovals(worker, 0);
+            Place(worker);
+        }
+    }
+
     /// <summary>Follows what concerns the whole task.</summary>
     /// <param name="item">The event.</param>
     /// <param name="lane">The part it belongs to.</param>
@@ -516,6 +555,7 @@ internal sealed partial class ThreadViewModel : ViewModel
         {
             case FeedKind.Phase:
                 {
+                    CheckLostWorkers(item);
                     Raise(nameof(IsActive));
                     Queue.Show();
                     Place(lane);
@@ -527,13 +567,13 @@ internal sealed partial class ThreadViewModel : ViewModel
                     break;
                 }
 
-            case FeedKind.Session when lane == Main:
+            case FeedKind.Session when lane == Main && item.Lane.RunId == TaskId && item.HostId == HostId:
                 {
                     Session = (string)item.Value!;
                     break;
                 }
 
-            case FeedKind.Activity when lane == Main && item.Value is RunActivity { Title: "New orchestrator" }:
+            case FeedKind.Activity when lane == Main && item.Lane.RunId == TaskId && item.HostId == HostId && item.Value is RunActivity { Title: "New orchestrator" }:
                 {
                     // The conversation belongs to the old leader's agent.
                     (Leader, Session) = (null, string.Empty);
@@ -542,7 +582,7 @@ internal sealed partial class ThreadViewModel : ViewModel
 
             case FeedKind.Approval:
                 {
-                    var approval = new ApprovalViewModel(lane, item.Number, (RunQuestion)item.Value!);
+                    var approval = new ApprovalViewModel(lane, item.Number, (RunQuestion)item.Value!) { ProjectId = Project?.Id ?? Guid.Empty };
                     Approvals.Add(approval);
                     Questions.Add(approval);
                     break;

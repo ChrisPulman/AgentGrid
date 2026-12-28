@@ -7,7 +7,7 @@ using AgentGrid.Core.Contracts;
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Is one question to the user: whether an agent may do something, or something that it wants to know.</summary>
-internal sealed class QuestionViewModel : ViewModel
+internal sealed partial class QuestionViewModel : ViewModel
 {
     /// <summary>What the agent wants to know, or <see langword="null"/> when it asks for a permission.</summary>
     private readonly AgentQuestion? _question;
@@ -73,7 +73,7 @@ internal sealed class QuestionViewModel : ViewModel
     }
 
     /// <summary>Gets a value indicating whether there is an answer that can be given.</summary>
-    public bool CanAnswer => GetText().Length > 0;
+    public bool CanAnswer => HasValidFiles && (GetText().Length > 0);
 
     /// <summary>Gets a value indicating whether the user has answered it.</summary>
     public bool IsAnswered { get; private set => Set(ref field, value); }
@@ -99,7 +99,7 @@ internal sealed class QuestionViewModel : ViewModel
             parts.Add(Own.Trim());
         }
 
-        return string.Join(", ", parts);
+        return WithFiles(string.Join(", ", parts));
     }
 
     /// <summary>Remembers what the user has decided.</summary>

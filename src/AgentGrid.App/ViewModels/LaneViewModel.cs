@@ -13,7 +13,7 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Shows the orchestrator or one sub-task.</summary>
 /// <param name="key">The part of the task.</param>
 /// <param name="info">Who works on what.</param>
-internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
+internal sealed partial class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
 {
     /// <summary>The initial task-wide usage label before a report arrives.</summary>
     private const string UnknownTaskUsage = "Reported task usage unavailable. Estimated cost unavailable.";
@@ -35,6 +35,9 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
 
     /// <summary>Gets the node and its host.</summary>
     public string Place => info.Host.Length > 0 ? $"{Node} on {info.Host}" : Node;
+
+    /// <summary>Gets the computer responsible for this lane.</summary>
+    public string Computer => info.Host;
 
     /// <summary>Gets what the agent does now or did last.</summary>
     public string Latest { get; private set => Set(ref field, value); } = string.Empty;
@@ -101,6 +104,7 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     /// <param name="prompt">The request, or null when reconnecting to a retained request.</param>
     internal void Begin(LaneKey lane, string? prompt)
     {
+        EndChildren();
         Key = lane;
         TaskUsageSummary = UnknownTaskUsage;
         if (prompt is not null)
@@ -223,6 +227,12 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
     /// <param name="activity">The step.</param>
     private void ShowActivity(RunActivity activity)
     {
+        if (activity.Child is { } child)
+        {
+            ShowChild(child);
+            return;
+        }
+
         if (activity.Title == RunActivity.TaskUsage)
         {
             TaskUsageSummary = activity.Detail;
@@ -275,6 +285,8 @@ internal sealed class LaneViewModel(LaneKey key, LaneInfo info) : ViewModel
         _transcript.Complete();
         var wasPaused = IsPaused;
         Phase = change.Phase;
+        CheckChildren();
+
         IsPaused = change is { Phase: RunPhase.Queued, Failure: RunFailure.DiskFull };
         (PhaseText, Tone) = change.Phase switch
         {

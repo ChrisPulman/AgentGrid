@@ -14,6 +14,29 @@ namespace AgentGrid.Tests;
 /// <summary>Tests durable local conversations independently of host availability.</summary>
 internal sealed class ConversationHistoryTests
 {
+    /// <summary>Lost tasks cannot leave workers showing live activity when the conversation is restored.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task LostTaskRetiresOnlyUnfinishedWorkers()
+    {
+        var host = Guid.NewGuid();
+        var run = Summary("Check worker states");
+        var thread = new ThreadViewModel(run, host, static (_, _) => { }, new NoQueues());
+        var running = new LaneKey(run.RunId, 1);
+        const int secondWorker = 2;
+        var done = new LaneKey(run.RunId, secondWorker);
+        var info = new LaneInfo("Review", "Claude", "Server", string.Empty, "Check the change");
+        thread.Apply(new(host, FeedKind.Lane, running, 0, null, info));
+        thread.Apply(new(host, FeedKind.Phase, running, 0, null, new PhaseChange(RunPhase.Running)));
+        thread.Apply(new(host, FeedKind.Lane, done, 0, null, info));
+        thread.Apply(new(host, FeedKind.Phase, done, 0, null, new PhaseChange(RunPhase.Completed)));
+        thread.Apply(new(host, FeedKind.Phase, new(run.RunId, 0), 0, null, new PhaseChange(RunPhase.Failed, RunFailure.Unreachable, "Task lost")));
+        await Assert.That(Array.Find([.. thread.Lanes], lane => lane.Key == running)!.Phase).IsEqualTo(RunPhase.Failed);
+        var restored = ThreadViewModel.Restore(thread.Capture(), static (_, _) => { }, new NoQueues())!;
+        await Assert.That(Array.Find([.. restored.Lanes], lane => lane.Key == running)!.Phase).IsEqualTo(RunPhase.Failed);
+        await Assert.That(Array.Find([.. restored.Lanes], lane => lane.Key == done)!.Phase).IsEqualTo(RunPhase.Completed);
+    }
+
     /// <summary>Earlier requests, worker lanes and the applied cursor survive a file round trip.</summary>
     /// <returns>The test.</returns>
     [Test]

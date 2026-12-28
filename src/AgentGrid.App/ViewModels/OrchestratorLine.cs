@@ -80,6 +80,22 @@ internal sealed class OrchestratorLine(ObservableCollection<NodeViewModel> orche
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool HasLed(NodeProfile node, ThreadViewModel? thread) => thread is not null && FindLeader(thread)?.IsSameNode(node) == true;
 
+    /// <summary>Finds an orchestrator in the list.</summary>
+    /// <param name="profile">What a task knows about it.</param>
+    /// <returns>The orchestrator, or <see langword="null"/> when it does not lead any more.</returns>
+    internal NodeViewModel? FindNode(NodeProfile profile)
+    {
+        foreach (var node in orchestrators)
+        {
+            if (node.HostId == profile.HostId && node.InstallationId == profile.InstallationId)
+            {
+                return node;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Finds the orchestrator that led a conversation last. After a change, only its name is known.</summary>
     /// <param name="thread">The conversation.</param>
     /// <returns>The orchestrator, or <see langword="null"/> when that is not certain.</returns>
@@ -107,21 +123,5 @@ internal sealed class OrchestratorLine(ObservableCollection<NodeViewModel> orche
         }
 
         return leader;
-    }
-
-    /// <summary>Finds an orchestrator in the list.</summary>
-    /// <param name="profile">What a task knows about it.</param>
-    /// <returns>The orchestrator, or <see langword="null"/> when it does not lead any more.</returns>
-    private NodeViewModel? FindNode(NodeProfile profile)
-    {
-        foreach (var node in orchestrators)
-        {
-            if (node.HostId == profile.HostId && node.InstallationId == profile.InstallationId)
-            {
-                return node;
-            }
-        }
-
-        return null;
     }
 }

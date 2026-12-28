@@ -4,6 +4,8 @@
 
 using System.Text;
 using AgentGrid.App.Services;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Orchestration;
 
 namespace AgentGrid.App.ViewModels;
 
@@ -39,44 +41,28 @@ internal sealed partial class ThreadViewModel
     /// <exception cref="InvalidOperationException">The turn is no longer present.</exception>
     internal string CreateBranchHistory(Guid taskId)
     {
-        var entries = CaptureBranchEntries(taskId);
-        var retained = Restore(new(entries, true, Guid.Empty, false, string.Empty, null), static (_, _) => { }, _owner)!;
-        var text = new StringBuilder(Origin?.History);
-        foreach (var item in retained.Main.Items)
-        {
-            if (item.IsRequest || item.Kind is ItemKind.Answer or ItemKind.Code or ItemKind.Heading)
-            {
-                _ = text.Append(item.IsRequest ? "User\n" : "Answer\n").Append(item.Text).AppendLine().AppendLine();
-            }
-        }
-
-        var history = text.ToString();
-        return history.Length <= MaxHistory ? history : $"Earlier context omitted\n{history[^MaxHistory..]}";
-    }
-
-    /// <summary>Selects only public answer events through a source turn.</summary>
-    /// <param name="taskId">The source turn.</param>
-    /// <returns>The retained prefix.</returns>
-    /// <exception cref="InvalidOperationException">The turn no longer exists.</exception>
-    private SavedConversationEntry[] CaptureBranchEntries(Guid taskId)
-    {
-        var entries = new List<SavedConversationEntry>();
+        var text = new StringBuilder(ConversationContext.SafeHistory(Origin?.History ?? string.Empty));
+        var answer = new StringBuilder();
         var found = false;
         foreach (var entry in _entries)
         {
             if (entry.Summary is { } summary)
             {
+                AppendAnswer(text, answer);
                 if (found && summary.RunId != taskId)
                 {
                     break;
                 }
 
                 found |= summary.RunId == taskId;
+                if (!entry.Restarts)
+                {
+                    _ = text.Append("User\n").Append(ConversationContext.SafeHistory(summary.Prompt)).AppendLine().AppendLine();
+                }
             }
-
-            if (entry.Summary is not null || (entry.Kind == FeedKind.Answer && entry.Lane.Lane == 0))
+            else if (entry.Lane.Lane == 0)
             {
-                entries.Add(entry);
+                AppendPublicEvent(text, answer, entry);
             }
         }
 
@@ -85,6 +71,38 @@ internal sealed partial class ThreadViewModel
             throw new InvalidOperationException("The selected turn is no longer available.");
         }
 
-        return [.. entries];
+        AppendAnswer(text, answer);
+        return ConversationContext.LimitHistory(text.ToString());
+    }
+
+    /// <summary>Collects only public answer chunks and user steering messages.</summary>
+    /// <param name="text">The public transcript.</param>
+    /// <param name="answer">The current answer.</param>
+    /// <param name="entry">One main-lane event.</param>
+    private static void AppendPublicEvent(StringBuilder text, StringBuilder answer, SavedConversationEntry entry)
+    {
+        if (entry.Kind == FeedKind.Answer)
+        {
+            _ = answer.Append(entry.Text);
+        }
+        else if (entry.Kind == FeedKind.Activity && entry.Activity is { Title: RunActivity.UserMessage } steer)
+        {
+            AppendAnswer(text, answer);
+            _ = text.Append("User\n").Append(ConversationContext.SafeHistory(steer.Detail)).AppendLine().AppendLine();
+        }
+    }
+
+    /// <summary>Checks the complete streamed reply before splitting it for display or limiting history.</summary>
+    /// <param name="text">The public transcript.</param>
+    /// <param name="answer">All chunks of one answer.</param>
+    private static void AppendAnswer(StringBuilder text, StringBuilder answer)
+    {
+        if (answer.Length == 0)
+        {
+            return;
+        }
+
+        _ = text.Append("Answer\n").Append(ConversationContext.SafeHistory(answer.ToString())).AppendLine().AppendLine();
+        _ = answer.Clear();
     }
 }

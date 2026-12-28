@@ -51,6 +51,30 @@ Open the files the agent cites and compare them with its explanation. For a firs
 
 *Review the change at full size in [light mode](docs/images/guide-project.png) or [dark mode](docs/images/guide-project-dark.png).*
 
+To continue an existing Claude Code or Codex session, [preview its transcript](docs/issue-42.md) in **Settings → Imported sessions**. Select the original project and account before resuming. The Master retains a copy only if you opt in.
+
+To change accounts or models after a turn, choose [**Switch provider**](docs/issue-7.md#switch-provider-in-place). The form shows whether the provider can resume directly or needs a reviewed copy of the conversation. You can add a summary and a text file before sending.
+
+To try the same prompt with several agents, open a finished Git project task and choose [**Compare agents**](docs/candidate-comparison.md). Review the independent worktrees side by side, then stage one candidate while keeping the alternatives.
+
+Open [Change requests](docs/change-requests.md) on the selected node to review GitHub pull requests or GitLab merge requests, navigate stacked branches, draft fixes for failed checks and publish reviewed commits.
+
+Use [Git review](docs/git-review.md) for a commit graph, revision and turn comparisons, image and HTML review, partial staging and guarded force-with-lease pushes. Enable [change attribution](docs/git-review.md#identify-contributors) to trace worker merges and editor saves by task and contributor.
+
+Coordinate local repositories and plain folders with [Project groups](docs/project-groups.md). Align task branches, attach references across roots and recover files one repository at a time.
+
+Use [Task worktrees](docs/task-worktrees.md) to create or import a linked Git checkout, review setup scripts and reopen an archived branch.
+
+Use [Workspace panes](docs/workspace-panes.md) to browse files, review replacements, format code and inspect Git blame. Preview documents, diagrams, images and media or edit CSV and TSV cells beside the conversation. [Review Jupyter notebooks](docs/notebooks.md) and run approved cells on a selected node.
+
+[Project terminals](docs/project-terminals.md) let a trusted Master open an interactive shell in a project folder after the node owner grants access.
+
+Type `/` to choose a provider command or use **Drafts** to save a prompt for later. [Drafts and replies](docs/draft-workflow.md) covers prompt links, command support and reviewed file attachments.
+
+Select a task card and expand [**Native subagents**](docs/native-subagents.md) to inspect the children reported by Claude Code or Codex. Available controls depend on the active provider turn.
+
+Open the [**Activity inbox**](docs/activity-inbox.md) to review tasks across workspaces. Filter by computer, project, agent or attention state. Pending approvals stay visible even when the task is snoozed or archived.
+
 Want to try a different solution? [Branch the conversation](https://github.com/ChrisPulman/AgentGrid/wiki/Branching) into an independent task. Choose a separate Git worktree to isolate the edits. To revisit an earlier turn, [preview a checkpoint](https://github.com/ChrisPulman/AgentGrid/wiki/Task-checkpoints) before restoring files or recovering conversation context.
 
 ## Explore the grid

@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.TerminalPaneView" x:ClassModifier="internal"
+             x:DataType="vm:TerminalPaneViewModel">
+  <Border Classes="box" Padding="10" Margin="4,0">
+    <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="8">
+      <WrapPanel Orientation="Horizontal" IsVisible="{Binding !IsProgram}">
+        <ComboBox Width="130" Margin="0,0,6,6" ItemsSource="{x:Static vm:TerminalPaneViewModel.Shells}"
+                  SelectedItem="{Binding Shell}" IsEnabled="{Binding CanStart}" AutomationProperties.Name="Terminal shell" />
+        <Button Classes="small" Content="Start" Click="OnStart" IsEnabled="{Binding CanStart}" Margin="0,0,6,6" />
+        <Button Classes="small" Content="Reconnect" Click="OnReconnect" IsEnabled="{Binding CanReconnect}" Margin="0,0,6,6" />
+        <Button Classes="small" Content="Close session" Click="OnCloseSession" IsEnabled="{Binding CanReconnect}" Margin="0,0,0,6" />
+      </WrapPanel>
+      <TextBox Grid.Row="1" Name="TerminalOutput" Text="{Binding Output, Mode=OneWay}" IsReadOnly="True"
+               AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
+               ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Terminal output; select text to use in prompt" />
+      <StackPanel Grid.Row="2" Spacing="6">
+        <WrapPanel IsVisible="{Binding !IsProgram}">
+          <Button Classes="small" Content="Git status" Tag="git status" Click="OnQuickCommand" Margin="0,0,6,4" />
+          <Button Classes="small" Content="Git diff" Tag="git diff" Click="OnQuickCommand" Margin="0,0,6,4" />
+          <Button Classes="small" Content="Build" Tag="dotnet build" Click="OnQuickCommand" Margin="0,0,6,4" />
+          <Button Classes="small" Content="Use selected output" Click="OnUseOutput" Margin="0,0,0,4" />
+        </WrapPanel>
+        <WrapPanel IsVisible="{Binding IsProgram}" IsEnabled="{Binding CanSend}">
+          <Button Classes="small" Content="↑" Click="OnKey" Margin="0,0,4,4" />
+          <Button Classes="small" Content="↓" Click="OnKey" Margin="0,0,4,4" />
+          <Button Classes="small" Content="←" Click="OnKey" Margin="0,0,4,4" />
+          <Button Classes="small" Content="→" Click="OnKey" Margin="0,0,4,4" />
+          <Button Classes="small" Content="Tab" Click="OnKey" Margin="0,0,4,4" />
+          <Button Classes="small" Content="Esc" Click="OnKey" Margin="0,0,4,4" />
+          <Button Classes="small" Content="Enter" Click="OnKey" Margin="0,0,4,4" />
+        </WrapPanel>
+        <TextBox Text="{Binding Input}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="100"
+                 PlaceholderText="Command (Send executes; Enter adds a line)" AutomationProperties.Name="Terminal command input" />
+        <WrapPanel>
+          <Button Classes="primary small" Content="Send" Click="OnSend" IsEnabled="{Binding CanSubmit}" Margin="0,0,6,4" />
+          <Button Classes="small" Content="Ctrl+C" Click="OnInterrupt" IsEnabled="{Binding CanSend}" Margin="0,0,10,4" />
+          <TextBox Width="52" Text="{Binding Columns}" AutomationProperties.Name="Terminal columns, 20 to 300" Margin="0,0,4,4" />
+          <TextBlock Text="×" VerticalAlignment="Center" Margin="0,0,4,4" />
+          <TextBox Width="48" Text="{Binding Rows}" AutomationProperties.Name="Terminal rows, 5 to 100" Margin="0,0,6,4" />
+          <Button Classes="small" Content="Resize" Click="OnResize" IsEnabled="{Binding CanSend}" Margin="0,0,0,4" />
+        </WrapPanel>
+      </StackPanel>
+      <TextBlock Grid.Row="3" Classes="quiet" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Terminal session status" />
+    </Grid>
+  </Border>
+</UserControl>

@@ -11,6 +11,19 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Tracks host events and restores conversations held by the Master.</summary>
 internal sealed partial class MainViewModel
 {
+    /// <summary>Tracks attention without suppressing outstanding user decisions.</summary>
+    /// <param name="thread">The affected conversation.</param>
+    /// <param name="item">The new event.</param>
+    /// <param name="before">The original task state.</param>
+    private void TrackActivity(ThreadViewModel thread, in FeedEvent item, (bool IsActive, bool IsPaused) before)
+    {
+        Inbox.Track(thread, item);
+        if (item.Kind == FeedKind.Approval || !Inbox.IsQuiet(thread))
+        {
+            Attention.Follow(thread, item, before, () => Selected == thread && !Settings.IsOpen && !Inbox.IsOpen);
+        }
+    }
+
     /// <summary>Handles an event of a host.</summary>
     /// <param name="item">The event.</param>
     private void OnEvent(FeedEvent item)
@@ -24,7 +37,8 @@ internal sealed partial class MainViewModel
             var before = (thread.IsActive, thread.Main.IsPaused);
             thread.Apply(item);
             NoteArrival(item);
-            Attention.Follow(thread, item, before, () => Selected == thread && !Settings.IsOpen);
+            TrackActivity(thread, item, before);
+
             if (item.Kind is not (FeedKind.Progress or FeedKind.Usage))
             {
                 _historyDirty = true;
@@ -164,13 +178,15 @@ internal sealed partial class MainViewModel
                 continue;
             }
 
-            thread.Apply(new(
+            var lost = new FeedEvent(
                 host.Saved.Id,
                 FeedKind.Phase,
                 new(thread.TaskId, 0),
                 0,
                 null,
-                new PhaseChange(RunPhase.Failed, RunFailure.Unreachable, $"{host.Name} no longer has this task.")));
+                new PhaseChange(RunPhase.Failed, RunFailure.Unreachable, $"{host.Name} no longer has this task."));
+            thread.Apply(lost);
+            Inbox.Track(thread, lost);
             thread.Refresh();
             _historyDirty = true;
         }
@@ -209,6 +225,7 @@ internal sealed partial class MainViewModel
 
         ConnectBranching(thread);
         _threads[summary.RunId] = thread;
+        Inbox.Begin(thread);
         SaveConversations();
         return thread;
     }
@@ -239,6 +256,7 @@ internal sealed partial class MainViewModel
         }
 
         SaveConversations();
+        Inbox.Flush();
         _historyDirty = false;
     }
 

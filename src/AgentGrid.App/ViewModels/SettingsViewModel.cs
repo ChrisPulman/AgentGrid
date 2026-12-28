@@ -33,7 +33,7 @@ internal sealed class SettingsViewModel : ViewModel
     public SettingsViewModel(LocalNode? local, ITailnet tailnet)
     {
         Connect = new(tailnet, local?.Folder ?? string.Empty, OnShared);
-        Cloud = new(tailnet);
+        Cloud = new(tailnet) { ConfigureCodex = local is null ? null : ShowCodex };
         if (local is null)
         {
             return;
@@ -43,6 +43,7 @@ internal sealed class SettingsViewModel : ViewModel
         Access = new(local.Access, local.Folder, local.IsEmbedded);
         Local = new(store, CheckAccess);
         Agents = new(store, local.LoadRegistry);
+        Cloud.Codex = new(store, Agents.Load);
         Masters = new(local.Folder, Access);
         Startup = new(local.Startup, local.IsEmbedded, CheckAccess);
         Place = local.IsEmbedded
@@ -230,6 +231,16 @@ internal sealed class SettingsViewModel : ViewModel
 
     /// <summary>Checks whether other computers can reach this one.</summary>
     private void CheckAccess() => _ = Access?.CheckAsync();
+
+    /// <summary>Shows the existing local cloud job configuration without submitting an agent.</summary>
+    private void ShowCodex()
+    {
+        Page = LocalPage;
+        if (Agents is not null)
+        {
+            Agents.Kind = AgentGrid.Core.Contracts.AgentKind.Codex;
+        }
+    }
 
     /// <summary>Shows the settings that let another computer in, and checks whether it can come.</summary>
     private void OnShared()

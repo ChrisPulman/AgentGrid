@@ -93,6 +93,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         Composer = new(store.PastedPath);
         (Tailnet, Search, Wake) = LocalNode.ListWays(local);
         Settings = new(local, Tailnet);
+        if (Settings.Cloud.Codex is { } cloud)
+        {
+            cloud.Register = RegisterHostedWorker;
+        }
+
         Nearby = new(Search, Describe, (neighbor, code) => Pairing.AddAsync(neighbor, code, Add));
         Settings.Connect.OnNearby = () => _ = Nearby.SearchAsync();
         library ??= Task.FromResult<UpdateLibrary?>(null);
@@ -121,13 +126,17 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         Projects = CreateProjects();
+        Projects.PropertyChanged += OnWorkspaceChanged;
         Tasks = CreateTasks();
         _line = new(Orchestrators);
+        ProviderCommands = new(Composer, CommandOwner);
+        Composer.PropertyChanged += OnCommandDraft;
         Panel = new(settings.IsPanelPinned, isPinned => Change(known => known with { IsPanelPinned = isPinned }));
         Spelling = new(settings.Spelling, spelling => Change(known => known with { Spelling = spelling }));
         Settings.OnOpened = Spelling.Check;
         Schedule = CreateSchedule();
         RestoreConversations();
+        Inbox.Refresh();
     }
 
     /// <summary>Gets the name of the program with its version.</summary>
@@ -193,6 +202,9 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <summary>Gets what the user is about to send.</summary>
     public ComposerViewModel Composer { get; }
 
+    /// <summary>Gets commands for the current provider.</summary>
+    public ProviderCommandsViewModel ProviderCommands { get; }
+
     /// <summary>Gets the settings.</summary>
     public SettingsViewModel Settings { get; }
 
@@ -207,6 +219,9 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
 
     /// <summary>Gets what tells the user that the grid needs them.</summary>
     public AttentionViewModel Attention { get; }
+
+    /// <summary>Gets cross-project activity and local task organisation.</summary>
+    public InboxViewModel Inbox => field ??= new(this, _settings.MutedWorkspaces, SaveConversations);
 
     /// <summary>Gets the tasks that start at set times.</summary>
     public ScheduleViewModel Schedule { get; }
@@ -332,6 +347,9 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        Inbox.Close();
+        await CloseBoardsAsync();
+
         if (_editorBridge is not null)
         {
             await _editorBridge.DisposeAsync();
@@ -343,6 +361,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             await _browser.DisposeAsync();
         }
 
+        Composer.PropertyChanged -= OnCommandDraft;
         Composer.Dispose();
         Release.Dispose();
         _updates.Dispose();
@@ -584,6 +603,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <param name="thread">The conversation.</param>
     internal void Open(ThreadViewModel thread)
     {
+        Inbox.Visit(thread);
         Selected = thread;
         Panel.Fold();
 
@@ -620,6 +640,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         Tasks.Remove(thread);
+        Inbox.Refresh();
         Selected = Selected == thread ? null : Selected;
         SaveConversations();
     }
@@ -627,6 +648,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <summary>Shows the start page.</summary>
     internal void StartNew()
     {
+        Inbox.Close();
         Panel.Fold();
         Selected = null;
         Projects.Selected.CloseComparison();
@@ -720,7 +742,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             return;
         }
 
-        if (prompt.Length == 0 || IsSending)
+        if (prompt.Length == 0 || IsSending || RejectActiveCommand())
         {
             return;
         }
@@ -759,7 +781,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
 
         if (thread is { IsActive: true })
         {
-            await SteerAsync(thread, prompt);
+            if (!RejectActiveCommand())
+            {
+                await SteerAsync(thread, prompt);
+            }
+
             return;
         }
 
@@ -773,8 +799,10 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         IsSending = true;
         try
         {
+            var command = ResolveCommand(ref line, thread);
+
             var task = await CreateTaskAsync(prompt, line);
-            if (Start(task, line, thread, Projects.Selected) is { } started)
+            if (Start(task, line, thread, Projects.Selected, command) is { } started)
             {
                 ShowStarted(started);
             }
@@ -1074,12 +1102,14 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <param name="line">The orchestrators.</param>
     /// <param name="shown">The conversation to continue, or <see langword="null"/> for a new one.</param>
     /// <param name="place">The project.</param>
+    /// <param name="command">A reviewed command on the selected provider.</param>
     /// <returns>The conversation, or <see langword="null"/> when the host cannot be reached.</returns>
-    private ThreadViewModel? Start(QueuedTask task, NodeProfile[] line, ThreadViewModel? shown, ProjectViewModel place)
+    private ThreadViewModel? Start(QueuedTask task, NodeProfile[] line, ThreadViewModel? shown, ProjectViewModel place, string command = "")
     {
         var host = FindHost(line[0].HostId)!;
         var request = CreateRequest(task.Prompt, line, shown, place, out var summary) with
         {
+            ProviderCommand = command,
             Attachments = task.Files,
             IsGoal = task.IsGoal,
             Tools = task.Tools,
@@ -1095,6 +1125,9 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
 
         var thread = Follow(summary, host.Saved.Id, shown);
         thread.Leader = line[0];
+        thread.SharedMemory = request.SharedMemory;
+        thread.AllowCloudMemory = request.AllowCloudMemory;
+        SaveConversations();
         return thread;
     }
 
@@ -1166,7 +1199,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         // Only the same agent can continue its own conversation. Another one gets the text of it.
         var isSameLeader = _line.HasLed(line[0], thread);
         var session = isSameLeader ? thread!.Session : string.Empty;
-        var history = thread is null || isSameLeader ? string.Empty : thread.CreateHistory();
+        var history = thread is null || session.Length > 0 ? string.Empty : thread.CreateHistory();
         var project = place.IsNone ? null : place.Info;
         summary = new(Guid.NewGuid(), IsTask: true, Guid.Empty, 0, RunPhase.Queued, prompt) { Project = project, Leader = $"{line[0].Name} on {FindHost(line[0].HostId)?.Name}" };
         return new(summary.RunId, prompt, line, ListWorkers(), session, history) { MasterHostId = FindLocalId(), Project = project, PreviousId = thread?.TaskId ?? Guid.Empty };
@@ -1281,6 +1314,14 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         _isRanking = false;
+    }
+
+    /// <summary>Applies the access explicitly selected when adding a hosted job profile.</summary>
+    /// <param name="setup">A worker-only profile with no orchestrator rank.</param>
+    private void RegisterHostedWorker(NodeSetup setup)
+    {
+        var others = Array.FindAll(_settings.Nodes, item => item.HostId != setup.HostId || item.InstallationId != setup.InstallationId);
+        Change(known => known with { Nodes = [.. others, setup] });
     }
 
     /// <summary>Remembers how the grid uses the nodes. Nodes of hosts that are offline are kept.</summary>

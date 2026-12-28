@@ -1,0 +1,236 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.ComponentModel;
+using AgentGrid.App.ViewModels;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+
+namespace AgentGrid.App.Views;
+
+/// <summary>Integrates the workspace with the conversation and its keyboard navigation.</summary>
+internal sealed partial class MainWindow
+{
+    /// <summary>The visible workspace.</summary>
+    private WorkspaceBoard? _board;
+
+    /// <summary>Dismisses quick open after a result is accepted.</summary>
+    internal void EndQuickOpen()
+    {
+        _board?.StopSearch();
+        QuickOpen.Clear();
+        Dock.FocusActive();
+    }
+
+    /// <summary>Shows or hides the workspace.</summary>
+    /// <param name="sender">The toggle.</param>
+    /// <param name="args">The click.</param>
+    internal void OnToggleBoard(object? sender, RoutedEventArgs args)
+    {
+        _board?.StopSearch();
+        _board?.Toggle();
+        Dock.FocusActive();
+    }
+
+    /// <summary>Creates an idle terminal tab.</summary>
+    /// <param name="sender">The button.</param>
+    /// <param name="args">The click.</param>
+    internal async void OnBoardTerminal(object? sender, RoutedEventArgs args) => await AddPageAsync("terminal");
+
+    /// <summary>Creates a project changes tab.</summary>
+    /// <param name="sender">The button.</param>
+    /// <param name="args">The click.</param>
+    internal async void OnBoardDiff(object? sender, RoutedEventArgs args) => await AddPageAsync("diff");
+
+    /// <summary>Starts searching on focus.</summary>
+    /// <param name="sender">The input.</param>
+    /// <param name="args">The event.</param>
+    internal async void OnQuickFocus(object? sender, RoutedEventArgs args)
+    {
+        if (_board is { } board)
+        {
+            await board.SearchAsync(QuickOpen.Text ?? string.Empty);
+        }
+    }
+
+    /// <summary>Searches while the user types.</summary>
+    /// <param name="sender">The input.</param>
+    /// <param name="args">The edit.</param>
+    internal async void OnBoardQuery(object? sender, TextChangedEventArgs args)
+    {
+        if (_board is { Searching: true } board)
+        {
+            await board.SearchAsync(QuickOpen.Text ?? string.Empty);
+        }
+    }
+
+    /// <summary>Connects the layout, focus and keyboard handlers.</summary>
+    private void InitializeWorkspace()
+    {
+        Dock.DataContextChanged += (_, _) => BindBoard(Dock.DataContext as WorkspaceBoard);
+        Closed += (_, _) => BindBoard(null);
+        Opened += (_, _) => Dock.FocusActive();
+        BoardHeight.DragCompleted += (_, _) => Dock.SaveSize();
+        WorkspaceRows.SizeChanged += (_, _) => FitBoard();
+        AddHandler(KeyDownEvent, OnBoardKey, RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>Observes only the current project.</summary>
+    /// <param name="board">The incoming board.</param>
+    private void BindBoard(WorkspaceBoard? board)
+    {
+        if (_board is not null)
+        {
+            _board.PropertyChanged -= OnBoardChanged;
+            _board.StopSearch();
+        }
+
+        _board = board;
+        if (board is null)
+        {
+            return;
+        }
+
+        QuickOpen.Clear();
+        board.PropertyChanged += OnBoardChanged;
+        Dock.Restore(board);
+        FitBoard();
+        if (board.Open)
+        {
+            Dispatcher.UIThread.Post(Dock.FocusActive);
+        }
+    }
+
+    /// <summary>Applies the requested height within the available window.</summary>
+    private void FitBoard()
+    {
+        const int chatHeight = 240;
+        const int minimum = 120;
+        var row = WorkspaceRows.RowDefinitions[2];
+        var open = _board is { Open: true };
+        var limit = Math.Max(minimum, WorkspaceRows.Bounds.Height - chatHeight);
+        row.MinHeight = open ? minimum : 0;
+        row.MaxHeight = limit;
+        row.Height = new(open ? Math.Min(_board!.Height, limit) : 0);
+        ToggleBoard.Content = open ? "Hide panes" : "Workspace";
+    }
+
+    /// <summary>Reflects expansion and the destination of keyboard actions.</summary>
+    /// <param name="sender">The active board.</param>
+    /// <param name="args">The changed property.</param>
+    private void OnBoardChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(WorkspaceBoard.Open))
+        {
+            FitBoard();
+        }
+        else if (args.PropertyName == nameof(WorkspaceBoard.Active) && _board is not null)
+        {
+            Dock.Highlight(_board);
+        }
+    }
+
+    /// <summary>Adds a built-in tab without launching commands.</summary>
+    /// <param name="kind">The resource kind.</param>
+    /// <returns>Resource initialization.</returns>
+    private async Task AddPageAsync(string kind)
+    {
+        if (_board is not { } board)
+        {
+            return;
+        }
+
+        EndQuickOpen();
+        await board.AddAsync(new(kind, string.Empty));
+        Dock.FocusActive();
+    }
+
+    /// <summary>Routes workspace keys without intercepting confirmation or settings controls.</summary>
+    /// <param name="sender">The window.</param>
+    /// <param name="args">The key.</param>
+    private async void OnBoardKey(object? sender, KeyEventArgs args)
+    {
+        if (DataContext is not MainViewModel { Settings.IsOpen: false, Confirm.IsOpen: false, Inbox.IsOpen: false } || _board is null)
+        {
+            return;
+        }
+
+        if (args.Key == Key.P && args.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+        {
+            args.Handled = true;
+            _ = QuickOpen.Focus();
+            QuickOpen.SelectAll();
+        }
+        else if (_board.Searching)
+        {
+            await SearchKeyAsync(args);
+        }
+        else if (_board.Open)
+        {
+            NavigateBoard(_board, args);
+        }
+    }
+
+    /// <summary>Moves between groups or transfers the selected tab.</summary>
+    /// <param name="board">The active board.</param>
+    /// <param name="args">The key event.</param>
+    private void NavigateBoard(WorkspaceBoard board, KeyEventArgs args)
+    {
+        if ((args.KeyModifiers & ~KeyModifiers.Shift) is not ((KeyModifiers.Control | KeyModifiers.Alt) or (KeyModifiers.Meta | KeyModifiers.Alt)) || args.Key is not (Key.Left or Key.Right))
+        {
+            return;
+        }
+
+        args.Handled = true;
+        var target = args.Key == Key.Left ? board.Left : board.Right;
+        if ((args.KeyModifiers & KeyModifiers.Shift) != 0 && target != board.Active)
+        {
+            board.Move();
+        }
+        else
+        {
+            board.Activate(target);
+        }
+
+        Dock.FocusActive();
+    }
+
+    /// <summary>Handles quick-open list navigation.</summary>
+    /// <param name="args">The original key.</param>
+    /// <returns>The selection task.</returns>
+    private async Task SearchKeyAsync(KeyEventArgs args)
+    {
+        if (!QuickOpen.IsFocused && !Dock.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+
+        args.Handled = args.Key is Key.Down or Key.Up or Key.Enter or Key.Escape;
+        switch (args.Key)
+        {
+            case Key.Up or Key.Down:
+                {
+                    Dock.Step(args.Key == Key.Down ? 1 : -1);
+                    break;
+                }
+
+            case Key.Enter:
+                {
+                    await Dock.AcceptAsync();
+                    break;
+                }
+
+            case Key.Escape:
+                {
+                    EndQuickOpen();
+                    break;
+                }
+
+            default:
+                return;
+        }
+    }
+}

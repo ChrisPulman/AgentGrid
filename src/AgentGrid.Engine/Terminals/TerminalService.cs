@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using AgentGrid.Core.Wire;
+using AgentGrid.Engine.Runs;
 using Porta.Pty;
 
 namespace AgentGrid.Engine.Terminals;
@@ -11,8 +12,17 @@ namespace AgentGrid.Engine.Terminals;
 /// <summary>Authorizes and leases interactive shells for this node.</summary>
 internal sealed class TerminalService : IAsyncDisposable
 {
+    /// <summary>The native handoff operation.</summary>
+    private const string ResumeOperation = "resume";
+
     /// <summary>The node owner's private storage.</summary>
     private readonly string _folder;
+
+    /// <summary>Shares native session ownership with the run scheduler.</summary>
+    private readonly SessionLeases _leases;
+
+    /// <summary>Resolves verified native chat sessions.</summary>
+    private readonly CliHandoff? _handoff;
 
     /// <summary>Serializes session changes across links.</summary>
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -31,9 +41,13 @@ internal sealed class TerminalService : IAsyncDisposable
 
     /// <summary>Initializes a new instance of the <see cref="TerminalService"/> class.</summary>
     /// <param name="folder">Node storage.</param>
-    internal TerminalService(string folder)
+    /// <param name="leases">Native provider ownership.</param>
+    /// <param name="handoff">Original chat resolver.</param>
+    internal TerminalService(string folder, SessionLeases? leases = null, CliHandoff? handoff = null)
     {
         _folder = folder;
+        _leases = leases ?? new();
+        _handoff = handoff;
         _expiry = ExpireAsync();
     }
 
@@ -44,7 +58,7 @@ internal sealed class TerminalService : IAsyncDisposable
         await _expiry.ConfigureAwait(false);
         foreach (var session in _sessions.Values)
         {
-            session.Dispose();
+            await session.DisposeAsync().ConfigureAwait(false);
         }
 
         _gate.Dispose();
@@ -69,13 +83,34 @@ internal sealed class TerminalService : IAsyncDisposable
         await _gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
+            if (request.Operation == "discover")
+            {
+                return Allowed(master, request.Folder) ? new() { Programs = CliLaunch.Discover() } : Denied();
+            }
+
             return await ExecuteLockedAsync(master, request, token).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException error)
+        {
+            return new() { Error = error.Message };
         }
         finally
         {
             _ = _gate.Release();
         }
     }
+
+    /// <summary>Reports missing terminal consent.</summary>
+    /// <returns>The refusal.</returns>
+    private static TerminalReply Denied() => new() { Error = "The node owner must allow this Master and project folder before starting a terminal." };
+
+    /// <summary>Releases native session ownership on exit.</summary>
+    /// <param name="request">Client action.</param>
+    /// <param name="reply">Latest session state.</param>
+    /// <param name="session">Running terminal.</param>
+    /// <returns>Whether to dispose the terminal.</returns>
+    private static bool ShouldClose(TerminalRequest request, TerminalReply reply, TerminalSession session) =>
+        request.Operation == "close" || (reply.Closed && session.Scope.Operation != "create");
 
     /// <summary>Resolves a fixed platform shell and disables startup profiles where available.</summary>
     /// <param name="request">Initial shell and dimensions.</param>
@@ -130,23 +165,17 @@ internal sealed class TerminalService : IAsyncDisposable
         var session = _sessions.GetValueOrDefault(id);
         if (session is null)
         {
-            if (request.Operation != "create" || _retired.Contains(id))
+            if (request.Operation is not ("create" or "launch" or ResumeOperation) || _retired.Contains(id))
             {
                 return new() { Error = "Terminal unavailable. Start a new session.", Closed = true };
             }
 
             if (!Allowed(master, request.Folder))
             {
-                return new() { Error = "The node owner must allow this Master and project folder before starting a terminal." };
+                return Denied();
             }
 
-            if (_sessions.Count >= 8 || Options(request) is not { } options)
-            {
-                return new() { Error = "Choose an installed shell or close another session. Each node accepts eight terminals." };
-            }
-
-            var pty = await PtyProvider.SpawnAsync(options, token).ConfigureAwait(false);
-            session = new(pty, master, request with { Input = string.Empty });
+            session = await StartAsync(master, request, token).ConfigureAwait(false);
             _sessions[id] = session;
         }
 
@@ -157,17 +186,54 @@ internal sealed class TerminalService : IAsyncDisposable
 
         if (!Allowed(master, session.Scope.Folder))
         {
-            Close(session);
+            await CloseAsync(session).ConfigureAwait(false);
             return new() { Error = "Terminal access was revoked.", Closed = true };
         }
 
         var reply = session.Apply(request);
-        if (request.Operation == "close")
+        if (ShouldClose(request, reply, session))
         {
-            Close(session);
+            await CloseAsync(session).ConfigureAwait(false);
         }
 
         return reply;
+    }
+
+    /// <summary>Creates one approved program without replaying terminal input.</summary>
+    /// <param name="master">Authenticated Master.</param>
+    /// <param name="request">Pinned program and checkout.</param>
+    /// <param name="token">Stops creation.</param>
+    /// <returns>The new terminal.</returns>
+    /// <exception cref="InvalidOperationException">The program or session is unavailable.</exception>
+    private async Task<TerminalSession> StartAsync(string master, TerminalRequest request, CancellationToken token)
+    {
+        const int maximum = 8;
+        if (_sessions.Count >= maximum)
+        {
+            throw new InvalidOperationException("Close another session. Each node accepts eight terminals.");
+        }
+
+        var options = request.Operation switch
+        {
+            "create" => Options(request),
+            "launch" when request.Profile is { } profile => CliLaunch.Options(profile, request),
+            ResumeOperation => _handoff?.Resolve(master, request),
+            _ => null,
+        } ?? throw new InvalidOperationException("Choose an installed shell or supported program.");
+        var lease = request.Operation == ResumeOperation
+            ? _leases.TryAcquire(request.NativeSession) ?? throw new InvalidOperationException("This provider session is already in use. Finish the other turn first.")
+            : null;
+        try
+        {
+            options.UseAsyncIo = OperatingSystem.IsWindows();
+            var pty = await PtyProvider.SpawnAsync(options, token).ConfigureAwait(false);
+            return new(pty, master, request with { Input = string.Empty }, lease);
+        }
+        catch
+        {
+            lease?.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Checks both current authority and local owner consent.</summary>
@@ -179,7 +245,8 @@ internal sealed class TerminalService : IAsyncDisposable
 
     /// <summary>Releases the PTY and remembers the most recent closed IDs.</summary>
     /// <param name="session">The owned session.</param>
-    private void Close(TerminalSession session)
+    /// <returns>Completion of both terminal pumps.</returns>
+    private async Task CloseAsync(TerminalSession session)
     {
         _ = _sessions.Remove(session.Scope.SessionId);
         _retired.Enqueue(session.Scope.SessionId);
@@ -188,7 +255,7 @@ internal sealed class TerminalService : IAsyncDisposable
             _ = _retired.Dequeue();
         }
 
-        session.Dispose();
+        await session.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>Reaps disconnected shells after fifteen minutes without client activity.</summary>
@@ -205,7 +272,7 @@ internal sealed class TerminalService : IAsyncDisposable
                 {
                     if (Environment.TickCount64 - session.LastUse >= idleMilliseconds || !Allowed(session.Master, session.Scope.Folder))
                     {
-                        Close(session);
+                        await CloseAsync(session).ConfigureAwait(false);
                     }
                 }
             }

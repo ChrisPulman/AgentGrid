@@ -17,6 +17,18 @@ namespace AgentGrid.App.Services;
 /// <param name="Revision">The digest of the complete source file.</param>
 internal sealed record ProjectReference(PlaceViewModel Place, string Path, string Label, string Preview, byte[] Revision)
 {
+    /// <summary>Gets the saved group authorizing a cross-root reference.</summary>
+    internal Guid GroupId { get; init; }
+
+    /// <summary>Gets the exact project whose root supplied the excerpt.</summary>
+    internal Guid SourceProjectId { get; init; }
+
+    /// <summary>Gets the project whose draft accepted this reference.</summary>
+    internal Guid TargetProjectId { get; init; }
+
+    /// <summary>Gets the destination folder at attachment time.</summary>
+    internal PlaceViewModel? TargetPlace { get; init; }
+
     /// <summary>Captures a numbered range as text so queue processing never resolves a moving path.</summary>
     /// <param name="place">The source folder.</param>
     /// <param name="path">The relative path.</param>

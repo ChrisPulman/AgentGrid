@@ -126,6 +126,11 @@ internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer) : 
             return;
         }
 
+        if (isAllowed && question.IsQuestion && (!question.ValidateFiles() || !question.CanAnswer))
+        {
+            return;
+        }
+
         question.Decide(isAllowed);
         Current = FindOpen(Place) ?? question;
         Show();
@@ -154,6 +159,14 @@ internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer) : 
     {
         if (_questions.Count == 0 || OpenCount > 0)
         {
+            return;
+        }
+
+        var expired = _questions.Find(static question => question.IsAllowed && !question.ValidateFiles());
+        if (expired is not null)
+        {
+            Current = expired;
+            Show();
             return;
         }
 

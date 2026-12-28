@@ -1,0 +1,107 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:AgentGrid.App.Views"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:c="clr-namespace:AgentGrid.Core.Contracts;assembly=AgentGrid.Core"
+        x:Class="AgentGrid.App.Views.ForgeWindow" x:ClassModifier="internal"
+        x:DataType="vm:ForgeManager" Title="Change requests"
+        Width="1060" Height="740" MinWidth="830" MinHeight="590" WindowStartupLocation="CenterOwner">
+  <Window.Resources>
+    <DataTemplate x:Key="Change" x:DataType="c:ForgeChange">
+      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OnAction" Margin="0,0,0,6" Padding="12,10">
+        <StackPanel Spacing="5">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Left" Text="{Binding Number, StringFormat='#{0}'}" Margin="0,0,8,0" Classes="quiet" />
+            <TextBlock DockPanel.Dock="Right" Text="Draft" IsVisible="{Binding Draft}" Classes="quiet" />
+            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" ToolTip.Tip="{Binding Title}" />
+          </DockPanel>
+          <TextBlock Text="{Binding Branch}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Classes="quiet" Text="{Binding Target, StringFormat='→ {0}'}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+  </Window.Resources>
+  <Panel>
+    <Grid Margin="20" RowDefinitions="Auto,*,Auto" RowSpacing="12" IsEnabled="{Binding !Confirm.IsOpen}">
+      <DockPanel>
+        <Button Classes="small" DockPanel.Dock="Right" Content="Refresh" Tag="refresh" Click="OnAction" IsEnabled="{Binding !Busy}" />
+        <StackPanel Spacing="5">
+          <TextBlock Classes="title" Text="Change requests" />
+          <SelectableTextBlock Text="{Binding Destination}" Classes="quiet" />
+        </StackPanel>
+      </DockPanel>
+      <TabControl Name="Sections" Grid.Row="1" IsEnabled="{Binding !Busy}">
+        <TabItem Header="Review">
+          <Grid ColumnDefinitions="294,*" ColumnSpacing="18" Margin="0,14,0,0">
+            <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
+              <TextBlock Classes="section" Text="Open changes" />
+              <ScrollViewer Grid.Row="1">
+                <ItemsControl ItemsSource="{Binding Changes}" ItemTemplate="{StaticResource Change}" />
+              </ScrollViewer>
+              <TextBlock Grid.Row="2" Text="Related changes in this stack" Classes="section" IsVisible="{Binding !!Related.Length}" />
+              <ScrollViewer Grid.Row="3" MaxHeight="172">
+                <ItemsControl ItemsSource="{Binding Related}" ItemTemplate="{StaticResource Change}" />
+              </ScrollViewer>
+            </Grid>
+            <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="10">
+              <TextBlock Classes="title" Text="{Binding Heading}" TextWrapping="Wrap" MaxLines="2" />
+              <StackPanel Grid.Row="1" IsVisible="{Binding Inspected}" Spacing="5">
+                <SelectableTextBlock Classes="quiet" Text="{Binding Review.Change.Url}" TextWrapping="Wrap" MaxLines="2" />
+                <SelectableTextBlock Text="{Binding Review.Change.Head, StringFormat='Source  {0}'}" />
+                <SelectableTextBlock Text="{Binding Review.Base, StringFormat='Target  {0}'}" />
+                <TextBlock Classes="section" Text="Checks and review threads" Margin="0,7,0,0" />
+              </StackPanel>
+              <ListBox Grid.Row="2" IsVisible="{Binding Inspected}" ItemsSource="{Binding Review.Signals}" SelectedItem="{Binding Signal, Mode=TwoWay}"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Checks and review threads">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="c:ForgeSignal">
+                    <DockPanel Margin="4,5">
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding State}" FontWeight="SemiBold" Margin="8,0,0,0" />
+                      <TextBlock DockPanel.Dock="Left" Text="Thread" Classes="quiet" Margin="0,0,10,0" IsVisible="{Binding Thread}" />
+                      <TextBlock DockPanel.Dock="Left" Text="Check" Classes="quiet" Margin="0,0,10,0" IsVisible="{Binding !Thread}" />
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <Border Grid.Row="3" Classes="box" Padding="12" IsVisible="{Binding Signal, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <StackPanel Spacing="8">
+                  <ScrollViewer MaxHeight="106">
+                    <SelectableTextBlock Text="{Binding Signal.Detail}" TextWrapping="Wrap" />
+                  </ScrollViewer>
+                  <SelectableTextBlock Classes="quiet" Text="{Binding Signal.Url}" TextWrapping="Wrap" MaxLines="2" />
+                  <Button Content="Draft a fix task" Tag="fix" Click="OnAction" IsVisible="{Binding Signal.Failed}" ToolTip.Tip="Review the task in the composer before sending" />
+                </StackPanel>
+              </Border>
+              <DockPanel Grid.Row="4" IsVisible="{Binding Inspected}">
+                <Button DockPanel.Dock="Right" Content="Review merge…" Classes="primary" Tag="merge" Click="OnAction" IsEnabled="{Binding CanMerge}" />
+                <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Methods}" SelectedItem="{Binding Method, Mode=TwoWay}"
+                          Margin="8,0" MinWidth="112" AutomationProperties.Name="Merge strategy" />
+                <Button HorizontalAlignment="Left" Content="Check out…" Tag="checkout" Click="OnAction" IsEnabled="{Binding !Review.Change.Fork}" />
+              </DockPanel>
+            </Grid>
+          </Grid>
+        </TabItem>
+        <TabItem Header="Publish">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="10" Margin="0,14,0,0">
+            <TextBlock Text="Generate details from committed changes. Leave the target blank for the default branch or enter the parent branch of a stack." TextWrapping="Wrap" Classes="quiet" />
+            <DockPanel Grid.Row="1">
+              <Button DockPanel.Dock="Right" Content="Generate details" IsEnabled="{Binding Target, Converter={x:Static ObjectConverters.IsNotNull}}" Tag="generate" Click="OnAction" Margin="10,0,0,0" />
+              <TextBox Text="{Binding Basis, Mode=TwoWay}" PlaceholderText="Target branch" AutomationProperties.Name="Target branch" />
+            </DockPanel>
+            <TextBlock Grid.Row="2" Text="{Binding Publication.Branch, StringFormat='Source branch  {0}'}" FontWeight="SemiBold" />
+            <TextBox Grid.Row="3" Text="{Binding Title, Mode=TwoWay}" PlaceholderText="Change title" AutomationProperties.Name="Change title" />
+            <TextBox Grid.Row="4" Text="{Binding Body, Mode=TwoWay}" PlaceholderText="Describe the changes and verification" TextWrapping="Wrap" AcceptsReturn="True" AutomationProperties.Name="Change details" />
+            <Button Grid.Row="5" HorizontalAlignment="Right" Classes="primary" Content="Review publication…" Tag="publish" Click="OnAction"
+                    IsEnabled="{Binding Publication, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </Grid>
+        </TabItem>
+      </TabControl>
+      <DockPanel Grid.Row="2">
+        <Button Classes="small" DockPanel.Dock="Right" Content="Close" Tag="close" Click="OnAction" IsEnabled="{Binding !Busy}" />
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" MaxLines="3" ToolTip.Tip="{Binding Status}" AutomationProperties.LiveSetting="Polite" />
+      </DockPanel>
+    </Grid>
+    <v:ConfirmView DataContext="{Binding Confirm}" IsVisible="{Binding IsOpen}" />
+  </Panel>
+</Window>

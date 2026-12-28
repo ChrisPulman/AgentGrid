@@ -34,6 +34,9 @@ internal sealed class FakeDriver : IAgentDriver
     /// <summary>The start of a prompt that makes the agent answer with a file.</summary>
     public const string ReadMark = "READ ";
 
+    /// <summary>Gives each new native conversation its own identity.</summary>
+    private int _sessions;
+
     /// <summary>Gets what the agent wants to know.</summary>
     public static AgentQuestion[] Questions { get; } =
     [
@@ -95,7 +98,7 @@ internal sealed class FakeDriver : IAgentDriver
     {
         Requests.Enqueue(request);
         sink.Started();
-        sink.Session("session-1");
+        sink.Session(SessionFor(request));
         ReportUsage(sink);
         if (Failure != RunFailure.None)
         {
@@ -182,4 +185,10 @@ internal sealed class FakeDriver : IAgentDriver
     /// <param name="request">The current run.</param>
     /// <returns>The next scripted answer, if any.</returns>
     private string? NextAnswer(RunRequest request) => Respond?.Invoke(request) ?? (Answers.TryDequeue(out var answer) ? answer : null);
+
+    /// <summary>Preserves the provider identity on a resumed turn.</summary>
+    /// <param name="request">Start request.</param>
+    /// <returns>A stable session.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private string SessionFor(RunRequest request) => request.SessionId.Length == 0 ? $"session-{Interlocked.Increment(ref _sessions)}" : request.SessionId;
 }

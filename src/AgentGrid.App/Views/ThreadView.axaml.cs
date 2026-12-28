@@ -2,7 +2,9 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 
 namespace AgentGrid.App.Views;
 
@@ -20,6 +22,26 @@ internal sealed partial class ThreadView : UserControl
     {
         InitializeComponent();
         Scroller.ScrollChanged += OnScrollChanged;
+    }
+
+    /// <summary>Shows the latest event after an explicit jump from the activity inbox.</summary>
+    internal void FollowLatest()
+    {
+        _isFollowing = true;
+        UpdateLayout();
+        Scroller.ScrollToEnd();
+    }
+
+    /// <summary>Opens the CLI launcher on the original host.</summary>
+    /// <param name="sender">Source control.</param>
+    /// <param name="args">Click details.</param>
+    internal async void OnCli(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is ThreadViewModel thread && TopLevel.GetTopLevel(this) is Window { DataContext: MainViewModel main } owner
+            && main.Handoff(thread) is { } model)
+        {
+            await new CliWindow(model).ShowDialog(owner);
+        }
     }
 
     /// <summary>Keeps the newest text in view until the user scrolls up.</summary>

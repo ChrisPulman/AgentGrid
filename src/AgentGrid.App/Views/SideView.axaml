@@ -49,6 +49,8 @@
         <TextBlock Text="Scheduled tasks" />
       </StackPanel>
     </Button>
+    <Button Name="ShowInbox" DockPanel.Dock="Top" HorizontalAlignment="Stretch" Margin="0,8,0,0"
+            Content="{Binding Inbox.Label}" Command="{Binding Inbox.Show}" AutomationProperties.Name="Activity inbox" ToolTip.Tip="{Binding Inbox.Summary}" />
     <DockPanel DockPanel.Dock="Top" Margin="4,16,0,6">
       <Button Name="OpenProject" DockPanel.Dock="Right" Classes="plain" Content="Open" Command="{Binding Projects.Finder.Open}" ToolTip.Tip="Open a folder or clone a repository">
         <Button.Flyout>

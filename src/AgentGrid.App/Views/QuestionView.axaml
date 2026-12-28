@@ -41,6 +41,19 @@
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                   <TextBox Text="{Binding Own}" PlaceholderText="{Binding OwnHint}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="90" />
+                  <DockPanel>
+                    <Button DockPanel.Dock="Left" Classes="small" Content="Include text file" Click="OnAttachReplyFile" AutomationProperties.Name="Include a text file in this answer" />
+                    <TextBlock Classes="quiet" Text="{Binding FileStatus}" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                  </DockPanel>
+                  <Border Classes="box" Padding="10,6" IsVisible="{Binding FileName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <StackPanel Spacing="4">
+                      <DockPanel>
+                        <Button DockPanel.Dock="Right" Classes="small" Content="Remove file" Command="{Binding RemoveReplyFile}" />
+                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      </DockPanel>
+                      <SelectableTextBlock Text="{Binding FilePreview}" TextWrapping="Wrap" AutomationProperties.Name="Reviewed reply attachment" />
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
               </ScrollViewer>
             </StackPanel>

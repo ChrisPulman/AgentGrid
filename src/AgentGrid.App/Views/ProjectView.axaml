@@ -12,6 +12,10 @@
       <StackPanel Spacing="10" Margin="0,0,0,12" IsEnabled="{Binding !IsBusy}">
 
         <Button Name="PreviewPage" Content="Preview local web page" AutomationProperties.Name="Preview local web page" />
+        <Button Content="Project groups" Click="OnGroups" AutomationProperties.Name="Group projects and align task branches" />
+        <Button Content="Task worktrees" Click="OnWorktrees" AutomationProperties.Name="Manage local task worktrees" />
+        <Button Content="CLI profiles" Click="OnCli" AutomationProperties.Name="Discover and launch terminal programs" />
+        <Button Content="Open project terminal" Click="OnTerminal" AutomationProperties.Name="Open terminal in selected project folder" />
 
         <ComboBox ItemsSource="{Binding Places}" SelectedItem="{Binding Place}" HorizontalAlignment="Stretch" AutomationProperties.Name="Folder of the project">
           <ComboBox.ItemTemplate>
@@ -29,6 +33,7 @@
         </StackPanel>
 
         <StackPanel IsVisible="{Binding IsRepository}" Spacing="10">
+          <Button Content="Git review" Click="OnGitReview" AutomationProperties.Name="Review local Git history, compare revisions and stage hunks" />
           <DockPanel>
             <Button DockPanel.Dock="Right" Content="New" Margin="6,0,0,0" ToolTip.Tip="New branch or merge">
               <Button.Flyout>
@@ -98,7 +103,7 @@
               </StackPanel>
             </Button>
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Classes="primary" Content="Commit" Command="{Binding CommitAsync}" />
+              <Button Classes="primary" Content="Commit" Command="{Binding CommitAsync}" ToolTip.Tip="Commit whole checked files. Use Git review to commit only staged hunks." />
               <Button Content="Commit and push" Command="{Binding CommitAndPushAsync}" IsVisible="{Binding HasRemote}" />
               <Button Content="Discard">
                 <Button.Flyout>
@@ -113,52 +118,8 @@
             </StackPanel>
           </StackPanel>
 
-          <DockPanel IsVisible="{Binding HasRemote}">
-            <Button DockPanel.Dock="Right" Classes="plain" Content="New">
-              <Button.Flyout>
-                <Flyout Placement="LeftEdgeAlignedTop">
-                  <StackPanel Width="340" Spacing="8">
-                    <TextBlock Classes="title" Text="New pull request" />
-                    <TextBlock Classes="quiet" Text="Pushes the current branch and asks to merge it." TextWrapping="Wrap" />
-                    <TextBox Text="{Binding RequestTitle}" PlaceholderText="Title" AutomationProperties.Name="Title" />
-                    <TextBox Text="{Binding RequestText}" PlaceholderText="Description" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" MaxHeight="220" AutomationProperties.Name="Description" />
-                    <Button Classes="primary" Content="Open pull request" Command="{Binding CreatePullRequestAsync}" />
-                  </StackPanel>
-                </Flyout>
-              </Button.Flyout>
-            </Button>
-            <Button DockPanel.Dock="Right" Classes="plain" Content="List" Command="{Binding ListPullRequestsAsync}" />
-            <TextBlock Classes="section" Text="Pull requests" VerticalAlignment="Center" />
-          </DockPanel>
-          <ItemsControl ItemsSource="{Binding PullRequests}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:PullRequestViewModel">
-                <Border Classes="box" Padding="8" Margin="0,0,0,6">
-                  <StackPanel Spacing="6">
-                    <DockPanel>
-                      <v:StatusDot Tone="{Binding Tone}" Margin="0,0,8,0" />
-                      <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Request.Url}" />
-                    </DockPanel>
-                    <TextBlock Classes="quiet" Text="{Binding Detail}" TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <Button Content="Check out" Command="{Binding CheckOutAsync}" />
-                      <Button Content="Merge">
-                        <Button.Flyout>
-                          <Flyout>
-                            <StackPanel Width="240" Spacing="8">
-                              <ComboBox ItemsSource="{x:Static vm:ProjectViewModel.MergeMethods}" SelectedItem="{Binding Project.MergeMethod}"
-                                        HorizontalAlignment="Stretch" AutomationProperties.Name="How to merge" />
-                              <Button Classes="primary" Content="Merge on GitHub" Command="{Binding MergeAsync}" />
-                            </StackPanel>
-                          </Flyout>
-                        </Button.Flyout>
-                      </Button>
-                    </StackPanel>
-                  </StackPanel>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <Button Content="Change requests…" Click="OnForge" HorizontalAlignment="Stretch" IsVisible="{Binding HasRemote}"
+                  ToolTip.Tip="Review and publish GitHub pull requests or GitLab merge requests on this node" />
           <TextBlock Classes="quiet" Text="{Binding Note}" TextWrapping="Wrap" MaxLines="6" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </StackPanel>
 

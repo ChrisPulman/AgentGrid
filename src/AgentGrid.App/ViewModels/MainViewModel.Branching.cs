@@ -19,6 +19,23 @@ internal sealed partial class MainViewModel
         ? $"The host disconnected. The worktree was kept at {origin.TargetFolder} on {origin.Branch}. Open its experiment project to retry or recover with Git."
         : "The host disconnected. The source was kept. Try again when it reconnects.";
 
+    /// <summary>Overrides the model for this request without changing the account's saved defaults.</summary>
+    /// <param name="profile">The current profile.</param>
+    /// <param name="chosen">The selected node.</param>
+    /// <param name="model">The requested model.</param>
+    /// <returns>The one approved target, or no target when it is stale.</returns>
+    private static NodeProfile[] ApplyBranchModel(NodeProfile profile, NodeViewModel chosen, Choice? model)
+    {
+        if (model is null || model.Value == profile.Model)
+        {
+            return [profile];
+        }
+
+        return Array.Exists(chosen.Models, item => item.Value == model.Value)
+            ? [profile with { Model = model.Value, Effort = string.Empty, IsUltracode = false }]
+            : [];
+    }
+
     /// <summary>Creates and validates an isolated project before sending any task.</summary>
     /// <param name="project">The source project.</param>
     /// <param name="origin">The source link.</param>
@@ -67,7 +84,16 @@ internal sealed partial class MainViewModel
     /// <param name="thread">The conversation.</param>
     private void ConnectBranching(ThreadViewModel thread)
     {
+        foreach (var lane in thread.Lanes)
+        {
+            lane.ControlChild = ControlChildAsync;
+        }
+
+        thread.Branching.Comparison.Owner = this;
+        thread.Branching.ListDestinations = () => Array.FindAll([.. Orchestrators], node =>
+            node.IsReady && (thread.Project is null || thread.Project.FindFolder(node.HostId).Length > 0));
         thread.Branching.Start = (turn, prompt, worktree, target) => StartBranchAsync(thread, turn, prompt, worktree, target);
+        thread.Branching.Continue = (prompt, session) => ContinueOnProvider(thread, prompt, session);
         thread.Branching.Visit = () =>
         {
             if (thread.Origin is { } origin && _threads.TryGetValue(origin.TaskId, out var source))
@@ -80,6 +106,46 @@ internal sealed partial class MainViewModel
             }
         };
         thread.Branching.Cleanup = () => CleanupBranchAsync(thread);
+    }
+
+    /// <summary>Continues a conversation on exactly the reviewed installation.</summary>
+    /// <param name="source">The completed source conversation.</param>
+    /// <param name="prompt">The explicit follow-up.</param>
+    /// <param name="session">An eligible native session, if any.</param>
+    /// <returns>A problem or an empty string on submission.</returns>
+    private string ContinueOnProvider(ThreadViewModel source, string prompt, string session)
+    {
+        var place = FindPlace(source);
+        if (place is null || IsSending || Selected != source || !_threads.ContainsKey(source.TaskId))
+        {
+            return "Reopen this conversation and check its project before switching providers.";
+        }
+
+        var line = ListBranchLeaders(place, source, false);
+        if (line.Length != 1 || !source.Branching.HasDestination)
+        {
+            return DescribeUnavailable(place, source, false);
+        }
+
+        var host = FindHost(line[0].HostId)!;
+        var request = CreateRequest(prompt, line, source, place, out var summary) with
+        {
+            SessionId = session,
+            SharedMemory = source.Branching.SharedMemory,
+            AllowCloudMemory = source.Branching.AllowCloudMemory,
+            History = session.Length == 0 ? source.Branching.Preview : string.Empty,
+        };
+        if (!host.Link.StartTask(request))
+        {
+            return "The destination disconnected. The original conversation and follow-up were kept.";
+        }
+
+        _ = Follow(summary, host.Saved.Id, source);
+        source.Leader = line[0];
+        source.SharedMemory = request.SharedMemory;
+        source.AllowCloudMemory = request.AllowCloudMemory;
+        SaveConversations();
+        return string.Empty;
     }
 
     /// <summary>Starts a new request with only the selected source context.</summary>
@@ -100,11 +166,11 @@ internal sealed partial class MainViewModel
         var line = ListBranchLeaders(place, source, worktree);
         if (line.Length == 0)
         {
-            return worktree ? "No orchestrator on the source task's host is ready. The target folder belongs to that host." : _line.DescribeAbsence(place);
+            return DescribeUnavailable(place, source, worktree);
         }
 
         // Capture before awaiting a host so later source turns cannot enter the branch.
-        var history = source.CreateBranchHistory(turn.TaskId);
+        var history = source.Branching.Preview;
         var id = Guid.NewGuid();
         var project = source.Project;
         var origin = new ConversationBranch(turn.TaskId, source.Title, line[0].HostId, project?.FindFolder(line[0].HostId) ?? string.Empty, string.Empty, string.Empty) { History = history };
@@ -145,6 +211,21 @@ internal sealed partial class MainViewModel
         }
     }
 
+    /// <summary>Explains why a selected provider cannot take the branch.</summary>
+    /// <param name="place">The project.</param>
+    /// <param name="source">The source task.</param>
+    /// <param name="worktree">Whether the host must stay fixed.</param>
+    /// <returns>Recovery guidance.</returns>
+    private string DescribeUnavailable(ProjectViewModel place, ThreadViewModel source, bool worktree)
+    {
+        if (source.Branching.HasDestination)
+        {
+            return "The selected account or model is unavailable for this project. Reopen the form to refresh available choices.";
+        }
+
+        return worktree ? "No orchestrator on the source task's host is ready. The target folder belongs to that host." : _line.DescribeAbsence(place);
+    }
+
     /// <summary>Limits experimental worktrees to the source host shown by the form.</summary>
     /// <param name="place">The source project.</param>
     /// <param name="source">The source conversation.</param>
@@ -153,6 +234,14 @@ internal sealed partial class MainViewModel
     private NodeProfile[] ListBranchLeaders(ProjectViewModel place, ThreadViewModel source, bool worktree)
     {
         var line = _line.List(place);
+        if (source.Branching.Destination is { } chosen)
+        {
+            var profile = chosen.ToProfile();
+            return !chosen.IsReady || (worktree && profile.HostId != source.Branching.TargetHostId) || !Array.Exists(line, item => item == profile)
+                ? []
+                : ApplyBranchModel(profile, chosen, source.Branching.SelectedModel);
+        }
+
         if (!worktree)
         {
             return line;
@@ -218,5 +307,30 @@ internal sealed partial class MainViewModel
         }
 
         return string.Empty;
+    }
+
+    /// <summary>Contacts only the provider host named by the active child.</summary>
+    /// <param name="task">Owning task.</param>
+    /// <param name="child">Routing information.</param>
+    /// <param name="stop">Whether to interrupt.</param>
+    /// <param name="text">Message to send.</param>
+    /// <returns>Failure explanation or empty on success.</returns>
+    private async Task<string> ControlChildAsync(Guid task, NativeChildEvent child, bool stop, string text)
+    {
+        const int TimeoutSeconds = 15;
+        if (FindHost(child.HostId) is not { IsOnline: true } host)
+        {
+            return "Reconnect the provider host to control this child.";
+        }
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TimeoutSeconds));
+            return await HostCalls.ControlChildAsync(host.Link, task, child, stop, text, timeout.Token);
+        }
+        catch (Exception error) when (error is IOException or OperationCanceledException or InvalidOperationException)
+        {
+            return "The host did not confirm this action.";
+        }
     }
 }
