@@ -319,13 +319,10 @@ internal sealed class OrchestratorService : IAsyncDisposable
         }
 
         text = text.Length > 0 ? text : "Read the attached files.";
-        if (!task.State.Messages.Add(text))
+        if (task.State.Messages.Add(text, () => task.Log.Activity(0, new(RunActivity.UserMessage, text))))
         {
-            return;
+            Save(task);
         }
-
-        Save(task);
-        task.Log.Activity(0, new(RunActivity.UserMessage, text));
     }
 
     /// <summary>Takes what the user wants done after a task. When the task is done already, the first one starts now.</summary>
