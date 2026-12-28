@@ -187,6 +187,7 @@ internal sealed class TaskState
             return null;
         }
 
+        var binding = next.SharedMemory ? Binding : default;
         var session = (next.SharedMemory, next.AllowCloudMemory) == (Request.SharedMemory, Request.AllowCloudMemory) ? Session : string.Empty;
         var history = session.Length > 0 ? string.Empty : $"User: {Request.Prompt}\n\nAnswer: {Result}";
         var request = Request with
@@ -198,6 +199,7 @@ internal sealed class TaskState
             Attachments = next.Files,
             IsGoal = next.IsGoal,
             Budget = next.Budget,
+            MemoryBinding = binding,
             SharedMemory = next.SharedMemory,
             AllowCloudMemory = next.AllowCloudMemory,
             Tools = next.Tools,
@@ -205,16 +207,7 @@ internal sealed class TaskState
             OrderId = next.Id,
         };
         (IsFollowed, _queue) = (true, []);
-        return new()
-        {
-            Request = request,
-            Active = Active,
-            Session = session,
-            Queue = rest,
-            MemoryId = next.SharedMemory ? MemoryId : Guid.Empty,
-            MemoryGeneration = next.SharedMemory ? MemoryGeneration : 0,
-            MemoryMaster = MemoryMaster,
-        };
+        return new() { Request = request, Active = Active, Session = session, Queue = rest, MemoryId = binding.Id, MemoryGeneration = binding.Generation, MemoryMaster = MemoryMaster };
     }
 
     /// <summary>Finds the folder a node works in: the project if its host has it, or the node's own folder.</summary>
@@ -253,6 +246,7 @@ internal sealed class TaskState
     internal void SwitchTo(int orchestrator)
     {
         Active = orchestrator;
+        Request = Request with { MemoryBinding = Binding };
         Session = string.Empty;
         IsBriefed = false;
     }

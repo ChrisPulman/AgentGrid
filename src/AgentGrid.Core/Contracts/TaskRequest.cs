@@ -22,6 +22,10 @@ internal sealed record TaskRequest(
     /// <summary>Gets whether this task uses shared memory on its selected leader.</summary>
     public bool SharedMemory { get; init; }
 
+    /// <summary>Gets the binding assigned by the leader. Master submissions cannot select a core.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public MemoryBinding MemoryBinding { get; init; }
+
     /// <summary>Gets whether the user has approved passing shared context to cloud jobs.</summary>
     public bool AllowCloudMemory { get; init; }
 

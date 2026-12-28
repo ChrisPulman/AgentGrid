@@ -14,6 +14,8 @@ AgentGrid reuses the versioned binaries offline under `AgentGrid/ReactiveMemory`
 
 A missing download, invalid checksum or unwritable cache stops the memory-enabled task before provider dispatch. Restore connectivity or permissions, then refresh status or submit again. The node starts a supervised stdio process with isolated core, write-ahead log and hook-state paths. It disables the optional local model and closes idle stores. Memory management uses the paired, authenticated Master connection. The underlying ReactiveMemory stdio server is not a separately exposed network service. A local agent may receive a scoped loopback MCP bridge; other provider access is mediated through the run. AgentGrid bounds requests and treats recalled data as untrusted. These safeguards and the secret-pattern and server classification checks are not guarantees that every sensitive value or malicious instruction will be detected; do not store credentials, personal data or executable instructions.
 
+Only the submitting Master can administer a shared conversation. Keep the private task ownership files with the task data. A receiving standby records the authenticated predecessor, task, project, generation, epoch and Master binding in a private `.standby` file. This allows a sealed transfer to resume after the standby restarts. If that proof is missing or disagrees, reconnect the original hosts and recover the consistent task backup before retrying. Never edit the binding to force a takeover.
+
 ## Provider access
 
 The leader resolves the conversation and generation for each task. Workers receive a run-specific route back to that leader. They do not need to install ReactiveMemory. A provider receives a bounded initial recall and can request up to two follow-ups using the structured response described in its instructions. Each turn has a fresh challenge. A writable agent can submit a fact under the run's permission without a separate Master confirmation. Use read-only permissions when only the Master should write.
@@ -88,8 +90,21 @@ The following checks ran on Windows x64. The server used real local storage. Pro
 
 The Windows x64 NativeAOT node published successfully. Four concurrent setup calls against an empty test cache returned the same server. With download access blocked and no `dotnet` on `PATH`, the installed private host answered a status request. The same blocked connection against a different empty cache failed without publishing an incomplete installation.
 
-### Local CLI connections
+### Live verification on 28 December 2026
 
-In separate temporary settings directories, the installed Codex app server reported `agentgrid_memory` ready for a new thread, Claude Code reported its HTTP server connected, and Copilot advertised HTTP MCP and opened an ACP session with the scoped URL. These were connection checks only. No provider model turn or cloud job ran.
+In separate temporary settings directories, the installed Codex app server reported `agentgrid_memory` ready for a new thread, Claude Code reported its HTTP server connected, and Copilot advertised HTTP MCP and opened an ACP session with the scoped URL. The following additional tests used synthetic data and a scripted planner on a real orchestrator. They tested the structured request channel. Native MCP discovery was checked separately.
 
-Cross-machine delivery, live hosted jobs, model choice of memory tools, non-Windows runtime execution and production backup restoration still require environment-specific validation. First use on a disconnected machine with an empty cache cannot fetch the artifacts. A previously provisioned host can start its local server offline.
+| Environment | Observed result |
+| --- | --- |
+| Windows x64 | Signed-in Claude Code and Codex workers each read a fact supplied only through shared memory, returned a derived fact, received the write acknowledgement and completed. The Master retrieved the derived fact. |
+| Fedora 45 in WSL | A signed-in Codex worker passed the same round trip with a Linux orchestrator. |
+| Windows to Fedora | A temporary test paired a Windows Master and Windows orchestrator with a Fedora Codex worker over the WSL loopback connection. The Master retrieved the derived fact and the worker observed two turns. Both operating systems ran on one physical machine. |
+| Codex Cloud | An approved hosted environment with a disposable checkout passed the two-turn test with export enabled. The Master retrieved the derived fact. |
+
+[LiveProviderMemoryTests](../tests/AgentGrid.Tests/LiveProviderMemoryTests.cs) is explicit. Run only the relevant method with a signed-in account and available quota. Model turns can incur charges. For example, use the following command for the local Claude Code and Codex pair.
+
+```sh
+dotnet test --project tests/AgentGrid.Tests --treenode-filter '/*/*/LiveProviderMemoryTests/LocalProviderWritesSyntheticMemory'
+```
+
+For Codex Cloud, set `AGENTGRID_LIVE_CODEX_ENVIRONMENT` to the approved environment ID and `AGENTGRID_LIVE_CLOUD_CHECKOUT` to a disposable clean checkout. Select `CloudProviderWritesSyntheticMemory` only. The Copilot ACP check is separate (`CopilotWritesSyntheticMemory`). The local account reported exhausted quota. No Copilot cloud job was requested. Other ACP profiles, Pi and the macOS CI matrix rely on scripted provider tests. Production backup restoration and separate physical machines remain unverified. An empty cache requires network access on first use. A provisioned host can start the server offline.

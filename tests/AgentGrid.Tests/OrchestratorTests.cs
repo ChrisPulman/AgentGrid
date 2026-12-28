@@ -392,7 +392,8 @@ internal sealed class OrchestratorTests
         var previous = CreateState(origin, self.Id);
         previous.Request = previous.Request with { SharedMemory = true };
         previous.MemoryId = Guid.NewGuid();
-        service.Receive(previous, "master", origin);
+        const string master = "master";
+        service.Receive(previous, master, origin);
         var forged = CreateState(origin, self.Id);
         forged.Request = previous.Request;
         forged.MemoryId = previous.MemoryId;
@@ -401,7 +402,17 @@ internal sealed class OrchestratorTests
         forged.Active = 1;
         forged.Epoch = 1;
 
-        service.Receive(forged, "master", Guid.NewGuid());
+        var restarted = new NodeStore(folder.Path);
+        forged.MemoryMaster = master;
+        await Assert.That(restarted.MatchesStandby(forged, origin)).IsTrue();
+        await Assert.That(restarted.MatchesStandby(forged, Guid.NewGuid())).IsFalse();
+        forged.MemoryMaster = "other";
+        await Assert.That(restarted.MatchesStandby(forged, origin)).IsFalse();
+        forged.MemoryGeneration++;
+        forged.MemoryMaster = master;
+        await Assert.That(restarted.MatchesStandby(forged, origin)).IsFalse();
+        forged.MemoryGeneration--;
+        service.Receive(forged, master, Guid.NewGuid());
         await Assert.That(service.Snapshot()).IsEmpty();
     }
 

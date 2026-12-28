@@ -107,8 +107,13 @@ internal sealed class DistributedMemoryTests
         var owner = grid.Masters[1];
         var first = grid.Create(FakeDriver.PlanMark + """{"tasks":[{"id":"panels","node":"n1","prompt":"Describe the project panels."}]}""", [1], [0]) with { SharedMemory = true };
         var second = grid.Create("Describe another project.", [1], []) with { SharedMemory = true };
-        _ = owner.Link.StartTask(first);
+        var supplied = new MemoryBinding(Guid.NewGuid(), grid.Nodes[0].Settings.Id, 1, Guid.NewGuid());
+        _ = owner.Link.StartTask(first with { MemoryBinding = supplied });
         await owner.ReachAsync(first.TaskId, RunPhase.Completed);
+        var saved = grid.Nodes[1].Store.LoadTasks().Find(item => item.Request.TaskId == first.TaskId)!;
+        await Assert.That(saved.Request.MemoryBinding).IsEqualTo(saved.Binding);
+        await Assert.That(saved.Binding.Id).IsNotEqualTo(supplied.Id);
+        await Assert.That(saved.Binding.Owner).IsEqualTo(grid.Nodes[1].Settings.Id);
         await Assert.That(Array.Exists(grid.Nodes[0].Driver.Requests.ToArray(), request => request.TaskId == first.TaskId && request.SharedMemory)).IsTrue();
         _ = owner.Link.StartTask(second);
         await owner.ReachAsync(second.TaskId, RunPhase.Completed);

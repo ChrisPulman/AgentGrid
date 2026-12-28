@@ -173,6 +173,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="master">The locally authenticated master credential hash.</param>
     internal void Start(TaskRequest request, FrameSender? follower, string master = "")
     {
+        request = request with { MemoryBinding = default };
         var state = new TaskState { Request = request, Active = FindOwn(request), Session = request.SessionId, MemoryMaster = master };
         new ProjectPolicies(_store.Folder).RequireSupported(request.Project?.Id ?? Guid.Empty, request.Project?.FindFolder(_selfId) ?? string.Empty);
         ActiveTask task;
@@ -252,6 +253,8 @@ internal sealed class OrchestratorService : IAsyncDisposable
             }
             else
             {
+                _store.SaveStandby(state);
+
                 _standbys[id] = new(state, _timeProvider.GetTimestamp());
             }
         }
@@ -625,7 +628,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="state">The incoming checkpoint.</param>
     /// <returns>Whether the checkpoint has the necessary binding.</returns>
     private bool AcceptsMemory(TaskState state) =>
-        !state.Request.SharedMemory || (state.MemoryId != Guid.Empty && (state.Leader.HostId != _selfId || (state.MemorySnapshot is not null && state.MemoryGeneration > 0)));
+        !state.Request.SharedMemory || (state.MemoryId != Guid.Empty && state.Active >= 0 && state.Active < state.Request.Orchestrators.Length
+            && (state.Request.MemoryBinding == default || state.Request.MemoryBinding == state.Binding)
+            && (state.Leader.HostId != _selfId || (state.MemorySnapshot is not null && state.MemoryGeneration > 0)));
 
     /// <summary>Reuses the preceding conversation only within the same Master and project.</summary>
     /// <param name="state">The new turn.</param>
@@ -708,9 +713,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
             previous = task.State;
         }
 
-        return previous is not null && previous.Leader.HostId == host
-            && state.MemoryGeneration == previous.MemoryGeneration + 1
-            && state.ContinuesMemory(previous);
+        return previous is null
+            ? _store.MatchesStandby(state, host)
+            : previous.Leader.HostId == host && state.MemoryGeneration == previous.MemoryGeneration + 1 && state.ContinuesMemory(previous);
     }
 
     /// <summary>Binds the task to the one serialised authority for its local generation.</summary>
@@ -731,6 +736,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
         var key = (state.MemoryId, state.MemoryGeneration);
         ref var memory = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_memory, key, out _);
         memory ??= new(_store.Folder, state.Binding, _timeProvider);
+        state.Request = state.Request with { MemoryBinding = state.Binding };
         if (memory.Binding != state.Binding)
         {
             throw new IOException("The shared memory binding conflicts with this task's scope.");

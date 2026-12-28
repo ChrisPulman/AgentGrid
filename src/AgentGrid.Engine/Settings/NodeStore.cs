@@ -199,6 +199,31 @@ internal sealed class NodeStore(string folder)
         return File.Exists(path) ? System.Text.Encoding.UTF8.GetString(PrivateFile.Read(path)) : string.Empty;
     }
 
+    /// <summary>Remembers an authenticated standby binding without retaining prompts or memory data.</summary>
+    /// <param name="state">The current leader's checkpoint.</param>
+    internal void SaveStandby(TaskState state)
+    {
+        if (!state.Request.SharedMemory)
+        {
+            return;
+        }
+
+        PrivateFile.CreateFolder(TasksPath);
+        var proof = StandbyProof(state, state.Leader.HostId, state.MemoryGeneration, state.Epoch);
+        PrivateFile.Write(Path.Combine(TasksPath, $"{state.Request.TaskId:N}.standby"), proof);
+    }
+
+    /// <summary>Checks a transfer against the predecessor authenticated before this host restarted.</summary>
+    /// <param name="state">The incoming transfer with the locally authenticated master.</param>
+    /// <param name="host">The sending peer.</param>
+    /// <returns>Whether the sender and the preceding generation agree.</returns>
+    internal bool MatchesStandby(TaskState state, Guid host)
+    {
+        var path = Path.Combine(TasksPath, $"{state.Request.TaskId:N}.standby");
+        return state.MemoryGeneration > 0 && state.Epoch > 0 && File.Exists(path)
+            && PrivateFile.Read(path).AsSpan().SequenceEqual(StandbyProof(state, host, state.MemoryGeneration - 1, state.Epoch - 1));
+    }
+
     /// <summary>Deletes a task.</summary>
     /// <param name="taskId">The task.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -206,6 +231,7 @@ internal sealed class NodeStore(string folder)
     {
         File.Delete(Path.Combine(TasksPath, $"{taskId:N}.json"));
         File.Delete(Path.Combine(TasksPath, $"{taskId:N}.owner"));
+        File.Delete(Path.Combine(TasksPath, $"{taskId:N}.standby"));
     }
 
     /// <summary>Loads the token for programs of the same user, creating it on first use.</summary>
@@ -267,4 +293,15 @@ internal sealed class NodeStore(string folder)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void Save<T>(string path, T value, JsonTypeInfo<T> type)
         where T : class => PrivateFile.Write(path, JsonSerializer.SerializeToUtf8Bytes(value, type));
+
+    /// <summary>Encodes the minimum durable authority for one planned transfer.</summary>
+    /// <param name="state">The scoped task.</param>
+    /// <param name="host">The predecessor.</param>
+    /// <param name="generation">The prior generation.</param>
+    /// <param name="epoch">The prior epoch.</param>
+    /// <returns>The private local record.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static byte[] StandbyProof(TaskState state, Guid host, int generation, int epoch) =>
+        System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant(
+            $"{state.Request.TaskId:N}|{state.MemoryId:N}|{state.Request.Project?.Id:N}|{state.Request.MasterHostId:N}|{host:N}|{generation}|{epoch}|{state.MemoryMaster}"));
 }
