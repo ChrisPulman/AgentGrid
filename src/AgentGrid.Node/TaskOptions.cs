@@ -20,6 +20,18 @@ internal sealed record TaskOptions(string Action, Guid Id, string Installation, 
     /// <summary>The number of words in an option pair.</summary>
     private const int PairWords = 2;
 
+    /// <summary>Gets the project alias.</summary>
+    internal string Project { get; init; } = string.Empty;
+
+    /// <summary>Gets the connection alias.</summary>
+    internal string Environment { get; init; } = string.Empty;
+
+    /// <summary>Gets the provider model.</summary>
+    internal string Model { get; init; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether to retain an orchestrated conversation.</summary>
+    internal bool Thread { get; init; }
+
     /// <summary>Gets a value indicating whether task memory is enabled.</summary>
     internal bool SharedMemory { get; init; }
 
@@ -28,9 +40,10 @@ internal sealed record TaskOptions(string Action, Guid Id, string Installation, 
 
     /// <summary>Validates the command before credentials or standard input are read.</summary>
     /// <param name="args">The command words.</param>
+    /// <param name="environment">Explicit connection alias.</param>
     /// <returns>The validated request.</returns>
     /// <exception cref="ArgumentException">The command is invalid.</exception>
-    internal static TaskOptions Parse(string[] args)
+    internal static TaskOptions Parse(string[] args, string environment = "")
     {
         if (args.Length == 0 || args[0] is not (Submit or "status" or "events" or "cancel"))
         {
@@ -45,7 +58,6 @@ internal sealed record TaskOptions(string Action, Guid Id, string Installation, 
 
         var installation = values.GetValueOrDefault("--installation", string.Empty);
         var directory = values.GetValueOrDefault("--directory", string.Empty);
-        ValidateTarget(args[0], values.Count, installation, directory);
         var permission = ReadPermission(values.GetValueOrDefault("--permission", "ReadOnly"));
         var shared = ReadFlag(values, "--shared-memory");
         var cloud = ReadFlag(values, "--allow-cloud-memory");
@@ -54,8 +66,25 @@ internal sealed record TaskOptions(string Action, Guid Id, string Installation, 
             throw new ArgumentException("Cloud memory requires --shared-memory true.");
         }
 
-        return new(args[0], id, installation, directory, permission) { SharedMemory = shared, AllowCloudMemory = cloud };
+        var options = new TaskOptions(args[0], id, installation, directory, permission)
+        {
+            SharedMemory = shared,
+            AllowCloudMemory = cloud,
+            Thread = ReadFlag(values, "--thread"),
+            Project = values.GetValueOrDefault("--project", string.Empty),
+            Environment = environment,
+            Model = values.GetValueOrDefault("--model", string.Empty),
+        };
+        options = Resolve(options);
+
+        ValidateTarget(args[0], values.Count, options.Installation, options.Directory);
+        return options;
     }
+
+    /// <summary>Resolves submit targets without touching profiles on status requests.</summary>
+    /// <param name="options">Command options.</param>
+    /// <returns>The resolved command.</returns>
+    private static TaskOptions Resolve(TaskOptions options) => options.Action == Submit ? TaskProfiles.Apply(options) : options;
 
     /// <summary>Reads an explicit boolean consent.</summary>
     /// <param name="values">The options.</param>
@@ -82,7 +111,7 @@ internal sealed record TaskOptions(string Action, Guid Id, string Installation, 
         for (var i = 1; i < args.Length; i += PairWords)
         {
             if (i + 1 == args.Length
-                || args[i] is not ("--id" or "--installation" or "--directory" or "--permission" or "--shared-memory" or "--allow-cloud-memory") || !values.TryAdd(args[i], args[i + 1]))
+                || !Known(args[i]) || !values.TryAdd(args[i], args[i + 1]))
             {
                 throw new ArgumentException("Options must be unique name and value pairs.");
             }
@@ -90,6 +119,12 @@ internal sealed record TaskOptions(string Action, Guid Id, string Installation, 
 
         return values;
     }
+
+    /// <summary>Recognizes options supported by task submission.</summary>
+    /// <param name="name">Option name.</param>
+    /// <returns>Whether the option is supported.</returns>
+    private static bool Known(string name) =>
+        name is "--id" or "--installation" or "--directory" or "--permission" or "--shared-memory" or "--allow-cloud-memory" or "--thread" or "--project" or "--model";
 
     /// <summary>Checks that the selected operation has its target.</summary>
     /// <param name="action">The operation.</param>

@@ -87,10 +87,10 @@ internal static class TaskAutomation
     /// <param name="hostId">The authenticated host selected to lead the task.</param>
     private static void Send(FrameSender sender, TaskOptions options, string prompt, Guid hostId)
     {
-        if (options.Action == TaskOptions.Submit && options.SharedMemory)
+        if (options.Action == TaskOptions.Submit && (options.SharedMemory || options.Thread))
         {
-            var leader = new NodeProfile(hostId, options.Installation, "Task CLI", string.Empty, string.Empty, options.Permission, options.Directory, string.Empty);
-            var task = new TaskRequest(options.Id, prompt, [leader], [], string.Empty, string.Empty) { SharedMemory = true, AllowCloudMemory = options.AllowCloudMemory };
+            var leader = new NodeProfile(hostId, options.Installation, "Task CLI", options.Model, string.Empty, options.Permission, options.Directory, string.Empty);
+            var task = new TaskRequest(options.Id, prompt, [leader], [], string.Empty, string.Empty) { SharedMemory = options.SharedMemory, AllowCloudMemory = options.AllowCloudMemory };
             var body = JsonSerializer.SerializeToUtf8Bytes(task, ControlJsonContext.Default.TaskRequest);
             sender.Send(MessageKind.StartTask, body, static (buffer, bytes) => buffer.WriteRaw(bytes));
         }
@@ -100,7 +100,7 @@ internal static class TaskAutomation
                 options.Id,
                 options.Installation,
                 "Task CLI",
-                string.Empty,
+                options.Model,
                 string.Empty,
                 options.Permission,
                 options.Directory,

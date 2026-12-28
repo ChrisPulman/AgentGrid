@@ -12,6 +12,9 @@ internal static class BranchWorktrees
     /// <summary>The branch namespace reserved for experiments.</summary>
     internal const string Prefix = "agentgrid/branch-";
 
+    /// <summary>The Git command for checkout management.</summary>
+    private const string Worktree = "worktree";
+
     /// <summary>Runs an explicitly requested worktree operation.</summary>
     /// <param name="folder">The source repository.</param>
     /// <param name="command">The target and branch.</param>
@@ -30,12 +33,7 @@ internal static class BranchWorktrees
         var target = Path.GetFullPath(command.Target);
         if (command.Action is ProjectAction.CreateWorktree or ProjectAction.CreateCandidate)
         {
-            RequireNewTarget(root, target);
-            var revision = command.Action == ProjectAction.CreateCandidate
-                ? await CandidateReview.RequireBaseAsync(root, command.ComparisonBase, cancellationToken).ConfigureAwait(false)
-                : "HEAD";
-            _ = await Git.ReadAsync(root, ["worktree", "add", "-b", command.Name, "--", target, revision], cancellationToken).ConfigureAwait(false);
-            return new() { Folder = target, Text = command.Name };
+            return await CreateAsync(root, target, command, cancellationToken).ConfigureAwait(false);
         }
 
         await RequireIdentityAsync(root, target, command.Name, cancellationToken).ConfigureAwait(false);
@@ -50,7 +48,7 @@ internal static class BranchWorktrees
             throw new InvalidOperationException("The worktree contains changed, untracked or ignored files. Commit or move them before cleanup. Its files were kept.");
         }
 
-        _ = await Git.ReadAsync(root, ["worktree", "remove", "--", target], cancellationToken).ConfigureAwait(false);
+        _ = await Git.ReadAsync(root, [Worktree, "remove", "--", target], cancellationToken).ConfigureAwait(false);
         return new() { Folder = target, Text = $"Worktree removed. Commits remain on {command.Name}." };
     }
 
@@ -80,6 +78,55 @@ internal static class BranchWorktrees
         }
 
         return current;
+    }
+
+    /// <summary>Creates an isolated checkout or verifies an explicit retry.</summary>
+    /// <param name="root">The source checkout.</param>
+    /// <param name="target">The requested target.</param>
+    /// <param name="command">The branch and retry identity.</param>
+    /// <param name="cancellationToken">Stops Git.</param>
+    /// <returns>The created or previously registered checkout.</returns>
+    private static async Task<ProjectAnswer> CreateAsync(string root, string target, ProjectCommand command, CancellationToken cancellationToken)
+    {
+        if (command.Action == ProjectAction.CreateWorktree && command.Text == command.Name[Prefix.Length..] && Path.Exists(target))
+        {
+            await RequireRetryAsync(root, target, command.Name, cancellationToken).ConfigureAwait(false);
+            return new() { Folder = target, Text = command.Name };
+        }
+
+        RequireNewTarget(root, target);
+        var revision = command.Action == ProjectAction.CreateCandidate
+            ? await CandidateReview.RequireBaseAsync(root, command.ComparisonBase, cancellationToken).ConfigureAwait(false)
+            : "HEAD";
+        _ = await Git.ReadAsync(root, [Worktree, "add", "-b", command.Name, "--", target, revision], cancellationToken).ConfigureAwait(false);
+        return new() { Folder = target, Text = command.Name };
+    }
+
+    /// <summary>Confirms an explicitly idempotent retry against Git's registered checkout identity.</summary>
+    /// <param name="root">The source repository.</param>
+    /// <param name="target">The original target.</param>
+    /// <param name="branch">The stable branch identity.</param>
+    /// <param name="cancellationToken">Stops Git.</param>
+    /// <returns>The identity check.</returns>
+    /// <exception cref="InvalidOperationException">The target does not match the registered checkout.</exception>
+    private static async Task RequireRetryAsync(string root, string target, string branch, CancellationToken cancellationToken)
+    {
+        await RequireIdentityAsync(root, target, branch, cancellationToken).ConfigureAwait(false);
+        var listing = await Git.ReadAsync(root, [Worktree, "list", "--porcelain", "-z"], cancellationToken).ConfigureAwait(false);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var record in listing.Split("\0\0", StringSplitOptions.RemoveEmptyEntries))
+        {
+            var lines = record.Split('\0');
+            const string field = "worktree ";
+            if (lines[0].StartsWith(field, StringComparison.Ordinal)
+                && string.Equals(PhysicalPath(lines[0][field.Length..]), PhysicalPath(target), comparison)
+                && Array.Exists(lines, line => line == $"branch refs/heads/{branch}"))
+            {
+                return;
+            }
+        }
+
+        throw new InvalidOperationException("The target is not the registered worktree for this request. Its files were kept.");
     }
 
     /// <summary>Keeps experiments out of the source checkout and refuses existing files.</summary>

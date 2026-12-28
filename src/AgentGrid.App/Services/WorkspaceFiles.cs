@@ -188,7 +188,7 @@ internal static partial class WorkspaceFiles
                 throw new IOException("Save an opened document with current write authorization.");
             }
 
-            return await WriteDocumentAsync(root, relative, original, text, format, authorized, token).ConfigureAwait(false);
+            return await WithLockRetryAsync(() => WriteDocumentAsync(root, relative, original, text, format, authorized, token), token).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is ArgumentException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
         {
@@ -197,6 +197,34 @@ internal static partial class WorkspaceFiles
         finally
         {
             _ = _saving.Release();
+        }
+    }
+
+    /// <summary>Retries a brief sharing violation, rechecking permissions and the original snapshot on every attempt.</summary>
+    /// <param name="operation">The complete document operation.</param>
+    /// <param name="token">Stops the wait.</param>
+    /// <returns>The validated document.</returns>
+    internal static async Task<WorkspaceDocument> WithLockRetryAsync(Func<Task<WorkspaceDocument>> operation, CancellationToken token)
+    {
+        const int sharingViolation = unchecked((int)0x80070020);
+        const int linuxWouldBlock = 11;
+        const int macWouldBlock = 35;
+        const int retries = 4;
+        const int delay = 50;
+        var wouldBlock = OperatingSystem.IsMacOS() ? macWouldBlock : linuxWouldBlock;
+        var lockError = OperatingSystem.IsWindows() ? sharingViolation : wouldBlock;
+        var attempt = 0;
+        while (true)
+        {
+            try
+            {
+                return await operation().ConfigureAwait(false);
+            }
+            catch (IOException error) when (error.HResult == lockError && attempt < retries)
+            {
+                attempt++;
+                await Task.Delay(delay, token).ConfigureAwait(false);
+            }
         }
     }
 

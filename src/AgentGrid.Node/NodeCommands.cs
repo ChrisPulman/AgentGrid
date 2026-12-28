@@ -40,6 +40,13 @@ internal static class NodeCommands
           task <action> --id <uuid> Submit from stdin, status, events or cancel with JSON output. See docs/issue-11.md.
           task memory <action> --id <uuid> [--text <text>] [--confirm true]
                                     Task memory status, search, write or clear. Clear requires explicit confirmation.
+          task project|environment list|show|set|select|remove ...
+          task [--environment NAME] submit --id UUID --project NAME [--model MODEL] [--thread true]
+          task thread list|show [--id UUID]
+          task queue|follow-up --id UUID --order UUID   Read the next prompt from stdin.
+          task worktree create --id UUID --directory SOURCE --target TARGET
+          task result --id UUID --schema FILE
+          task approval resolve ...   Requires separate approval credentials. See docs/cli-approvals.md.
           task submit ... --shared-memory true [--allow-cloud-memory true]
                                     Enable task memory, with separate consent for cloud export.
           terminal allow|revoke --directory <absolute-folder> [--master <paired-name>]
