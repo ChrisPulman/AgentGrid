@@ -27,6 +27,8 @@ internal sealed class MobileAccessViewModel : ViewModel
     internal MobileAccessViewModel(MobileHost host, TimeProvider? clock = null)
     {
         _host = host;
+        AppleSetup = host.AppleSetup;
+        AndroidSetup = host.AndroidSetup;
         _clock = clock ?? TimeProvider.System;
         Addresses = MobileHost.Addresses;
         var fallback = Addresses.Length > 0 ? Addresses[0] : "127.0.0.1";
@@ -81,6 +83,9 @@ internal sealed class MobileAccessViewModel : ViewModel
     /// <summary>Gets or sets permission for generic push notifications.</summary>
     public bool Alerts { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] set => Set(ref field, value); }
 
+    /// <summary>Gets or sets whether the owner explicitly revealed this ticket.</summary>
+    public bool RevealTicket { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] set => Set(ref field, value); }
+
     /// <summary>Gets the current one-time connection ticket.</summary>
     public string Ticket { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] private set => Set(ref field, value); } = string.Empty;
 
@@ -93,7 +98,13 @@ internal sealed class MobileAccessViewModel : ViewModel
     /// <summary>Gets action feedback.</summary>
     public string Status { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] private set => Set(ref field, value); } = string.Empty;
 
-    /// <summary>Gets the push delivery configuration status.</summary>
+    /// <summary>Gets the Apple setup snapshot when the editor opens.</summary>
+    public string AppleSetup { get; }
+
+    /// <summary>Gets the Android setup snapshot when the editor opens.</summary>
+    public string AndroidSetup { get; }
+
+    /// <summary>Gets the latest registration or delivery status.</summary>
     public string AlertStatus => _host.AlertStatus;
 
     /// <summary>Enables the selected interface after validating the port.</summary>
@@ -147,8 +158,9 @@ internal sealed class MobileAccessViewModel : ViewModel
 
         try
         {
+            RevealTicket = false;
             Ticket = _host.Offer(MayReview, MayAnswer, MayQueue, Alerts);
-            Status = "Pair only a device you trust. Anyone with this ticket can use it once.";
+            Status = "Keep this ticket private. Cancel it to change permissions.";
         }
         catch (InvalidOperationException error)
         {
@@ -192,9 +204,16 @@ internal sealed class MobileAccessViewModel : ViewModel
     /// <summary>Refreshes public state and removes expired or consumed tickets.</summary>
     internal void Refresh()
     {
+        var previous = Devices.Length;
         Devices = _host.Devices;
         if (!HasTicket)
         {
+            RevealTicket = false;
+            if (Ticket.Length > 0)
+            {
+                Status = Devices.Length > previous ? "Device paired." : "Ticket expired or used.";
+            }
+
             Ticket = string.Empty;
         }
 

@@ -20,8 +20,10 @@ Clearing app data removes pairing and requires pairing again.
 ## Optional FCM setup
 
 The project uses Microsoft's official `Xamarin.Firebase.Messaging` .NET Android
-binding, centrally pinned to `125.0.2`. See the [binding package](https://www.nuget.org/packages/Xamarin.Firebase.Messaging/125.0.2)
+binding, centrally pinned to `125.1.3`. See the [binding package](https://www.nuget.org/packages/Xamarin.Firebase.Messaging/125.1.3)
 and [Firebase Android setup](https://firebase.google.com/docs/cloud-messaging/android/client).
+
+After explicit permission the Android client calls Firebase registration and receives a Firebase installation ID through `OnRegistered`. The Master sends these destinations through the HTTP v1 `fid` field and keeps `token` for existing registrations from older Android clients. Upgrade the Master before enabling alerts on the new Android client. See [Firebase’s migration guide](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
 
 For an app registered as `com.chrispulman.agentgrid`, create the ignored file
 `mobile/AgentGrid.Android/firebase-options.local.json` before building:

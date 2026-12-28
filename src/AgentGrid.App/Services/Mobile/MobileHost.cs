@@ -39,7 +39,7 @@ internal sealed partial class MobileHost : IAsyncDisposable
     private readonly Lock _gate = new();
 
     /// <summary>Notification provider client.</summary>
-    private readonly MobilePushSender _push = new();
+    private readonly MobilePushSender _push;
 
     /// <summary>Current persistent profile.</summary>
     private MobileProfile _profile = new();
@@ -61,30 +61,20 @@ internal sealed partial class MobileHost : IAsyncDisposable
     /// <param name="handle">Desktop callbacks.</param>
     /// <param name="tasks">Current task states.</param>
     /// <param name="clock">Invitation clock.</param>
-    internal MobileHost(string folder, Func<MobileDevice, MobileRequest, CancellationToken, Task<MobileReply>> handle, Func<MobileTask[]> tasks, TimeProvider? clock = null)
+    /// <param name="sender">Optional provider transport owned and disposed by the host.</param>
+    internal MobileHost(
+        string folder,
+        Func<MobileDevice, MobileRequest, CancellationToken, Task<MobileReply>> handle,
+        Func<MobileTask[]> tasks,
+        TimeProvider? clock = null,
+        MobilePushSender? sender = null)
     {
+        _push = sender ?? new();
         _clock = clock ?? TimeProvider.System;
         _folder = Path.Combine(folder, "mobile");
         _path = Path.Combine(_folder, "access.json");
         (_handle, _tasks) = (handle, tasks);
-        if (!File.Exists(_path))
-        {
-            return;
-        }
-
-        try
-        {
-            _profile = JsonSerializer.Deserialize(PrivateFile.Read(_path), MobileProfileJson.Default.MobileProfile) ?? new();
-            if (_profile.Address.Length > 0)
-            {
-                Start(_profile.Address, _profile.Port);
-            }
-        }
-        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException or SocketException
-            or ArgumentException or System.Security.Cryptography.CryptographicException)
-        {
-            AlertStatus = "Could not restore mobile access. Check the saved address and private profile.";
-        }
+        RestoreAccess();
     }
 
     /// <summary>Occurs when registration or listener status changes.</summary>
@@ -105,8 +95,14 @@ internal sealed partial class MobileHost : IAsyncDisposable
     /// <summary>Gets the registration list without credentials.</summary>
     internal MobileDevice[] Devices => Array.ConvertAll(_profile.Registrations, static entry => entry.Device);
 
+    /// <summary>Gets the Apple settings hint from the active sender.</summary>
+    internal string AppleSetup => _push.AppleSetup;
+
+    /// <summary>Gets the Firebase settings hint from the active sender.</summary>
+    internal string AndroidSetup => _push.AndroidSetup;
+
     /// <summary>Gets the current state of notifications.</summary>
-    internal string AlertStatus { get; private set; } = "Alerts need an owner-configured push provider and permission on the phone.";
+    internal string AlertStatus { get; private set; } = "Allow notifications on the phone after pairing.";
 
     /// <summary>Gets the deadline of the current invitation.</summary>
     internal DateTimeOffset Expires { get; private set; } = DateTimeOffset.MinValue;
@@ -224,6 +220,29 @@ internal sealed partial class MobileHost : IAsyncDisposable
         await stop.CancelAsync().ConfigureAwait(false);
         await _work.ConfigureAwait(false);
         stop.Dispose();
+    }
+
+    /// <summary>Restores the private mobile profile and optional listener.</summary>
+    private void RestoreAccess()
+    {
+        if (!File.Exists(_path))
+        {
+            return;
+        }
+
+        try
+        {
+            _profile = JsonSerializer.Deserialize(PrivateFile.Read(_path), MobileProfileJson.Default.MobileProfile) ?? new();
+            if (_profile.Address.Length > 0)
+            {
+                Start(_profile.Address, _profile.Port);
+            }
+        }
+        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException or SocketException
+            or ArgumentException or System.Security.Cryptography.CryptographicException)
+        {
+            AlertStatus = "Could not restore mobile access. Check the saved address and private profile.";
+        }
     }
 
     /// <summary>Atomically commits a profile before publishing the change.</summary>
