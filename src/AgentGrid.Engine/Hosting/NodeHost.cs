@@ -496,9 +496,8 @@ internal sealed class NodeHost : IAsyncDisposable
             _services.Scheduler.SetLoad(meter.Add(_sampler.Read()) with { Disk = disks.Read(ListFolders()) });
             _guard.Hold(HostGuard.Choose(_services.Settings.Current.Awake, !IsIdle || _services.Orchestrator.HasWork));
             _services.Catalog.ReleaseLimits();
-            if (_services.Settings.Reload())
+            if (_services.Limits.ReloadOwner(_services.Settings))
             {
-                _services.Limits.SetOwner(_services.Settings.Current.Limits);
                 await MoveAsync().ConfigureAwait(false);
                 _ = _services.Catalog.RefreshAsync(_stop.Token);
             }
