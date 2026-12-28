@@ -24,6 +24,9 @@ internal sealed class TerminalSession : IAsyncDisposable
     /// <summary>Shell connection.</summary>
     private readonly IPtyConnection _pty;
 
+    /// <summary>Stops outstanding I/O before Windows releases its native handles.</summary>
+    private readonly CancellationTokenSource _stopping = new();
+
     /// <summary>Tracks the input and output pumps through shutdown.</summary>
     private readonly Task _pumps;
 
@@ -73,6 +76,7 @@ internal sealed class TerminalSession : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _ = _input.Writer.TryComplete();
+        await _stopping.CancelAsync().ConfigureAwait(false);
         try
         {
             if (!_pty.WaitForExit(0))
@@ -82,8 +86,27 @@ internal sealed class TerminalSession : IAsyncDisposable
         }
         finally
         {
-            _pty.Dispose();
-            await _pumps.ConfigureAwait(false);
+            try
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    await _pumps.ConfigureAwait(false);
+                }
+                else
+                {
+                    _pty.Dispose();
+                    await _pumps.ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    _pty.Dispose();
+                }
+
+                _stopping.Dispose();
+            }
         }
     }
 
@@ -160,11 +183,15 @@ internal sealed class TerminalSession : IAsyncDisposable
     {
         try
         {
-            await foreach (var text in _input.Reader.ReadAllAsync().ConfigureAwait(false))
+            await foreach (var text in _input.Reader.ReadAllAsync(_stopping.Token).ConfigureAwait(false))
             {
-                await _pty.WriterStream.WriteAsync(Encoding.UTF8.GetBytes(text)).ConfigureAwait(false);
-                await _pty.WriterStream.FlushAsync().ConfigureAwait(false);
+                await _pty.WriterStream.WriteAsync(Encoding.UTF8.GetBytes(text), _stopping.Token).ConfigureAwait(false);
+                await _pty.WriterStream.FlushAsync(_stopping.Token).ConfigureAwait(false);
             }
+        }
+        catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+        {
+            // Normal terminal shutdown.
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException)
         {
@@ -180,7 +207,7 @@ internal sealed class TerminalSession : IAsyncDisposable
         {
             using var reader = new StreamReader(_pty.ReaderStream, Encoding.UTF8, false, Chunk, true);
             var buffer = new char[Chunk];
-            while (await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false) is var count && count > 0)
+            while (await reader.ReadAsync(buffer.AsMemory(), _stopping.Token).ConfigureAwait(false) is var count && count > 0)
             {
                 lock (_gate)
                 {
@@ -192,6 +219,10 @@ internal sealed class TerminalSession : IAsyncDisposable
                     }
                 }
             }
+        }
+        catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+        {
+            // Normal terminal shutdown.
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException)
         {

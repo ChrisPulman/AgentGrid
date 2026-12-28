@@ -145,6 +145,7 @@ internal sealed class TerminalService : IAsyncDisposable
                 return new() { Error = "Choose an installed shell or close another session. Each node accepts eight terminals." };
             }
 
+            options.UseAsyncIo = OperatingSystem.IsWindows();
             var pty = await PtyProvider.SpawnAsync(options, token).ConfigureAwait(false);
             session = new(pty, master, request with { Input = string.Empty });
             _sessions[id] = session;
