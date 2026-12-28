@@ -1,0 +1,211 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using AgentGrid.App.Services.Mobile;
+using AgentGrid.Core.Mobile;
+
+namespace AgentGrid.App.ViewModels;
+
+/// <summary>Edits explicit mobile listener and device permissions.</summary>
+internal sealed class MobileAccessViewModel : ViewModel
+{
+    /// <summary>The normal mobile listener port.</summary>
+    private const int DefaultPort = 47_831;
+
+    /// <summary>The Master-owned listener.</summary>
+    private readonly MobileHost _host;
+
+    /// <summary>Provides the ticket expiry clock.</summary>
+    private readonly TimeProvider _clock;
+
+    /// <summary>Initializes a new instance of the <see cref="MobileAccessViewModel"/> class.</summary>
+    /// <param name="host">The Master-owned listener.</param>
+    /// <param name="clock">Optional expiry clock.</param>
+    internal MobileAccessViewModel(MobileHost host, TimeProvider? clock = null)
+    {
+        _host = host;
+        _clock = clock ?? TimeProvider.System;
+        Addresses = MobileHost.Addresses;
+        var fallback = Addresses.Length > 0 ? Addresses[0] : "127.0.0.1";
+        Address = host.Address.Length > 0 ? host.Address : fallback;
+        Port = (host.Port > 0 ? host.Port : DefaultPort).ToString(CultureInfo.InvariantCulture);
+        Refresh();
+    }
+
+    /// <summary>Gets available local private IPv4 interfaces.</summary>
+    public string[] Addresses { get; }
+
+    /// <summary>Gets or sets the interface to expose.</summary>
+    public string Address { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] set => Set(ref field, value); }
+
+    /// <summary>Gets or sets the listener port.</summary>
+    public string Port { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] set => Set(ref field, value); }
+
+    /// <summary>Gets whether the listener is enabled.</summary>
+    public bool Enabled => _host.Enabled;
+
+    /// <summary>Gets paired devices.</summary>
+    public MobileDevice[] Devices { get; private set; } = [];
+
+    /// <summary>Gets whether there are no paired devices.</summary>
+    public bool IsEmpty => Devices.Length == 0;
+
+    /// <summary>Gets or sets the device selected for revocation.</summary>
+    public MobileDevice? SelectedDevice
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value))
+            {
+                Raise(nameof(CanRevoke));
+            }
+        }
+    }
+
+    /// <summary>Gets whether revocation is available.</summary>
+    public bool CanRevoke => SelectedDevice is not null;
+
+    /// <summary>Gets or sets permission to inspect changed files and diffs.</summary>
+    public bool MayReview { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] set => Set(ref field, value); }
+
+    /// <summary>Gets or sets permission to answer approvals.</summary>
+    public bool MayAnswer { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] set => Set(ref field, value); }
+
+    /// <summary>Gets or sets permission to queue follow-ups.</summary>
+    public bool MayQueue { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] set => Set(ref field, value); }
+
+    /// <summary>Gets or sets permission for generic push notifications.</summary>
+    public bool Alerts { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] set => Set(ref field, value); }
+
+    /// <summary>Gets the current one-time connection ticket.</summary>
+    public string Ticket { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets whether a live connection ticket can be copied.</summary>
+    public bool HasTicket => Ticket.Length > 0 && _host.Expires > _clock.GetUtcNow();
+
+    /// <summary>Gets the ticket expiry in local time.</summary>
+    public string Expiry => HasTicket ? $"One use · expires {_host.Expires.ToLocalTime():t}" : string.Empty;
+
+    /// <summary>Gets action feedback.</summary>
+    public string Status { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets the push delivery configuration status.</summary>
+    public string AlertStatus => _host.AlertStatus;
+
+    /// <summary>Enables the selected interface after validating the port.</summary>
+    internal void Start()
+    {
+        if (!int.TryParse(Port, CultureInfo.InvariantCulture, out var port) || port is < 1 or > System.Net.IPEndPoint.MaxPort)
+        {
+            Status = "Enter a port between 1 and 65535.";
+            return;
+        }
+
+        try
+        {
+            _host.Start(Address, port);
+            Status = "Mobile listener enabled. Generate a ticket to pair a device.";
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.IO.IOException or System.Net.Sockets.SocketException)
+        {
+            Status = error.Message;
+        }
+
+        Refresh();
+    }
+
+    /// <summary>Stops access and clears the displayed ticket.</summary>
+    /// <returns>The stop operation.</returns>
+    internal async Task StopAsync()
+    {
+        try
+        {
+            await _host.StopAsync();
+            Ticket = string.Empty;
+            Status = "Mobile listener stopped.";
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            Status = $"Could not stop mobile access: {error.Message}";
+        }
+
+        Refresh();
+    }
+
+    /// <summary>Creates a one-time ticket for the explicitly selected permissions.</summary>
+    internal void Offer()
+    {
+        if (!Enabled)
+        {
+            Status = "Enable the listener before generating a pairing ticket.";
+            return;
+        }
+
+        try
+        {
+            Ticket = _host.Offer(MayReview, MayAnswer, MayQueue, Alerts);
+            Status = "Pair only a device you trust. Anyone with this ticket can use it once.";
+        }
+        catch (InvalidOperationException error)
+        {
+            Status = error.Message;
+        }
+
+        Refresh();
+    }
+
+    /// <summary>Invalidates the outstanding ticket immediately.</summary>
+    internal void Cancel()
+    {
+        _host.CancelOffer();
+        Ticket = string.Empty;
+        Status = "Pairing ticket cancelled.";
+        Refresh();
+    }
+
+    /// <summary>Revokes the selected device by its stable identifier.</summary>
+    internal void Revoke()
+    {
+        if (SelectedDevice is not { } device)
+        {
+            return;
+        }
+
+        try
+        {
+            _host.Revoke(device.Id);
+            SelectedDevice = null;
+            Status = "Device access revoked.";
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            Status = $"Could not revoke device access: {error.Message}";
+        }
+
+        Refresh();
+    }
+
+    /// <summary>Refreshes public state and removes expired or consumed tickets.</summary>
+    internal void Refresh()
+    {
+        Devices = _host.Devices;
+        if (!HasTicket)
+        {
+            Ticket = string.Empty;
+        }
+
+        foreach (var name in new[] { nameof(Devices), nameof(IsEmpty), nameof(Enabled), nameof(HasTicket), nameof(Expiry), nameof(AlertStatus) })
+        {
+            Raise(name);
+        }
+    }
+
+    /// <summary>Reports clipboard availability without disclosing the ticket.</summary>
+    /// <param name="copied">Whether the clipboard accepted the ticket.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void ReportCopy(bool copied) => Status = copied ? "Pairing ticket copied." : "Clipboard is unavailable.";
+}

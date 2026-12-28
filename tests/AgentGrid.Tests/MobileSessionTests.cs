@@ -1,0 +1,150 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Text;
+using AgentGrid.Core.Mobile;
+using AgentGrid.Mobile.Client;
+
+namespace AgentGrid.Tests;
+
+/// <summary>Durable queue and revocation checks for the phone client.</summary>
+internal sealed class MobileSessionTests
+{
+    /// <summary>The encryption key length.</summary>
+    private const int KeySize = 32;
+
+    /// <summary>The number of queued follow-ups.</summary>
+    private const int QueueCount = 2;
+
+    /// <summary>The fake transport port.</summary>
+    private const int Port = 1234;
+
+    /// <summary>The test device name.</summary>
+    private const string Phone = "phone";
+
+    /// <summary>The fake pairing ticket.</summary>
+    private const string Ticket = "ticket";
+
+    /// <summary>The encrypted state filename.</summary>
+    private const string StateFile = "session.bin";
+
+    /// <summary>The randomly generated test credential.</summary>
+    private static readonly string _credential = Convert.ToHexString(RandomNumberGenerator.GetBytes(KeySize));
+
+    /// <summary>Offline retries preserve order and submission identifiers across restart.</summary>
+    /// <returns>The test operation.</returns>
+    [Test]
+    internal async Task OfflineQueueSurvivesRestartAndDrainsInOrder()
+    {
+        var folder = NewFolder();
+        var key = RandomNumberGenerator.GetBytes(KeySize);
+        var received = new List<Guid>();
+        var online = false;
+        Task<MobileReply> Send(MobileEndpoint _, MobileRequest request, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (request.Action == "queue")
+            {
+                received.Add(request.OrderId);
+            }
+
+            return online ? Task.FromResult(new MobileReply()) : Task.FromException<MobileReply>(new IOException("Offline"));
+        }
+
+        try
+        {
+            using (var session = new MobileSession(folder, key, Pair, Send))
+            {
+                await session.PairAsync(Ticket, Phone, default);
+                await session.QueueAsync(Guid.NewGuid(), "private-follow-up", default);
+                await session.QueueAsync(Guid.NewGuid(), "second-follow-up", default);
+                await Assert.That(session.Pending).IsEqualTo(QueueCount);
+                await Assert.That(session.Online).IsFalse();
+            }
+
+            var encrypted = Encoding.UTF8.GetString(await File.ReadAllBytesAsync(Path.Combine(folder, StateFile)));
+            await Assert.That(encrypted.Contains("private-follow-up", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(encrypted.Contains(_credential, StringComparison.Ordinal)).IsFalse();
+            using var restored = new MobileSession(folder, key, Pair, Send);
+            await Assert.That(restored.Pending).IsEqualTo(QueueCount);
+            online = true;
+            await restored.RefreshAsync(Guid.Empty, default);
+            await Assert.That(restored.Pending).IsEqualTo(0);
+            await Assert.That(received[0]).IsEqualTo(received[1]);
+            await Assert.That(received[0]).IsEqualTo(received[2]);
+            await Assert.That(received[3] == received[0]).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>A revoked credential clears durable cache and pending follow-ups.</summary>
+    /// <returns>The test operation.</returns>
+    [Test]
+    internal async Task RevocationClearsAllState()
+    {
+        var folder = NewFolder();
+        try
+        {
+            using var session = new MobileSession(folder, RandomNumberGenerator.GetBytes(KeySize), Pair, static (_, _, _) => Task.FromException<MobileReply>(new AuthenticationException("Revoked")));
+            await session.PairAsync(Ticket, Phone, default);
+            await Assert.That(async () => await session.RefreshAsync(Guid.Empty, default)).Throws<AuthenticationException>();
+            await Assert.That(session.Paired).IsFalse();
+            await Assert.That(session.Pending).IsEqualTo(0);
+            await Assert.That(File.Exists(Path.Combine(folder, StateFile))).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>Forgetting a device prevents a late response from restoring its cache.</summary>
+    /// <returns>The test operation.</returns>
+    [Test]
+    internal async Task ForgetRejectsInFlightResponse()
+    {
+        var folder = NewFolder();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var response = new TaskCompletionSource<MobileReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            using var session = new MobileSession(folder, RandomNumberGenerator.GetBytes(KeySize), Pair, (_, _, _) =>
+            {
+                entered.SetResult();
+                return response.Task;
+            });
+            await session.PairAsync(Ticket, Phone, default);
+            var refresh = session.RefreshAsync(Guid.Empty, default);
+            await entered.Task;
+            session.Forget();
+            response.SetResult(new());
+            await Assert.That(async () => await refresh).Throws<OperationCanceledException>();
+            await Assert.That(session.Paired).IsFalse();
+            await Assert.That(File.Exists(Path.Combine(folder, StateFile))).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>Provides an endpoint without a network dependency.</summary>
+    /// <param name="ticket">The test ticket.</param>
+    /// <param name="name">The test device name.</param>
+    /// <param name="token">Cancellation token.</param>
+    /// <returns>The paired endpoint.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Task<MobileEndpoint> Pair(string ticket, string name, CancellationToken token) => Task.FromResult(new MobileEndpoint("localhost", Port, "fingerprint", _credential, Phone));
+
+    /// <summary>Creates a unique private test folder path.</summary>
+    /// <returns>The test folder path.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static string NewFolder() => Path.Combine(Path.GetTempPath(), $"agentgrid-mobile-{Guid.NewGuid():N}");
+}

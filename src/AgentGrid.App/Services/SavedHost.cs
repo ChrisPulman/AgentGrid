@@ -25,6 +25,9 @@ internal sealed record SavedHost(
     /// <summary>Gets the isolated remote profile approved for this route.</summary>
     public Guid RemoteProfile { get; init; }
 
+    /// <summary>Gets the loopback port of an optional authenticated relay.</summary>
+    public int RelayPort { get; init; }
+
     /// <summary>Gets the selected SSH alias or distribution.</summary>
     public string RemoteName { get; init; } = string.Empty;
 
@@ -55,5 +58,6 @@ internal sealed record SavedHost(
     internal NodeEndpoint ToEndpoint() =>
         RemoteProfile != Guid.Empty
             ? new(["127.0.0.1"], Port, Fingerprint, Token) { Forwarded = true }
-            : new NodeEndpoint([Preferred.Length > 0 ? Preferred : Usual], Port, Fingerprint, Token).With([Usual, Address, .. Addresses]);
+            : new NodeEndpoint([Preferred.Length > 0 ? Preferred : Usual], Port, Fingerprint, Token)
+            { RelayPort = RelayPort, KeepOrder = Preferred.Length > 0 }.With([Usual, Address, .. Addresses]);
 }

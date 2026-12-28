@@ -18,6 +18,9 @@ internal static class Secrets
     /// <summary>The random bytes in a pairing code.</summary>
     private const int CodeSize = 12;
 
+    /// <summary>Hex characters displayed when comparing device registrations.</summary>
+    private const int DeviceCharacters = 12;
+
     /// <summary>Creates a long-lived token.</summary>
     /// <returns>The token.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -33,6 +36,12 @@ internal static class Secrets
     /// <returns>The hash.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static string Hash(string secret) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(secret)));
+
+    /// <summary>Derives a display-only identifier separate from the stored credential hash.</summary>
+    /// <param name="hash">Stored token hash.</param>
+    /// <returns>A short identifier for owner and client to compare.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string DeviceId(string hash) => Hash(hash)[..DeviceCharacters];
 
     /// <summary>Compares two hashes in constant time.</summary>
     /// <param name="left">The first hash.</param>

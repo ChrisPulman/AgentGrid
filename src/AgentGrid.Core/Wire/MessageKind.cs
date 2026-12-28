@@ -141,4 +141,7 @@ internal enum MessageKind
 
     /// <summary>Returns inventory or switches the stream to service traffic.</summary>
     PreviewReady = 163,
+
+    /// <summary>Master connects over a configured relay with its existing device credential.</summary>
+    RelayHello = 164,
 }

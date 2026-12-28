@@ -4,7 +4,6 @@
 
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
-using ReactiveUI.Primitives;
 
 namespace AgentGrid.Node;
 
@@ -57,22 +56,7 @@ internal static class TaskWorktree
     internal static async Task<int> RunAsync(NodeEndpoint endpoint, string[] args, TextWriter output, CancellationToken cancellationToken)
     {
         var (id, command) = Parse(args);
-        await using var link = new NodeLink(endpoint, new TaskObservation(id, null), TimeProvider.System);
-        var ready = new TaskCompletionSource<LinkState>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var subscription = link.Link.Subscribe(status =>
-        {
-            if (status.State is LinkState.Online or LinkState.Outdated or LinkState.Refused)
-            {
-                _ = ready.TrySetResult(status.State);
-            }
-        });
-        link.Start();
-        if (await ready.Task.WaitAsync(cancellationToken).ConfigureAwait(false) != LinkState.Online)
-        {
-            throw new IOException("Check pairing and update the worktree host.");
-        }
-
-        var answer = await HostCalls.RunProjectAsync(link, command, cancellationToken).ConfigureAwait(false);
+        var answer = await WorkspaceCatalog.ExecuteAsync(endpoint, id, command, cancellationToken).ConfigureAwait(false);
         var refused = answer.Problem.Length > 0;
         await TaskOutput.WriteAsync(output, new(id, refused ? "refused" : "worktree", refused ? answer.Problem : answer.Folder), cancellationToken).ConfigureAwait(false);
         return refused ? Program.Failure : 0;

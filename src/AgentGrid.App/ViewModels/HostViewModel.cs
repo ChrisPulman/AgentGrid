@@ -82,7 +82,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         _owner = owner;
         Feed = new(saved.Id, inbox);
         _link = new(saved.ToEndpoint(), Feed, TimeProvider.System, isLocal ? null : owner.Search);
-        Network = new(_link, owner.Tailnet, () => Saved, Prefer);
+        Network = new(_link, owner.Tailnet, () => Saved, Prefer, SetRelay);
         Cloud = new(() => Saved, owner.Wake);
         Missing = new(_link);
         _folders = new(_link);
@@ -375,6 +375,14 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         _link.Reconnect();
     }
 
+    /// <summary>Retains the explicit fallback and rechecks the direct route.</summary>
+    /// <param name="port">Local forwarded port, or zero to disable.</param>
+    private void SetRelay(int port)
+    {
+        Reach(Saved with { RelayPort = port });
+        _link.Reconnect();
+    }
+
     /// <summary>Remembers how to reach the host and uses it from the next attempt on.</summary>
     /// <param name="saved">What to remember.</param>
     private void Reach(SavedHost saved)
@@ -593,7 +601,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         (Summary, Tone) = Describe(link);
         Cloud.Show(IsOnline);
         Summary = Cloud.Describe(link, Summary);
-        Network.Show(_link.Host, IsOnline);
+        Network.Show(_link.Host, IsOnline, _link.Relayed);
         foreach (var node in Nodes)
         {
             node.ShowState(IsOnline);

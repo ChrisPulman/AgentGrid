@@ -1,0 +1,183 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using AgentGrid.Core.Mobile;
+using AgentGrid.Mobile.Client;
+using AgentGrid.Mobile.Views;
+using AgentGrid.Tests.Fakes;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+
+namespace AgentGrid.Tests;
+
+/// <summary>Exercises real phone layouts with the private session transport.</summary>
+[NotInParallel]
+internal sealed class MobilePhoneTests
+{
+    /// <summary>A compact phone viewport.</summary>
+    private const int Width = 390;
+
+    /// <summary>A portrait phone viewport.</summary>
+    private const int Height = 844;
+
+    /// <summary>The minimum interactive touch target.</summary>
+    private const int TouchTarget = 52;
+
+    /// <summary>The platform storage key length.</summary>
+    private const int KeySize = 32;
+
+    /// <summary>The ordered permission and question answer slots.</summary>
+    private const int AnswerCount = 2;
+
+    /// <summary>Answers carry the exact review revision and permission placeholders.</summary>
+    /// <returns>The explicit consent interaction.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SendsExplicitRevisionBoundConsent() => HeadlessApp.RunAsync(async () =>
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"agentgrid-consent-{Guid.NewGuid():N}");
+        var task = new MobileTask(Guid.NewGuid(), "Review release", "Awaiting review", true, true);
+        var detail = new MobileDetail(
+            task,
+            "Ready for your review.",
+            "exact-revision",
+            [new("Run checks", "Execute checks?", true, []), new("Release name", "Name this release.", false, [])],
+            []);
+        MobileRequest? submitted = null;
+        using var session = Session(folder, task, detail, request => submitted = request);
+        await session.PairAsync("ticket", "Phone", CancellationToken.None);
+        using var view = new PhoneView(session);
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            await Assert.That(session.Tasks.Length).IsEqualTo(0);
+            view.OpenTask(task.TaskId);
+            window.Show();
+            await Assert.That(session.Detail?.Task.TaskId).IsEqualTo(task.TaskId);
+            foreach (var control in view.GetVisualDescendants())
+            {
+                if (control is TextBox { PlaceholderText: "Release name" } input)
+                {
+                    input.Text = "Aurora";
+                }
+            }
+
+            Click(view, "Allow this request");
+            await Assert.That(submitted).IsNotNull();
+            await Assert.That(submitted!.Revision).IsEqualTo(detail.Revision);
+            await Assert.That(submitted.Allow).IsTrue();
+            await Assert.That(submitted.Answers.Length).IsEqualTo(AnswerCount);
+            await Assert.That(submitted.Answers[0]).IsEqualTo(string.Empty);
+            await Assert.That(submitted.Answers[1]).IsEqualTo("Aurora");
+            submitted = null;
+            Click(view, "Deny this request");
+            await Assert.That(submitted!.Allow).IsFalse();
+        }
+        finally
+        {
+            window.Close();
+            session.Forget();
+            Directory.Delete(folder, true);
+        }
+    });
+
+    /// <summary>Captures the pairing and task review screens at phone dimensions.</summary>
+    /// <param name="paired">Whether to display a paired device.</param>
+    /// <returns>The headless interaction.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task PhoneScreens(bool paired) => HeadlessApp.RunAsync(async () =>
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"agentgrid-phone-{Guid.NewGuid():N}");
+        var task = new MobileTask(Guid.NewGuid(), "Polish the release experience", "Awaiting review", true, true);
+        var detail = new MobileDetail(
+            task,
+            "The release workflow is ready. Review the changes and approve the next step.",
+            "review-1",
+            [new("Run verification", "Allow the agent to run the release checks?", true, [])],
+            ["src/Release.cs"]);
+        using var session = Session(folder, task, detail, static _ => { });
+        if (paired)
+        {
+            await session.PairAsync("ticket", "My phone", CancellationToken.None);
+            await session.RefreshAsync(Guid.Empty, CancellationToken.None);
+        }
+
+        using var view = new PhoneView(session);
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            await Pictures.SaveAsync(window, paired ? "mobile-tasks-phone" : "mobile-pair-phone");
+            await Assert.That(view.Bounds.Width).IsEqualTo((double)Width);
+            foreach (var control in view.GetVisualDescendants())
+            {
+                if (control is Button button)
+                {
+                    await Assert.That(button.MinHeight).IsGreaterThanOrEqualTo(TouchTarget);
+                }
+            }
+
+            view.OpenTask(Guid.NewGuid());
+            await Assert.That(session.Detail).IsNull();
+            if (paired)
+            {
+                view.OpenTask(task.TaskId);
+                await Pictures.SaveAsync(window, "mobile-review-phone");
+                await Assert.That(session.Detail?.Task.TaskId).IsEqualTo(task.TaskId);
+            }
+        }
+        finally
+        {
+            window.Close();
+            session.Forget();
+            Directory.Delete(folder, true);
+        }
+    });
+
+    /// <summary>Invokes the explicitly named touch action through its routed event.</summary>
+    /// <param name="view">The phone screen.</param>
+    /// <param name="label">The action label.</param>
+    /// <exception cref="InvalidOperationException">The expected action is absent.</exception>
+    private static void Click(PhoneView view, string label)
+    {
+        foreach (var control in view.GetVisualDescendants())
+        {
+            if (control is not Button { Content: TextBlock text } button || text.Text != label)
+            {
+                continue;
+            }
+
+            button.RaiseEvent(new(Button.ClickEvent));
+            return;
+        }
+
+        throw new InvalidOperationException($"Missing phone action: {label}");
+    }
+
+    /// <summary>Creates a private phone session with a deterministic desktop response.</summary>
+    /// <param name="folder">The temporary encrypted storage directory.</param>
+    /// <param name="task">The paired task.</param>
+    /// <param name="detail">The revision to review.</param>
+    /// <param name="answer">The live answer observer.</param>
+    /// <returns>The isolated phone session.</returns>
+    private static MobileSession Session(string folder, MobileTask task, MobileDetail detail, Action<MobileRequest> answer) => new(
+        folder,
+        new byte[KeySize],
+        static (_, _, _) => Task.FromResult(new MobileEndpoint("localhost", 1, "pin", Convert.ToHexString(RandomNumberGenerator.GetBytes(KeySize)), "phone")),
+        (_, request, _) =>
+        {
+            if (request.Action == "answer")
+            {
+                answer(request);
+            }
+
+            return Task.FromResult(new MobileReply { Tasks = [task], Detail = request.Action == "task" ? detail : null });
+        });
+}

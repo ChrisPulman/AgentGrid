@@ -20,6 +20,9 @@ internal sealed class LocalMastersViewModel(string folder, AccessViewModel acces
     /// <summary>Gets the masters.</summary>
     public ObservableCollection<TrustedMasterViewModel> Items { get; } = [];
 
+    /// <summary>Gets a value indicating whether no other master is trusted.</summary>
+    public bool IsEmpty => Items.Count == 0;
+
     /// <summary>Gets the pairing code.</summary>
     public string Code
     {
@@ -45,15 +48,19 @@ internal sealed class LocalMastersViewModel(string folder, AccessViewModel acces
     } = string.Empty;
 
     /// <summary>Lists the masters.</summary>
-    internal void Load()
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Load() => Refresh();
+
+    /// <summary>Refreshes trusted devices and their current connection status.</summary>
+    internal void Refresh()
     {
         Items.Clear();
         foreach (var master in _store.LoadMasters())
         {
-            Items.Add(new(master, this));
+            Items.Add(new(master, this, DevicePresence.Read(folder, master.TokenHash)));
         }
 
-        (Code, ShortCode, Message) = (string.Empty, string.Empty, string.Empty);
+        Raise(nameof(IsEmpty));
     }
 
     /// <summary>Creates a pairing code.</summary>
@@ -85,6 +92,6 @@ internal sealed class LocalMastersViewModel(string folder, AccessViewModel acces
     internal void Revoke(TrustedMaster master)
     {
         _store.SaveMasters(Array.FindAll(_store.LoadMasters(), item => item != master));
-        Load();
+        Refresh();
     }
 }

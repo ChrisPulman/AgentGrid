@@ -19,6 +19,9 @@ internal sealed class OpenLink(
     /// <summary>Gets the address that worked.</summary>
     public string Host => channel.Host;
 
+    /// <summary>Gets a value indicating whether this connection uses the configured relay.</summary>
+    public bool Relayed => channel.Relayed;
+
     /// <summary>Gets the frame reader. The connection ends when nothing arrives for too long.</summary>
     public FrameReader Reader { get; } = new(channel.Stream);
 

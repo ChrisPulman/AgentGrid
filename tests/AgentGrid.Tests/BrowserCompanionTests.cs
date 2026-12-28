@@ -281,11 +281,11 @@ internal sealed class BrowserCompanionTests
         GrantAll(main.Browser);
         main.Browser.Enable();
         await Assert.That(main.Browser.IsEnabled).IsTrue();
-        var stateUrl = new Uri($"{LocalOrigin}/state");
-        var actionUrl = new Uri($"{LocalOrigin}/action");
+        var stateUrl = new Uri($"{main.Browser.Origin}/state");
+        var actionUrl = new Uri($"{main.Browser.Origin}/action");
         Http.DefaultRequestHeaders.Clear();
         Http.DefaultRequestHeaders.Add(nameof(HttpRequestHeader.Authorization), main.Browser.Secret);
-        Http.DefaultRequestHeaders.Add(OriginHeader, LocalOrigin);
+        Http.DefaultRequestHeaders.Add(OriginHeader, main.Browser.Origin);
         var markup = await Http.GetStringAsync(stateUrl);
         var fields = ActionFields(markup, action);
         using var response = await Http.PostAsync(actionUrl, new FormUrlEncodedContent(fields));
@@ -326,14 +326,14 @@ internal sealed class BrowserCompanionTests
             {
                 calls++;
                 return Task.FromResult(true);
-            }) { Consents = true };
+            }) { Consents = true, Origin = $"http://127.0.0.1:{FreePort()}" };
         model.Enable();
         await Assert.That(model.IsEnabled).IsTrue();
-        var stateUrl = new Uri($"{LocalOrigin}/state");
-        var actionUrl = new Uri($"{LocalOrigin}/action");
+        var stateUrl = new Uri($"{model.Origin}/state");
+        var actionUrl = new Uri($"{model.Origin}/action");
         Http.DefaultRequestHeaders.Clear();
         Http.DefaultRequestHeaders.Add(nameof(HttpRequestHeader.Authorization), model.Secret);
-        Http.DefaultRequestHeaders.Add(OriginHeader, LocalOrigin);
+        Http.DefaultRequestHeaders.Add(OriginHeader, model.Origin);
         var markup = await Http.GetStringAsync(stateUrl);
         model.AllowsStopping = true;
         var fields = new Dictionary<string, string> { [TicketField] = HiddenValue(markup, TicketField), [ActionField] = "stop" };
@@ -440,6 +440,7 @@ internal sealed class BrowserCompanionTests
     /// <param name="browser">The companion.</param>
     private static void GrantAll(BrowserSharingViewModel browser)
     {
+        browser.Origin = $"http://127.0.0.1:{FreePort()}";
         browser.Consents = true;
         browser.AllowsAnswering = true;
         browser.AllowsStopping = true;

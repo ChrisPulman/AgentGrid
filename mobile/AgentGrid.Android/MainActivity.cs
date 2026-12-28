@@ -1,0 +1,72 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.Versioning;
+using Android.App;
+using Android.Content.PM;
+using Android.OS;
+using Avalonia.Android;
+
+namespace AgentGrid.Android;
+
+/// <summary>Hosts Avalonia and requests notification access only after a user action.</summary>
+[Activity(
+    Label = "AgentGrid",
+    MainLauncher = true,
+    Exported = true,
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
+public sealed class MainActivity : AvaloniaMainActivity
+{
+    /// <summary>Identifies the native permission request.</summary>
+    private const int AlertPermissionRequest = 70;
+
+    /// <summary>First Android API requiring runtime notification permission.</summary>
+    private const int NotificationPermissionApi = 33;
+
+    /// <summary>Tracks the foreground host without retaining an activity.</summary>
+    private static readonly WeakReference<MainActivity> _current = new(null!);
+
+    /// <summary>Gets whether notification permissions apply on this Android version.</summary>
+    [SupportedOSPlatformGuard("android33.0")]
+    private static bool RequiresNotificationPermission => OperatingSystem.IsAndroidVersionAtLeast(NotificationPermissionApi);
+
+    /// <summary>Requests optional alerts from the current foreground activity.</summary>
+    public static void EnableAlerts()
+    {
+        if (_current.TryGetTarget(out var activity))
+        {
+            activity.RunOnUiThread(activity.RequestAlerts);
+        }
+    }
+
+    /// <inheritdoc />
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == AlertPermissionRequest && grantResults.Length > 0 && grantResults[0] == Permission.Granted)
+        {
+            AndroidPush.Enable(this);
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        _current.SetTarget(this);
+        base.OnCreate(savedInstanceState);
+    }
+
+    /// <summary>Requests permission after the user opts into alerts.</summary>
+    private void RequestAlerts()
+    {
+        if (RequiresNotificationPermission
+            && CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) != Permission.Granted)
+        {
+            RequestPermissions([global::Android.Manifest.Permission.PostNotifications], AlertPermissionRequest);
+            return;
+        }
+
+        AndroidPush.Enable(this);
+    }
+}

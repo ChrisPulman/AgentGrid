@@ -15,8 +15,14 @@ internal sealed record NodeEndpoint(
     string Fingerprint,
     string Token)
 {
+    /// <summary>Gets an optional local port of an authenticated relay to this pinned node.</summary>
+    public int RelayPort { get; init; }
+
     /// <summary>Gets a value indicating whether the route must stay on the approved local forward.</summary>
     internal bool Forwarded { get; init; }
+
+    /// <summary>Gets a value indicating whether an explicit address preference overrides automatic ordering.</summary>
+    internal bool KeepOrder { get; init; }
 
     /// <summary>Adds addresses to try after the ones that are known already.</summary>
     /// <param name="hosts">What the host says about its addresses.</param>

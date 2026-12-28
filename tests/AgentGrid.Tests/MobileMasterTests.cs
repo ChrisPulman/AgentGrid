@@ -1,0 +1,97 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using AgentGrid.App.Services.Mobile;
+using AgentGrid.App.ViewModels;
+using AgentGrid.App.Views;
+using AgentGrid.Core.Mobile;
+using AgentGrid.Tests.Fakes;
+using Avalonia.Controls;
+
+namespace AgentGrid.Tests;
+
+/// <summary>Exercises explicit mobile access controls without showing live pairing credentials.</summary>
+internal sealed class MobileMasterTests
+{
+    /// <summary>Requires an explicit listener start and keeps optional access off by default.</summary>
+    /// <returns>The window checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ExplicitConsent() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        await using var host = new MobileHost(folder.Path, static (_, _, _) => Task.FromResult(new MobileReply()), static () => []);
+        var window = new MobileWindow(host);
+        window.Show();
+        try
+        {
+            var model = (MobileAccessViewModel)window.DataContext!;
+            await Assert.That(model.Enabled).IsFalse();
+            await Assert.That(model.Port).IsEqualTo("47831");
+            await Assert.That(model.MayReview).IsFalse();
+            await Assert.That(model.MayAnswer).IsFalse();
+            await Assert.That(model.MayQueue).IsFalse();
+            await Assert.That(model.Alerts).IsFalse();
+            await Assert.That(window.FindControl<Button>("MobileOffer")!.IsEnabled).IsFalse();
+            await Assert.That(window.FindControl<Button>("MobileRevoke")!.IsEnabled).IsFalse();
+            model.Offer();
+            await Assert.That(model.HasTicket).IsFalse();
+            await Assert.That(model.Status).Contains("Enable the listener");
+            await Pictures.SaveAsync(window, "mobile-access-disabled");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>Checks ticket cancellation, stopping and safe window cleanup.</summary>
+    /// <returns>The window checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task TicketLifecycle() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        await using var host = new MobileHost(folder.Path, static (_, _, _) => Task.FromResult(new MobileReply()), static () => []);
+        host.Start("127.0.0.1", 0);
+        var window = new MobileWindow(host);
+        window.Show();
+        try
+        {
+            var model = (MobileAccessViewModel)window.DataContext!;
+            await Assert.That(model.Enabled).IsTrue();
+            await Assert.That(window.FindControl<ComboBox>("MobileAddress")!.IsEnabled).IsFalse();
+            model.Offer();
+            await Assert.That(model.HasTicket).IsTrue();
+            model.Cancel();
+            await Assert.That(model.Ticket).IsEmpty();
+            await Assert.That(model.HasTicket).IsFalse();
+            model.Offer();
+            window.Close();
+            await Assert.That(model.Ticket).IsEmpty();
+            await Assert.That(host.Enabled).IsTrue();
+            await model.StopAsync();
+            await Assert.That(host.Enabled).IsFalse();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>Rejects invalid port input before opening a listener.</summary>
+    /// <returns>The input checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task InvalidPort() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        await using var host = new MobileHost(folder.Path, static (_, _, _) => Task.FromResult(new MobileReply()), static () => []);
+        var model = new MobileAccessViewModel(host) { Port = "65536" };
+        model.Start();
+        await Assert.That(host.Enabled).IsFalse();
+        await Assert.That(model.Status).Contains("between 1 and 65535");
+    });
+}

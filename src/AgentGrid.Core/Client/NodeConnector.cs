@@ -20,10 +20,19 @@ internal static class NodeConnector
     /// <param name="ticket">The ticket.</param>
     /// <param name="cancellationToken">Stops the attempt.</param>
     /// <returns>The node's answer, which holds the token, and the address that worked.</returns>
-    internal static async Task<(Acceptance Acceptance, string Host)> PairAsync(PairingTicket ticket, CancellationToken cancellationToken)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Task<(Acceptance Acceptance, string Host)> PairAsync(PairingTicket ticket, CancellationToken cancellationToken) =>
+        PairAsync(ticket, 0, cancellationToken);
+
+    /// <summary>Exchanges a ticket directly or via a local authenticated relay.</summary>
+    /// <param name="ticket">The one-use pairing ticket.</param>
+    /// <param name="relayPort">Fallback loopback relay port, or zero.</param>
+    /// <param name="cancellationToken">Stops pairing.</param>
+    /// <returns>The paired identity and address.</returns>
+    internal static async Task<(Acceptance Acceptance, string Host)> PairAsync(PairingTicket ticket, int relayPort, CancellationToken cancellationToken)
     {
         var greeting = new Greeting(ProtocolLimits.Version, IsPairing: true, ticket.Code, Environment.MachineName, Guid.Empty);
-        var endpoint = new NodeEndpoint(ticket.Hosts, ticket.Port, ticket.Fingerprint, string.Empty);
+        var endpoint = new NodeEndpoint(ticket.Hosts, ticket.Port, ticket.Fingerprint, string.Empty) { RelayPort = relayPort };
         await using var link = await OpenAsync(endpoint, greeting, cancellationToken).ConfigureAwait(false);
         return (link.Acceptance, link.Host);
     }
@@ -66,7 +75,8 @@ internal static class NodeConnector
         deadline.CancelAfter(Timeout);
         try
         {
-            await Handshake.SendAsync(channel.Stream, MessageKind.Hello, greeting, WireCodec.WriteGreeting, deadline.Token).ConfigureAwait(false);
+            var kind = channel.Relayed && !greeting.IsPairing ? MessageKind.RelayHello : MessageKind.Hello;
+            await Handshake.SendAsync(channel.Stream, kind, greeting, WireCodec.WriteGreeting, deadline.Token).ConfigureAwait(false);
             return new(channel, await ReadAnswerAsync(channel.Stream, deadline.Token).ConfigureAwait(false));
         }
         catch (Exception exception)

@@ -33,6 +33,15 @@ internal static partial class TaskProfiles
     /// <summary>Delete operation.</summary>
     private const string RemoveAction = "remove";
 
+    /// <summary>Pair operation.</summary>
+    private const string PairAction = "pair";
+
+    /// <summary>Forget operation.</summary>
+    private const string ForgetAction = "forget";
+
+    /// <summary>Local forwarding option.</summary>
+    private const string RelayPortOption = "--relay-port";
+
     /// <summary>Number of words per option.</summary>
     private const int PairSize = 2;
 
@@ -40,31 +49,26 @@ internal static partial class TaskProfiles
     /// <param name="args">Command words starting with project or environment.</param>
     /// <param name="output">JSON destination.</param>
     /// <param name="folder">Optional isolated profile directory.</param>
+    /// <param name="input">Optional ticket source.</param>
+    /// <param name="cancellationToken">Stops pairing.</param>
     /// <returns>The process result.</returns>
     /// <exception cref="ArgumentException">The command is invalid.</exception>
-    internal static async Task<int> RunAsync(string[] args, TextWriter output, string? folder = null)
+    internal static async Task<int> RunAsync(string[] args, TextWriter output, string? folder = null, TextReader? input = null, CancellationToken cancellationToken = default)
     {
         var (values, action, name) = Parse(args);
         var store = new TaskProfilesStore(folder);
         await using var lease = store.Lease();
         var data = store.Load();
-        var next = data;
-        if (action == SetAction)
-        {
-            next = Set(data, args[0], name, values);
-        }
-        else if (action is SelectAction or RemoveAction)
-        {
-            next = Change(data, args[0], name, action == RemoveAction);
-        }
-
-        if (action is SetAction or SelectAction or RemoveAction)
+        var next = action == PairAction
+            ? await PairAsync(store, data, name, values, input ?? Console.In, cancellationToken).ConfigureAwait(false)
+            : Mutate(store, data, args[0], action, name, values);
+        if (action is SetAction or SelectAction or RemoveAction or ForgetAction)
         {
             store.Save(next);
         }
 
         var reply = Reply(next, args[0], action, name);
-        await output.WriteLineAsync(JsonSerializer.Serialize(reply, TaskProfilesJson.Default.TaskProfilesReply)).ConfigureAwait(false);
+        await output.WriteLineAsync(JsonSerializer.Serialize(reply, TaskProfilesJson.Default.TaskProfilesReply).AsMemory(), cancellationToken).ConfigureAwait(false);
         return 0;
     }
 
@@ -112,6 +116,28 @@ internal static partial class TaskProfiles
         return Fill(options, project);
     }
 
+    /// <summary>Recognizes bounded profile names.</summary>
+    /// <param name="name">Proposed identity.</param>
+    /// <returns>Whether the identity is supported.</returns>
+    internal static bool ValidName(string name)
+    {
+        const int maximum = 80;
+        if (name.Length is 0 or > maximum)
+        {
+            return false;
+        }
+
+        foreach (var value in name)
+        {
+            if (!char.IsAsciiLetterOrDigit(value) && value is not ('-' or '_'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Validates one profile command before acquiring storage.</summary>
     /// <param name="args">Command words.</param>
     /// <returns>The parsed command values.</returns>
@@ -136,18 +162,36 @@ internal static partial class TaskProfiles
             throw new ArgumentException("Supply --name using 1 to 80 letters, digits, dashes or underscores.");
         }
 
-        if (action != SetAction && values.Count > 1)
+        ValidateOperation(args[0], action, values);
+        return (values, action, name);
+    }
+
+    /// <summary>Checks options specific to one profile operation.</summary>
+    /// <param name="kind">Profile kind.</param>
+    /// <param name="action">Operation.</param>
+    /// <param name="values">Supplied options.</param>
+    /// <exception cref="ArgumentException">The operation is invalid.</exception>
+    private static void ValidateOperation(string kind, string action, Dictionary<string, string> values)
+    {
+        if (action is PairAction or ForgetAction && kind != EnvironmentKind)
+        {
+            throw new ArgumentException("Pair and forget apply only to environments.");
+        }
+
+        if (action == PairAction)
+        {
+            ValidatePair(values);
+        }
+        else if (action != SetAction && values.Count > 1)
         {
             throw new ArgumentException("This operation accepts only --name.");
         }
-
-        return (values, action, name);
     }
 
     /// <summary>Recognizes the supported operations.</summary>
     /// <param name="action">Operation name.</param>
     /// <returns>Whether the operation is supported.</returns>
-    private static bool SupportedAction(string action) => action is ListAction or ShowAction or SetAction or SelectAction or RemoveAction;
+    private static bool SupportedAction(string action) => action is ListAction or ShowAction or SetAction or SelectAction or RemoveAction or PairAction or ForgetAction;
 
     /// <summary>Fills omitted values using one project profile.</summary>
     /// <param name="options">Command values.</param>
@@ -172,7 +216,7 @@ internal static partial class TaskProfiles
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = PairSize; i < args.Length; i += PairSize)
         {
-            if (i + 1 == args.Length || args[i] is not (NameOption or "--directory" or "--installation" or "--model" or "--environment" or "--config")
+            if (i + 1 == args.Length || !SupportedOption(args[i])
                 || !result.TryAdd(args[i], args[i + 1]))
             {
                 throw new ArgumentException("Use unique name and value pairs.");
@@ -182,25 +226,8 @@ internal static partial class TaskProfiles
         return result;
     }
 
-    /// <summary>Recognizes bounded profile names.</summary>
-    /// <param name="name">Proposed identity.</param>
-    /// <returns>Whether the identity is supported.</returns>
-    private static bool ValidName(string name)
-    {
-        const int maximum = 80;
-        if (name.Length is 0 or > maximum)
-        {
-            return false;
-        }
-
-        foreach (var value in name)
-        {
-            if (!char.IsAsciiLetterOrDigit(value) && value is not ('-' or '_'))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    /// <summary>Recognizes profile option names.</summary>
+    /// <param name="option">Option name.</param>
+    /// <returns>Whether the option exists.</returns>
+    private static bool SupportedOption(string option) => option is NameOption or "--directory" or "--installation" or "--model" or "--environment" or "--config" or RelayPortOption;
 }

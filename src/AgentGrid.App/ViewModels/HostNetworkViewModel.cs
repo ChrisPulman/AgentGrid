@@ -29,13 +29,19 @@ internal sealed class HostNetworkViewModel : ViewModel
     /// <summary>Remembers the address to use first, or an empty string for the one that worked last.</summary>
     private readonly Action<string> _prefer;
 
+    /// <summary>Persists the selected relay port for this pairing only.</summary>
+    private readonly Action<int> _setRelay;
+
     /// <summary>Initializes a new instance of the <see cref="HostNetworkViewModel"/> class.</summary>
     /// <param name="link">The connection.</param>
     /// <param name="own">The private network of this computer.</param>
     /// <param name="getSaved">Gets what is remembered of the other computer.</param>
     /// <param name="prefer">Remembers the address to use first and connects again.</param>
-    public HostNetworkViewModel(NodeLink link, ITailnet own, Func<SavedHost> getSaved, Action<string> prefer)
+    /// <param name="setRelay">Persists the optional relay.</param>
+    public HostNetworkViewModel(NodeLink link, ITailnet own, Func<SavedHost> getSaved, Action<string> prefer, Action<int> setRelay)
     {
+        _setRelay = setRelay;
+        RelayPort = getSaved().RelayPort;
         (_getSaved, _prefer, _remote) = (getSaved, prefer, new(link));
         Here = new(own, TailnetViewModel.ThisComputer, OperatingSystem.IsLinux);
         There = new(_remote, getSaved().Name, () => link.Platform.StartsWith("linux", StringComparison.Ordinal));
@@ -48,6 +54,15 @@ internal sealed class HostNetworkViewModel : ViewModel
 
     /// <summary>Gets Tailscale on the other computer.</summary>
     public TailnetViewModel There { get; }
+
+    /// <summary>Gets or sets the proposed local end of the relay.</summary>
+    public int RelayPort { get; set; }
+
+    /// <summary>Gets a value indicating whether this pairing permits alternate routes.</summary>
+    public bool AllowsRelay => _getSaved().RemoteProfile == Guid.Empty;
+
+    /// <summary>Gets the registration identifier shown to the node owner.</summary>
+    public string DeviceId => Core.Security.Secrets.DeviceId(Core.Security.Secrets.Hash(_getSaved().Token));
 
     /// <summary>Gets how the computers are connected now.</summary>
     public string Route { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] private set => Set(ref field, value); } = string.Empty;
@@ -103,11 +118,31 @@ internal sealed class HostNetworkViewModel : ViewModel
     /// <summary>Shows how the computers are connected.</summary>
     /// <param name="address">The address in use.</param>
     /// <param name="isOnline">Whether they are connected.</param>
-    internal void Show(string address, bool isOnline)
+    /// <param name="relayed">Whether direct routes failed and a relay is in use.</param>
+    internal void Show(string address, bool isOnline, bool relayed = false)
     {
         IsOnline = isOnline;
+        if (isOnline && relayed)
+        {
+            Route = $"Connected through relay · 127.0.0.1:{_getSaved().RelayPort} · Pinned TLS";
+            return;
+        }
+
         var way = IsPrivate(address) ? "over Tailscale" : "over the local network";
         Route = isOnline ? $"Connected {way}, {address}" : "Not connected now.";
+    }
+
+    /// <summary>Applies a fallback without changing the trusted node identity.</summary>
+    internal void ApplyRelay()
+    {
+        if (!AllowsRelay || RelayPort is < 0 or > IPEndPoint.MaxPort)
+        {
+            Message = "Choose a local port between 1 and 65535, or zero to disable the relay.";
+            return;
+        }
+
+        _setRelay(RelayPort);
+        Message = RelayPort == 0 ? "Relay disabled. Trying direct addresses." : "Relay saved. Trying direct addresses first.";
     }
 
     /// <summary>Shows or hides the choices.</summary>

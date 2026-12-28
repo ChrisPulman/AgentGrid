@@ -94,6 +94,41 @@ internal sealed class TaskProfilesStore
         PrivateFile.Write(_file, bytes);
     }
 
+    /// <summary>Finds the CLI-owned credential location.</summary>
+    /// <param name="name">Validated environment name.</param>
+    /// <returns>The private credential file path.</returns>
+    /// <exception cref="IOException">The name or storage path is invalid.</exception>
+    internal string CredentialPath(string name)
+    {
+        if (!TaskProfiles.ValidName(name))
+        {
+            throw new IOException("The managed environment name is invalid.");
+        }
+
+        var path = Path.Combine(Path.GetDirectoryName(_file)!, "credentials", $"{name}.json");
+        Check(path);
+        return path;
+    }
+
+    /// <summary>Removes only a credential created by this store.</summary>
+    /// <param name="profile">The removed environment.</param>
+    /// <exception cref="IOException">Managed storage was changed.</exception>
+    internal void Forget(TaskEnvironmentProfile profile)
+    {
+        if (!profile.Managed)
+        {
+            return;
+        }
+
+        var expected = CredentialPath(profile.Name);
+        if (!string.Equals(expected, profile.Config, StringComparison.Ordinal))
+        {
+            throw new IOException("The managed credential path is invalid.");
+        }
+
+        File.Delete(expected);
+    }
+
     /// <summary>Rejects redirected storage components.</summary>
     /// <param name="path">Journal or lock path.</param>
     /// <exception cref="IOException">A path component redirects access.</exception>

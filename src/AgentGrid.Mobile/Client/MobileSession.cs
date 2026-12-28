@@ -1,0 +1,144 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using AgentGrid.Core.Mobile;
+
+namespace AgentGrid.Mobile.Client;
+
+/// <summary>Coordinates pairing, encrypted cache, and durable FIFO follow-ups.</summary>
+internal sealed partial class MobileSession : IDisposable
+{
+    /// <summary>Serializes asynchronous network operations.</summary>
+    private readonly SemaphoreSlim _operations = new(1, 1);
+
+    /// <summary>Protects snapshots and the pairing generation.</summary>
+    private readonly object _sync = new();
+
+    /// <summary>The encrypted private store.</summary>
+    private readonly MobileStore _store;
+
+    /// <summary>The pairing transport.</summary>
+    private readonly Func<string, string, CancellationToken, Task<MobileEndpoint>> _pair;
+
+    /// <summary>The authenticated transport.</summary>
+    private readonly Func<MobileEndpoint, MobileRequest, CancellationToken, Task<MobileReply>> _send;
+
+    /// <summary>The current durable state.</summary>
+    private MobileState _state;
+
+    /// <summary>Invalidates completions after forgetting or replacing a pair.</summary>
+    private long _generation;
+
+    /// <summary>Whether sensitive resources have been released.</summary>
+    private bool _disposed;
+
+    /// <summary>Initializes a new instance of the <see cref="MobileSession"/> class.</summary>
+    /// <param name="folder">Application-private storage.</param>
+    /// <param name="key">Platform-secured 256-bit key.</param>
+    internal MobileSession(string folder, byte[] key)
+        : this(folder, key, MobileTransport.PairAsync, MobileTransport.SendAsync)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="MobileSession"/> class with a transport.</summary>
+    /// <param name="folder">Application-private storage.</param>
+    /// <param name="key">Platform-secured key.</param>
+    /// <param name="pair">Pair transport.</param>
+    /// <param name="send">Request transport.</param>
+    internal MobileSession(
+        string folder,
+        byte[] key,
+        Func<string, string, CancellationToken, Task<MobileEndpoint>> pair,
+        Func<MobileEndpoint, MobileRequest, CancellationToken, Task<MobileReply>> send)
+    {
+        _store = new(folder, key);
+        _state = _store.Load();
+        _pair = pair;
+        _send = send;
+    }
+
+    /// <summary>Gets whether this device is paired.</summary>
+    internal bool Paired => _state.Endpoint is not null;
+
+    /// <summary>Gets the paired device identifier.</summary>
+    internal string DeviceId => _state.Endpoint?.DeviceId ?? string.Empty;
+
+    /// <summary>Gets the number of durable pending follow-ups.</summary>
+    internal int Pending => _state.Outbox.Length;
+
+    /// <summary>Gets the cached tasks.</summary>
+    internal MobileTask[] Tasks => _state.Tasks;
+
+    /// <summary>Gets the last cached task detail.</summary>
+    internal MobileDetail? Detail => _state.Detail;
+
+    /// <summary>Gets whether the most recent request reached the paired host.</summary>
+    internal bool Online { get; private set; }
+
+    /// <summary>Gets an actionable connection or queue status.</summary>
+    internal string Status { get; private set; } = "Connect to refresh cached tasks.";
+
+    /// <summary>Releases encryption material and invalidates in-flight responses.</summary>
+    public void Dispose()
+    {
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _generation++;
+            _state = new();
+            _store.Dispose();
+            _operations.Dispose();
+        }
+    }
+
+    /// <summary>Deletes credentials, cached data, and pending follow-ups.</summary>
+    internal void Forget()
+    {
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _generation++;
+            _store.Clear();
+            _state = new();
+            Online = false;
+            Status = "Device forgotten. Pair again to connect.";
+        }
+    }
+
+    /// <summary>Discards all unsent follow-ups, including refused entries.</summary>
+    internal void DiscardPending()
+    {
+        lock (_sync)
+        {
+            Commit(_state with { Outbox = [] });
+            Status = "Pending follow-ups discarded.";
+        }
+    }
+
+    /// <summary>Commits state before exposing it.</summary>
+    /// <param name="state">The next snapshot.</param>
+    private void Commit(MobileState state)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _store.Save(state);
+        _state = state;
+    }
+
+    /// <summary>Rejects an obsolete response.</summary>
+    /// <param name="generation">The operation generation.</param>
+    /// <exception cref="OperationCanceledException">The device pairing changed.</exception>
+    private void Check(long generation)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (generation != _generation)
+        {
+            throw new OperationCanceledException("Pairing changed during the request.");
+        }
+    }
+}
