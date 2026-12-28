@@ -79,6 +79,28 @@ internal sealed class GridTests
         await Assert.That(north.Token).IsNotEqualTo(south.Token);
     }
 
+    /// <summary>Memory handoff rejects ambiguous credentials and a connection selected from another grid.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task MemoryPeerMustHaveAnUnambiguousGridOwner()
+    {
+        using var folder = new TestFolder();
+        var directory = new GridDirectory(new(folder.Path));
+        const string owner = "grid owner";
+        const string anotherOwner = "another grid owner";
+        GridHost[] hosts = [_north, _south];
+        var member = GridPlanner.CreateFor(_north.HostId, hosts, Seed)[0];
+        var other = GridPlanner.CreateFor(_north.HostId, hosts, "other seed")[0];
+        directory.Set(owner, [member]);
+        directory.Set(anotherOwner, [other]);
+
+        await Assert.That(directory.FindMemoryPeer(member.TrustHash)).IsEqualTo((owner, _south.HostId));
+        await Assert.That(directory.OwnsConnection(owner, member)).IsTrue();
+        await Assert.That(directory.OwnsConnection(owner, other)).IsFalse();
+        directory.Set(anotherOwner, [member]);
+        await Assert.That(directory.FindMemoryPeer(member.TrustHash)).IsEqualTo((string.Empty, Guid.Empty));
+    }
+
     /// <summary>A host that a master introduced may hand out work but may not change this host.</summary>
     /// <returns>The test.</returns>
     [Test]

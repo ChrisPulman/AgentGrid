@@ -184,10 +184,29 @@ internal sealed class NodeStore(string folder)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void SaveTask(Guid taskId, byte[] content) => PrivateFile.Write(Path.Combine(TasksPath, $"{taskId:N}.json"), content);
 
+    /// <summary>Stores a task's local authenticated master separately from peer checkpoints.</summary>
+    /// <param name="taskId">The task.</param>
+    /// <param name="master">The local credential hash.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SaveTaskMaster(Guid taskId, string master) => PrivateFile.Write(Path.Combine(TasksPath, $"{taskId:N}.owner"), System.Text.Encoding.UTF8.GetBytes(master));
+
+    /// <summary>Loads the local master authority, failing closed if no record exists.</summary>
+    /// <param name="taskId">The task.</param>
+    /// <returns>The local credential hash, or an empty string.</returns>
+    internal string LoadTaskMaster(Guid taskId)
+    {
+        var path = Path.Combine(TasksPath, $"{taskId:N}.owner");
+        return File.Exists(path) ? System.Text.Encoding.UTF8.GetString(PrivateFile.Read(path)) : string.Empty;
+    }
+
     /// <summary>Deletes a task.</summary>
     /// <param name="taskId">The task.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void DeleteTask(Guid taskId) => File.Delete(Path.Combine(TasksPath, $"{taskId:N}.json"));
+    internal void DeleteTask(Guid taskId)
+    {
+        File.Delete(Path.Combine(TasksPath, $"{taskId:N}.json"));
+        File.Delete(Path.Combine(TasksPath, $"{taskId:N}.owner"));
+    }
 
     /// <summary>Loads the token for programs of the same user, creating it on first use.</summary>
     /// <returns>The token.</returns>

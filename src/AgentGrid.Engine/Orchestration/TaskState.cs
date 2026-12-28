@@ -52,6 +52,10 @@ internal sealed class TaskState
     [JsonIgnore]
     public TaskMemory? Memory { get; set; }
 
+    /// <summary>Gets or sets the locally authenticated master; never included in peer checkpoints.</summary>
+    [JsonIgnore]
+    public string MemoryMaster { get; set; } = string.Empty;
+
     /// <summary>Gets or sets which of the orchestrators leads the task.</summary>
     public int Active { get; set; }
 
@@ -209,6 +213,7 @@ internal sealed class TaskState
             Queue = rest,
             MemoryId = next.SharedMemory ? MemoryId : Guid.Empty,
             MemoryGeneration = next.SharedMemory ? MemoryGeneration : 0,
+            MemoryMaster = MemoryMaster,
         };
     }
 

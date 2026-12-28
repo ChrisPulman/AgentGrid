@@ -201,7 +201,8 @@ internal sealed class PeerSession(
                 {
                     var state = ReadJson(reader.Payload, EngineJsonContext.Default.TaskState);
                     state.Request = node.Complete(access, state.Request);
-                    node.Orchestrator.Receive(state);
+                    var (master, host) = node.Grid.FindMemoryPeer(access.Hash);
+                    node.Orchestrator.Receive(state, master, host);
                     break;
                 }
 
@@ -226,7 +227,7 @@ internal sealed class PeerSession(
         {
             case MessageKind.StartTask:
                 {
-                    node.Orchestrator.Start(node.Complete(access, ReadJson(reader.Payload, ControlJsonContext.Default.TaskRequest)), sender);
+                    node.Orchestrator.Start(node.Complete(access, ReadJson(reader.Payload, ControlJsonContext.Default.TaskRequest)), sender, access.Hash);
                     break;
                 }
 

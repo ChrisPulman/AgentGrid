@@ -28,6 +28,9 @@ internal sealed class DistributedMemoryTests
     /// <summary>Expected status value.</summary>
     private const string StatusValue = "status";
 
+    /// <summary>Expected empty store status.</summary>
+    private const string EmptyStore = "Stored records: 0";
+
     /// <summary>Expected recall value.</summary>
     private const string RecallValue = "recall";
 
@@ -66,7 +69,7 @@ internal sealed class DistributedMemoryTests
         var followup = first with { TaskId = Guid.NewGuid(), PreviousId = first.TaskId };
         _ = other.Link.StartTask(followup);
         await other.ReachAsync(followup.TaskId, RunPhase.Completed);
-        await Assert.That(await HostCalls.MemoryAsync(other.Link, followup.TaskId, StatusValue, string.Empty, timeout.Token)).Contains("Stored records: 0");
+        await Assert.That(await HostCalls.MemoryAsync(other.Link, followup.TaskId, StatusValue, string.Empty, timeout.Token)).Contains(EmptyStore);
         await Assert.That(await HostCalls.MemoryAsync(owner.Link, first.TaskId, RecallValue, Panels, timeout.Token)).Contains(PanelFact);
 
         await node.RestartAsync();
@@ -126,7 +129,7 @@ internal sealed class DistributedMemoryTests
         await Assert.That(() => HostCalls.MemoryAsync(reconnected.Link, first.TaskId, ClearValue, string.Empty, timeout.Token)).Throws<InvalidOperationException>();
         await Assert.That(await HostCalls.MemoryAsync(reconnected.Link, first.TaskId, RecallValue, Panels, timeout.Token)).Contains(CobaltCeramic);
         await Assert.That(await HostCalls.MemoryAsync(reconnected.Link, first.TaskId, ClearValue, ClearValue, timeout.Token)).Contains("verified empty");
-        await Assert.That(await HostCalls.MemoryAsync(reconnected.Link, first.TaskId, StatusValue, string.Empty, timeout.Token)).Contains("Stored records: 0");
+        await Assert.That(await HostCalls.MemoryAsync(reconnected.Link, first.TaskId, StatusValue, string.Empty, timeout.Token)).Contains(EmptyStore);
         await Assert.That(await HostCalls.MemoryAsync(reconnected.Link, second.TaskId, RecallValue, "greenhouse panels", timeout.Token)).Contains("amber glass");
     }
 
@@ -231,7 +234,7 @@ internal sealed class DistributedMemoryTests
         };
         _ = owner.Link.StartTask(second);
         await owner.ReachAsync(second.TaskId, RunPhase.Completed);
-        await Assert.That(await HostCalls.MemoryAsync(owner.Link, second.TaskId, StatusValue, string.Empty, timeout.Token)).Contains("Stored records: 0");
+        await Assert.That(await HostCalls.MemoryAsync(owner.Link, second.TaskId, StatusValue, string.Empty, timeout.Token)).Contains(EmptyStore);
         await Assert.That(await HostCalls.MemoryAsync(owner.Link, first.TaskId, RecallValue, Panels, timeout.Token)).Contains(PanelFact);
     }
 

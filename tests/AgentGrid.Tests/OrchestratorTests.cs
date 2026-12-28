@@ -378,6 +378,33 @@ internal sealed class OrchestratorTests
         await Assert.That(master.Observer.GetText(request.TaskId)).Contains("(by Agent of North on North)");
     }
 
+    /// <summary>A peer other than the known leader cannot transfer its memory generation.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task MemoryHandoffRejectsAnUnrelatedPeer()
+    {
+        using var folder = new TestFolder();
+        var store = new NodeStore(folder.Path);
+        var time = new ManualTime();
+        var self = new NodeIdentity(Guid.NewGuid(), North, string.Empty, string.Empty, []);
+        await using var service = new OrchestratorService(self, static () => _nowhere, new(store), store, new(store), new(store.FilesPath, time), time);
+        var origin = Guid.NewGuid();
+        var previous = CreateState(origin, self.Id);
+        previous.Request = previous.Request with { SharedMemory = true };
+        previous.MemoryId = Guid.NewGuid();
+        service.Receive(previous, "master", origin);
+        var forged = CreateState(origin, self.Id);
+        forged.Request = previous.Request;
+        forged.MemoryId = previous.MemoryId;
+        forged.MemoryGeneration = 1;
+        forged.MemorySnapshot = new byte[] { 1 };
+        forged.Active = 1;
+        forged.Epoch = 1;
+
+        service.Receive(forged, "master", Guid.NewGuid());
+        await Assert.That(service.Snapshot()).IsEmpty();
+    }
+
     /// <summary>A leader that comes back too late does not make the hosts that stand by forget what the new leader has done.</summary>
     /// <returns>The test.</returns>
     [Test]

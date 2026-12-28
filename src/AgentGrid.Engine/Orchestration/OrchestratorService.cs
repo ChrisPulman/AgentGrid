@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Security;
 using AgentGrid.Core.Wire;
 using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.Runs;
@@ -59,6 +60,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <summary>The links to the hosts.</summary>
     private readonly PeerHosts _hosts;
 
+    /// <summary>The local masters and their separate peer credentials.</summary>
+    private readonly GridDirectory _grid;
+
     /// <summary>What comes after the tasks.</summary>
     private readonly QueueBook _queues;
 
@@ -87,6 +91,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
         _settings = settings;
         _store = store;
         _timeProvider = timeProvider;
+        _grid = grid;
         _hosts = new(self, selfEndpoint, grid, OnPeerRuns, timeProvider);
         _queues = new(store);
         _hooks = LifecycleHooks.Load(store.Folder);
@@ -127,20 +132,22 @@ internal sealed class OrchestratorService : IAsyncDisposable
     }
 
     /// <summary>Resolves a Master operation against the local leader's state, never a caller-selected path.</summary>
+    /// <param name="master">The authenticated local master credential hash.</param>
     /// <param name="taskId">The selected task.</param>
     /// <param name="operation">The requested action.</param>
     /// <param name="text">Input for the action.</param>
     /// <param name="cancellationToken">Stops the call.</param>
     /// <returns>The bounded response from the shared host.</returns>
     /// <exception cref="IOException">The task does not belong to this host or has no shared memory.</exception>
-    internal async Task<string> MemoryAsync(Guid taskId, string operation, string text, CancellationToken cancellationToken)
+    internal async Task<string> MemoryAsync(string master, Guid taskId, string operation, string text, CancellationToken cancellationToken)
     {
         TaskMemory memory;
         TaskState state;
         lock (_gate)
         {
             if (!_tasks.TryGetValue(taskId, out var task) || task.State.Active < 0 || task.State.Leader.HostId != _selfId
-                || task.State.Memory is not { } binding || task.End == TaskEnd.TakenOver)
+                || task.State.Memory is not { } binding || task.End == TaskEnd.TakenOver
+                || !SameMaster(master, task.State.MemoryMaster))
             {
                 throw new IOException("Shared memory is disabled or unavailable here. Select the task's current orchestrator.");
             }
@@ -163,16 +170,17 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <summary>Starts a task for a master. A repeated request only attaches the master.</summary>
     /// <param name="request">The task.</param>
     /// <param name="follower">The master, or <see langword="null"/> when this host starts the task by itself.</param>
-    internal void Start(TaskRequest request, FrameSender? follower)
+    /// <param name="master">The locally authenticated master credential hash.</param>
+    internal void Start(TaskRequest request, FrameSender? follower, string master = "")
     {
-        var state = new TaskState { Request = request, Active = FindOwn(request), Session = request.SessionId };
+        var state = new TaskState { Request = request, Active = FindOwn(request), Session = request.SessionId, MemoryMaster = master };
         new ProjectPolicies(_store.Folder).RequireSupported(request.Project?.Id ?? Guid.Empty, request.Project?.FindFolder(_selfId) ?? string.Empty);
         ActiveTask task;
         lock (_gate)
         {
             if (_tasks.TryGetValue(request.TaskId, out var existing))
             {
-                if (follower is not null)
+                if (follower is not null && CanAttach(existing.State, master))
                 {
                     existing.Log.Attach(follower, 0);
                 }
@@ -205,7 +213,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
 
     /// <summary>Accepts the state of a task from its leader. This host starts when the state names it as the new leader.</summary>
     /// <param name="state">The state.</param>
-    internal void Receive(TaskState state)
+    /// <param name="master">The master that introduced the authenticated peer locally.</param>
+    /// <param name="host">The authenticated peer host.</param>
+    internal void Receive(TaskState state, string master = "", Guid host = default)
     {
         var id = state.Request.TaskId;
         if (!AcceptsMemory(state))
@@ -216,6 +226,11 @@ internal sealed class OrchestratorService : IAsyncDisposable
         ActiveTask? started = null;
         lock (_gate)
         {
+            if (!SetMemoryMaster(state, master) || !IsMemorySender(state, host))
+            {
+                return;
+            }
+
             if (_standbys.TryGetValue(id, out var standby)
                 && state.IsStaleComparedTo(standby.State))
             {
@@ -225,7 +240,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
 
             _ = _standbys.Remove(id);
             var current = _tasks.GetValueOrDefault(id);
-            if (state.IsFinished || (current is { State: { } known } && !state.CanReplace(known)))
+            if (!CanAcceptCheckpoint(state, current))
             {
                 return;
             }
@@ -442,6 +457,33 @@ internal sealed class OrchestratorService : IAsyncDisposable
         await Task.WhenAll(work).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
+    /// <summary>Checks the locally authenticated master without accepting an empty authority.</summary>
+    /// <param name="left">The first master hash.</param>
+    /// <param name="right">The second master hash.</param>
+    /// <returns>Whether they identify the same master.</returns>
+    private static bool SameMaster(string left, string right) => left.Length > 0 && right.Length > 0 && Secrets.AreEqual(left, right);
+
+    /// <summary>Checks whether a master may attach to an existing task.</summary>
+    /// <param name="state">The existing task.</param>
+    /// <param name="master">The authenticated master.</param>
+    /// <returns>Whether attaching is permitted.</returns>
+    private static bool CanAttach(TaskState state, string master) => !state.Request.SharedMemory || SameMaster(master, state.MemoryMaster);
+
+    /// <summary>Checks that a continuation belongs to the same local master and project.</summary>
+    /// <param name="state">The requested continuation.</param>
+    /// <param name="previous">The previous task.</param>
+    /// <returns>Whether memory can be reused.</returns>
+    private static bool IsSameConversation(TaskState state, TaskState previous) =>
+        (previous.Request.Project?.Id, Guid.Empty) == (state.Request.Project?.Id, state.Request.BranchSourceId)
+        && SameMaster(state.MemoryMaster, previous.MemoryMaster);
+
+    /// <summary>Rejects finished or non-advancing checkpoints.</summary>
+    /// <param name="state">The incoming task state.</param>
+    /// <param name="current">The active task, if any.</param>
+    /// <returns>Whether the checkpoint can replace it.</returns>
+    private static bool CanAcceptCheckpoint(TaskState state, ActiveTask? current) =>
+        !state.IsFinished && (current is not { State: { } known } || state.CanReplace(known));
+
     /// <summary>Records the outcome of a task that ended before this host was restarted, for masters that have not seen it.</summary>
     /// <param name="task">The task.</param>
     private static void Show(ActiveTask task)
@@ -498,6 +540,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
     {
         foreach (var state in _store.LoadTasks())
         {
+            state.MemoryMaster = _store.LoadTaskMaster(state.Request.TaskId);
             RecoverMemoryTransfer(state);
             if (state.Leader.HostId != _selfId && state.MemorySnapshot is not null)
             {
@@ -595,7 +638,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
         }
 
         var prior = previous.State.Request;
-        if ((prior.Project?.Id, prior.MasterHostId, Guid.Empty) != (request.Project?.Id, request.MasterHostId, request.BranchSourceId))
+        if (!IsSameConversation(state, previous.State))
         {
             return;
         }
@@ -610,6 +653,64 @@ internal sealed class OrchestratorService : IAsyncDisposable
         {
             state.Session = string.Empty;
         }
+    }
+
+    /// <summary>Binds a peer checkpoint to the master who introduced its connection.</summary>
+    /// <param name="state">The received task.</param>
+    /// <param name="master">The locally mapped master hash.</param>
+    /// <returns>Whether the binding agrees with local state.</returns>
+    private bool SetMemoryMaster(TaskState state, string master)
+    {
+        var id = state.Request.TaskId;
+        var known = _store.LoadTaskMaster(id);
+        if (_tasks.TryGetValue(id, out var task))
+        {
+            known = task.State.MemoryMaster;
+        }
+        else if (_standbys.TryGetValue(id, out var standby))
+        {
+            known = standby.State.MemoryMaster;
+        }
+
+        if (state.Request.SharedMemory && (master.Length == 0 || (known.Length > 0 && !SameMaster(master, known))))
+        {
+            return false;
+        }
+
+        state.MemoryMaster = master;
+        return true;
+    }
+
+    /// <summary>Verifies a shared checkpoint came from its leader or verified predecessor.</summary>
+    /// <param name="state">The received checkpoint.</param>
+    /// <param name="host">The authenticated peer.</param>
+    /// <returns>Whether the sender is authorized for this state.</returns>
+    private bool IsMemorySender(TaskState state, Guid host)
+    {
+        if (!state.Request.SharedMemory)
+        {
+            return true;
+        }
+
+        if (host == Guid.Empty)
+        {
+            return false;
+        }
+
+        if (state.MemorySnapshot is null)
+        {
+            return state.Leader.HostId == host;
+        }
+
+        var previous = _standbys.GetValueOrDefault(state.Request.TaskId)?.State;
+        if (previous is null && _tasks.TryGetValue(state.Request.TaskId, out var task))
+        {
+            previous = task.State;
+        }
+
+        return previous is not null && previous.Leader.HostId == host
+            && state.MemoryGeneration == previous.MemoryGeneration + 1
+            && state.ContinuesMemory(previous);
     }
 
     /// <summary>Binds the task to the one serialised authority for its local generation.</summary>
@@ -650,6 +751,11 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <returns>The task.</returns>
     private ActiveTask Add(TaskState state)
     {
+        if (state.MemoryMaster.Length > 0)
+        {
+            _store.SaveTaskMaster(state.Request.TaskId, state.MemoryMaster);
+        }
+
         BindMemory(state);
         for (var index = 0; _tasks.Count > MaxFinished && index < _tasks.Count; index++)
         {
@@ -805,7 +911,8 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="host">The peer requesting it.</param>
     /// <returns>Whether the peer may receive this checkpoint.</returns>
     private bool CanSend(TaskState state, PeerHost host) =>
-        !state.Request.SharedMemory || state.Leader.HostId == _selfId || host.Member.HostId == state.Leader.HostId;
+        !state.Request.SharedMemory || (_grid.OwnsConnection(state.MemoryMaster, host.Member)
+            && (state.Leader.HostId == _selfId || host.Member.HostId == state.Leader.HostId));
 
     /// <summary>Checks whether there is nothing to do.</summary>
     /// <returns>Whether no task needs the other hosts.</returns>

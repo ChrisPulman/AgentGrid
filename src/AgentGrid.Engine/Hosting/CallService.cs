@@ -29,7 +29,7 @@ internal sealed class CallService(
     ProjectService projects,
     HostSetup setup,
     UpdateService updates,
-    (Func<CancellationToken, Task> FindAgents, Func<Guid, string, string, CancellationToken, Task<string>> Memory) handlers) : IAsyncDisposable
+    (Func<CancellationToken, Task> FindAgents, Func<string, Guid, string, string, CancellationToken, Task<string>> Memory) handlers) : IAsyncDisposable
 {
     /// <summary>The destructive memory operation and its confirmation text.</summary>
     private const string ClearMemory = "clear";
@@ -290,7 +290,7 @@ internal sealed class CallService(
         {
             case HostCall.Memory when role == PeerRole.Master:
                 {
-                    return await AnswerMemoryAsync(body, cancellationToken).ConfigureAwait(false);
+                    return await AnswerMemoryAsync(access.Hash, body, cancellationToken).ConfigureAwait(false);
                 }
 
             case HostCall.Project when role == PeerRole.Master:
@@ -355,13 +355,14 @@ internal sealed class CallService(
     }
 
     /// <summary>Answers a validated task memory request.</summary>
+    /// <param name="master">The authenticated master credential hash.</param>
     /// <param name="body">The memory request.</param>
     /// <param name="cancellationToken">Stops the request.</param>
     /// <returns>The encoded memory answer.</returns>
-    private async Task<byte[]> AnswerMemoryAsync(byte[] body, CancellationToken cancellationToken)
+    private async Task<byte[]> AnswerMemoryAsync(string master, byte[] body, CancellationToken cancellationToken)
     {
         var request = ReadMemory(body);
-        var answer = await handlers.Memory(request.Id, request.Operation, request.Text, cancellationToken).ConfigureAwait(false);
+        var answer = await handlers.Memory(master, request.Id, request.Operation, request.Text, cancellationToken).ConfigureAwait(false);
         return Encoding.UTF8.GetBytes(answer);
     }
 
