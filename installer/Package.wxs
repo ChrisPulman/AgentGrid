@@ -42,6 +42,9 @@
         <Component Id="Angle">
           <File Source="$(Programs)\av_libglesv2.dll" KeyPath="yes" />
         </Component>
+        <Component Id="ConPty">
+          <File Source="$(Programs)\conpty.dll" KeyPath="yes" />
+        </Component>
         <Component Id="HarfBuzz">
           <File Source="$(Programs)\libHarfBuzzSharp.dll" KeyPath="yes" />
         </Component>
@@ -75,6 +78,7 @@
       <ComponentRef Id="Node" />
       <ComponentRef Id="NodeStart" />
       <ComponentRef Id="Angle" />
+      <ComponentRef Id="ConPty" />
       <ComponentRef Id="HarfBuzz" />
       <ComponentRef Id="Skia" />
       <ComponentRef Id="Update" />
