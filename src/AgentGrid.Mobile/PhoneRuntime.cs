@@ -4,6 +4,7 @@
 
 using System.Security.Cryptography;
 using AgentGrid.Core.Mobile;
+using AgentGrid.Core.Security;
 using AgentGrid.Mobile.Client;
 using AgentGrid.Mobile.Views;
 using Avalonia.Threading;
@@ -51,12 +52,23 @@ public static class PhoneRuntime
         }
     }
 
+    /// <summary>Checks the distinct device and task fields without granting access.</summary>
+    /// <param name="deviceId">Opaque pairing identifier from the Master.</param>
+    /// <param name="taskId">Task identifier from the notification.</param>
+    /// <param name="id">Parsed task identifier when the payload is valid.</param>
+    /// <returns>Whether this is a well-formed task notification.</returns>
+    public static bool TryReadAlert(string? deviceId, string? taskId, out Guid id)
+    {
+        id = Guid.Empty;
+        return Secrets.IsDeviceId(deviceId) && Guid.TryParseExact(taskId, "D", out id) && id != Guid.Empty;
+    }
+
     /// <summary>Handles a user tap without trusting a push payload as authorization.</summary>
     /// <param name="deviceId">Destination registration.</param>
     /// <param name="taskId">Conversation identifier.</param>
     public static void OpenTask(string deviceId, string taskId)
     {
-        if (Guid.TryParseExact(taskId, "D", out var id) && id != Guid.Empty)
+        if (TryReadAlert(deviceId, taskId, out var id))
         {
             lock (Gate)
             {

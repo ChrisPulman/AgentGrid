@@ -43,6 +43,12 @@ internal static class Secrets
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static string DeviceId(string hash) => Hash(hash)[..DeviceCharacters];
 
+    /// <summary>Checks the format of an opaque display identifier issued at pairing.</summary>
+    /// <param name="value">Device field from a notification.</param>
+    /// <returns>Whether the field matches the format produced by <see cref="DeviceId"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool IsDeviceId(string? value) => value is { Length: DeviceCharacters } && !value.AsSpan().ContainsAnyExcept("0123456789ABCDEF".AsSpan());
+
     /// <summary>Compares two hashes in constant time.</summary>
     /// <param name="left">The first hash.</param>
     /// <param name="right">The second hash.</param>
