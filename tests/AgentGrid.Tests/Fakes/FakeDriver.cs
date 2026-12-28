@@ -96,6 +96,8 @@ internal sealed class FakeDriver : IAgentDriver
     /// <inheritdoc/>
     public async Task<RunOutcome> RunAsync(AgentSpec agent, RunRequest request, IRunSink sink, CancellationToken cancellationToken)
     {
+        // Snapshot the behavior before publishing the request so a test can change it for the next turn.
+        var isStuck = IsStuck;
         Requests.Enqueue(request);
         sink.Started();
         sink.Session(SessionFor(request));
@@ -105,7 +107,7 @@ internal sealed class FakeDriver : IAgentDriver
             return new(Failure, "It failed.", 0) { Account = Account };
         }
 
-        if (IsStuck || request.Prompt == WaitPrompt)
+        if (isStuck || request.Prompt == WaitPrompt)
         {
             await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
         }
