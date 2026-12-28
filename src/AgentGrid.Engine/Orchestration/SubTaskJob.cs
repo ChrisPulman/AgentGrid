@@ -42,6 +42,9 @@ internal sealed class SubTaskJob(
     /// <summary>Gets the lane.</summary>
     public int Lane => lane;
 
+    /// <summary>Gets the leader's memory authority for this delegation.</summary>
+    public TaskMemory? Memory { get; init; }
+
     /// <summary>Gets the run, or <see langword="null"/> while the node is prepared.</summary>
     public RemoteRun? Run => _run;
 
@@ -92,7 +95,7 @@ internal sealed class SubTaskJob(
     /// <param name="request">The run.</param>
     internal void Follow(RunRequest request)
     {
-        var run = new RemoteRun(request, log, lane, timeProvider) { IsAdopted = true };
+        var run = new RemoteRun(request, log, lane, timeProvider) { IsAdopted = true, MemoryCall = Memory?.Bind(request, _stop.Token) };
         _run = run;
         host.Follow(run);
         Completion = WatchAsync(FinishAsync(run, _stop.Token));
@@ -162,7 +165,7 @@ internal sealed class SubTaskJob(
             request = project.Extend(request, task.Commit);
         }
 
-        var run = new RemoteRun(request, log, lane, timeProvider);
+        var run = new RemoteRun(request, log, lane, timeProvider) { MemoryCall = Memory?.Bind(request, cancellationToken) };
         _run = run;
         return host.Start(run)
             ? await FinishAsync(run, cancellationToken).ConfigureAwait(false)

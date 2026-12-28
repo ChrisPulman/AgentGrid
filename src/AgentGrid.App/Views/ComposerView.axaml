@@ -99,6 +99,19 @@
                 </Flyout>
               </Button.Flyout>
             </Button>
+            <Button Classes="plain" Content="Memory" AutomationProperties.Name="Task memory consent">
+              <Button.Flyout>
+                <Flyout Placement="TopEdgeAlignedLeft">
+                  <StackPanel Spacing="8" Width="380">
+                    <TextBlock Text="Memory for this task" Classes="title" />
+                    <CheckBox Content="Enable shared local task memory" IsChecked="{Binding Composer.SharedMemory}" />
+                    <TextBlock Text="Approved facts stay on the selected orchestrator. Both choices start off for each new task." TextWrapping="Wrap" />
+                    <CheckBox Content="Allow recalled memory to be sent to cloud agents" IsChecked="{Binding Composer.AllowCloudMemory}" IsEnabled="{Binding Composer.SharedMemory}" />
+                    <TextBlock Text="Cloud agents may receive recalled facts only with this separate consent. Review facts in the Memory tab." TextWrapping="Wrap" />
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
             <Button Classes="plain" Content="Budget" AutomationProperties.Name="Task budget settings">
               <Button.Flyout>
                 <Flyout Placement="TopEdgeAlignedLeft">

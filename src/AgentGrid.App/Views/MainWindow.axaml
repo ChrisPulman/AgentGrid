@@ -70,6 +70,9 @@
                 <v:ProjectView DataContext="{Binding Projects.Selected}" />
               </DockPanel>
             </TabItem>
+            <TabItem Header="Memory">
+              <v:TaskMemoryView DataContext="{Binding Memory}" />
+            </TabItem>
             <TabItem Header="Browser">
               <v:BrowserSharingView DataContext="{Binding Browser}" />
             </TabItem>

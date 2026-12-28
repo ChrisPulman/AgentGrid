@@ -42,6 +42,22 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
         set => Set(ref field, value);
     }
 
+    /// <summary>Gets or sets a value indicating whether shared local task memory is explicitly enabled.</summary>
+    public bool SharedMemory
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value) && !value)
+            {
+                AllowCloudMemory = false;
+            }
+        }
+    }
+
+    /// <summary>Gets or sets a value indicating whether recalled memory may be exported to cloud providers.</summary>
+    public bool AllowCloudMemory { get; set => Set(ref field, SharedMemory && value); }
+
     /// <summary>Gets the files of the task.</summary>
     public ObservableCollection<AttachmentViewModel> Attachments { get; } = [];
 
@@ -204,6 +220,8 @@ internal sealed class ComposerViewModel(string folder) : ViewModel, IDisposable
         Prompt = string.Empty;
         References.Clear();
         IsGoal = false;
+        SharedMemory = false;
+        AllowCloudMemory = false;
         foreach (var attachment in Attachments)
         {
             attachment.Dispose();

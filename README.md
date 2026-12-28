@@ -62,6 +62,7 @@ The [AgentGrid wiki](https://github.com/ChrisPulman/AgentGrid/wiki) has step-by-
 | Choose a model, set limits or add a second account | [Settings](https://github.com/ChrisPulman/AgentGrid/wiki/Settings) · [Agents](https://github.com/ChrisPulman/AgentGrid/wiki/Agents) · [Usage and capacity](https://github.com/ChrisPulman/AgentGrid/wiki/Capacity) |
 | Attach files, choose skills or revisit task history | [Tasks and prompts](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks) · [Skills and MCP bundles](https://github.com/ChrisPulman/AgentGrid/wiki/Bundles) |
 | Track estimated costs and control what agents can do | [Usage and budgets](https://github.com/ChrisPulman/AgentGrid/wiki/Task-budgets) · [Project policies](https://github.com/ChrisPulman/AgentGrid/wiki/Project-policies) |
+| Share task memory with automatic setup on the selected orchestrator (protocol 5) | [Shared task memory](docs/reactive-memory.md) |
 | Annotate a local web page or open a pull request | [Web preview](https://github.com/ChrisPulman/AgentGrid/wiki/Web-preview) · [Projects and Git](https://github.com/ChrisPulman/AgentGrid/wiki/Projects) |
 | Check on a running task from my phone | [Browser control](https://github.com/ChrisPulman/AgentGrid/wiki/Browser-control) |
 | Automate tasks and pull request reviews | [CLI and API](https://github.com/ChrisPulman/AgentGrid/wiki/Task-automation) · [GitHub Actions](https://github.com/ChrisPulman/AgentGrid/wiki/GitHub-Actions) · [Lifecycle hooks](https://github.com/ChrisPulman/AgentGrid/wiki/Lifecycle-hooks) |

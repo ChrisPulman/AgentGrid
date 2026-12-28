@@ -2,8 +2,10 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Wire;
 using AgentGrid.Engine.Drivers;
 
 namespace AgentGrid.Engine.Runs;
@@ -13,8 +15,26 @@ namespace AgentGrid.Engine.Runs;
 /// <param name="timeProvider">The clock.</param>
 internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider) : IRunSink, IDisposable
 {
+    /// <summary>The private response timeout in seconds.</summary>
+    private const int MemoryTimeoutSeconds = 30;
+
     /// <summary>Stops the agent.</summary>
     private readonly CancellationTokenSource _stop = new();
+
+    /// <summary>Transient private calls waiting for a leader answer.</summary>
+    private readonly ConcurrentDictionary<int, TaskCompletionSource<RunAnswer>> _memoryQuestions = new();
+
+    /// <summary>Guards the authenticated private channel.</summary>
+    private readonly Lock _memoryGate = new();
+
+    /// <summary>The original authenticated owner's credential hash, held only in memory.</summary>
+    private string? _memoryOwner;
+
+    /// <summary>The owner's current connection.</summary>
+    private FrameSender? _memorySender;
+
+    /// <summary>The private call identifier, never reused in this execution.</summary>
+    private int _memoryNumber = int.MaxValue;
 
     /// <summary>Stops the current local attempt without ending the run.</summary>
     private CancellationTokenSource _attempt = new();
@@ -134,9 +154,100 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     /// <inheritdoc/>
     public void Dispose()
     {
+        _ = _attempt.CancelAsync();
         Log.Dispose();
         _attempt.Dispose();
         _stop.Dispose();
+    }
+
+    /// <summary>Restores the private channel only for the original authenticated credential.</summary>
+    /// <param name="owner">The authenticated credential hash.</param>
+    /// <param name="sender">The authenticated connection.</param>
+    internal void AttachMemory(string owner, FrameSender sender)
+    {
+        lock (_memoryGate)
+        {
+            _memoryOwner ??= owner;
+            if (_memoryOwner == owner)
+            {
+                _memorySender = sender;
+            }
+        }
+    }
+
+    /// <summary>Accepts private answers only from the submitting connection.</summary>
+    /// <param name="owner">The authenticated credential hash.</param>
+    /// <param name="sender">The answering connection.</param>
+    /// <param name="number">The private request identifier.</param>
+    /// <param name="answer">The private response.</param>
+    /// <returns>Whether the identifier belongs to the private channel.</returns>
+    internal bool ResolveMemory(string owner, FrameSender sender, int number, RunAnswer answer)
+    {
+        if (number < (1 << 30))
+        {
+            return false;
+        }
+
+        lock (_memoryGate)
+        {
+            if (_memoryOwner == owner && ReferenceEquals(_memorySender, sender) && _memoryQuestions.TryRemove(number, out var pending))
+            {
+                _ = pending.TrySetResult(answer);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Calls the leader's memory over this run's private, transient channel.</summary>
+    /// <param name="operation">The memory operation.</param>
+    /// <param name="text">The private input.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>The private response.</returns>
+    /// <exception cref="InvalidOperationException">The channel is unavailable, exhausted, or declined.</exception>
+    internal async Task<string> MemoryCallAsync(string operation, string text, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, Stopping);
+        deadline.CancelAfter(TimeSpan.FromSeconds(MemoryTimeoutSeconds));
+        var pending = new TaskCompletionSource<RunAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var number = Interlocked.Decrement(ref _memoryNumber);
+        if (number < (1 << 30))
+        {
+            throw new InvalidOperationException("Memory request identifiers exhausted.");
+        }
+
+        _memoryQuestions[number] = pending;
+        try
+        {
+            lock (_memoryGate)
+            {
+                if (_memorySender is null)
+                {
+                    throw new InvalidOperationException("Memory leader is unavailable.");
+                }
+
+                _memorySender.Send(MessageKind.RunApproval, (request.RunId, number, operation, text), static (buffer, state) =>
+                {
+                    buffer.WriteGuid(state.RunId);
+                    buffer.WriteCount(0);
+                    buffer.WriteCount(0);
+                    buffer.WriteCount(state.number);
+                    buffer.WriteString(string.Empty);
+                    buffer.WriteString(string.Empty);
+                    WireCodec.WriteQuestions(buffer, []);
+                    buffer.WriteString(state.operation);
+                    buffer.WriteString(state.text);
+                });
+            }
+
+            var answer = await pending.Task.WaitAsync(deadline.Token).ConfigureAwait(false);
+            return answer.IsAllowed ? answer.GetText(0) : throw new InvalidOperationException("Memory request declined.");
+        }
+        finally
+        {
+            _ = _memoryQuestions.TryRemove(number, out _);
+        }
     }
 
     /// <summary>Notes that the agent starts now.</summary>

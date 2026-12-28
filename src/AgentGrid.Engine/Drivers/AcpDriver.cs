@@ -80,6 +80,11 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
     /// <inheritdoc/>
     public async Task<RunOutcome> RunAsync(AgentSpec agent, RunRequest request, IRunSink sink, CancellationToken cancellationToken)
     {
+        if (request.MemoryEndpoint.Length > 0 && product.ServersFile.Length > 0)
+        {
+            await MemoryServer.CheckSettingsAsync(agent, product.HomeVariable, product.Home, product.ServersFile, cancellationToken).ConfigureAwait(false);
+        }
+
         await using var process = Start(agent, request.WorkingDirectory, product.Arguments);
         var access = new AcpAccess(request.Permission, request.WorkingDirectory);
         var client = new AcpClient(process, access, sink);
@@ -181,14 +186,33 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
         return error;
     }
 
+    /// <summary>Recognises a refusal limited to the optional MCP parameters.</summary>
+    /// <param name="error">The session opening result.</param>
+    /// <param name="endpoint">The requested MCP address.</param>
+    /// <returns>Whether the same session can be opened with mediation only.</returns>
+    private static bool RejectsMcp(AcpError? error, string endpoint)
+    {
+        const int invalidParameters = -32_602;
+        return endpoint.Length > 0 && error is { Code: invalidParameters } && error.Message.Contains("mcp", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Begins or continues a conversation.</summary>
     /// <param name="client">The agent.</param>
     /// <param name="features">What the agent can do.</param>
     /// <param name="previous">The conversation to continue, or an empty string.</param>
     /// <param name="folder">The working folder.</param>
     /// <param name="cancellationToken">Stops the wait.</param>
+    /// <param name="memoryEndpoint">The ephemeral memory endpoint, or empty for probing.</param>
+    /// <param name="sink">Receives the effective memory transport after negotiation.</param>
     /// <returns>The conversation and the error, if there is one.</returns>
-    private static async Task<(string Session, AcpError? Error)> OpenAsync(AcpClient client, AcpFeatures features, string previous, string folder, CancellationToken cancellationToken)
+    private static async Task<(string Session, AcpError? Error)> OpenAsync(
+        AcpClient client,
+        AcpFeatures features,
+        string previous,
+        string folder,
+        CancellationToken cancellationToken,
+        string memoryEndpoint = "",
+        IRunSink? sink = null)
     {
         var method = "session/new";
         if (previous.Length > 0 && (features.CanResume || features.CanLoad))
@@ -201,7 +225,15 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
         }
 
         client.IsRepeating = previous.Length > 0;
-        var error = await client.CallAsync(method, (previous, folder), WriteOpening, cancellationToken).ConfigureAwait(false);
+        var nativeMemory = features.CanUseHttpMcp;
+        var error = await client.CallAsync(method, (previous, folder, nativeMemory ? memoryEndpoint : string.Empty), WriteOpening, cancellationToken).ConfigureAwait(false);
+        if (features.CanUseHttpMcp && RejectsMcp(error, memoryEndpoint))
+        {
+            // Retry only an explicit invalid MCP parameter before sending a prompt. Mediation remains available.
+            error = await client.CallAsync(method, (previous, folder, string.Empty), WriteOpening, cancellationToken).ConfigureAwait(false);
+            nativeMemory = false;
+        }
+
         client.IsRepeating = false;
         if (error is not null)
         {
@@ -209,13 +241,32 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
         }
 
         client.Options.Read(client.Result);
+        ReportMemory(sink, memoryEndpoint, nativeMemory);
+
         return (previous.Length > 0 ? previous : client.Result["sessionId"u8].GetString(), null);
+    }
+
+    /// <summary>Publishes the effective transport after session negotiation.</summary>
+    /// <param name="sink">Receives negotiated access.</param>
+    /// <param name="endpoint">The requested scoped bridge.</param>
+    /// <param name="native">Whether the agent accepted native HTTP.</param>
+    private static void ReportMemory(IRunSink? sink, string endpoint, bool native)
+    {
+        if (endpoint.Length == 0 || sink is null)
+        {
+            return;
+        }
+
+        sink.Server(MemoryServer.Name, true);
+        sink.Activity(new("Shared memory", native
+            ? "Session uses the scoped HTTP bridge with mediated fallback."
+            : "Session uses policy-controlled mediated memory; native HTTP MCP is unavailable."));
     }
 
     /// <summary>Writes the parameters that open a conversation.</summary>
     /// <param name="writer">The target.</param>
     /// <param name="state">The conversation to continue and the working folder.</param>
-    private static void WriteOpening(Utf8JsonWriter writer, (string Previous, string Folder) state)
+    private static void WriteOpening(Utf8JsonWriter writer, (string Previous, string Folder, string MemoryEndpoint) state)
     {
         if (state.Previous.Length > 0)
         {
@@ -226,6 +277,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
 
         // The agent uses the servers from its own settings.
         writer.WriteStartArray("mcpServers");
+        MemoryServer.WriteAcpServer(writer, state.MemoryEndpoint);
         writer.WriteEndArray();
     }
 
@@ -370,7 +422,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
         var session = string.Empty;
         if (error is null)
         {
-            (session, error) = await OpenAsync(client, features, request.SessionId, request.WorkingDirectory, cancellationToken).ConfigureAwait(false);
+            (session, error) = await OpenAsync(client, features, request.SessionId, request.WorkingDirectory, cancellationToken, request.MemoryEndpoint, sink).ConfigureAwait(false);
         }
 
         error ??= await ConfigureAsync(client, access, session, request, sink, cancellationToken).ConfigureAwait(false);

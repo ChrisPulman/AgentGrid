@@ -19,6 +19,12 @@ internal sealed record TaskRequest(
     string SessionId,
     string History)
 {
+    /// <summary>Gets whether this task uses shared memory on its selected leader.</summary>
+    public bool SharedMemory { get; init; }
+
+    /// <summary>Gets whether the user has approved passing shared context to cloud jobs.</summary>
+    public bool AllowCloudMemory { get; init; }
+
     /// <summary>Gets the limits for all work belonging to this task.</summary>
     public TaskBudget? Budget { get; init; }
 

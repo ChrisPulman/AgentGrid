@@ -175,7 +175,7 @@ internal sealed class PeerSession(
 
             case MessageKind.StartRun:
                 {
-                    node.Scheduler.Submit(node.Complete(access, WireCodec.ReadRequest(reader.Payload)), sender);
+                    node.Scheduler.Submit(node.Complete(access, WireCodec.ReadRequest(reader.Payload)), sender, access.Hash);
                     break;
                 }
 
@@ -324,25 +324,38 @@ internal sealed class PeerSession(
             case MessageKind.AttachRun:
                 {
                     log?.Attach(sender, message.ReadVarint());
+                    node.Scheduler.Find(id)?.AttachMemory(access.Hash, sender);
                     break;
                 }
 
             case MessageKind.ResolveApproval:
                 {
-                    var number = message.ReadNumber();
-                    var answer = WireCodec.ReadAnswer(ref message);
-                    if (number == 0)
-                    {
-                        node.Orchestrator.Tell(id, answer.GetText(0), WireCodec.ReadSteeringFiles(ref message));
-                        break;
-                    }
-
-                    log?.Resolve(number, answer);
+                    ResolveApproval(id, log, ref message);
                     break;
                 }
 
             default:
                 break;
+        }
+    }
+
+    /// <summary>Routes private responses separately from logged approvals.</summary>
+    /// <param name="id">The run or task identifier.</param>
+    /// <param name="log">The public run log.</param>
+    /// <param name="message">The response payload.</param>
+    private void ResolveApproval(Guid id, Runs.RunLog? log, ref WireReader message)
+    {
+        var number = message.ReadNumber();
+        var answer = WireCodec.ReadAnswer(ref message);
+        if (number == 0)
+        {
+            node.Orchestrator.Tell(id, answer.GetText(0), WireCodec.ReadSteeringFiles(ref message));
+            return;
+        }
+
+        if (node.Scheduler.Find(id)?.ResolveMemory(access.Hash, sender, number, answer) != true)
+        {
+            log?.Resolve(number, answer);
         }
     }
 }

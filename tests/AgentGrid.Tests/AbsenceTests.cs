@@ -175,7 +175,7 @@ internal sealed class AbsenceTests
         var started = new List<TaskRequest>();
         bool? isReady = null;
         var isTrusted = true;
-        using var service = new ScheduleService(node.Store, node.Settings.Id, started.Add, _ => isReady, _ => isTrusted, time);
+        using var service = new ScheduleService(node.Store, node.Settings.Id, (request, _) => started.Add(request), _ => isReady, _ => isTrusted, time);
         var (own, other) = (CreateNode(node.Settings.Id), CreateNode(Guid.NewGuid()));
         var due = new ScheduledTask(Guid.NewGuid(), First, ScheduleRepeat.Daily, time.GetLocalNow().DateTime) { Next = time.GetUtcNow() };
 

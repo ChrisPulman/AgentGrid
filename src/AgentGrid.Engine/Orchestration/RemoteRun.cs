@@ -21,6 +21,12 @@ internal sealed class RemoteRun(
     int lane,
     TimeProvider timeProvider) : IDisposable
 {
+    /// <summary>The bounded private response wait in seconds.</summary>
+    private const int MemoryTimeoutSeconds = 30;
+
+    /// <summary>The maximum private requests admitted per run.</summary>
+    private const int MaxMemoryRequests = 4096;
+
     /// <summary>The most text to keep.</summary>
     private const int MaxText = 1024 * 1024;
 
@@ -32,6 +38,9 @@ internal sealed class RemoteRun(
 
     /// <summary>Links the host's questions to the task's questions.</summary>
     private readonly ConcurrentDictionary<int, int> _questions = [];
+
+    /// <summary>Private request identifiers already handled, preventing replayed writes.</summary>
+    private readonly ConcurrentDictionary<int, byte> _memoryRequests = new();
 
     /// <summary>Guards the text.</summary>
     private readonly Lock _gate = new();
@@ -107,6 +116,9 @@ internal sealed class RemoteRun(
 
     /// <summary>Gets how long ago the host last reported about the run.</summary>
     public TimeSpan SinceContact => timeProvider.GetElapsedTime(Volatile.Read(ref _contactAt));
+
+    /// <summary>Gets the leader's private memory service.</summary>
+    internal Func<string, string, CancellationToken, Task<string>>? MemoryCall { get; init; }
 
     /// <inheritdoc/>
     public void Dispose()
@@ -231,6 +243,11 @@ internal sealed class RemoteRun(
     /// <returns>The answer.</returns>
     internal Task<RunAnswer> AskAsync(int approvalId, RunQuestion question)
     {
+        if (approvalId >= (1 << 30) || question.MemoryOperation.Length > 0 || question.MemoryText.Length > 0)
+        {
+            return AskMemoryAsync(approvalId, question);
+        }
+
         var answer = log.AskAsync(lane, question, out var number);
         _questions[approvalId] = number;
         return answer;
@@ -288,6 +305,33 @@ internal sealed class RemoteRun(
         {
             var last = Encoding.UTF8.GetString(_text.WrittenSpan[_segment..]).Trim();
             return last.Length > 0 ? last : Encoding.UTF8.GetString(_text.WrittenSpan).Trim();
+        }
+    }
+
+    /// <summary>Executes a private memory request once without recording an approval.</summary>
+    /// <param name="approvalId">The transient request identifier.</param>
+    /// <param name="question">The private operation and input.</param>
+    /// <returns>The private result or a generic decline.</returns>
+    private async Task<RunAnswer> AskMemoryAsync(int approvalId, RunQuestion question)
+    {
+        lock (_gate)
+        {
+            if (approvalId < (1 << 30) || question.MemoryOperation.Length == 0 || MemoryCall is null
+                || _memoryRequests.Count >= MaxMemoryRequests || !_memoryRequests.TryAdd(approvalId, 0))
+            {
+                return RunAnswer.Declined;
+            }
+        }
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(MemoryTimeoutSeconds));
+        try
+        {
+            var text = await MemoryCall(question.MemoryOperation, question.MemoryText, deadline.Token).WaitAsync(deadline.Token).ConfigureAwait(false);
+            return new(true, [text]);
+        }
+        catch (Exception)
+        {
+            return RunAnswer.Declined;
         }
     }
 }

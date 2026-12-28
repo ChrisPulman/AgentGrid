@@ -29,6 +29,9 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <summary>The tasks this host leads or has led.</summary>
     private readonly OrderedDictionary<Guid, ActiveTask> _tasks = [];
 
+    /// <summary>All turns of a conversation use the same serialised access to its store.</summary>
+    private readonly Dictionary<(Guid Id, int Generation), TaskMemory> _memory = [];
+
     /// <summary>The tasks this host may take over.</summary>
     private readonly Dictionary<Guid, StandbyTask> _standbys = [];
 
@@ -105,6 +108,11 @@ internal sealed class OrchestratorService : IAsyncDisposable
         }
 
         await _hosts.DisposeAsync().ConfigureAwait(false);
+        foreach (var authority in _memory.Values)
+        {
+            await authority.DisposeAsync().ConfigureAwait(false);
+        }
+
         lock (_gate)
         {
             foreach (var task in _tasks.Values)
@@ -116,6 +124,40 @@ internal sealed class OrchestratorService : IAsyncDisposable
         }
 
         _changes.Dispose();
+    }
+
+    /// <summary>Resolves a Master operation against the local leader's state, never a caller-selected path.</summary>
+    /// <param name="taskId">The selected task.</param>
+    /// <param name="operation">The requested action.</param>
+    /// <param name="text">Input for the action.</param>
+    /// <param name="cancellationToken">Stops the call.</param>
+    /// <returns>The bounded response from the shared host.</returns>
+    /// <exception cref="IOException">The task does not belong to this host or has no shared memory.</exception>
+    internal async Task<string> MemoryAsync(Guid taskId, string operation, string text, CancellationToken cancellationToken)
+    {
+        TaskMemory memory;
+        TaskState state;
+        lock (_gate)
+        {
+            if (!_tasks.TryGetValue(taskId, out var task) || task.State.Active < 0 || task.State.Leader.HostId != _selfId
+                || task.State.Memory is not { } binding || task.End == TaskEnd.TakenOver)
+            {
+                throw new IOException("Shared memory is disabled or unavailable here. Select the task's current orchestrator.");
+            }
+
+            memory = binding;
+            state = task.State;
+        }
+
+        var response = await memory.ExecuteAsync(operation, text, "Master", cancellationToken).ConfigureAwait(false);
+        if (state.IsFinished)
+        {
+            await memory.IdleAsync().ConfigureAwait(false);
+        }
+
+        return operation == "status"
+            ? $"Owner {_selfName} · generation {state.MemoryGeneration} · conversation {state.MemoryId:N} · cloud export {(state.Request.AllowCloudMemory ? "allowed" : "off")}. {response}"
+            : response;
     }
 
     /// <summary>Starts a task for a master. A repeated request only attaches the master.</summary>
@@ -138,6 +180,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
                 return;
             }
 
+            ContinueMemory(state);
             task = Add(state);
             if (follower is not null)
             {
@@ -165,10 +208,16 @@ internal sealed class OrchestratorService : IAsyncDisposable
     internal void Receive(TaskState state)
     {
         var id = state.Request.TaskId;
+        if (!AcceptsMemory(state))
+        {
+            return;
+        }
+
         ActiveTask? started = null;
         lock (_gate)
         {
-            if (_standbys.TryGetValue(id, out var standby) && standby.State.Epoch > state.Epoch)
+            if (_standbys.TryGetValue(id, out var standby)
+                && state.IsStaleComparedTo(standby.State))
             {
                 // A leader that was away does not know yet that another one took over.
                 return;
@@ -176,7 +225,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
 
             _ = _standbys.Remove(id);
             var current = _tasks.GetValueOrDefault(id);
-            if (state.IsFinished || (current is { State: { } known } && known.Epoch >= state.Epoch))
+            if (state.IsFinished || (current is { State: { } known } && !state.CanReplace(known)))
             {
                 return;
             }
@@ -449,6 +498,21 @@ internal sealed class OrchestratorService : IAsyncDisposable
     {
         foreach (var state in _store.LoadTasks())
         {
+            RecoverMemoryTransfer(state);
+            if (state.Leader.HostId != _selfId && state.MemorySnapshot is not null)
+            {
+                // An unacknowledged handover must only be retried to its named successor.
+                lock (_gate)
+                {
+                    var pending = Add(state);
+                    pending.Keep(JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState));
+                    pending.Work = Task.CompletedTask;
+                    Send(pending, _hosts.Find(state.Leader.HostId));
+                }
+
+                continue;
+            }
+
             if (state.Leader.HostId != _selfId)
             {
                 _store.DeleteTask(state.Request.TaskId);
@@ -476,21 +540,121 @@ internal sealed class OrchestratorService : IAsyncDisposable
         Announce();
     }
 
+    /// <summary>Reconstructs a sealed handover if the process stopped before saving its task checkpoint.</summary>
+    /// <param name="state">The last saved task.</param>
+    /// <exception cref="IOException">The sealed successor is absent from the checkpoint.</exception>
+    private void RecoverMemoryTransfer(TaskState state)
+    {
+        if (!state.Request.SharedMemory || state.IsFinished || state.MemoryId == Guid.Empty || state.Leader.HostId != _selfId)
+        {
+            return;
+        }
+
+        var key = (state.MemoryId, state.MemoryGeneration);
+        ref var memory = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_memory, key, out _);
+        memory ??= new(_store.Folder, state.Binding, _timeProvider);
+
+        if (memory.PendingTask != state.Request.TaskId || memory.PendingSuccessor is not { } successor)
+        {
+            return;
+        }
+
+        var next = Array.FindIndex(state.Request.Orchestrators, item => item.HostId == successor);
+        if (next < 0)
+        {
+            throw new IOException("The sealed memory successor is absent from the task. Restore the original task checkpoint before resuming.");
+        }
+
+        state.MemorySnapshot = memory.ReadRelease(successor);
+        state.MemoryGeneration = checked(state.MemoryGeneration + 1);
+        state.SwitchTo(next);
+        state.Epoch = checked(state.Epoch + 1);
+        _store.SaveTask(state.Request.TaskId, JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState));
+    }
+
     /// <summary>Finds the first orchestrator on this host.</summary>
     /// <param name="request">The task.</param>
     /// <returns>Its place, or a negative number.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int FindOwn(TaskRequest request) => Array.FindIndex(request.Orchestrators, item => item.HostId == _selfId);
 
+    /// <summary>Checks that only a sealed handover can promote this host.</summary>
+    /// <param name="state">The incoming checkpoint.</param>
+    /// <returns>Whether the checkpoint has the necessary binding.</returns>
+    private bool AcceptsMemory(TaskState state) =>
+        !state.Request.SharedMemory || (state.MemoryId != Guid.Empty && (state.Leader.HostId != _selfId || (state.MemorySnapshot is not null && state.MemoryGeneration > 0)));
+
+    /// <summary>Reuses the preceding conversation only within the same Master and project.</summary>
+    /// <param name="state">The new turn.</param>
+    private void ContinueMemory(TaskState state)
+    {
+        var request = state.Request;
+        if (!_tasks.TryGetValue(request.PreviousId, out var previous))
+        {
+            return;
+        }
+
+        var prior = previous.State.Request;
+        if ((prior.Project?.Id, prior.MasterHostId, Guid.Empty) != (request.Project?.Id, request.MasterHostId, request.BranchSourceId))
+        {
+            return;
+        }
+
+        if (request.SharedMemory && previous.State.IsFinished)
+        {
+            state.MemoryId = previous.State.MemoryId;
+            state.MemoryGeneration = previous.State.MemoryGeneration;
+        }
+
+        if ((request.SharedMemory, request.AllowCloudMemory) != (prior.SharedMemory, prior.AllowCloudMemory))
+        {
+            state.Session = string.Empty;
+        }
+    }
+
+    /// <summary>Binds the task to the one serialised authority for its local generation.</summary>
+    /// <param name="state">The task to start or resume.</param>
+    /// <exception cref="IOException">A transfer would overwrite an existing store.</exception>
+    private void BindMemory(TaskState state)
+    {
+        if (!state.Request.SharedMemory || state.Active < 0 || state.Leader.HostId != _selfId)
+        {
+            return;
+        }
+
+        if (state.MemoryId == Guid.Empty)
+        {
+            state.MemoryId = Guid.NewGuid();
+        }
+
+        var key = (state.MemoryId, state.MemoryGeneration);
+        ref var memory = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_memory, key, out _);
+        memory ??= new(_store.Folder, state.Binding, _timeProvider);
+        if (memory.Binding != state.Binding)
+        {
+            throw new IOException("The shared memory binding conflicts with this task's scope.");
+        }
+
+        if (state.MemorySnapshot is { } snapshot)
+        {
+            memory.Restore(snapshot.ToArray());
+            state.MemorySnapshot = null;
+            _store.SaveTask(state.Request.TaskId, JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState));
+        }
+
+        state.Memory = memory;
+    }
+
     /// <summary>Remembers a task and forgets the oldest finished one when there are too many.</summary>
     /// <param name="state">The state to start from.</param>
     /// <returns>The task.</returns>
     private ActiveTask Add(TaskState state)
     {
+        BindMemory(state);
         for (var index = 0; _tasks.Count > MaxFinished && index < _tasks.Count; index++)
         {
             var oldest = _tasks.GetAt(index).Value;
-            if (!oldest.IsDone)
+            if (!oldest.IsDone || oldest.State.MemorySnapshot is not null)
             {
                 continue;
             }
@@ -535,6 +699,13 @@ internal sealed class OrchestratorService : IAsyncDisposable
             {
                 // Whatever went wrong, the masters wait for an end.
                 task.Log.SetPhase(0, new(RunPhase.Failed, RunFailure.Agent, exception.Message));
+            }
+            finally
+            {
+                if (task.State.Memory is { } memory)
+                {
+                    await memory.IdleAsync().ConfigureAwait(false);
+                }
             }
 
             Announce();
@@ -590,7 +761,7 @@ internal sealed class OrchestratorService : IAsyncDisposable
         {
             _store.SaveTask(state.Request.TaskId, result.Length == 0 ? content : JsonSerializer.SerializeToUtf8Bytes(state, EngineJsonContext.Default.TaskState));
         }
-        catch (IOException exception)
+        catch (IOException exception) when (!state.Request.SharedMemory)
         {
             // A full disk must not end the task. It only would not survive a restart now.
             System.Diagnostics.Debug.WriteLine(exception.Message);
@@ -616,13 +787,25 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <param name="host">The host.</param>
     private void Send(ActiveTask task, PeerHost? host)
     {
+        if (host is null || host.Member.HostId == _selfId || !CanSend(task.State, host))
+        {
+            return;
+        }
+
         new ProjectPolicies(_store.Folder).RequireSupported(task.State.Request.Project?.Id ?? Guid.Empty, task.State.ProjectFolder);
         var content = task.Checkpoint;
-        if (host is not null && host.Member.HostId != _selfId && content.Length is > 0 and < ProtocolLimits.MaxPayload)
+        if (content.Length is > 0 and < ProtocolLimits.MaxPayload)
         {
             _ = host.SendCheckpoint(content);
         }
     }
+
+    /// <summary>Restricts outgoing transfers to their designated successor.</summary>
+    /// <param name="state">The local checkpoint.</param>
+    /// <param name="host">The peer requesting it.</param>
+    /// <returns>Whether the peer may receive this checkpoint.</returns>
+    private bool CanSend(TaskState state, PeerHost host) =>
+        !state.Request.SharedMemory || state.Leader.HostId == _selfId || host.Member.HostId == state.Leader.HostId;
 
     /// <summary>Checks whether there is nothing to do.</summary>
     /// <returns>Whether no task needs the other hosts.</returns>
@@ -645,9 +828,11 @@ internal sealed class OrchestratorService : IAsyncDisposable
     /// <summary>Checks whether another host that knows a task is in charge of it.</summary>
     /// <param name="state">The task as it is here.</param>
     /// <param name="epoch">How often it has changed hands as the other host knows it.</param>
+    /// <param name="host">The peer reporting ownership.</param>
     /// <returns>Whether it is.</returns>
-    private bool IsBehind(TaskState state, int epoch) =>
-        epoch > state.Epoch || (epoch == state.Epoch && (state.Active < 0 || state.Leader.HostId != _selfId));
+    private bool IsBehind(TaskState state, int epoch, PeerHost host) =>
+        (!state.Request.SharedMemory || (state.MemorySnapshot is not null && host.Member.HostId == state.Leader.HostId))
+        && (epoch > state.Epoch || (epoch == state.Epoch && (state.Active < 0 || state.Leader.HostId != _selfId)));
 
     /// <summary>Compares the tasks of another host with the ones here.</summary>
     /// <param name="host">The other host.</param>
@@ -665,12 +850,14 @@ internal sealed class OrchestratorService : IAsyncDisposable
             foreach (var task in _tasks.Values)
             {
                 var other = Array.Find(runs, run => run.IsTask && run.RunId == task.State.Request.TaskId);
-                if (other is not null && IsBehind(task.State, other.Epoch))
+                if (other is not null && IsBehind(task.State, other.Epoch, host))
                 {
                     task.Stop(TaskEnd.TakenOver);
+                    task.Keep([]);
+                    task.State.MemorySnapshot = null;
                     _store.DeleteTask(task.State.Request.TaskId);
                 }
-                else if (isFirst && !task.IsDone && Array.Exists(task.State.Request.Orchestrators, item => item.HostId == host.Member.HostId))
+                else if (isFirst && (!task.IsDone || task.State.MemorySnapshot is not null) && Array.Exists(task.State.Request.Orchestrators, item => item.HostId == host.Member.HostId))
                 {
                     Send(task, host);
                 }
@@ -686,6 +873,12 @@ internal sealed class OrchestratorService : IAsyncDisposable
         {
             foreach (var (id, standby) in _standbys)
             {
+                // Silence cannot establish exclusive ownership or recover the last acknowledged write.
+                if (standby.State.Request.SharedMemory)
+                {
+                    continue;
+                }
+
                 if (_hosts.Find(standby.State.Leader.HostId) is { IsOnline: true })
                 {
                     standby.ContactAt = _timeProvider.GetTimestamp();

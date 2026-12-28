@@ -216,18 +216,25 @@ internal sealed class SubTaskBoard(
         task.Result = end.Message;
     }
 
+    /// <summary>Checks the effective task capabilities including the per-run memory route.</summary>
+    /// <param name="agent">The installed agent.</param>
+    /// <param name="tool">The requested capability.</param>
+    /// <returns>Whether the agent has access for this task.</returns>
+    private bool HasTool(AgentInstallation? agent, string tool) =>
+        agent is not null && (agent.Has(tool) || (state.Request.SharedMemory && ToolPicker.IsSharedMemory(tool)));
+
     /// <summary>Counts the skills and MCP servers of a sub-task that a node does not have.</summary>
     /// <param name="task">The sub-task.</param>
     /// <param name="worker">The node.</param>
     /// <param name="host">Its host.</param>
     /// <returns>The number.</returns>
-    private static int CountMissing(SubTaskState task, NodeProfile worker, PeerHost host)
+    private int CountMissing(SubTaskState task, NodeProfile worker, PeerHost host)
     {
         var agent = host.FindAgent(worker.InstallationId);
         var count = 0;
         foreach (var tool in ToolFamily.Distinct(task.Tools))
         {
-            count += agent?.Has(tool) == true ? 0 : 1;
+            count += HasTool(agent, tool) ? 0 : 1;
         }
 
         return count;
@@ -360,7 +367,7 @@ internal sealed class SubTaskBoard(
             return;
         }
 
-        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider);
+        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider) { Memory = state.Memory };
         _active.Add(task, job);
         job.Follow(CreateRequest(task, worker));
     }
@@ -381,7 +388,15 @@ internal sealed class SubTaskBoard(
         _writer.WriteSubTask(task, worker),
         string.Empty,
         state.Request.TaskId,
-        state.Epoch) { Attachments = state.Request.Attachments, MasterHostId = state.Request.MasterHostId, IsUltracode = worker.IsUltracode };
+        state.Epoch)
+    {
+        Attachments = state.Request.Attachments,
+        MasterHostId = state.Request.MasterHostId,
+        IsUltracode = worker.IsUltracode,
+        MemoryBinding = state.Binding,
+        SharedMemory = state.Request.SharedMemory,
+        AllowCloudMemory = state.Request.AllowCloudMemory,
+    };
 
     /// <summary>Looks at every node that works.</summary>
     private void Check()
@@ -664,13 +679,13 @@ internal sealed class SubTaskBoard(
         var lane = OpenLane(task, worker);
         foreach (var tool in ToolFamily.Distinct(task.Tools))
         {
-            if (host.FindAgent(worker.InstallationId)?.Has(tool) != true)
+            if (!HasTool(host.FindAgent(worker.InstallationId), tool))
             {
                 log.Activity(lane, new("Skipped", $"{worker.Name} does not have {tool}."));
             }
         }
 
-        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider);
+        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider) { Memory = state.Memory };
         _active.Add(task, job);
         _ = TaskUsage.Record(state.Usage, task.RunId, worker, timeProvider.GetUtcNow());
         save();

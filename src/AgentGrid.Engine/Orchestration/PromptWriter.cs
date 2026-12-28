@@ -288,10 +288,17 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
     /// <param name="node">The node.</param>
     private void WriteNodeTools(StringBuilder text, NodeProfile node)
     {
-        if (!state.IsBriefed && FindAgent(node) is { } agent)
+        if (state.IsBriefed || FindAgent(node) is not { } agent)
         {
-            ToolPicker.Describe(text, agent, state.Request.Prompt);
+            return;
         }
+
+        if (state.Request.SharedMemory)
+        {
+            _ = text.AppendLine("  ReactiveMemory: task-scoped recall through the leader. Writes require a writable run. Cloud jobs require export consent.");
+        }
+
+        ToolPicker.Describe(text, agent, state.Request.Prompt);
     }
 
     /// <summary>Finds what the host of a node publishes about it.</summary>

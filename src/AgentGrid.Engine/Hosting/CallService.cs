@@ -21,7 +21,7 @@ namespace AgentGrid.Engine.Hosting;
 /// <param name="projects">The project folders of this host.</param>
 /// <param name="setup">Installs and sets up what masters may change.</param>
 /// <param name="updates">Updates this host.</param>
-/// <param name="findAgents">Looks for agents again.</param>
+/// <param name="handlers">Finds agents and uses task memory after task scope and permission checks.</param>
 internal sealed class CallService(
     NodeLimitsPolicy limits,
     FileStore files,
@@ -29,8 +29,11 @@ internal sealed class CallService(
     ProjectService projects,
     HostSetup setup,
     UpdateService updates,
-    Func<CancellationToken, Task> findAgents) : IAsyncDisposable
+    (Func<CancellationToken, Task> FindAgents, Func<Guid, string, string, CancellationToken, Task<string>> Memory) handlers) : IAsyncDisposable
 {
+    /// <summary>The destructive memory operation and its confirmation text.</summary>
+    private const string ClearMemory = "clear";
+
     /// <summary>The most calls to answer at the same time.</summary>
     private const int MaxOpen = 8;
 
@@ -164,6 +167,37 @@ internal sealed class CallService(
     private static T Read<T>(byte[] body, JsonTypeInfo<T> type)
         where T : class => JsonSerializer.Deserialize(body, type) ?? throw new InvalidDataException("The call is empty.");
 
+    /// <summary>Reads and validates a bounded task memory request.</summary>
+    /// <param name="body">The request.</param>
+    /// <returns>The validated task scope, operation and text.</returns>
+    /// <exception cref="InvalidDataException">The request is invalid.</exception>
+    private static (Guid Id, string Operation, string Text) ReadMemory(byte[] body)
+    {
+        const int maximumText = 16_384;
+        var reader = new WireReader(body);
+        var id = reader.ReadGuid();
+        var operation = reader.ReadString();
+        var text = reader.ReadString();
+        if (reader.HasMore || id == Guid.Empty || text.Length > maximumText || !IsMemoryTextValid(operation, text))
+        {
+            throw new InvalidDataException("Supply a task, a valid memory operation and bounded text; clear requires explicit confirmation.");
+        }
+
+        return (id, operation, text);
+    }
+
+    /// <summary>Checks text and confirmation for a supported memory operation.</summary>
+    /// <param name="operation">The memory operation.</param>
+    /// <param name="text">The bounded request text.</param>
+    /// <returns>Whether the operation and text agree.</returns>
+    private static bool IsMemoryTextValid(string operation, string text) => operation switch
+    {
+        "recall" or "remember" => !string.IsNullOrWhiteSpace(text),
+        "status" => text.Length == 0,
+        ClearMemory => text == ClearMemory,
+        _ => false,
+    };
+
     /// <summary>Reads a position in a file.</summary>
     /// <param name="body">The question.</param>
     /// <returns>The file and the position.</returns>
@@ -254,6 +288,11 @@ internal sealed class CallService(
 
         switch (call)
         {
+            case HostCall.Memory when role == PeerRole.Master:
+                {
+                    return await AnswerMemoryAsync(body, cancellationToken).ConfigureAwait(false);
+                }
+
             case HostCall.Project when role == PeerRole.Master:
                 {
                     var command = Read(body, ControlJsonContext.Default.ProjectCommand);
@@ -301,7 +340,7 @@ internal sealed class CallService(
     {
         if (call == HostCall.FindAgents)
         {
-            await findAgents(cancellationToken).ConfigureAwait(false);
+            await handlers.FindAgents(cancellationToken).ConfigureAwait(false);
             return [];
         }
 
@@ -313,6 +352,17 @@ internal sealed class CallService(
             HostCall.UpdateAgent => Encoding.UTF8.GetBytes(await updater.UpdateForMasterAsync(new WireReader(body).ReadString(), cancellationToken).ConfigureAwait(false)),
             _ => Write(await setup.Tailnet.AnswerAsync((TailnetWish)new WireReader(body).ReadVarint(), cancellationToken).ConfigureAwait(false), ControlJsonContext.Default.TailnetReport),
         };
+    }
+
+    /// <summary>Answers a validated task memory request.</summary>
+    /// <param name="body">The memory request.</param>
+    /// <param name="cancellationToken">Stops the request.</param>
+    /// <returns>The encoded memory answer.</returns>
+    private async Task<byte[]> AnswerMemoryAsync(byte[] body, CancellationToken cancellationToken)
+    {
+        var request = ReadMemory(body);
+        var answer = await handlers.Memory(request.Id, request.Operation, request.Text, cancellationToken).ConfigureAwait(false);
+        return Encoding.UTF8.GetBytes(answer);
     }
 
     /// <summary>Answers a call about a file.</summary>

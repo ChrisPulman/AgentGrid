@@ -2,6 +2,8 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Text.Json;
+using AgentGrid.Core;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
@@ -40,7 +42,7 @@ internal static class TaskAutomation
                 return TaskExit.Unknown;
             }
 
-            Send(link.Sender, options, prompt);
+            Send(link.Sender, options, prompt, link.Acceptance.Node.Id);
             return await ObserveAsync(link.Reader, observer, options.Action, output, stopping.Token).ConfigureAwait(false);
         }
         finally
@@ -82,9 +84,17 @@ internal static class TaskAutomation
     /// <param name="sender">The frame destination.</param>
     /// <param name="options">The operation.</param>
     /// <param name="prompt">The submission prompt.</param>
-    private static void Send(FrameSender sender, TaskOptions options, string prompt)
+    /// <param name="hostId">The authenticated host selected to lead the task.</param>
+    private static void Send(FrameSender sender, TaskOptions options, string prompt, Guid hostId)
     {
-        if (options.Action == TaskOptions.Submit)
+        if (options.Action == TaskOptions.Submit && options.SharedMemory)
+        {
+            var leader = new NodeProfile(hostId, options.Installation, "Task CLI", string.Empty, string.Empty, options.Permission, options.Directory, string.Empty);
+            var task = new TaskRequest(options.Id, prompt, [leader], [], string.Empty, string.Empty) { SharedMemory = true, AllowCloudMemory = options.AllowCloudMemory };
+            var body = JsonSerializer.SerializeToUtf8Bytes(task, ControlJsonContext.Default.TaskRequest);
+            sender.Send(MessageKind.StartTask, body, static (buffer, bytes) => buffer.WriteRaw(bytes));
+        }
+        else if (options.Action == TaskOptions.Submit)
         {
             RunRequest request = new(
                 options.Id,

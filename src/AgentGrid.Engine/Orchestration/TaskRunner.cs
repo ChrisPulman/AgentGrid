@@ -59,6 +59,7 @@ internal sealed class TaskRunner(
     /// <param name="cancellationToken">Stops the work.</param>
     /// <param name="rememberCheckpointFolder">Records local backup locations for this run.</param>
     /// <returns>A task that ends with the work.</returns>
+    /// <exception cref="IOException">A required memory store could not be opened or transferred.</exception>
     internal async Task RunAsync(Func<TaskEnd> reason, CancellationToken cancellationToken, Action<string>? rememberCheckpointFolder = null)
     {
         _rememberCheckpointFolder = rememberCheckpointFolder;
@@ -66,6 +67,19 @@ internal sealed class TaskRunner(
         SubTaskBoard? board = null;
         try
         {
+            if (state.Request.SharedMemory)
+            {
+                save();
+                if (state.Memory is not { } memory)
+                {
+                    throw new IOException("The shared memory owner is unavailable. Reconnect to the original orchestrator.");
+                }
+
+                log.Activity(0, new("ReactiveMemory", $"Preparing the private memory server on {state.Leader.Name}. First use downloads the pinned tool and runtime."));
+                _ = await memory.ExecuteAsync("status", string.Empty, "Leader", cancellationToken).ConfigureAwait(false);
+                log.Activity(0, new("ReactiveMemory", $"Shared task memory ready on {state.Leader.Name}."));
+            }
+
             project = await ProjectExchange.OpenAsync(state, files, Policies, cancellationToken).ConfigureAwait(false);
             _writer.HasCopies = project is not null;
             board = new(state, log, hosts, options, files, timeProvider, save) { Project = project };
@@ -83,6 +97,11 @@ internal sealed class TaskRunner(
         catch (OperationCanceledException)
         {
             Stop(board, reason());
+        }
+        catch (IOException exception) when (state.Request.SharedMemory && state.MemorySnapshot is null)
+        {
+            board?.StopAll();
+            Finish(new(RunPhase.Failed, RunFailure.Refused, exception.Message));
         }
         finally
         {
@@ -271,7 +290,12 @@ internal sealed class TaskRunner(
         save();
         state.RememberCheckpointText($"\nTurn request\n{request.Prompt}");
         var checkpoint = await BeginCheckpointAsync(cancellationToken).ConfigureAwait(false);
-        using var run = new RemoteRun(request, log, 0, timeProvider) { Before = state.Totals, PartWritten = part => _questions.Add(WrittenQuestions.Read(part)) };
+        using var run = new RemoteRun(request, log, 0, timeProvider)
+        {
+            Before = state.Totals,
+            PartWritten = part => _questions.Add(WrittenQuestions.Read(part)),
+            MemoryCall = state.Memory?.Bind(request, cancellationToken),
+        };
         if (!host.Start(run))
         {
             return (new(RunPhase.Failed, RunFailure.HostCapacity, "This host does not answer itself."), string.Empty);
@@ -324,6 +348,9 @@ internal sealed class TaskRunner(
             Attachments = [.. state.IsBriefed ? [] : state.Request.Attachments, .. state.SteeringAttachments],
             MasterHostId = state.Request.MasterHostId,
             IsUltracode = leader.IsUltracode,
+            MemoryBinding = state.Binding,
+            SharedMemory = state.Request.SharedMemory,
+            AllowCloudMemory = state.Request.AllowCloudMemory,
         };
     }
 
@@ -550,6 +577,12 @@ internal sealed class TaskRunner(
     {
         var hostId = state.Leader.HostId;
         var previous = state.Active;
+        if (state.Memory is { } memory && state.Request.Orchestrators[next].HostId != hostId)
+        {
+            state.MemorySnapshot = await memory.ReleaseAsync(state.Request.Orchestrators[next].HostId, state.Request.TaskId, cancellationToken).ConfigureAwait(false);
+            state.MemoryGeneration++;
+        }
+
         state.SwitchTo(next);
         log.Activity(0, new("New orchestrator", $"{end.Message} {state.Leader.Name} takes over."));
         if (state.Leader.HostId == hostId)
@@ -560,6 +593,13 @@ internal sealed class TaskRunner(
 
         state.Epoch++;
         save();
+        if (state.Request.SharedMemory)
+        {
+            // Only a positive takeover acknowledgement may end this wait. A timeout could create two writers.
+            log.SetPhase(0, new(RunPhase.Paused, RunFailure.None, "Waiting for the selected orchestrator to accept the sealed memory store. Reconnect that host to continue."));
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+        }
+
         await Task.Delay(HandOverTimeout, timeProvider, cancellationToken).ConfigureAwait(false);
 
         // The other host did not accept, so the task stays here.

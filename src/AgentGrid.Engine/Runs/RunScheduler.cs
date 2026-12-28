@@ -104,7 +104,8 @@ internal sealed class RunScheduler(
     /// <summary>Accepts a run. A repeated request changes nothing.</summary>
     /// <param name="request">The request.</param>
     /// <param name="follower">The master to keep up to date.</param>
-    internal void Submit(RunRequest request, FrameSender follower)
+    /// <param name="memoryOwner">The original authenticated credential hash, retained in memory only.</param>
+    internal void Submit(RunRequest request, FrameSender follower, string? memoryOwner = null)
     {
         lock (_gate)
         {
@@ -116,6 +117,11 @@ internal sealed class RunScheduler(
 
             var run = new RunExecution(request, timeProvider);
             run.Log.Attach(follower, 0);
+            if (memoryOwner is not null)
+            {
+                run.AttachMemory(memoryOwner, follower);
+            }
+
             _runs.Add(request.RunId, run);
             var problem = FindProblem(request);
             if (problem.Length > 0)
@@ -397,6 +403,15 @@ internal sealed class RunScheduler(
         }
     }
 
+    /// <summary>Rejects identity switches or stale owners on an existing task.</summary>
+    /// <param name="known">A previously dispatched run.</param>
+    /// <param name="next">The proposed dispatch.</param>
+    /// <returns>Whether the proposed authority is invalid.</returns>
+    private static bool HasStaleBinding(RunRequest known, RunRequest next) =>
+        known.SharedMemory != next.SharedMemory || (next.SharedMemory && (known.MemoryBinding.Id != next.MemoryBinding.Id
+            || known.MemoryBinding.Project != next.MemoryBinding.Project || known.MemoryBinding.Generation > next.MemoryBinding.Generation
+            || (known.MemoryBinding.Generation == next.MemoryBinding.Generation && known.MemoryBinding.Owner != next.MemoryBinding.Owner)));
+
     /// <summary>Finds a reason not to accept a run.</summary>
     /// <param name="request">The request.</param>
     /// <returns>The reason, or an empty string.</returns>
@@ -409,7 +424,7 @@ internal sealed class RunScheduler(
 
         foreach (var run in _runs.Values)
         {
-            if (run.Request.TaskId == request.TaskId && run.Request.Epoch > request.Epoch)
+            if (run.Request.TaskId == request.TaskId && (run.Request.Epoch > request.Epoch || HasStaleBinding(run.Request, request)))
             {
                 return "Another orchestrator has taken over this task.";
             }
