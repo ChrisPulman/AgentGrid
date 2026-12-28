@@ -38,7 +38,7 @@ internal static class MemoryTransfer
     /// <exception cref="InvalidDataException">The store contains unsafe or excessive entries.</exception>
     internal static byte[] Capture(string directory)
     {
-        var root = Path.GetFullPath(directory);
+        var root = AgentGrid.Core.Security.StoragePath.FullName(directory);
         CheckAncestors(root);
         using var output = new MemoryStream();
         using var writer = new BinaryWriter(output, Encoding.UTF8, true);
@@ -72,7 +72,7 @@ internal static class MemoryTransfer
     internal static void Restore(string directory, byte[] snapshot)
     {
         ValidateSnapshot(snapshot);
-        var target = Path.GetFullPath(directory);
+        var target = AgentGrid.Core.Security.StoragePath.FullName(directory);
         var parent = Path.GetDirectoryName(target) ?? throw new IOException("The memory destination has no parent.");
         CheckAncestors(parent);
         var receipt = $"{target}.transfer";

@@ -68,7 +68,7 @@ internal sealed class MemoryCore : IAsyncDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(executable);
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         _executable = executable;
-        _directory = Path.GetFullPath(directory);
+        _directory = AgentGrid.Core.Security.StoragePath.FullName(directory);
         if (string.Equals(Path.TrimEndingDirectorySeparator(_directory), Path.TrimEndingDirectorySeparator(Path.GetPathRoot(_directory)!), StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException("Memory requires a dedicated directory.", nameof(directory));

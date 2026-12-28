@@ -19,6 +19,27 @@ internal sealed class MemoryTransferTests
     /// <summary>Expected target value.</summary>
     private const string TargetValue = "target";
 
+    /// <summary>System aliases must not allow following a user-controlled link below the temporary root.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task RejectsLinkedAncestorBelowTemporaryRoot()
+    {
+        using var folder = new Fakes.TestFolder();
+        var target = Path.Combine(folder.Path, TargetValue);
+        var link = Path.Combine(folder.Path, SourceName);
+        _ = Directory.CreateDirectory(Path.Combine(target, StoreFile));
+        try
+        {
+            _ = Directory.CreateSymbolicLink(link, target);
+        }
+        catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+        {
+            Skip.When(true, "Creating symbolic links requires Windows developer mode or administrator rights.");
+        }
+
+        await Assert.That(() => MemoryTransfer.Capture(Path.Combine(link, StoreFile))).Throws<InvalidDataException>();
+    }
+
     /// <summary>Even an envelope with a valid digest cannot escape the destination.</summary>
     /// <returns>A task that completes after the assertions.</returns>
     [Test]
