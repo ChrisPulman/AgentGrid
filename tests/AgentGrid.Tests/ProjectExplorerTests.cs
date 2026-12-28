@@ -191,7 +191,7 @@ internal sealed class ProjectExplorerTests
         host.Link.SetLimits(node.Settings.Limits);
         await Wait.UntilAsync(() => !resource.ReadOnly);
         await resource.SaveAsync();
-        await Assert.That(resource.Dirty).IsFalse();
+        await Assert.That(resource.Dirty).IsFalse().Because(resource.Status);
     }
 
     /// <summary>Checks review, cancellation, application and open-tab refresh.</summary>

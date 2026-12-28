@@ -81,29 +81,9 @@ internal static class ProjectSearch
     /// <param name="path">The relative file.</param>
     /// <param name="token">Stops waiting and reading.</param>
     /// <returns>A fully revalidated snapshot.</returns>
-    private static async Task<WorkspaceDocument> ReadSnapshotAsync(string root, string path, CancellationToken token)
-    {
-        const int sharingViolation = unchecked((int)0x80070020);
-        const int linuxWouldBlock = 11;
-        const int macWouldBlock = 35;
-        const int retries = 4;
-        const int delay = 50;
-        var wouldBlock = OperatingSystem.IsMacOS() ? macWouldBlock : linuxWouldBlock;
-        var lockError = OperatingSystem.IsWindows() ? sharingViolation : wouldBlock;
-        var attempt = 0;
-        while (true)
-        {
-            try
-            {
-                return await WorkspaceFiles.OpenAsync(root, path, token).ConfigureAwait(false);
-            }
-            catch (IOException error) when (error.HResult == lockError && attempt < retries)
-            {
-                attempt++;
-                await Task.Delay(delay, token).ConfigureAwait(false);
-            }
-        }
-    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static Task<WorkspaceDocument> ReadSnapshotAsync(string root, string path, CancellationToken token) =>
+        WorkspaceFiles.WithLockRetryAsync(() => WorkspaceFiles.OpenAsync(root, path, token), token);
 
     /// <summary>Collects only files with a match.</summary>
     /// <param name="matches">The results.</param>

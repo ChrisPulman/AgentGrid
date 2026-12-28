@@ -41,6 +41,26 @@ internal sealed class WorkspaceDocumentTests
     /// <summary>The edited mixed-ending document.</summary>
     private const string EditedText = "ALPHA Ω\r\nbeta 😀\ngamma\rfinal";
 
+    /// <summary>Verifies an editor save survives a short exclusive lock without losing the edit.</summary>
+    /// <returns>The save checks.</returns>
+    [Test]
+    internal async Task SaveAfterTransientLock()
+    {
+        using var folder = new TestFolder();
+        var path = Path.Combine(folder.Path, SourceName);
+        await File.WriteAllTextAsync(path, SourceName);
+        var document = await WorkspaceFiles.OpenAsync(folder.Path, SourceName, CancellationToken.None);
+        Task<WorkspaceDocument> pending;
+        await using (var handle = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            pending = WorkspaceFiles.WriteAsync(folder.Path, SourceName, document, MixedText, (document.Encoding, Preserve), static () => true, CancellationToken.None);
+        }
+
+        var saved = await pending;
+        await Assert.That(saved.Text).IsEqualTo(MixedText);
+        await Assert.That(await File.ReadAllTextAsync(path)).IsEqualTo(MixedText);
+    }
+
     /// <summary>All supported encodings retain text and report mixed line-ending metadata.</summary>
     /// <param name="encoding">The original encoding label.</param>
     /// <returns>The test.</returns>
