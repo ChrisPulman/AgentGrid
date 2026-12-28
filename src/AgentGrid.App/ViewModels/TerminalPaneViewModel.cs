@@ -84,6 +84,20 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <summary>Gets the supported shell identifiers.</summary>
     public static string[] Shells { get; } = ["default", "cmd", "powershell", "sh", "bash", "zsh"];
 
+    /// <summary>Gets whether the pane runs a specific program.</summary>
+    public bool IsProgram
+    {
+        get;
+        init
+        {
+            field = value;
+            if (value)
+            {
+                Status = "Review the computer, permissions and program before starting.";
+            }
+        }
+    }
+
     /// <summary>Gets or sets the shell chosen before starting.</summary>
     public string Shell { get; set => Set(ref field, value); } = "default";
 
@@ -106,10 +120,47 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     public bool CanStart => Volatile.Read(ref _busy) == 0 && (!_started || _closed);
 
     /// <summary>Gets a value indicating whether the running session accepts actions.</summary>
-    public bool CanSend => Volatile.Read(ref _busy) == 0 && _started && !_closed && _pendingCommand is null;
+    public bool CanSend => Volatile.Read(ref _busy) == 0 && !Detached && _started && !_closed && _pendingCommand is null;
 
     /// <summary>Gets a value indicating whether a read can reconnect to the same session.</summary>
     public bool CanReconnect => Volatile.Read(ref _busy) == 0 && _attempted;
+
+    /// <summary>Gets whether this pane may still own a remote program.</summary>
+    internal bool Attached => _attempted && !_closed;
+
+    /// <summary>Gets or sets the literal launch choice.</summary>
+    internal CliProfile? Profile { get; set; }
+
+    /// <summary>Gets the task selected for handoff.</summary>
+    internal Guid TaskId { get; init; }
+
+    /// <summary>Gets the original provider identifier.</summary>
+    internal string NativeSession { get; init; } = string.Empty;
+
+    /// <summary>Gets or sets whether the user has stopped polling.</summary>
+    internal bool Detached
+    {
+        get;
+        set
+        {
+            field = value;
+            NotifyActions();
+        }
+    }
+
+    /// <summary>Gets the specialized start operation.</summary>
+    private string LaunchVerb => Profile is null ? "resume" : "launch";
+
+    /// <summary>Sends a single control key to the active program.</summary>
+    /// <param name="key">Terminal key sequence.</param>
+    /// <returns>The input operation.</returns>
+    internal async Task KeyAsync(string key)
+    {
+        if (IsProgram && CanSend)
+        {
+            await CallAsync("send", key);
+        }
+    }
 
     /// <summary>Starts the selected shell after explicit user action.</summary>
     /// <returns>The creation request.</returns>
@@ -138,7 +189,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
 
     /// <summary>Reads new output or reconnects to the existing session without replaying input.</summary>
     /// <returns>The read request.</returns>
-    internal Task ReadAsync() => CanReconnect && !_closed ? CallAsync("read") : Task.CompletedTask;
+    internal Task ReadAsync() => CanReconnect && !_closed && !Detached ? CallAsync("read") : Task.CompletedTask;
 
     /// <summary>Sends the edited command with a terminal carriage return.</summary>
     /// <returns>The input request.</returns>
@@ -264,7 +315,27 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         }
 
         _attempted |= operation == CreateOperation;
-        return new(operation) { SessionId = _sessionId, Folder = folder, Shell = Shell, Input = input, Cursor = _cursor, Sequence = _sequence, Columns = columns.Value, Rows = rows.Value };
+        var launch = operation == CreateOperation && IsProgram;
+        var verb = operation;
+        if (launch)
+        {
+            verb = LaunchVerb;
+        }
+
+        return new(verb)
+        {
+            SessionId = _sessionId,
+            Folder = folder,
+            Shell = Shell,
+            Input = input,
+            Cursor = _cursor,
+            Sequence = _sequence,
+            Columns = columns.Value,
+            Rows = rows.Value,
+            Profile = launch ? Profile : null,
+            TaskId = launch ? TaskId : Guid.Empty,
+            NativeSession = launch ? NativeSession : string.Empty,
+        };
     }
 
     /// <summary>Consumes one acknowledgement and reconciles uncertain input.</summary>
@@ -276,6 +347,11 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         _closed |= reply.Closed;
         if (reply.Error.Length > 0)
         {
+            if (operation == CreateOperation && IsProgram)
+            {
+                _closed = true;
+            }
+
             Status = reply.Error;
             return false;
         }
@@ -289,6 +365,12 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         var prefix = reply.Truncated ? "\n[Older host output was truncated]\n" : string.Empty;
         var combined = $"{Output}{prefix}{_text.Append(reply.Output)}";
         Output = combined.Length > OutputLimit ? $"[Older local scrollback was trimmed]\n{combined[^RetainedOutput..]}" : combined;
+        if (IsProgram)
+        {
+            Status = _closed ? "Program stopped." : "Connected to the program.";
+            return true;
+        }
+
         Status = _closed ? "Session closed. Start opens a new session." : "Connected. Select output to add it to the prompt draft.";
         return true;
     }

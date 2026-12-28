@@ -14,6 +14,7 @@
         <Button Name="PreviewPage" Content="Preview local web page" AutomationProperties.Name="Preview local web page" />
         <Button Content="Project groups" Click="OnGroups" AutomationProperties.Name="Group projects and align task branches" />
         <Button Content="Task worktrees" Click="OnWorktrees" AutomationProperties.Name="Manage local task worktrees" />
+        <Button Content="CLI profiles" Click="OnCli" AutomationProperties.Name="Discover and launch terminal programs" />
         <Button Content="Open project terminal" Click="OnTerminal" AutomationProperties.Name="Open terminal in selected project folder" />
 
         <ComboBox ItemsSource="{Binding Places}" SelectedItem="{Binding Place}" HorizontalAlignment="Stretch" AutomationProperties.Name="Folder of the project">

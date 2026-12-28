@@ -24,8 +24,14 @@ internal sealed class TerminalSession : IAsyncDisposable
     /// <summary>Shell connection.</summary>
     private readonly IPtyConnection _pty;
 
+    /// <summary>Stops outstanding I/O before Windows releases its native handles.</summary>
+    private readonly CancellationTokenSource _stopping = new();
+
     /// <summary>Tracks the input and output pumps through shutdown.</summary>
     private readonly Task _pumps;
+
+    /// <summary>Held until a native handoff process stops.</summary>
+    private readonly IDisposable? _lease;
 
     /// <summary>Limits pending input even when the shell stops reading.</summary>
     private readonly Channel<string> _input = Channel.CreateBounded<string>(4);
@@ -52,9 +58,11 @@ internal sealed class TerminalSession : IAsyncDisposable
     /// <param name="pty">The connected shell.</param>
     /// <param name="master">The owning credential.</param>
     /// <param name="request">The original scope.</param>
-    internal TerminalSession(IPtyConnection pty, string master, TerminalRequest request)
+    /// <param name="lease">Exclusive native session when applicable.</param>
+    internal TerminalSession(IPtyConnection pty, string master, TerminalRequest request, IDisposable? lease = null)
     {
         _pty = pty;
+        _lease = lease;
         Master = master;
         Scope = request;
         _pumps = Task.WhenAll(Task.Run(ReadAsync), Task.Run(WriteAsync));
@@ -73,6 +81,7 @@ internal sealed class TerminalSession : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _ = _input.Writer.TryComplete();
+        await _stopping.CancelAsync().ConfigureAwait(false);
         try
         {
             if (!_pty.WaitForExit(0))
@@ -82,8 +91,28 @@ internal sealed class TerminalSession : IAsyncDisposable
         }
         finally
         {
-            _pty.Dispose();
-            await _pumps.ConfigureAwait(false);
+            try
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    await _pumps.ConfigureAwait(false);
+                }
+                else
+                {
+                    _pty.Dispose();
+                    await _pumps.ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    _pty.Dispose();
+                }
+
+                _stopping.Dispose();
+                _lease?.Dispose();
+            }
         }
     }
 
@@ -95,8 +124,8 @@ internal sealed class TerminalSession : IAsyncDisposable
         LastUse = Environment.TickCount64;
         var error = request.Operation switch
         {
-            "create" when request.Folder != Scope.Folder || request.Shell != Scope.Shell => "This terminal ID already has a different scope.",
-            "create" or "read" or "close" => string.Empty,
+            "create" or "launch" or "resume" when !SameProgram(request) => "This terminal ID already has a different scope.",
+            "create" or "launch" or "resume" or "read" or "close" => string.Empty,
             _ when _closed => "The shell has exited.",
             "resize" => Resize(request),
             "send" => Send(request),
@@ -118,6 +147,23 @@ internal sealed class TerminalSession : IAsyncDisposable
                 Output = _output.ToString(offset, _output.Length - offset),
             };
         }
+    }
+
+    /// <summary>Accepts creation retries only for the original scope.</summary>
+    /// <param name="request">Request being reconciled.</param>
+    /// <returns>Whether it matches the pinned session.</returns>
+    private bool SameProgram(TerminalRequest request)
+    {
+        if (request.Operation != Scope.Operation || request.Folder != Scope.Folder || request.Shell != Scope.Shell
+            || request.NativeSession != Scope.NativeSession || request.TaskId != Scope.TaskId)
+        {
+            return false;
+        }
+
+        return request.Profile is { } profile
+            ? Scope.Profile is { } original && profile.Name == original.Name && profile.Executable == original.Executable
+                && profile.Arguments.AsSpan().SequenceEqual(original.Arguments)
+            : Scope.Profile is null;
     }
 
     /// <summary>Changes the PTY dimensions.</summary>
@@ -160,11 +206,15 @@ internal sealed class TerminalSession : IAsyncDisposable
     {
         try
         {
-            await foreach (var text in _input.Reader.ReadAllAsync().ConfigureAwait(false))
+            await foreach (var text in _input.Reader.ReadAllAsync(_stopping.Token).ConfigureAwait(false))
             {
-                await _pty.WriterStream.WriteAsync(Encoding.UTF8.GetBytes(text)).ConfigureAwait(false);
-                await _pty.WriterStream.FlushAsync().ConfigureAwait(false);
+                await _pty.WriterStream.WriteAsync(Encoding.UTF8.GetBytes(text), _stopping.Token).ConfigureAwait(false);
+                await _pty.WriterStream.FlushAsync(_stopping.Token).ConfigureAwait(false);
             }
+        }
+        catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+        {
+            // Normal terminal shutdown.
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException)
         {
@@ -180,7 +230,7 @@ internal sealed class TerminalSession : IAsyncDisposable
         {
             using var reader = new StreamReader(_pty.ReaderStream, Encoding.UTF8, false, Chunk, true);
             var buffer = new char[Chunk];
-            while (await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false) is var count && count > 0)
+            while (await reader.ReadAsync(buffer.AsMemory(), _stopping.Token).ConfigureAwait(false) is var count && count > 0)
             {
                 lock (_gate)
                 {
@@ -192,6 +242,10 @@ internal sealed class TerminalSession : IAsyncDisposable
                     }
                 }
             }
+        }
+        catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+        {
+            // Normal terminal shutdown.
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException)
         {

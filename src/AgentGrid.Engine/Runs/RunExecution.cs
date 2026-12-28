@@ -102,6 +102,9 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     /// <summary>Gets the latest conversation identifier.</summary>
     internal string SessionId { get; private set; } = request.SessionId;
 
+    /// <summary>Gets or sets the current attempt's conversation reservation callback.</summary>
+    internal Func<string, bool>? SessionClaim { get; set; }
+
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Started()
@@ -136,9 +139,14 @@ internal sealed class RunExecution(RunRequest request, TimeProvider timeProvider
     public void Working() => _heardAt = timeProvider.GetTimestamp();
 
     /// <inheritdoc/>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Session(string sessionId)
     {
+        if (SessionClaim is { } claim && !claim(sessionId))
+        {
+            Stop(new(RunPhase.Failed, RunFailure.Refused, "The agent reported a conversation already active in another local process."));
+            throw new InvalidOperationException(StopReason.Message);
+        }
+
         SessionId = sessionId;
         Log.Session(0, sessionId);
     }

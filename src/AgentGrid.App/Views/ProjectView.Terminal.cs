@@ -26,4 +26,16 @@ internal sealed partial class ProjectView
             await new TerminalWindow(model).ShowDialog(owner);
         }
     }
+
+    /// <summary>Opens the CLI launcher on the original host.</summary>
+    /// <param name="sender">Source control.</param>
+    /// <param name="args">Click details.</param>
+    internal async void OnCli(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is ProjectViewModel { Place: { } place } && TopLevel.GetTopLevel(this) is Window { DataContext: MainViewModel main } owner
+            && main.Programs(place.HostId, place.Path) is { } model)
+        {
+            await new CliWindow(model).ShowDialog(owner);
+        }
+    }
 }

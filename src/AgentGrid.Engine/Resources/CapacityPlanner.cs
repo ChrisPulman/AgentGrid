@@ -39,7 +39,8 @@ internal static class CapacityPlanner
         }
 
         // Every warming agent may still claim its full share, so its share is treated as already spent.
-        var byMemory = running + Math.Max(0, (int)((load.AvailableMemory - reserve) / (limits.AgentMemoryMegabytes * Mebibyte)) - warming);
+        var slots = (load.AvailableMemory - reserve) / (limits.AgentMemoryMegabytes * Mebibyte);
+        var byMemory = running + (int)Math.Clamp(slots - warming, 0L, Math.Max(0, limits.MaxAgents - running));
 
         var idleProcessors = (limits.MaxCpuPercent - load.CpuPercent) / Full * processors;
         var byProcessor = running + Math.Max(0, (int)Math.Ceiling(idleProcessors) - warming);
