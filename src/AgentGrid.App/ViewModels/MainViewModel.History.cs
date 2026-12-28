@@ -31,7 +31,7 @@ internal sealed partial class MainViewModel
     {
         if (item.Value is RunSummary[] runs)
         {
-            OnRuns(item.HostId, runs);
+            OnRuns(item.HostId, FilterMachineRuns(item.HostId, runs));
         }
         else if (_threads.TryGetValue(item.Lane.RunId, out var thread) && thread.HostId == item.HostId)
         {

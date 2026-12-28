@@ -68,7 +68,7 @@ internal sealed partial class SideView : UserControl
         }
 
         var model = new RemoteViewModel(main);
-        new RemoteWindow(model).Show(owner);
+        new RemoteWindow(model, () => new MachineViewModel(main.Machines)).Show(owner);
         _ = model.DiscoverAsync();
     }
 

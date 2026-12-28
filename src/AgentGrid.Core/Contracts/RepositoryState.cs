@@ -21,4 +21,11 @@ internal sealed record RepositoryState(
     int Behind,
     string Merging,
     ChangedFile[] Files,
-    string[] Branches);
+    string[] Branches)
+{
+    /// <summary>Gets the exact checked-out commit, including for a detached HEAD.</summary>
+    public string HeadCommit { get; init; } = string.Empty;
+
+    /// <summary>Gets the native repository root resolved on the host.</summary>
+    public string Root { get; init; } = string.Empty;
+}

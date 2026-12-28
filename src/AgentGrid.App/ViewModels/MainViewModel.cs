@@ -349,10 +349,16 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     public async ValueTask DisposeAsync()
     {
         _access?.Dispose();
+        await StopMachinesAsync();
         Remotes.Dispose();
         StopWorkflows();
         await StopAutomationAsync();
         Inbox.Close();
+        if (_services is not null)
+        {
+            await _services.DisposeAsync();
+        }
+
         await CloseBoardsAsync();
 
         if (_editorBridge is not null)
@@ -400,6 +406,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <inheritdoc/>
     public void OnHostOnline()
     {
+        _services?.Refresh();
         ReplayCheckpointDeletions();
         ShareGrid();
         ShowTeam();
@@ -409,6 +416,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <inheritdoc/>
     public void OnAgenda(HostViewModel host, ScheduledTask[] tasks, bool isFirst)
     {
+        if (_machinesByHost.ContainsKey(host.Saved.Id))
+        {
+            return;
+        }
+
         Schedule.Learn(host, tasks);
         if (isFirst)
         {
@@ -458,21 +470,6 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         ShareGrid();
     }
 
-    /// <inheritdoc/>
-    public void Remove(HostViewModel host)
-    {
-        Remotes.Stop(host.Saved.Id);
-        _ = Hosts.Remove(host);
-        _settings = _settings with
-        {
-            Hosts = Array.FindAll(_settings.Hosts, item => item.Id != host.Saved.Id),
-            Nodes = Array.FindAll(_settings.Nodes, item => item.HostId != host.Saved.Id),
-        };
-        OnNodesChanged();
-        ShareGrid();
-        _ = host.DisposeAsync().AsTask();
-    }
-
     /// <summary>Finds a host.</summary>
     /// <param name="hostId">The host.</param>
     /// <returns>The host, or <see langword="null"/>.</returns>
@@ -486,13 +483,14 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             }
         }
 
-        return null;
+        return _machinesByHost.GetValueOrDefault(hostId);
     }
 
     /// <inheritdoc/>
     public void SaveProjects(ProjectInfo[] projects, Guid selected)
     {
         Change(known => known with { Projects = projects, ProjectId = selected });
+        _services?.Refresh();
         Tasks.Arrange();
         ShowTeam();
         ShareSchedule();

@@ -1,0 +1,125 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:machines="using:AgentGrid.App.Services.Machines"
+        x:Class="AgentGrid.App.Views.MachineWindow" x:ClassModifier="internal" x:DataType="vm:MachineViewModel" Title="Task machines"
+        Width="1040" Height="900" MinWidth="780" MinHeight="680" WindowStartupLocation="CenterOwner">
+  <Grid Margin="22" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+    <StackPanel Spacing="5">
+      <TextBlock Classes="title" Text="Task machines"/>
+      <TextBlock Classes="quiet" Text="Run a task on a disposable cloud machine. Review its cost and lifetime before provisioning." TextWrapping="Wrap"/>
+    </StackPanel>
+    <TabControl Name="MachineTabs" Grid.Row="1" AutomationProperties.Name="Task machine sections">
+      <TabItem Header="New machine">
+        <Grid Margin="0,14,0,0" RowDefinitions="*,Auto" RowSpacing="12">
+          <ScrollViewer Name="MachineForm">
+            <StackPanel Spacing="14" Margin="0,0,12,0">
+              <StackPanel Spacing="12" IsEnabled="{Binding CanEdit}">
+                <Border Classes="box" Padding="14">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="Cloud provider" FontWeight="SemiBold"/>
+                    <TextBlock Classes="quiet" Text="Choose the trusted provider program installed on this computer. It uses your configured cloud account to estimate, provision, recover and release the machine." TextWrapping="Wrap"/>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBox Name="MachineProvider" Text="{Binding Provider}" PlaceholderText="Absolute path to the provider program" AutomationProperties.Name="Machine provider executable"/>
+                      <Button Grid.Column="1" Content="Browse…" Click="OnBrowse"/>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="12">
+                  <StackPanel Spacing="5">
+                    <TextBlock Text="Image" FontWeight="SemiBold"/>
+                    <TextBox Text="{Binding Image}" PlaceholderText="Image identifier" AutomationProperties.Name="Machine image"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="5">
+                    <TextBlock Text="Size" FontWeight="SemiBold"/>
+                    <TextBox Text="{Binding Size}" PlaceholderText="Machine size" AutomationProperties.Name="Machine size"/>
+                  </StackPanel>
+                  <StackPanel Grid.Row="1" Spacing="5">
+                    <TextBlock Text="Region" FontWeight="SemiBold"/>
+                    <TextBox Text="{Binding Region}" PlaceholderText="Cloud region" AutomationProperties.Name="Machine region"/>
+                  </StackPanel>
+                  <StackPanel Grid.Row="1" Grid.Column="1" Spacing="5">
+                    <TextBlock Text="Agent" FontWeight="SemiBold"/>
+                    <TextBox Text="{Binding Agent}" PlaceholderText="Installed agent name or identifier" AutomationProperties.Name="Task machine agent"/>
+                  </StackPanel>
+                  <StackPanel Grid.Row="2" Spacing="5">
+                    <TextBlock Text="Lifetime in minutes" FontWeight="SemiBold"/>
+                    <TextBox Text="{Binding Minutes}" AutomationProperties.Name="Machine lifetime in minutes"/>
+                  </StackPanel>
+                  <StackPanel Grid.Row="2" Grid.Column="1" Spacing="5">
+                    <TextBlock Text="Total budget in USD" FontWeight="SemiBold"/>
+                    <TextBox Text="{Binding Budget}" AutomationProperties.Name="Machine total budget in USD"/>
+                  </StackPanel>
+                </Grid>
+                <StackPanel Spacing="5">
+                  <TextBlock Text="Repository" FontWeight="SemiBold"/>
+                  <TextBox Text="{Binding Repository}" PlaceholderText="https://github.com/owner/repository.git" AutomationProperties.Name="Machine repository URL"/>
+                  <TextBlock Classes="quiet" Text="The provider must have access to this repository. Credentials belong in its account configuration." TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel Spacing="5">
+                  <TextBlock Text="Branch or commit" FontWeight="SemiBold"/>
+                  <TextBox Text="{Binding Revision}" PlaceholderText="Revision to check out" AutomationProperties.Name="Machine repository revision"/>
+                </StackPanel>
+                <StackPanel Spacing="5">
+                  <TextBlock Text="Task" FontWeight="SemiBold"/>
+                  <TextBox Name="MachinePrompt" Text="{Binding Prompt}" AcceptsReturn="True" MinHeight="90" TextWrapping="Wrap" PlaceholderText="Describe the work for this machine" AutomationProperties.Name="Task machine prompt"/>
+                  <TextBlock Classes="quiet" Text="The selected agent runs with supervised access in its checkout. This task has no grid delegation or shared grid credentials." TextWrapping="Wrap"/>
+                </StackPanel>
+                <Button Name="MachineQuote" Content="Get cost quote" Click="OnQuote" HorizontalAlignment="Left" IsEnabled="{Binding CanQuote}"/>
+              </StackPanel>
+              <Border Name="MachineReview" Classes="box" Padding="16" IsVisible="{Binding HasQuote}">
+                <StackPanel Spacing="10">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <TextBlock Text="Review before provisioning" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Price}" FontSize="22" FontWeight="SemiBold"/>
+                  </Grid>
+                  <SelectableTextBlock Text="{Binding Review}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding Quote.Spec.Prompt}" TextWrapping="Wrap"/>
+                  <TextBlock Classes="quiet" Text="AgentGrid requests work recovery and resource release when the task ends, you cancel it, its lifetime expires or startup fails. Follow Machine history until release is confirmed. Failed cleanup remains available for retry." TextWrapping="Wrap"/>
+                  <CheckBox Name="MachineConsent" IsChecked="{Binding Consent}" IsEnabled="{Binding CanApprove}">
+                    <TextBlock Text="I approve provisioning this machine for this task at the quoted cost and lifetime." TextWrapping="Wrap"/>
+                  </CheckBox>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+          <Button Name="MachineLaunch" Grid.Row="1" Content="Provision and start task" Classes="primary" Click="OnLaunch" HorizontalAlignment="Right" IsEnabled="{Binding CanLaunch}"/>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Machine history">
+        <Grid Margin="0,14,0,0" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+          <TextBlock Text="No task machines have been scheduled. Configure a machine and review a quote to get started." Classes="quiet" IsVisible="{Binding !HasLeases}" TextWrapping="Wrap"/>
+          <ListBox Name="MachineLeases" Grid.Row="1" ItemsSource="{Binding Leases}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Task machine history">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="machines:MachineLease">
+                <StackPanel Spacing="6" Margin="8,10">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <TextBlock Text="{Binding Quote.Spec.Image}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Status}" FontWeight="SemiBold"/>
+                  </Grid>
+                  <TextBlock Text="{Binding Quote.Spec.Repository}" Classes="quiet" TextWrapping="Wrap"/>
+                  <WrapPanel ItemSpacing="14" LineSpacing="4">
+                    <TextBlock Text="{Binding Quote.Spec.Revision}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Quote.Spec.Region}"/>
+                    <TextBlock Text="{Binding Quote.CostUsd, StringFormat='USD {0:0.00##########################}'}" FontWeight="SemiBold"/>
+                  </WrapPanel>
+                  <TextBlock Text="{Binding Detail}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding Deadline, StringFormat='Lease deadline {0:u}'}" Classes="quiet"/>
+                  <SelectableTextBlock Text="{Binding Id, StringFormat='Lease {0:D}'}" Classes="quiet"/>
+                  <SelectableTextBlock Text="{Binding Recovery}" TextWrapping="Wrap"/>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <WrapPanel Grid.Row="2" ItemSpacing="10" LineSpacing="10">
+            <Button Name="MachineCancelLease" Content="Recover and release selected" Click="OnCancelLease" IsEnabled="{Binding CanCancel}"/>
+            <Button Name="MachineRetry" Content="Retry recovery and release" Click="OnRetry" IsEnabled="{Binding CanRetry}"/>
+            <Button Content="Refresh" Click="OnRefresh"/>
+          </WrapPanel>
+        </Grid>
+      </TabItem>
+    </TabControl>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="95" VerticalAlignment="Center" AutomationProperties.Name="Task machine result"/>
+      <Button Grid.Column="1" Content="Cancel request" Click="OnCancelRequest" IsVisible="{Binding Busy}"/>
+    </Grid>
+  </Grid>
+</Window>

@@ -1,0 +1,76 @@
+// Copyright (c) 2019-2026 Chris Pulman and contributors. All rights reserved.
+// Chris Pulman and contributors licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for full license information.
+
+using System.Runtime.CompilerServices;
+using AgentGrid.App.ViewModels;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+
+namespace AgentGrid.App.Views;
+
+/// <summary>Reviews explicit loopback forwards for the selected project.</summary>
+internal sealed partial class ServicesWindow : Window
+{
+    /// <summary>Initializes a new instance of the <see cref="ServicesWindow"/> class.</summary>
+    /// <param name="model">Workspace service editor.</param>
+    internal ServicesWindow(ServicesViewModel model)
+    {
+        InitializeComponent();
+        DataContext = model;
+        Activated += (_, _) => model.Refresh();
+        Closed += (_, _) => model.Dispose();
+        model.Refresh();
+    }
+
+    /// <summary>Gets the service editor.</summary>
+    private ServicesViewModel Model => (ServicesViewModel)DataContext!;
+
+    /// <summary>Discovers approved listeners for the selected workspace.</summary>
+    /// <param name="sender">Refresh action.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnList(object? sender, RoutedEventArgs args) => await Model.ListAsync();
+
+    /// <summary>Creates the selected forward and shows its ready URL.</summary>
+    /// <param name="sender">Forward action.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnOpen(object? sender, RoutedEventArgs args)
+    {
+        await Model.OpenAsync();
+        if (!Model.CanPreview || Model.Selected is not { } mapping)
+        {
+            return;
+        }
+
+        ServicesTabs.SelectedIndex = 1;
+        ServicesActive.ScrollIntoView(mapping);
+    }
+
+    /// <summary>Closes one selected forward.</summary>
+    /// <param name="sender">Stop action.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnClose(object? sender, RoutedEventArgs args) => await Model.CloseAsync();
+
+    /// <summary>Opens only the validated loopback address of an active mapping.</summary>
+    /// <param name="sender">Preview action.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnPreview(object? sender, RoutedEventArgs args)
+    {
+        if (Model.PreviewUri is { } uri)
+        {
+            _ = await Launcher.LaunchUriAsync(uri);
+        }
+    }
+
+    /// <summary>Refreshes active mappings without creating a new one.</summary>
+    /// <param name="sender">Refresh action.</param>
+    /// <param name="args">Click event.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void OnRefresh(object? sender, RoutedEventArgs args) => Model.Refresh();
+
+    /// <summary>Cancels the pending operation.</summary>
+    /// <param name="sender">Cancel action.</param>
+    /// <param name="args">Click event.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void OnCancel(object? sender, RoutedEventArgs args) => Model.Cancel();
+}

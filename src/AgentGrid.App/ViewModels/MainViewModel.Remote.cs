@@ -13,6 +13,22 @@ internal sealed partial class MainViewModel
     /// <summary>Gets the managed WSL and SSH sessions.</summary>
     public RemoteManager Remotes { get; }
 
+    /// <inheritdoc/>
+    public void Remove(HostViewModel host)
+    {
+        Remotes.Stop(host.Saved.Id);
+        _ = Hosts.Remove(host);
+        _services?.Refresh();
+        _settings = _settings with
+        {
+            Hosts = Array.FindAll(_settings.Hosts, item => item.Id != host.Saved.Id),
+            Nodes = Array.FindAll(_settings.Nodes, item => item.HostId != host.Saved.Id),
+        };
+        OnNodesChanged();
+        ShareGrid();
+        _ = host.DisposeAsync().AsTask();
+    }
+
     /// <summary>Adds a paired host. One that is known is replaced.</summary>
     /// <param name="saved">The host.</param>
     private void Add(SavedHost saved)

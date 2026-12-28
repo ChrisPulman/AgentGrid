@@ -234,7 +234,22 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
                 using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 if (await GreetAsync(stream, IsFromHere(client.Client) ? _neighbors : _strangers, ending).ConfigureAwait(false) is { } peer)
                 {
-                    await ServePeerAsync(peer.Access, peer.LinkId, stream, ending).ConfigureAwait(false);
+                    if (peer.Preview)
+                    {
+                        _peers[ending] = peer.Access;
+                        try
+                        {
+                            await Previews.PreviewSession.RunAsync(authority.Folder, peer.Access.Hash, Port, stream, ending).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            _ = _peers.TryRemove(ending, out _);
+                        }
+                    }
+                    else
+                    {
+                        await ServePeerAsync(peer.Access, peer.LinkId, stream, ending).ConfigureAwait(false);
+                    }
                 }
             }
         }
@@ -255,7 +270,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     /// <param name="strangers">The number of callers like this one.</param>
     /// <param name="ending">Ends the connection.</param>
     /// <returns>Who it is, or <see langword="null"/> when it was refused.</returns>
-    private async Task<(PeerAccess Access, Guid LinkId)?> GreetAsync(SslStream stream, StrongBox<int> strangers, CancellationTokenSource ending)
+    private async Task<(PeerAccess Access, Guid LinkId, bool Preview)?> GreetAsync(SslStream stream, StrongBox<int> strangers, CancellationTokenSource ending)
     {
         try
         {
@@ -278,7 +293,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
     /// <param name="stream">The encrypted stream.</param>
     /// <param name="cancellationToken">Stops the exchange.</param>
     /// <returns>Who it is, or <see langword="null"/> when it was refused.</returns>
-    private async Task<(PeerAccess Access, Guid LinkId)?> IdentifyAsync(SslStream stream, CancellationToken cancellationToken)
+    private async Task<(PeerAccess Access, Guid LinkId, bool Preview)?> IdentifyAsync(SslStream stream, CancellationToken cancellationToken)
     {
         var (kind, payload) = await Handshake.ReadAsync(stream, cancellationToken).ConfigureAwait(false);
         if (kind == MessageKind.Who)
@@ -288,13 +303,24 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
             return null;
         }
 
-        if (kind != MessageKind.Hello)
+        var preview = kind == MessageKind.PreviewHello;
+        if (!preview && kind != MessageKind.Hello)
         {
             return null;
         }
 
         var greeting = WireCodec.ReadGreeting(payload);
+        if (preview && greeting.IsPairing)
+        {
+            return null;
+        }
+
         var problem = authority.Check(greeting, out var grant, out var access);
+        if (preview && (access.Role != PeerRole.Master || access.IsProviderLink))
+        {
+            return null;
+        }
+
         if (problem.Length > 0)
         {
             await Handshake.SendAsync(stream, MessageKind.Refused, problem, static (buffer, reason) => buffer.WriteString(reason), cancellationToken).ConfigureAwait(false);
@@ -306,7 +332,7 @@ internal sealed class NodeServer(NodeServices node, NodeAuthority authority, X50
         var identity = node.Identity with { Addresses = node.Addresses.Value };
         var acceptance = new Acceptance(identity, grant.Token, ProtocolLimits.Version) { Proof = grant.Proof };
         await Handshake.SendAsync(stream, MessageKind.Welcome, acceptance, WireCodec.WriteAcceptance, cancellationToken).ConfigureAwait(false);
-        return (access, greeting.LinkId);
+        return (access, greeting.LinkId, preview);
     }
 
     /// <summary>Reads and writes until either side ends, or the peer is silent for too long.</summary>

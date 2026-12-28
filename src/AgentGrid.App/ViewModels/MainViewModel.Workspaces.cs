@@ -64,9 +64,12 @@ internal sealed partial class MainViewModel
     /// <param name="args">The selection change.</param>
     private void OnWorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(Projects.Selected))
+        if (args.PropertyName != nameof(Projects.Selected))
         {
-            Raise(nameof(Board));
+            return;
         }
+
+        Raise(nameof(Board));
+        _services?.Refresh();
     }
 }

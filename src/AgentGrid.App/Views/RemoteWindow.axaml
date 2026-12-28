@@ -2,10 +2,14 @@
         x:Class="AgentGrid.App.Views.RemoteWindow" x:ClassModifier="internal" x:DataType="vm:RemoteViewModel" Title="Remote nodes"
         Width="1000" Height="820" MinWidth="760" MinHeight="640" WindowStartupLocation="CenterOwner">
   <Grid Margin="22" RowDefinitions="Auto,*,Auto" RowSpacing="14">
-    <StackPanel Spacing="5">
-      <TextBlock Classes="title" Text="Remote nodes"/>
-      <TextBlock Classes="quiet" Text="Add a WSL distribution or connect through an existing SSH profile. Your node stays paired across Master sessions." TextWrapping="Wrap"/>
-    </StackPanel>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="5">
+        <TextBlock Classes="title" Text="Remote nodes"/>
+        <TextBlock Classes="quiet" Text="Add a WSL distribution or connect through an existing SSH profile. Your node stays paired across Master sessions." TextWrapping="Wrap"/>
+        <TextBlock Name="MachineOpenError" TextWrapping="Wrap" IsVisible="False"/>
+      </StackPanel>
+      <Button Name="ShowMachines" Grid.Column="1" Content="Task machines…" Click="OnMachines" VerticalAlignment="Top" IsVisible="False" AutomationProperties.Name="Disposable task machines"/>
+    </Grid>
     <TabControl Name="RemoteTabs" Grid.Row="1" AutomationProperties.Name="Remote node sections">
       <TabItem Header="Add a node">
         <Grid Margin="0,14,0,0" RowDefinitions="*,Auto" RowSpacing="12">

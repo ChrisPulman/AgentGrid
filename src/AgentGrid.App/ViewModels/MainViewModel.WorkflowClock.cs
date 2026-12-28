@@ -40,12 +40,13 @@ internal sealed partial class MainViewModel
     private void RestoreWorkspace()
     {
         RestoreConversations();
+        _ = RestoreMachinesAsync();
         if (File.Exists(Path.Combine(_store.Folder, "workflows.json")))
         {
             StartWorkflows();
         }
 
-        if (File.Exists(Path.Combine(_store.Folder, Services.Automation.AutomationStore.FileName)))
+        if (File.Exists(Path.Combine(_store.Folder, AgentGrid.App.Services.Automation.AutomationStore.FileName)))
         {
             StartAutomation();
         }

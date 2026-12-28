@@ -73,6 +73,7 @@ internal static class Repository
         var other = await merging.ConfigureAwait(false);
         return state with
         {
+            Root = root,
             Remote = origin.IsSuccess ? HideAccount(origin.Output.Trim()) : string.Empty,
             Merging = other.IsSuccess ? other.Output.Trim() : string.Empty,
             Branches = ListBranches(await branches.ConfigureAwait(false)),
@@ -125,6 +126,7 @@ internal static class Repository
     internal static RepositoryState Parse(ReadOnlySpan<char> status)
     {
         var branch = string.Empty;
+        var head = string.Empty;
         var hasUpstream = false;
         var (ahead, behind) = (0, 0);
         var files = new List<ChangedFile>();
@@ -134,6 +136,10 @@ internal static class Repository
             if (line.StartsWith("# branch.head "))
             {
                 branch = line["# branch.head ".Length..].ToString();
+            }
+            else if (line.StartsWith("# branch.oid "))
+            {
+                head = line["# branch.oid ".Length..].ToString();
             }
             else if (line.StartsWith("# branch.ab "))
             {
@@ -146,7 +152,7 @@ internal static class Repository
             }
         }
 
-        return new(branch, string.Empty, hasUpstream, ahead, behind, string.Empty, [.. files], []);
+        return new(branch, string.Empty, hasUpstream, ahead, behind, string.Empty, [.. files], []) { HeadCommit = head };
     }
 
     /// <summary>Removes a password from an address.</summary>
