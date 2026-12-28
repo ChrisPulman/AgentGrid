@@ -77,6 +77,8 @@ Open [Workspace services](docs/workspace-services.md) to list approved developme
 
 [Mobile companions](docs/mobile.md) covers private Android and iOS pairing, task review, offline follow-ups and optional notifications.
 
+[Guest review](docs/guest-review.md) explains how to share one conversation snapshot and moderate messages and attachments before sending them to an agent.
+
 [Task machines](docs/task-machines.md) runs one supervised task on a temporary machine through a configured cloud provider. Review its total price and lifetime before launch, then track recovery and release.
 
 [Assistant access](docs/assistant-access.md) lets an external MCP client discover one project, follow a shared task or start and message read-only tasks with explicit permission.

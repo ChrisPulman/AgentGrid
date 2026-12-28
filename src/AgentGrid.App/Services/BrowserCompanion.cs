@@ -19,9 +19,6 @@ internal sealed class BrowserCompanion : IAsyncDisposable
     /// <summary>The largest TCP port.</summary>
     private const int LastPort = 65_535;
 
-    /// <summary>The largest encoded form.</summary>
-    private const int MaxBody = 16_384;
-
     /// <summary>The two parts of a form field.</summary>
     private const int PairLength = 2;
 
@@ -30,6 +27,9 @@ internal sealed class BrowserCompanion : IAsyncDisposable
 
     /// <summary>The allowed body read duration.</summary>
     private static readonly TimeSpan _readTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>Static content and submission bounds.</summary>
+    private readonly BrowserSurface _surface;
 
     /// <summary>The exact loopback listener.</summary>
     private readonly HttpListener _listener = new();
@@ -54,9 +54,17 @@ internal sealed class BrowserCompanion : IAsyncDisposable
     /// <param name="origin">The exact browser origin.</param>
     /// <param name="read">Reads escaped task markup on the desktop thread.</param>
     /// <param name="act">Checks and applies an action on the desktop thread.</param>
+    /// <param name="surface">Isolated page and body limit.</param>
+    /// <param name="clock">Expiry clock.</param>
     /// <exception cref="ArgumentException">The origin is unsafe.</exception>
     /// <exception cref="HttpListenerException">The loopback prefix cannot be reserved.</exception>
-    internal BrowserCompanion(int port, string origin, Func<Task<string>> read, Func<string, Dictionary<string, string>, Task<bool>> act)
+    internal BrowserCompanion(
+        int port,
+        string origin,
+        Func<Task<string>> read,
+        Func<string, Dictionary<string, string>, Task<bool>> act,
+        BrowserSurface? surface = null,
+        TimeProvider? clock = null)
     {
         if (!IsSafeOrigin(origin, port))
         {
@@ -66,7 +74,8 @@ internal sealed class BrowserCompanion : IAsyncDisposable
         _origin = origin;
         _read = read;
         _act = act;
-        Grant = new(TimeProvider.System);
+        _surface = surface ?? BrowserSurface.Control;
+        Grant = new(clock ?? TimeProvider.System);
         _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         try
         {
@@ -160,6 +169,11 @@ internal sealed class BrowserCompanion : IAsyncDisposable
         }
 
         var origin = request.Headers["Origin"];
+        if (_surface == BrowserSurface.Guest && request.HttpMethod == "GET" && request.Url?.AbsolutePath == "/")
+        {
+            return true;
+        }
+
         return (origin is null || origin == _origin) && request.Headers["Sec-Fetch-Site"] != "cross-site";
     }
 
@@ -169,12 +183,18 @@ internal sealed class BrowserCompanion : IAsyncDisposable
     private async Task ServeAsync(HttpListenerContext context)
     {
         using var response = context.Response;
+        if (_surface == BrowserSurface.Guest)
+        {
+            // Keep each one-use ticket exchange independent of the previous connection.
+            response.KeepAlive = false;
+        }
+
         response.Headers["Cache-Control"] = "no-store";
         response.Headers["Referrer-Policy"] = "no-referrer";
         response.Headers["X-Content-Type-Options"] = "nosniff";
         response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
             + "frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
-        if (!IsSafeRequest(context.Request))
+        if (!IsSafeRequest(context.Request) || context.Request.Url?.Query.Length != 0)
         {
             response.StatusCode = (int)HttpStatusCode.Forbidden;
             return;
@@ -205,9 +225,9 @@ internal sealed class BrowserCompanion : IAsyncDisposable
         {
             return path switch
             {
-                "/app.js" => (BrowserPage.Script, "text/javascript; charset=utf-8"),
-                "/app.css" => (BrowserPage.Style, "text/css; charset=utf-8"),
-                _ => (BrowserPage.Html, "text/html; charset=utf-8"),
+                "/app.js" => (_surface.Script, "text/javascript; charset=utf-8"),
+                "/app.css" => (_surface.Style, "text/css; charset=utf-8"),
+                _ => (_surface.Html, "text/html; charset=utf-8"),
             };
         }
 
@@ -244,7 +264,7 @@ internal sealed class BrowserCompanion : IAsyncDisposable
     /// <returns>Whether it is an action request.</returns>
     private bool IsActionRequest(HttpListenerRequest request) => request.HttpMethod == "POST" && request.Url?.AbsolutePath == "/action"
         && request.Headers["Origin"] == _origin && request.ContentType == "application/x-www-form-urlencoded"
-        && request.ContentLength64 is > 0 and <= MaxBody;
+        && request.ContentLength64 > 0 && request.ContentLength64 <= _surface.BodyLimit;
 
     /// <summary>Reads a bounded form under a deadline and asks the desktop to consume its ticket.</summary>
     /// <param name="request">The request.</param>
@@ -259,6 +279,6 @@ internal sealed class BrowserCompanion : IAsyncDisposable
         var content = await reader.ReadToEndAsync(deadline.Token).WaitAsync(_readTimeout, _stop.Token).ConfigureAwait(false);
         var accepted = await _act(secret, Parse(content)).ConfigureAwait(false);
         response.StatusCode = (int)(accepted ? HttpStatusCode.OK : HttpStatusCode.Conflict);
-        return accepted ? "Action sent. Refresh to see current state." : "Action rejected. Refresh and review the task before trying again.";
+        return accepted ? _surface.Accepted : "Action rejected. Refresh and review the task before trying again.";
     }
 }

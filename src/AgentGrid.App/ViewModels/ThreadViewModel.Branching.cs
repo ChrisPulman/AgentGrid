@@ -37,11 +37,12 @@ internal sealed partial class ThreadViewModel
 
     /// <summary>Copies visible requests and answers through a selected turn, without sessions or approvals.</summary>
     /// <param name="taskId">The last turn to include.</param>
+    /// <param name="includeOrigin">Whether to include history inherited from the source thread.</param>
     /// <returns>The bounded context.</returns>
     /// <exception cref="InvalidOperationException">The turn is no longer present.</exception>
-    internal string CreateBranchHistory(Guid taskId)
+    internal string CreateBranchHistory(Guid taskId, bool includeOrigin = true)
     {
-        var text = new StringBuilder(ConversationContext.SafeHistory(Origin?.History ?? string.Empty));
+        var text = new StringBuilder(HistoryPrefix(includeOrigin));
         var answer = new StringBuilder();
         var found = false;
         foreach (var entry in _entries)
@@ -105,4 +106,9 @@ internal sealed partial class ThreadViewModel
         _ = text.Append("Answer\n").Append(ConversationContext.SafeHistory(answer.ToString())).AppendLine().AppendLine();
         _ = answer.Clear();
     }
+
+    /// <summary>Returns inherited context only when explicitly included.</summary>
+    /// <param name="includeOrigin">Whether to copy source history.</param>
+    /// <returns>Safe prefix for a new branch or an empty guest prefix.</returns>
+    private string HistoryPrefix(bool includeOrigin) => includeOrigin ? ConversationContext.SafeHistory(Origin?.History ?? string.Empty) : string.Empty;
 }

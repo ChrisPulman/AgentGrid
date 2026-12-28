@@ -14,8 +14,8 @@ internal sealed class BrowserGrant(TimeProvider clock)
     /// <summary>The entropy of each credential and ticket.</summary>
     private const int SecretBytes = 32;
 
-    /// <summary>The maximum credential age.</summary>
-    private static readonly TimeSpan _lifetime = TimeSpan.FromMinutes(30);
+    /// <summary>Invitation lifetime in minutes.</summary>
+    private const int GrantMinutes = 30;
 
     /// <summary>The maximum action ticket age.</summary>
     private static readonly TimeSpan _ticketLifetime = TimeSpan.FromMinutes(1);
@@ -38,6 +38,9 @@ internal sealed class BrowserGrant(TimeProvider clock)
     /// <summary>Whether all access has been withdrawn.</summary>
     private bool _revoked;
 
+    /// <summary>Gets the maximum grant age.</summary>
+    internal static TimeSpan Lifetime { get; } = TimeSpan.FromMinutes(GrantMinutes);
+
     /// <summary>Gets the secret shown only on the desktop.</summary>
     internal string Secret { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(SecretBytes));
 
@@ -49,7 +52,7 @@ internal sealed class BrowserGrant(TimeProvider clock)
         lock (_sync)
         {
             var age = clock.GetElapsedTime(_created);
-            return !_revoked && age >= TimeSpan.Zero && age < _lifetime && secret.Length == Secret.Length
+            return !_revoked && age >= TimeSpan.Zero && age < Lifetime && secret.Length == Secret.Length
                 && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(secret), Encoding.ASCII.GetBytes(Secret));
         }
     }

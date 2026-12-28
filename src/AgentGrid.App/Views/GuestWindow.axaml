@@ -1,0 +1,116 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels" xmlns:s="using:AgentGrid.App.Services"
+        x:Class="AgentGrid.App.Views.GuestWindow" x:ClassModifier="internal" x:DataType="vm:GuestReviewViewModel"
+        Title="Guest review · AgentGrid" Width="1080" Height="820" MinWidth="780" MinHeight="620"
+        WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto" RowSpacing="18">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="18">
+      <StackPanel Spacing="6">
+        <TextBlock Text="Guest review" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock Classes="quiet" Text="Share a frozen conversation. Review every reply before it reaches your agent." TextWrapping="Wrap"/>
+      </StackPanel>
+      <Border Grid.Column="1" Classes="tag" VerticalAlignment="Top"><TextBlock Text="30 MINUTE ACCESS"/></Border>
+    </Grid>
+    <TabControl Grid.Row="1" Name="GuestSections" AutomationProperties.Name="Guest review sections">
+      <TabItem Header="Preview &amp; share">
+        <Grid Margin="0,16,0,0" ColumnDefinitions="*,340" ColumnSpacing="20">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="title" Text="1. Review the exact history"/>
+                <TextBlock Classes="quiet" Text="Capture the selected task before granting access." TextWrapping="Wrap"/>
+              </StackPanel>
+              <Button Name="GuestCapture" Grid.Column="1" Content="Capture history" Click="OnCapture" IsEnabled="{Binding !IsSharing}" VerticalAlignment="Top"/>
+            </Grid>
+            <Border Grid.Row="1" Classes="code" Padding="14">
+              <Grid>
+                <ScrollViewer IsVisible="{Binding HasPreview}">
+                  <SelectableTextBlock Name="GuestHistory" Text="{Binding Preview}" TextWrapping="Wrap" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" AutomationProperties.Name="Exact guest history preview"/>
+                </ScrollViewer>
+                <StackPanel IsVisible="{Binding !HasPreview}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="290" Spacing="8">
+                  <TextBlock Text="Your conversation stays private" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                  <TextBlock Classes="quiet" Text="Select a task, then capture its history to see exactly what your guest will receive." TextWrapping="Wrap" TextAlignment="Center"/>
+                </StackPanel>
+              </Grid>
+            </Border>
+            <TextBlock Grid.Row="2" Classes="quiet" Text="Only the history shown here is shared. Later activity stays private." TextWrapping="Wrap"/>
+          </Grid>
+          <ScrollViewer Grid.Column="1">
+            <StackPanel Spacing="14">
+              <TextBlock Classes="title" Text="2. Approve guest access"/>
+              <StackPanel Spacing="7" IsEnabled="{Binding !IsSharing}">
+                <TextBlock Text="Guest browser origin" FontWeight="SemiBold"/>
+                <TextBox Name="GuestOrigin" Text="{Binding Origin}" PlaceholderText="http://127.0.0.1:8791" AutomationProperties.Name="Guest browser origin"/>
+                <TextBlock Classes="quiet" Text="Use loopback locally, or your own private HTTPS tunnel to loopback port 8791 for a remote guest." TextWrapping="Wrap"/>
+                <CheckBox Name="GuestConsent" IsChecked="{Binding Consents}" IsEnabled="{Binding HasPreview}">
+                  <TextBlock Text="I reviewed this exact history and consent to sharing it with my guest." TextWrapping="Wrap"/>
+                </CheckBox>
+                <Button Name="GuestShare" Classes="primary" Content="Create guest link" Click="OnShare" IsEnabled="{Binding Consents}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+              </StackPanel>
+              <Border Classes="box" Padding="14" IsVisible="{Binding IsSharing}">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="Guest link is live" FontWeight="SemiBold"/>
+                  <TextBlock Classes="quiet" Text="Transfer privately. Anyone with this link can read the approved history until access expires or is revoked." TextWrapping="Wrap"/>
+                  <TextBox Name="GuestLink" Text="{Binding Link, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AutomationProperties.Name="Private guest link"/>
+                  <Button Name="GuestCopy" Content="Copy guest link" Click="OnCopy" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                  <TextBlock Name="GuestCopyStatus" Classes="quiet" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                  <Button Name="GuestRevoke" Content="Revoke guest access" Click="OnRevoke" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                </StackPanel>
+              </Border>
+              <Border Classes="notice">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="You stay in control" FontWeight="SemiBold"/>
+                  <TextBlock Classes="quiet" Text="Guest messages and attachments wait in the reply queue. Only an explicit acceptance sends them to the provider. Access expires after 30 minutes and ends when AgentGrid quits." TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Reply queue">
+        <Grid Margin="0,16,0,0" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+          <StackPanel Spacing="5">
+            <TextBlock Classes="title" Text="Review guest submissions"/>
+            <TextBlock Classes="quiet" Text="Treat all guest content as untrusted. Inspect the message and attachment preview before accepting." TextWrapping="Wrap"/>
+          </StackPanel>
+          <Grid Grid.Row="1" ColumnDefinitions="280,*" ColumnSpacing="16">
+            <Border Classes="box" Padding="8">
+              <Grid RowDefinitions="Auto,*" RowSpacing="8">
+                <TextBlock Classes="section" Margin="8,4" Text="{Binding Pending.Count, StringFormat='PENDING REPLIES · {0}'}"/>
+                <ListBox Grid.Row="1" Name="GuestQueue" ItemsSource="{Binding Pending}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Pending guest replies">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="s:GuestReply">
+                      <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Classes="quiet" Text="{Binding AttachmentSummary}" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Grid>
+            </Border>
+            <Border Grid.Column="1" Classes="code" Padding="18">
+              <ScrollViewer>
+                <StackPanel Spacing="12">
+                  <TextBlock Classes="section" Text="UNTRUSTED GUEST CONTENT"/>
+                  <SelectableTextBlock Name="GuestMessage" Text="{Binding Selected.Message, FallbackValue='', TargetNullValue=''}" TextWrapping="Wrap"/>
+                  <TextBlock Classes="quiet" Text="{Binding Selected.AttachmentSummary, FallbackValue='', TargetNullValue=''}" TextWrapping="Wrap"/>
+                  <SelectableTextBlock Name="GuestAttachment" Text="{Binding Selected.AttachmentPreview, FallbackValue='', TargetNullValue=''}" TextWrapping="Wrap" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12"/>
+                  <TextBlock Classes="quiet" Text="Select a pending reply to inspect its content. Attachments are shown as data and are never executed." TextWrapping="Wrap"/>
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+            <TextBlock Classes="quiet" Text="Accepting forwards the selected message and attachment to the provider." TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <Button Name="GuestReject" Grid.Column="1" Content="Reject reply" Click="OnReject" IsEnabled="{Binding CanModerate}"/>
+            <Button Name="GuestAccept" Grid.Column="2" Classes="primary" Content="Accept and send to provider" Click="OnAccept" IsEnabled="{Binding CanModerate}"/>
+          </Grid>
+        </Grid>
+      </TabItem>
+    </TabControl>
+    <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+      <TextBlock Name="GuestStatus" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+    </Border>
+  </Grid>
+</Window>
