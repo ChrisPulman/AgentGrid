@@ -54,30 +54,12 @@ internal static class BranchWorktrees
         return new() { Folder = target, Text = $"Worktree removed. Commits remain on {command.Name}." };
     }
 
-    /// <summary>Keeps experiments out of the source checkout and refuses existing files.</summary>
-    /// <param name="root">The source checkout.</param>
-    /// <param name="target">The new checkout.</param>
-    /// <exception cref="InvalidOperationException">The folder is occupied or nested in the source.</exception>
-    private static void RequireNewTarget(string root, string target)
-    {
-        if (Path.Exists(target))
-        {
-            throw new InvalidOperationException("The target already exists. Choose a new folder.");
-        }
-
-        var relative = Path.GetRelativePath(PhysicalPath(root), PhysicalPath(target));
-        if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("Choose a target outside the source checkout so its files stay independent.");
-        }
-    }
-
     /// <summary>Matches Git's physical checkout path even beneath aliases such as /var on macOS.</summary>
     /// <param name="path">An absolute path whose last components may not exist yet.</param>
     /// <param name="depth">The number of redirected parent paths already resolved.</param>
     /// <returns>The resolved existing prefix followed by the requested new folders.</returns>
     /// <exception cref="InvalidOperationException">The path contains too many redirects.</exception>
-    private static string PhysicalPath(string path, int depth = 0)
+    internal static string PhysicalPath(string path, int depth = 0)
     {
         const int MaxRedirects = 40;
         if (depth > MaxRedirects)
@@ -98,6 +80,24 @@ internal static class BranchWorktrees
         }
 
         return current;
+    }
+
+    /// <summary>Keeps experiments out of the source checkout and refuses existing files.</summary>
+    /// <param name="root">The source checkout.</param>
+    /// <param name="target">The new checkout.</param>
+    /// <exception cref="InvalidOperationException">The folder is occupied or nested in the source.</exception>
+    private static void RequireNewTarget(string root, string target)
+    {
+        if (Path.Exists(target))
+        {
+            throw new InvalidOperationException("The target already exists. Choose a new folder.");
+        }
+
+        var relative = Path.GetRelativePath(PhysicalPath(root), PhysicalPath(target));
+        if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Choose a target outside the source checkout so its files stay independent.");
+        }
     }
 
     /// <summary>Checks the worktree identity before comparing or removing it.</summary>
