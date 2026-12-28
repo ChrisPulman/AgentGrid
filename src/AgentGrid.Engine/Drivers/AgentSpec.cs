@@ -26,6 +26,9 @@ internal sealed record AgentSpec(
     /// <summary>Gets the environment in the cloud of the maker where the agent works, or an empty string when it works on this machine.</summary>
     public string Cloud { get; init; } = string.Empty;
 
+    /// <summary>Gets a value indicating whether the catalog is probing capabilities or account status without a task.</summary>
+    internal bool IsCatalogCheck { get; init; }
+
     /// <summary>Gets the resolved credential shield for this invocation.</summary>
     internal SecretShield? Shield { get; init; }
 }

@@ -442,7 +442,7 @@ internal sealed class AgentCatalog(
         deadline.CancelAfter(patience ?? ProbeTimeout);
         try
         {
-            var report = await driver.CheckAccountAsync(agent, deadline.Token).ConfigureAwait(false);
+            var report = await driver.CheckAccountAsync(agent with { IsCatalogCheck = true }, deadline.Token).ConfigureAwait(false);
             lock (_publishing)
             {
                 var hasNewUsage = KeepUsage(agent.Id, report.Usage);
@@ -545,7 +545,7 @@ internal sealed class AgentCatalog(
         deadline.CancelAfter(patience ?? ProbeTimeout);
         try
         {
-            return await driver.ProbeAsync(agent, deadline.Token).ConfigureAwait(false);
+            return await driver.ProbeAsync(agent with { IsCatalogCheck = true }, deadline.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

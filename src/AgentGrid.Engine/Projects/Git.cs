@@ -28,11 +28,8 @@ internal static class Git
     /// <summary>The variables that keep the programs from waiting for a person, and the language of their messages.</summary>
     private static readonly (string Name, string Value)[] _settings =
     [
-        ("GIT_TERMINAL_PROMPT", "0"),
-        ("GCM_INTERACTIVE", "never"),
         ("GIT_EDITOR", "true"),
         ("GIT_LFS_SKIP_SMUDGE", "1"),
-        ("GH_PROMPT_DISABLED", "1"),
         ("NO_COLOR", "1"),
         ("LC_ALL", "C"),
     ];
@@ -102,6 +99,7 @@ internal static class Git
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        GitInteraction.Configure(start);
         foreach (var name in _unwanted)
         {
             _ = start.Environment.Remove(name);
@@ -127,7 +125,12 @@ internal static class Git
         }
         catch (Win32Exception exception)
         {
-            throw new InvalidOperationException(program == "git" ? GitMissing : GitHubMissing, exception);
+            const int fileNotFound = 2;
+            var missing = program == "git" ? GitMissing : GitHubMissing;
+            var message = exception.NativeErrorCode == fileNotFound && Directory.Exists(folder)
+                ? missing
+                : $"Could not start {program} (system error {exception.NativeErrorCode}). Check the working folder, permissions and available resources.";
+            throw new InvalidOperationException(message, exception);
         }
     }
 }

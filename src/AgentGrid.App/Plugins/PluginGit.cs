@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -165,14 +166,11 @@ internal static class PluginGit
             }
         }
 
+        GitInteraction.Configure(start);
         start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
         start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
-        start.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        start.Environment["GIT_ASKPASS"] = string.Empty;
-        start.Environment["SSH_ASKPASS"] = string.Empty;
         start.Environment["GIT_ALLOW_PROTOCOL"] = "https";
         start.Environment["GIT_NO_REPLACE_OBJECTS"] = "1";
-        start.Environment["GCM_INTERACTIVE"] = "Never";
         string[] settings =
         [
             $"core.hooksPath={Path.Combine(root, "disabled-hooks")}", "credential.helper=", "http.followRedirects=false",
@@ -203,7 +201,17 @@ internal static class PluginGit
     {
         token.ThrowIfCancellationRequested();
         var start = Prepare(root, arguments);
-        using var process = Process.Start(start) ?? throw new IOException("Git could not be started.");
+        Process? started;
+        try
+        {
+            started = Process.Start(start);
+        }
+        catch (Exception exception) when (exception is Win32Exception or IOException)
+        {
+            throw new IOException("Git could not be started.");
+        }
+
+        using var process = started ?? throw new IOException("Git could not be started.");
         process.StandardInput.Close();
         try
         {
@@ -234,7 +242,15 @@ internal static class PluginGit
         {
             if (!process.HasExited)
             {
-                process.Kill(true);
+                try
+                {
+                    process.Kill(true);
+                }
+                catch (InvalidOperationException)
+                {
+                    // The process exited between the status check and termination.
+                }
+
                 await process.WaitForExitAsync(CancellationToken.None);
             }
         }

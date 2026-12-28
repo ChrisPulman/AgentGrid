@@ -267,7 +267,7 @@ internal static class ReviewCommits
         start.Environment["GIT_DIR"] = directory;
         start.Environment["GIT_WORK_TREE"] = root;
         start.Environment["GIT_INDEX_FILE"] = Path.Combine(directory, IndexName);
-        start.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        GitInteraction.Configure(start);
         start.Environment["GIT_EDITOR"] = "true";
         return (await ToolProcess.RunAsync(start, token).ConfigureAwait(false)).Require().TrimEnd('\n');
     }

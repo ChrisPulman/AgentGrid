@@ -2,8 +2,10 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using AgentGrid.Engine.Projects;
 
 namespace AgentGrid.App.Services;
 
@@ -18,7 +20,9 @@ internal static class WorktreeImports
     /// <exception cref="IOException">Git cannot list the repository or exceeds the output limit.</exception>
     internal static async Task<ImportedSession[]> PreviewAsync(string path, SessionImportOrigin origin, CancellationToken token)
     {
-        var start = new ProcessStartInfo("git") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        token.ThrowIfCancellationRequested();
+        var start = new ProcessStartInfo("git") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        GitInteraction.Configure(start);
         foreach (var argument in new[] { "-C", path, "worktree", "list", "--porcelain", "-z" })
         {
             start.ArgumentList.Add(argument);
@@ -27,25 +31,49 @@ internal static class WorktreeImports
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         const int timeoutSeconds = 15;
         deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
-        using var process = Process.Start(start) ?? throw new IOException("Git could not start.");
+        Process? started;
+        try
+        {
+            started = Process.Start(start);
+        }
+        catch (Exception exception) when (exception is Win32Exception or IOException)
+        {
+            throw new IOException("Git could not start.");
+        }
+
+        using var process = started ?? throw new IOException("Git could not start.");
+        process.StandardInput.Close();
         try
         {
             var output = ReadBoundedAsync(process.StandardOutput, deadline.Token);
             var error = ReadBoundedAsync(process.StandardError, deadline.Token);
+            await Task.WhenAll(output, error).ConfigureAwait(false);
             var status = await process.WaitForExitStatusAsync(deadline.Token).ConfigureAwait(false);
             if (status.ExitCode != 0)
             {
-                _ = await error.ConfigureAwait(false);
                 throw new IOException("Git could not list this repository's worktrees.");
             }
 
             return Parse(await output.ConfigureAwait(false), origin);
         }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            throw new IOException("Git exceeded the worktree preview time limit.");
+        }
         finally
         {
             if (!process.HasExited)
             {
-                process.Kill(entireProcessTree: true);
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException)
+                {
+                    // The process exited between the status check and termination.
+                }
+
+                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
     }
@@ -101,14 +129,17 @@ internal static class WorktreeImports
         const int maximum = 64_000;
         var text = new StringBuilder();
         var buffer = new char[4096];
+        var oversized = false;
         while (await reader.ReadAsync(buffer, token).ConfigureAwait(false) is var count && count > 0)
         {
-            if (text.Length + count > maximum)
-            {
-                throw new IOException("Git returned too many worktrees for one preview.");
-            }
+            var retained = Math.Min(count, maximum - text.Length);
+            _ = text.Append(buffer, 0, retained);
+            oversized |= retained < count;
+        }
 
-            _ = text.Append(buffer, 0, count);
+        if (oversized)
+        {
+            throw new IOException("Git returned too many worktrees for one preview.");
         }
 
         return text.ToString();

@@ -22,6 +22,7 @@ internal static class AgentVersion
             info.Environment[name] = value;
         }
 
+        GitInteraction.Configure(info, catalogCheck: true);
         var result = await ToolProcess.RunAsync(info, cancellationToken).ConfigureAwait(false);
         return Parse(result.Output);
     }
