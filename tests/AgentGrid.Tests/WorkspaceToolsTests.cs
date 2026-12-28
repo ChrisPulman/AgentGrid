@@ -20,6 +20,7 @@ internal sealed class WorkspaceToolsTests
     /// <summary>Checks isolated formatting of an unsaved C# buffer.</summary>
     /// <returns>The asynchronous check.</returns>
     [Test]
+    [NotInParallel]
     internal async Task FormatsSourceAsync()
     {
         var result = await WorkspaceFiles.FormatAsync("Program.cs", "class C{\nint x=1;\n}", CancellationToken.None);
