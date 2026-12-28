@@ -134,10 +134,17 @@ internal sealed class BrowserRelayTests
             secret,
             async (request, token) =>
             {
-                await using var registration = token.UnsafeRegister(static state => ((TaskCompletionSource)state!).TrySetResult(), canceled);
                 _ = entered.TrySetResult();
-                await Task.Delay(Timeout.InfiniteTimeSpan, token);
-                return "{}";
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                    return "{}";
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    _ = canceled.TrySetResult();
+                    throw;
+                }
             },
             () => ready.TrySetResult(),
             owner.Token);
