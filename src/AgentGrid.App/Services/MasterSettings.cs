@@ -16,6 +16,12 @@ internal sealed record MasterSettings
     /// <summary>Gets the independently validated keyboard and accessibility preferences.</summary>
     public System.Text.Json.JsonElement? Desktop { get; init; }
 
+    /// <summary>Gets named account choices without credentials or live session identifiers.</summary>
+    public Accounts.AccountPreset[] AccountPresets { get; init; } = [];
+
+    /// <summary>Gets reviewed model destinations by drafting purpose. No input or generated content is persisted here.</summary>
+    public Dictionary<string, Generation.GenerationTarget> Generators { get; init; } = [];
+
     /// <summary>Gets the theme.</summary>
     public ThemeChoice Theme { get; init; }
 

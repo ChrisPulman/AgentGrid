@@ -191,6 +191,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             }
 
             ApplyEnvironmentTheme();
+            Raise(nameof(AccountOwner));
             Raise(nameof(IsStart));
             Error = string.Empty;
             Tasks.Select(value);
@@ -1075,8 +1076,9 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <param name="shown">The conversation to continue, or <see langword="null"/> for a new one.</param>
     /// <param name="place">The project.</param>
     /// <param name="command">A reviewed command on the selected provider.</param>
+    /// <param name="explicitAccount">Require recorded installation ownership for session reuse.</param>
     /// <returns>The conversation, or <see langword="null"/> when the host cannot be reached.</returns>
-    private ThreadViewModel? Start(QueuedTask task, NodeProfile[] line, ThreadViewModel? shown, ProjectViewModel place, string command = "")
+    private ThreadViewModel? Start(QueuedTask task, NodeProfile[] line, ThreadViewModel? shown, ProjectViewModel place, string command = "", bool explicitAccount = false)
     {
         if (RejectSecrets(task.Prompt))
         {
@@ -1084,7 +1086,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         var host = FindHost(line[0].HostId)!;
-        var request = CreateRequest(task.Prompt, line, shown, place, out var summary) with
+        var request = CreateRequest(task.Prompt, line, shown, place, out var summary, explicitAccount) with
         {
             ProviderCommand = command,
             Attachments = task.Files,
@@ -1170,11 +1172,12 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <param name="thread">The conversation it continues, or <see langword="null"/>.</param>
     /// <param name="place">The project.</param>
     /// <param name="summary">Describes the task before its host does.</param>
+    /// <param name="explicitAccount">Require recorded installation ownership for session reuse.</param>
     /// <returns>The request.</returns>
-    private TaskRequest CreateRequest(string prompt, NodeProfile[] line, ThreadViewModel? thread, ProjectViewModel place, out RunSummary summary)
+    private TaskRequest CreateRequest(string prompt, NodeProfile[] line, ThreadViewModel? thread, ProjectViewModel place, out RunSummary summary, bool explicitAccount = false)
     {
         // Only the same agent can continue its own conversation. Another one gets the text of it.
-        var isSameLeader = _line.HasLed(line[0], thread);
+        var isSameLeader = _line.HasLed(line[0], thread, explicitAccount);
         var session = isSameLeader ? thread!.Session : string.Empty;
         var history = thread is null || session.Length > 0 ? string.Empty : thread.CreateHistory();
         var project = place.IsNone ? null : place.Info;
