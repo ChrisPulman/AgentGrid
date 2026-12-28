@@ -22,6 +22,18 @@ internal sealed record SavedHost(
     string Fingerprint,
     string Token)
 {
+    /// <summary>Gets the isolated remote profile approved for this route.</summary>
+    public Guid RemoteProfile { get; init; }
+
+    /// <summary>Gets the selected SSH alias or distribution.</summary>
+    public string RemoteName { get; init; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the route uses WSL localhost forwarding.</summary>
+    public bool RemoteWsl { get; init; }
+
+    /// <summary>Gets a value indicating whether the user supplied the remote program.</summary>
+    public bool RemoteStaged { get; init; }
+
     /// <summary>Gets the addresses the host last had. They help to find it again when the first one has changed.</summary>
     public string[] Addresses { get; init; } = [];
 
@@ -41,5 +53,7 @@ internal sealed record SavedHost(
     /// <returns>The endpoint. The address that the user wants or that worked last is tried first.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal NodeEndpoint ToEndpoint() =>
-        new NodeEndpoint([Preferred.Length > 0 ? Preferred : Usual], Port, Fingerprint, Token).With([Usual, Address, .. Addresses]);
+        RemoteProfile != Guid.Empty
+            ? new(["127.0.0.1"], Port, Fingerprint, Token) { Forwarded = true }
+            : new NodeEndpoint([Preferred.Length > 0 ? Preferred : Usual], Port, Fingerprint, Token).With([Usual, Address, .. Addresses]);
 }

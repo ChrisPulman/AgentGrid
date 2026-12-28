@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.App.Services;
+using AgentGrid.App.Services.Remote;
 using AgentGrid.Core;
 using AgentGrid.Engine.Hosting;
 using AgentGrid.Engine.Updates;
@@ -21,6 +22,11 @@ internal static class Program
     [STAThread]
     internal static int Main(string[] args)
     {
+        if (RemoteAskPass.TryRun(args, out var authenticationCode))
+        {
+            return authenticationCode;
+        }
+
         var editorSettings = EditorBridgeSettings.TakeEnvironment();
         if (args is [Rehearsal.Command])
         {

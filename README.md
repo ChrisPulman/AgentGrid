@@ -69,6 +69,8 @@ Use [Workspace panes](docs/workspace-panes.md) to browse files, review replaceme
 
 [Automation](docs/automation-routes.md) starts tasks on recurring schedules or signed GitHub events, with checkout prechecks, optional session reuse and a delivery history.
 
+[Remote nodes](docs/remote-nodes.md) connects the Master to WSL distributions and SSH profiles, with isolated setup and automatic reconnection.
+
 [Assistant access](docs/assistant-access.md) lets an external MCP client discover one project, follow a shared task or start and message read-only tasks with explicit permission.
 
 [Workflows](docs/workflows.md) runs named steps with delays, signals, approvals and cleanup. Reopen the Master to resume from a saved checkpoint and inspect child task output.

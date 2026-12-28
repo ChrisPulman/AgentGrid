@@ -15,11 +15,19 @@ internal sealed record NodeEndpoint(
     string Fingerprint,
     string Token)
 {
+    /// <summary>Gets a value indicating whether the route must stay on the approved local forward.</summary>
+    internal bool Forwarded { get; init; }
+
     /// <summary>Adds addresses to try after the ones that are known already.</summary>
     /// <param name="hosts">What the host says about its addresses.</param>
     /// <returns>The endpoint with every address once.</returns>
     internal NodeEndpoint With(string[] hosts)
     {
+        if (Forwarded)
+        {
+            return this;
+        }
+
         List<string> all = [.. Hosts];
         foreach (var host in hosts)
         {
