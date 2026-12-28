@@ -224,8 +224,8 @@ internal sealed partial class WorkspaceBrowserWindow : Window
     private Task<bool> ConfirmAsync(string title, string message, string action)
     {
         var dialog = new Window { Title = title, Width = DialogWidth, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        var cancel = new Button { Content = "Cancel" };
-        var confirm = new Button { Content = action };
+        var cancel = ButtonPresentation.Create("Cancel", "Caption-close");
+        var confirm = ButtonPresentation.Create(action, "Caption-check");
         cancel.Click += (_, _) => dialog.Close(false);
         confirm.Click += (_, _) => dialog.Close(true);
         dialog.Content = new StackPanel

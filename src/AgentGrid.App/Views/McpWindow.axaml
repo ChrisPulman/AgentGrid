@@ -26,7 +26,8 @@
               <TextBlock Text="Assistant name" FontWeight="SemiBold"/>
               <TextBox Name="McpClientName" Text="{Binding Name}" MaxLength="60" PlaceholderText="Repository reviewer" AutomationProperties.Name="Assistant name"/>
               <DockPanel>
-                <Button Name="McpReadOnly" DockPanel.Dock="Right" Content="Use read-only access" Click="OnReadOnly"/>
+                <Button Name="McpReadOnly" DockPanel.Dock="Right"
+                        ContentTemplate="{StaticResource Caption-book-lock}" ToolTip.Tip="Use read-only access" AutomationProperties.Name="Use read-only access" Content="Use read-only access" Click="OnReadOnly"/>
                 <TextBlock Text="Allowed actions" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </DockPanel>
               <StackPanel Spacing="8">
@@ -51,14 +52,17 @@
                   <TextBox Name="McpConfiguration" Text="{Binding Configuration, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="130" MaxHeight="220"
                            ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="New assistant connection configuration"/>
                   <WrapPanel ItemSpacing="8">
-                    <Button Name="McpCopyConfiguration" Content="Copy configuration" Click="OnCopy"/>
-                    <Button Name="McpHideConfiguration" Content="Hide configuration" Click="OnHide"/>
+                    <Button Name="McpCopyConfiguration"
+                            ContentTemplate="{StaticResource Glyph-content-copy}" ToolTip.Tip="Copy configuration" AutomationProperties.Name="Copy configuration" Content="Copy configuration" Click="OnCopy"/>
+                    <Button Name="McpHideConfiguration"
+                            ContentTemplate="{StaticResource Glyph-eye-off}" ToolTip.Tip="Hide configuration" AutomationProperties.Name="Hide configuration" Content="Hide configuration" Click="OnHide"/>
                   </WrapPanel>
                 </StackPanel>
               </Border>
             </StackPanel>
           </ScrollViewer>
-          <Button Name="McpGrant" Grid.Row="1" Content="Grant session access" Classes="primary" Click="OnGrant" HorizontalAlignment="Right" IsEnabled="{Binding Consent}"/>
+          <Button Name="McpGrant" Grid.Row="1"
+                  ContentTemplate="{StaticResource Caption-shield-account}" ToolTip.Tip="Grant session access" AutomationProperties.Name="Grant session access" Content="Grant session access" Classes="primary" Click="OnGrant" HorizontalAlignment="Right" IsEnabled="{Binding Consent}"/>
         </Grid>
       </TabItem>
       <TabItem Header="Clients &amp; audit">
@@ -77,7 +81,8 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <Button Name="McpRevoke" Grid.Row="3" Content="Revoke selected client" Click="OnRevoke" IsEnabled="{Binding CanRevoke}" HorizontalAlignment="Left"/>
+            <Button Name="McpRevoke" Grid.Row="3"
+                    ContentTemplate="{StaticResource Caption-account-cancel}" ToolTip.Tip="Revoke selected client" AutomationProperties.Name="Revoke selected client" Content="Revoke selected client" Click="OnRevoke" IsEnabled="{Binding CanRevoke}" HorizontalAlignment="Left"/>
           </Grid>
           <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="10">
             <TextBlock Text="Access audit · newest first" FontWeight="SemiBold"/>

@@ -6,6 +6,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using ShapePath = Avalonia.Controls.Shapes.Path;
 
 namespace AgentGrid.Mobile.Views;
 
@@ -14,6 +15,9 @@ internal sealed partial class PhoneView
 {
     /// <summary>The space between a card heading and explanation.</summary>
     private const int CardSpacing = 10;
+
+    /// <summary>The width of an action icon's outline.</summary>
+    private const double IconStrokeWidth = 1.7;
 
     /// <summary>The 12 device-independent layout unit.</summary>
     private const int Size12 = 12;
@@ -60,6 +64,52 @@ internal sealed partial class PhoneView
     /// <summary>The 640 device-independent layout unit.</summary>
     private const int Size640 = 640;
 
+    /// <summary>Identifies the meaning of a touch action independently of its label.</summary>
+    private enum PhoneAction
+    {
+        /// <summary>Enable device alerts.</summary>
+        Alerts = 0,
+
+        /// <summary>Pair a device.</summary>
+        Pair = 1,
+
+        /// <summary>Open a task.</summary>
+        Task = 2,
+
+        /// <summary>Refresh the task list.</summary>
+        Refresh = 3,
+
+        /// <summary>Discard pending messages.</summary>
+        Discard = 4,
+
+        /// <summary>Forget the paired desktop.</summary>
+        Forget = 5,
+
+        /// <summary>Cancel a pending action.</summary>
+        Cancel = 6,
+
+        /// <summary>Return to the previous view.</summary>
+        Back = 7,
+
+        /// <summary>Send a follow-up.</summary>
+        Send = 8,
+
+        /// <summary>Allow a request.</summary>
+        Allow = 9,
+
+        /// <summary>Submit answers.</summary>
+        Submit = 10,
+
+        /// <summary>Deny a request.</summary>
+        Deny = 11,
+
+        /// <summary>View changes.</summary>
+        Changes = 12,
+
+        /// <summary>Open a file.</summary>
+        File = 13,
+    }
+
     /// <summary>Shows streamed output or an explicit empty-state explanation.</summary>
     /// <param name="answer">The current desktop answer.</param>
     /// <returns>The visible answer.</returns>
@@ -85,24 +135,62 @@ internal sealed partial class PhoneView
 
     /// <summary>Creates an accessible, full-width touch action.</summary>
     /// <param name="text">The action label and accessible name.</param>
+    /// <param name="kind">The semantic action represented by the icon.</param>
     /// <param name="action">The explicit tap handler.</param>
     /// <returns>A touch-sized button.</returns>
-    private static Button Action(string text, Action action)
+    private static Button Action(string text, PhoneAction kind, Action action)
     {
+        var icon = new ShapePath
+        {
+            Data = Geometry.Parse(ActionGeometry(kind)),
+            Width = Size20,
+            Height = Size20,
+            Stretch = Stretch.Uniform,
+            Stroke = Brush.Parse(Accent),
+            StrokeThickness = IconStrokeWidth,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var label = Label(text, Size15);
+        Grid.SetColumn(label, 1);
+        var content = new Grid { ColumnDefinitions = new("32,*"), Children = { icon, label } };
         var button = new Button
         {
-            Content = Label(text, Size15),
+            Content = content,
             MinHeight = Size52,
             Padding = new(Size16, Size12),
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Background = Brush.Parse("#24344D"),
             CornerRadius = new(Size12),
         };
         AutomationProperties.SetName(button, text);
+        ToolTip.SetTip(button, text);
         button.Click += (_, _) => action();
         return button;
     }
+
+    /// <summary>Returns a compact outline for each action's meaning.</summary>
+    /// <param name="kind">The action to depict.</param>
+    /// <returns>The icon path.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The action is not recognized.</exception>
+    private static string ActionGeometry(PhoneAction kind) => kind switch
+    {
+        PhoneAction.Alerts => "M4,14 L5,12 5,8 C5,1 15,1 15,8 L15,12 16,14 Z M8,17 L12,17",
+        PhoneAction.Pair => "M7,12 L5,14 C2,17 0,14 3,11 L7,7 M13,8 L15,6 C18,3 20,6 17,9 L13,13 M6,10 L14,10",
+        PhoneAction.Task => "M4,3 L16,3 16,17 4,17 Z M7,7 L13,7 M7,10 L13,10 M7,13 L11,13",
+        PhoneAction.Refresh => "M16,8 A6,6 0 1 0 16,12 M16,3 L16,8 11,8",
+        PhoneAction.Discard => "M4,5 L16,5 M7,5 L7,3 13,3 13,5 M6,6 L7,17 13,17 14,6 M9,8 L9,14 M11,8 L11,14",
+        PhoneAction.Forget => "M4,3 L12,3 12,17 4,17 Z M9,10 L18,10 M15,7 L18,10 15,13",
+        PhoneAction.Cancel => "M4,4 L16,16 M16,4 L4,16",
+        PhoneAction.Back => "M16,10 L4,10 M9,5 L4,10 9,15",
+        PhoneAction.Send => "M2,3 L18,10 2,17 5,10 Z M5,10 L18,10",
+        PhoneAction.Allow => "M3,10 L8,15 17,5",
+        PhoneAction.Submit => "M4,3 L16,3 16,17 4,17 Z M7,9 L9,11 14,6 M7,14 L13,14",
+        PhoneAction.Deny => "M10,2 A8,8 0 1 1 9.99,2 M4,4 L16,16",
+        PhoneAction.Changes => "M4,3 L12,3 16,7 16,17 4,17 Z M12,3 L12,7 16,7 M7,11 L13,11 M10,8 L10,14",
+        PhoneAction.File => "M5,2 L12,2 16,6 16,18 5,18 Z M12,2 L12,6 16,6 M8,10 L13,10 M8,13 L13,13",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
 
     /// <summary>Creates a visually grouped task or instruction card.</summary>
     /// <param name="title">The card heading.</param>

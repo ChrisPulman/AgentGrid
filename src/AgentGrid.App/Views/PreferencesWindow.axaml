@@ -44,10 +44,13 @@
     </TabControl>
     <TextBlock Grid.Row="2" Name="Message" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
     <DockPanel Grid.Row="3">
-      <Button DockPanel.Dock="Left" Name="Reset" Content="Reset all to defaults" Click="OnReset" />
+      <Button DockPanel.Dock="Left" Name="Reset"
+              ContentTemplate="{StaticResource Glyph-cog-refresh}" ToolTip.Tip="Reset all to defaults" AutomationProperties.Name="Reset all to defaults" Content="Reset all to defaults" Click="OnReset" />
       <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-        <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
-        <Button Name="Save" Content="Save changes" Classes="primary" Click="OnSave" />
+        <Button
+                ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel" Content="Cancel" IsCancel="True" Click="OnCancel" />
+        <Button Name="Save"
+                ContentTemplate="{StaticResource Glyph-content-save-check}" ToolTip.Tip="Save changes" AutomationProperties.Name="Save changes" Content="Save changes" Classes="primary" Click="OnSave" />
       </StackPanel>
     </DockPanel>
   </Grid>

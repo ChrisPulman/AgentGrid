@@ -5,9 +5,11 @@
   <StackPanel Spacing="4">
     <SelectableTextBlock x:Name="Words" Classes="quiet" TextWrapping="Wrap" />
     <WrapPanel x:Name="Actions" ItemSpacing="6" LineSpacing="6" IsVisible="False">
-      <HyperlinkButton x:Name="PageLink" Classes="small" Padding="0,3" Margin="0,0,6,0" Content="Open the page" />
-      <Button x:Name="PageCopy" Classes="small" Content="Copy link" Click="OnCopyPage" />
-      <Button x:Name="CommandCopy" Classes="small" Click="OnCopyCommand" />
+      <HyperlinkButton x:Name="PageLink" Classes="small" Padding="0,3" Margin="0,0,6,0"
+              ContentTemplate="{StaticResource Caption-open-in-new}" ToolTip.Tip="Open the page" AutomationProperties.Name="Open the page" Content="Open the page" />
+      <Button x:Name="PageCopy" Classes="small"
+              ContentTemplate="{StaticResource Glyph-link-variant}" ToolTip.Tip="Copy link" AutomationProperties.Name="Copy link" Content="Copy link" Click="OnCopyPage" />
+      <Button x:Name="CommandCopy" ToolTip.Tip="Copy command" AutomationProperties.Name="Copy command" Classes="small" Click="OnCopyCommand" />
     </WrapPanel>
   </StackPanel>
 </UserControl>

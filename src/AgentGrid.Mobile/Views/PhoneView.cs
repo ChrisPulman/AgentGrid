@@ -249,7 +249,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             return;
         }
 
-        _body.Children.Add(Action("Enable alerts", () => EnableAlertsRequested?.Invoke(this, EventArgs.Empty)));
+        _body.Children.Add(Action("Enable alerts", PhoneAction.Alerts, () => EnableAlertsRequested?.Invoke(this, EventArgs.Empty)));
         if (_selected == Guid.Empty)
         {
             Tasks();
@@ -268,7 +268,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         _body.Children.Add(Card("01  CONNECT SECURELY", "On your desktop, open Mobile devices and create a pairing ticket."));
         _body.Children.Add(_name);
         _body.Children.Add(_ticket);
-        _body.Children.Add(Action("Pair this device", () => Run(async token =>
+        _body.Children.Add(Action("Pair this device", PhoneAction.Pair, () => Run(async token =>
         {
             await _session.PairAsync(_ticket.Text ?? string.Empty, _name.Text ?? string.Empty, token);
             _ticket.Text = string.Empty;
@@ -290,10 +290,10 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         foreach (var task in _session.Tasks)
         {
             var text = $"{(task.NeedsAnswer ? "● NEEDS YOU" : task.Status.ToUpperInvariant())}\n{task.Title}";
-            _body.Children.Add(Action(text, () => OpenTask(task.TaskId)));
+            _body.Children.Add(Action(text, PhoneAction.Task, () => OpenTask(task.TaskId)));
         }
 
-        _body.Children.Add(Action("Refresh tasks", () => Run(RefreshAsync)));
+        _body.Children.Add(Action("Refresh tasks", PhoneAction.Refresh, () => Run(RefreshAsync)));
     }
 
     /// <summary>Shows the durable outbox and confirmed device cleanup actions.</summary>
@@ -301,7 +301,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     {
         _body.Children.Add(Label($"OUTBOX · {_session.Pending} PENDING", Size12, Accent));
         _body.Children.Add(Label("Follow-ups stay on this device while offline and send when connected. Approvals always require a live connection.", Size13, Muted));
-        _body.Children.Add(Action(_confirmDiscard ? "Confirm discard pending messages" : "Discard pending messages", () =>
+        _body.Children.Add(Action(_confirmDiscard ? "Confirm discard pending messages" : "Discard pending messages", PhoneAction.Discard, () =>
         {
             if (_confirmDiscard)
             {
@@ -311,7 +311,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             _confirmDiscard = !_confirmDiscard;
             Render();
         }));
-        _body.Children.Add(Action(_confirmForget ? "Confirm forget this desktop" : "Forget this desktop", () =>
+        _body.Children.Add(Action(_confirmForget ? "Confirm forget this desktop" : "Forget this desktop", PhoneAction.Forget, () =>
         {
             if (_confirmForget)
             {
@@ -324,7 +324,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         }));
         if (_confirmDiscard || _confirmForget)
         {
-            _body.Children.Add(Action("Cancel", () =>
+            _body.Children.Add(Action("Cancel", PhoneAction.Cancel, () =>
             {
                 _confirmDiscard = false;
                 _confirmForget = false;

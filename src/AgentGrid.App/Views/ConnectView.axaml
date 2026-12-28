@@ -6,7 +6,8 @@
              x:ClassModifier="internal"
              x:DataType="vm:MainViewModel">
   <StackPanel>
-    <Button Classes="primary" Content="Connect two computers…" Command="{Binding Settings.Connect.Open}" IsVisible="{Binding !Settings.Connect.IsOpen}" />
+    <Button Classes="primary"
+            ContentTemplate="{StaticResource Caption-lan-connect}" ToolTip.Tip="Connect two computers" AutomationProperties.Name="Connect two computers" Content="Connect two computers…" Command="{Binding Settings.Connect.Open}" IsVisible="{Binding !Settings.Connect.IsOpen}" />
     <Border Classes="box" Padding="18,14" IsVisible="{Binding Settings.Connect.IsOpen}">
       <StackPanel Spacing="12">
         <TextBlock FontWeight="SemiBold" Text="{Binding Settings.Connect.Title}" />
@@ -34,7 +35,8 @@
         <StackPanel Spacing="8" IsVisible="{Binding Settings.Connect.IsMasterCode}">
           <TextBlock TextWrapping="Wrap" Text="Paste the pairing code that the other computer shows in this step. Without a desktop, run agentgrid-node setup there." />
           <DockPanel>
-            <Button DockPanel.Dock="Right" Classes="primary" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />
+            <Button DockPanel.Dock="Right" Classes="primary"
+                    ContentTemplate="{StaticResource Glyph-plus}" ToolTip.Tip="Add" AutomationProperties.Name="Add" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />
             <TextBox Text="{Binding Ticket}" PlaceholderText="agentgrid://…" AutomationProperties.Name="Pairing code of the other computer" />
           </DockPanel>
           <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" />
@@ -56,9 +58,12 @@
         </StackPanel>
 
         <DockPanel>
-          <Button DockPanel.Dock="Right" Classes="primary" Content="Next" Command="{Binding Settings.Connect.NextAsync}" IsEnabled="{Binding Settings.Connect.CanGoOn}" IsVisible="{Binding Settings.Connect.HasNext}" Margin="8,0,0,0" />
-          <Button DockPanel.Dock="Right" Content="Back" Command="{Binding Settings.Connect.Back}" IsVisible="{Binding Settings.Connect.HasBack}" />
-          <Button Classes="plain" Content="Close" Command="{Binding Settings.Connect.Close}" HorizontalAlignment="Left" />
+          <Button DockPanel.Dock="Right" Classes="primary"
+                  ContentTemplate="{StaticResource Glyph-chevron-right}" ToolTip.Tip="Next" AutomationProperties.Name="Next" Content="Next" Command="{Binding Settings.Connect.NextAsync}" IsEnabled="{Binding Settings.Connect.CanGoOn}" IsVisible="{Binding Settings.Connect.HasNext}" Margin="8,0,0,0" />
+          <Button DockPanel.Dock="Right"
+                  ContentTemplate="{StaticResource Glyph-arrow-left}" ToolTip.Tip="Back" AutomationProperties.Name="Back" Content="Back" Command="{Binding Settings.Connect.Back}" IsVisible="{Binding Settings.Connect.HasBack}" />
+          <Button Classes="plain"
+                  ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" Command="{Binding Settings.Connect.Close}" HorizontalAlignment="Left" />
         </DockPanel>
       </StackPanel>
     </Border>

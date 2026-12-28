@@ -8,12 +8,14 @@
   <DockPanel>
     <StackPanel DockPanel.Dock="Top" Margin="20,14,20,8" Spacing="2">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Classes="small" Content="Suggest title" Click="OnSuggestTitle" Margin="8,0,0,0" />
+        <Button DockPanel.Dock="Right" Classes="small"
+                ContentTemplate="{StaticResource Glyph-format-title}" ToolTip.Tip="Suggest title" AutomationProperties.Name="Suggest title" Content="Suggest title" Click="OnSuggestTitle" Margin="8,0,0,0" />
         <TextBlock Classes="title" VerticalAlignment="Center" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
       </DockPanel>
       <v:TaskUsageView DataContext="{Binding Main}" />
       <DockPanel>
-        <Button Classes="small" DockPanel.Dock="Right" Content="CLI session" IsVisible="{Binding !IsActive}" Click="OnCli" ToolTip.Tip="Resume a local Codex or Claude Code session in its original project" />
+        <Button Classes="small" DockPanel.Dock="Right"
+                ContentTemplate="{StaticResource Glyph-console}" AutomationProperties.Name="CLI session" Content="CLI session" IsVisible="{Binding !IsActive}" Click="OnCli" ToolTip.Tip="Resume a local Codex or Claude Code session in its original project" />
         <TextBlock VerticalAlignment="Center" Classes="quiet" Text="{Binding Main.Node, StringFormat='Led by {0}'}" />
       </DockPanel>
       <v:BranchView Name="BranchActions" DataContext="{Binding Branching}" />
@@ -72,7 +74,7 @@
           <ItemsControl.DataTemplates>
             <DataTemplate DataType="vm:StepsItem">
               <StackPanel Classes="steps">
-                <ToggleButton Classes="group" IsChecked="{Binding IsExpanded}" ToolTip.Tip="Show or hide what the agent did">
+                <ToggleButton Classes="group" IsChecked="{Binding IsExpanded}" AutomationProperties.Name="{Binding Text}" ToolTip.Tip="Show or hide what the agent did">
                   <DockPanel>
                     <PathIcon Data="{StaticResource OpenIcon}" />
                     <TextBlock Classes="quiet" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />

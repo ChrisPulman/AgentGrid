@@ -19,7 +19,8 @@
       <Grid Grid.Row="2" ColumnDefinitions="230,12,*">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
           <DockPanel IsEnabled="{Binding !Busy}">
-            <Button DockPanel.Dock="Right" Classes="small" Content="Inspect" Click="OnInspect" IsEnabled="{Binding HasSelection}" />
+            <Button DockPanel.Dock="Right" Classes="small"
+                    ContentTemplate="{StaticResource Glyph-magnify}" ToolTip.Tip="Inspect" AutomationProperties.Name="Inspect" Content="Inspect" Click="OnInspect" IsEnabled="{Binding HasSelection}" />
             <TextBlock Classes="section" Text="Worktrees" VerticalAlignment="Center" />
           </DockPanel>
           <ListBox Grid.Row="1" ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding !Busy}"
@@ -34,16 +35,19 @@
             </ListBox.ItemTemplate>
           </ListBox>
           <StackPanel Grid.Row="2" Spacing="6" IsEnabled="{Binding !Busy}">
-            <Button Classes="primary small" Content="Open selected checkout" Tag="open" Click="OnAction" IsEnabled="{Binding HasSelection}" HorizontalAlignment="Stretch" />
+            <Button Classes="primary small"
+                    ContentTemplate="{StaticResource Caption-source-branch-check}" ToolTip.Tip="Open selected checkout" AutomationProperties.Name="Open selected checkout" Content="Open selected checkout" Tag="open" Click="OnAction" IsEnabled="{Binding HasSelection}" HorizontalAlignment="Stretch" />
             <WrapPanel>
-              <Button Classes="small" Content="Archive…" Tag="archive" Click="OnAction" Margin="0,0,6,0">
+              <Button Classes="small"
+                      ContentTemplate="{StaticResource Glyph-archive}" ToolTip.Tip="Archive" AutomationProperties.Name="Archive" Content="Archive…" Tag="archive" Click="OnAction" Margin="0,0,6,0">
                 <Button.IsEnabled>
                   <MultiBinding Converter="{x:Static BoolConverters.And}">
                     <Binding Path="CanWrite" /><Binding Path="HasSelection" /><Binding Path="!Archived" /><Binding Path="!Removed" />
                   </MultiBinding>
                 </Button.IsEnabled>
               </Button>
-              <Button Classes="small" Content="Remove folder…" Tag="remove" Click="OnAction">
+              <Button Classes="small"
+                      ContentTemplate="{StaticResource Caption-folder-remove}" ToolTip.Tip="Remove folder" AutomationProperties.Name="Remove folder" Content="Remove folder…" Tag="remove" Click="OnAction">
                 <Button.IsEnabled>
                   <MultiBinding Converter="{x:Static BoolConverters.And}">
                     <Binding Path="CanWrite" /><Binding Path="HasSelection" /><Binding Path="Archived" /><Binding Path="!Removed" />
@@ -64,11 +68,13 @@
                 <TextBlock Classes="quiet" Text="Browse to a parent folder and append a new name, or select an existing worktree to import without setup." TextWrapping="Wrap" />
                 <TextBlock Classes="section" Text="Absolute checkout folder" />
                 <DockPanel>
-                  <Button DockPanel.Dock="Right" Classes="small" Content="Browse…" Margin="8,0,0,0" Click="OnBrowse" />
+                  <Button DockPanel.Dock="Right" Classes="small"
+                          ContentTemplate="{StaticResource Glyph-folder-search}" ToolTip.Tip="Browse" AutomationProperties.Name="Browse" Content="Browse…" Margin="8,0,0,0" Click="OnBrowse" />
                   <TextBox Text="{Binding Target, Mode=TwoWay}" PlaceholderText="Absolute path to a new or existing checkout" AutomationProperties.Name="Worktree absolute target folder" />
                 </DockPanel>
                 <DockPanel>
-                  <Button DockPanel.Dock="Right" Classes="small" Content="Suggest branch" Click="OnSuggestBranch" />
+                  <Button DockPanel.Dock="Right" Classes="small"
+                          ContentTemplate="{StaticResource Glyph-source-branch-plus}" ToolTip.Tip="Suggest branch" AutomationProperties.Name="Suggest branch" Content="Suggest branch" Click="OnSuggestBranch" />
                   <TextBlock Classes="section" Text="Branch" VerticalAlignment="Center" />
                 </DockPanel>
                 <TextBox Text="{Binding Branch, Mode=TwoWay}" PlaceholderText="Leave blank to generate a branch name" AutomationProperties.Name="Worktree branch; blank generates a name" />
@@ -76,8 +82,10 @@
                 <TextBox Text="{Binding BaseRef, Mode=TwoWay}" PlaceholderText="HEAD or another reference" AutomationProperties.Name="Worktree base reference" />
                 <CheckBox Content="Fetch origin before creating (use origin/main for its latest commit)" IsChecked="{Binding RefreshBase, Mode=TwoWay}" />
                 <WrapPanel>
-                  <Button Classes="primary small" Content="Create checkout…" Tag="create" Click="OnAction" Margin="0,0,6,6" />
-                  <Button Classes="small" Content="Import existing" Tag="import" Click="OnAction" Margin="0,0,0,6" />
+                  <Button Classes="primary small"
+                          ContentTemplate="{StaticResource Caption-source-branch-plus}" ToolTip.Tip="Create checkout" AutomationProperties.Name="Create checkout" Content="Create checkout…" Tag="create" Click="OnAction" Margin="0,0,6,6" />
+                  <Button Classes="small"
+                          ContentTemplate="{StaticResource Glyph-import}" ToolTip.Tip="Import existing" AutomationProperties.Name="Import existing" Content="Import existing" Tag="import" Click="OnAction" Margin="0,0,0,6" />
                 </WrapPanel>
                 <Expander Header="Selected checkout · Git status and script output" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True">
                   <SelectableTextBlock Text="{Binding Details}" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="12"
@@ -95,16 +103,19 @@
                            TextWrapping="Wrap" />
                 <TextBlock Classes="section" Text="Setup command" />
                 <TextBox Text="{Binding Setup, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="100" AutomationProperties.Name="Worktree setup command" />
-                <Button Classes="small" Content="Run setup…" Tag="setup" Click="OnAction" IsEnabled="{Binding CanExecute}" HorizontalAlignment="Left" />
+                <Button Classes="small"
+                        ContentTemplate="{StaticResource Caption-cog-play}" ToolTip.Tip="Run setup" AutomationProperties.Name="Run setup" Content="Run setup…" Tag="setup" Click="OnAction" IsEnabled="{Binding CanExecute}" HorizontalAlignment="Left" />
                 <TextBlock Classes="quiet" Text="Run setup, Run teardown and named scripts use the selected existing worktree’s saved snapshot, rather than these template edits." TextWrapping="Wrap" />
                 <TextBlock Classes="section" Text="Teardown command" />
                 <TextBox Text="{Binding Teardown, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="100" AutomationProperties.Name="Worktree teardown command" />
-                <Button Classes="small" Content="Run teardown…" Tag="teardown" Click="OnAction" IsEnabled="{Binding CanExecute}" HorizontalAlignment="Left" />
+                <Button Classes="small"
+                        ContentTemplate="{StaticResource Caption-wrench}" ToolTip.Tip="Run teardown" AutomationProperties.Name="Run teardown" Content="Run teardown…" Tag="teardown" Click="OnAction" IsEnabled="{Binding CanExecute}" HorizontalAlignment="Left" />
                 <TextBlock Classes="quiet" Text="Clean archives preview teardown for approval. Dirty archives retain their files and skip teardown. Run teardown is an explicit action for the selected checkout." TextWrapping="Wrap" />
                 <TextBlock Classes="section" Text="Named scripts · one NAME=command per line" />
                 <TextBox Text="{Binding Scripts, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="180" AutomationProperties.Name="Worktree named scripts, one name equals command per line" />
                 <DockPanel>
-                  <Button DockPanel.Dock="Right" Classes="small" Content="Run script…" Tag="script" Click="OnAction" IsEnabled="{Binding CanExecute}" Margin="6,0,0,0" />
+                  <Button DockPanel.Dock="Right" Classes="small"
+                          ContentTemplate="{StaticResource Glyph-console-line}" ToolTip.Tip="Run script" AutomationProperties.Name="Run script" Content="Run script…" Tag="script" Click="OnAction" IsEnabled="{Binding CanExecute}" Margin="6,0,0,0" />
                   <ComboBox ItemsSource="{Binding ScriptNames}" SelectedItem="{Binding ScriptName, Mode=TwoWay}" PlaceholderText="Choose a saved script"
                             HorizontalAlignment="Stretch" AutomationProperties.Name="Worktree script to run" />
                 </DockPanel>
@@ -116,7 +127,8 @@
                     <TextBox Text="{Binding Shares, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="130" AutomationProperties.Name="Worktree shared paths" />
                   </StackPanel>
                 </Expander>
-                <Button Classes="primary small" Content="Save template" Tag="save" Click="OnAction" HorizontalAlignment="Left" />
+                <Button Classes="primary small"
+                        ContentTemplate="{StaticResource Glyph-file-check}" ToolTip.Tip="Save template" AutomationProperties.Name="Save template" Content="Save template" Tag="save" Click="OnAction" HorizontalAlignment="Left" />
               </StackPanel>
             </ScrollViewer>
           </TabItem>
@@ -124,8 +136,10 @@
       </Grid>
       <DockPanel Grid.Row="3">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
-          <Button Classes="small" Content="Cancel operation" Tag="cancel" Click="OnAction" IsVisible="{Binding Busy}" />
-          <Button Classes="small" Content="Close" Click="OnClose" IsEnabled="{Binding !Busy}" />
+          <Button Classes="small"
+                  ContentTemplate="{StaticResource Glyph-cancel}" ToolTip.Tip="Cancel operation" AutomationProperties.Name="Cancel operation" Content="Cancel operation" Tag="cancel" Click="OnAction" IsVisible="{Binding Busy}" />
+          <Button Classes="small"
+                  ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" Click="OnClose" IsEnabled="{Binding !Busy}" />
         </StackPanel>
         <TextBlock Classes="quiet" Text="Scripts require Full permission on the local node." TextWrapping="Wrap" VerticalAlignment="Center" />
       </DockPanel>

@@ -9,7 +9,8 @@
   <DockPanel Margin="16">
     <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,12">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Content="Split pane" Click="OnSplit" IsEnabled="{Binding CanSplit}" />
+        <Button DockPanel.Dock="Right"
+                ContentTemplate="{StaticResource Glyph-view-split-vertical}" ToolTip.Tip="Split pane" AutomationProperties.Name="Split pane" Content="Split pane" Click="OnSplit" IsEnabled="{Binding CanSplit}" />
         <TextBlock Classes="title" Text="Project terminal" VerticalAlignment="Center" />
       </DockPanel>
       <SelectableTextBlock Classes="quiet" Text="{Binding Folder}" TextWrapping="Wrap" />

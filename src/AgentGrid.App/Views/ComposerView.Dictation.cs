@@ -14,6 +14,9 @@ namespace AgentGrid.App.Views;
 /// <summary>Controls a single local dictation session for the visible draft.</summary>
 internal sealed partial class ComposerView
 {
+    /// <summary>The action offered after a recoverable dictation failure.</summary>
+    private const string RetryVoice = "Try again";
+
     /// <summary>Stops capture and keeps the speech recorded so far.</summary>
     private CancellationTokenSource? _stopRecording;
 
@@ -141,7 +144,7 @@ internal sealed partial class ComposerView
         VoiceStatus.Text = message;
         RecordingDot.IsVisible = false;
         VoicePanel.IsVisible = true;
-        VoiceAction.Content = action;
+        ButtonPresentation.Set(VoiceAction, action, action == RetryVoice ? "Glyph-reload" : "Glyph-record");
         VoiceAction.IsEnabled = true;
         VoiceHelp.IsVisible = true;
         _ = VoiceAction.Focus();
@@ -162,7 +165,7 @@ internal sealed partial class ComposerView
         VoiceStatus.Text = "Waiting for microphone access…";
         RecordingDot.IsVisible = false;
         VoiceHelp.IsVisible = false;
-        VoiceAction.Content = "Stop recording";
+        ButtonPresentation.Set(VoiceAction, "Stop recording", "Glyph-stop-circle");
         VoiceAction.IsEnabled = false;
         _ = VoiceCancel.Focus();
         var token = cancel.Token;
@@ -180,7 +183,7 @@ internal sealed partial class ComposerView
         {
             if (!token.IsCancellationRequested)
             {
-                ShowVoice(error is InvalidOperationException ? error.Message : "Could not run the local speech tools. Check file access and microphone permissions.", "Try again");
+                ShowVoice(error is InvalidOperationException ? error.Message : "Could not run the local speech tools. Check file access and microphone permissions.", RetryVoice);
             }
         }
         finally
@@ -203,7 +206,7 @@ internal sealed partial class ComposerView
     {
         if (!sameTask || !PromptBox.Text.AsSpan().SequenceEqual(draft))
         {
-            ShowVoice("The draft changed. Dictation was discarded to keep your edits.", "Try again");
+            ShowVoice("The draft changed. Dictation was discarded to keep your edits.", RetryVoice);
             return;
         }
 

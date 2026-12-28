@@ -36,13 +36,13 @@ internal sealed partial class PreviewWindow
     private Expander Options()
     {
         var buttons = new WrapPanel { ItemSpacing = SmallGap, LineSpacing = SmallGap };
-        buttons.Children.Add(Button("Selector", () => CaptureAsync("selector")));
-        buttons.Children.Add(Button("Source location", () => CaptureAsync("source")));
-        buttons.Children.Add(Button("Sanitised HTML", () => CaptureAsync("html")));
-        buttons.Children.Add(Button("Computed styles", () => CaptureAsync("styles")));
-        buttons.Children.Add(Button("Screenshot", () => CaptureAsync(Screenshot)));
-        buttons.Children.Add(Button("Record 3 seconds", () => CaptureAsync(Recording)));
-        buttons.Children.Add(Button("Remove all", () =>
+        buttons.Children.Add(Button("Selector", "Caption-code-tags", () => CaptureAsync("selector")));
+        buttons.Children.Add(Button("Source location", "Caption-file-code", () => CaptureAsync("source")));
+        buttons.Children.Add(Button("Sanitised HTML", "Caption-language-html5", () => CaptureAsync("html")));
+        buttons.Children.Add(Button("Computed styles", "Caption-palette", () => CaptureAsync("styles")));
+        buttons.Children.Add(Button("Screenshot", "Caption-camera", () => CaptureAsync(Screenshot)));
+        buttons.Children.Add(Button("Record 3 seconds", "Caption-video", () => CaptureAsync(Recording)));
+        buttons.Children.Add(Button("Remove all", "Caption-delete-sweep", () =>
         {
             _extras.Clear();
             _included.IsVisible = false;
@@ -177,9 +177,9 @@ internal sealed partial class PreviewWindow
                 }
             }
 
-            var include = new Button { Content = $"Include {kind}" };
+            var include = ButtonPresentation.Create($"Include {kind}", "Caption-plus");
             include.Classes.Add("primary");
-            var exclude = new Button { Content = "Exclude" };
+            var exclude = ButtonPresentation.Create("Exclude", "Caption-minus");
             include.Click += (_, _) => dialog.Close(true);
             exclude.Click += (_, _) => dialog.Close(false);
             content.Children.Add(new WrapPanel { ItemSpacing = SmallGap, Children = { exclude, include } });

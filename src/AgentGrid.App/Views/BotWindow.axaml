@@ -8,7 +8,8 @@
   <Panel>
     <Grid Margin="24" RowDefinitions="Auto,*,Auto" RowSpacing="12" IsEnabled="{Binding !Confirm.IsOpen}">
       <DockPanel>
-        <Button Classes="plain" Content="Refresh" Click="OnAction" Tag="Refresh" DockPanel.Dock="Right" IsEnabled="{Binding !Busy}" />
+        <Button Classes="plain"
+                ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh" Content="Refresh" Click="OnAction" Tag="Refresh" DockPanel.Dock="Right" IsEnabled="{Binding !Busy}" />
         <ComboBox Name="Computer" SelectionChanged="OnComputer" DockPanel.Dock="Right" Width="280" Margin="12,0" IsEnabled="{Binding !Busy}">
           <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:HostViewModel"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
         </ComboBox>
@@ -38,9 +39,12 @@
                 <TextBlock Text="{Binding Access}" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding ScheduleText}" Classes="quiet" IsVisible="{Binding Owned}" />
                 <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding !Busy}">
-                  <Button Content="Run now" Tag="Run" Classes="primary" Click="OnAction" IsEnabled="{Binding CanRun}" />
-                  <Button Content="Take over" Tag="TakeOver" Click="OnAction" IsVisible="{Binding CanStop}" />
-                  <Button Content="Revoke" Tag="Revoke" Click="OnAction" IsVisible="{Binding CanStop}" />
+                  <Button
+                          ContentTemplate="{StaticResource Glyph-play}" ToolTip.Tip="Run now" AutomationProperties.Name="Run now" Content="Run now" Tag="Run" Classes="primary" Click="OnAction" IsEnabled="{Binding CanRun}" />
+                  <Button
+                          ContentTemplate="{StaticResource Glyph-hand-back-right}" ToolTip.Tip="Take over" AutomationProperties.Name="Take over" Content="Take over" Tag="TakeOver" Click="OnAction" IsVisible="{Binding CanStop}" />
+                  <Button
+                          ContentTemplate="{StaticResource Caption-shield-remove}" ToolTip.Tip="Revoke" AutomationProperties.Name="Revoke" Content="Revoke" Tag="Revoke" Click="OnAction" IsVisible="{Binding CanStop}" />
                 </StackPanel>
                 <StackPanel Spacing="10" IsVisible="{Binding Owned}">
                   <Expander Header="{Binding Selected.Definition.Project.Name, StringFormat='Approved task · {0}'}" HorizontalAlignment="Stretch">
@@ -59,7 +63,8 @@
                         <Border Classes="box" Padding="14" Margin="0,0,0,8">
                           <StackPanel Spacing="6">
                             <DockPanel>
-                              <Button DockPanel.Dock="Right" Content="Open checkout" Click="OnAction" Tag="Open" IsEnabled="{Binding !Active}" />
+                              <Button DockPanel.Dock="Right"
+                                      ContentTemplate="{StaticResource Glyph-source-branch}" ToolTip.Tip="Open checkout" AutomationProperties.Name="Open checkout" Content="Open checkout" Click="OnAction" Tag="Open" IsEnabled="{Binding !Active}" />
                               <TextBlock Text="{Binding Status}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                             </DockPanel>
                             <TextBlock Text="{Binding Started, StringFormat='{}{0:u}'}" />
@@ -86,7 +91,8 @@
               <Expander Header="Import a JSON definition" HorizontalAlignment="Stretch">
                 <StackPanel Spacing="8">
                   <TextBox Text="{Binding Json}" AcceptsReturn="True" MaxHeight="100" TextWrapping="Wrap" PlaceholderText="Paste JSON to preview the name, persona and task only" />
-                  <Button Content="Preview and reset permissions" Tag="Preview" Click="OnAction" />
+                  <Button
+                          ContentTemplate="{StaticResource Glyph-shield-refresh}" ToolTip.Tip="Preview and reset permissions" AutomationProperties.Name="Preview and reset permissions" Content="Preview and reset permissions" Tag="Preview" Click="OnAction" />
                 </StackPanel>
               </Expander>
               <TextBlock FontWeight="SemiBold" Text="Name" />
@@ -107,7 +113,8 @@
               </Grid>
               <TextBlock Text="Additional callers · May start this task only" />
               <TextBox PlaceholderText="Owner only by default. Paste one caller ID per line." Text="{Binding Grants}" AcceptsReturn="True" MaxHeight="100" TextWrapping="Wrap" />
-              <Button Content="Review bot" Tag="Review" Click="OnAction" Classes="primary" HorizontalAlignment="Right" />
+              <Button
+                      ContentTemplate="{StaticResource Caption-robot}" ToolTip.Tip="Review bot" AutomationProperties.Name="Review bot" Content="Review bot" Tag="Review" Click="OnAction" Classes="primary" HorizontalAlignment="Right" />
             </StackPanel>
           </ScrollViewer>
         </TabItem>

@@ -16,7 +16,8 @@
           <ListBox.ItemTemplate><DataTemplate x:DataType="profiles:BrowserProfile"><TextBlock Text="{Binding Name}" /></DataTemplate></ListBox.ItemTemplate>
         </ListBox>
         <TextBox Grid.Row="2" Name="ProfileName" PlaceholderText="New profile name" />
-        <Button Grid.Row="3" Content="Create profile" Click="CreateProfile" HorizontalAlignment="Stretch" />
+        <Button Grid.Row="3"
+                ContentTemplate="{StaticResource Caption-account-plus}" ToolTip.Tip="Create profile" AutomationProperties.Name="Create profile" Content="Create profile" Click="CreateProfile" HorizontalAlignment="Stretch" />
       </Grid>
       <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="12">
         <StackPanel Spacing="4">
@@ -29,8 +30,10 @@
               <ListBox Name="BookmarkList" />
               <TextBox Grid.Row="1" Name="BookmarkAddress" PlaceholderText="https://example.com/path" />
               <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
-                <Button Name="AddBookmarkButton" Content="Add bookmark" Click="AddBookmark" />
-                <Button Name="RemoveBookmarkButton" Content="Remove selected" Click="RemoveBookmark" />
+                <Button Name="AddBookmarkButton"
+                        ContentTemplate="{StaticResource Glyph-bookmark-plus}" ToolTip.Tip="Add bookmark" AutomationProperties.Name="Add bookmark" Content="Add bookmark" Click="AddBookmark" />
+                <Button Name="RemoveBookmarkButton"
+                        ContentTemplate="{StaticResource Caption-minus-box}" ToolTip.Tip="Remove selected" AutomationProperties.Name="Remove selected" Content="Remove selected" Click="RemoveBookmark" />
               </StackPanel>
             </Grid>
           </TabItem>
@@ -39,24 +42,29 @@
               <StackPanel Margin="0,12,0,0" Spacing="10">
                 <TextBlock Text="Paste settings JSON, then inspect the exact values below. Only bookmarks and window dimensions are imported; cookies and sign-ins are never imported." TextWrapping="Wrap" />
                 <TextBox Name="ImportJson" AcceptsReturn="True" MinHeight="100" MaxHeight="160" TextChanging="ImportEdited" PlaceholderText="Paste JSON here" />
-                <Button Name="ReviewImportButton" Content="Review import" Click="ReviewImport" />
+                <Button Name="ReviewImportButton"
+                        ContentTemplate="{StaticResource Caption-import}" ToolTip.Tip="Review import" AutomationProperties.Name="Review import" Content="Review import" Click="ReviewImport" />
                 <TextBox Name="ImportPreview" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="160" PlaceholderText="Reviewed values appear here as inert text" />
                 <CheckBox Name="ImportConsent" IsEnabled="False" IsCheckedChanged="ConsentChanged" Content="Import exactly these reviewed settings into this profile" />
-                <Button Name="ApplyImportButton" IsEnabled="False" Content="Import reviewed settings" Click="ApplyImport" />
+                <Button Name="ApplyImportButton" IsEnabled="False"
+                        ContentTemplate="{StaticResource Glyph-cog-refresh}" ToolTip.Tip="Import reviewed settings" AutomationProperties.Name="Import reviewed settings" Content="Import reviewed settings" Click="ApplyImport" />
               </StackPanel>
             </ScrollViewer>
           </TabItem>
         </TabControl>
         <StackPanel Grid.Row="2" Spacing="8">
           <CheckBox Name="DeleteConsent" Content="Delete this profile, including its cookies and sign-ins" />
-          <Button Name="DeleteProfileButton" Content="Delete profile permanently" Click="DeleteProfile" />
+          <Button Name="DeleteProfileButton"
+                  ContentTemplate="{StaticResource Caption-account-remove}" ToolTip.Tip="Delete profile permanently" AutomationProperties.Name="Delete profile permanently" Content="Delete profile permanently" Click="DeleteProfile" />
         </StackPanel>
       </Grid>
     </Grid>
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <TextBlock Name="Status" TextWrapping="Wrap" VerticalAlignment="Center" />
-      <Button Grid.Column="1" Content="Cancel" Click="Cancel" />
-      <Button Grid.Column="2" Name="UseProfileButton" Content="Use profile" Click="UseProfile" />
+      <Button Grid.Column="1"
+              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel" Content="Cancel" Click="Cancel" />
+      <Button Grid.Column="2" Name="UseProfileButton"
+              ContentTemplate="{StaticResource Caption-account-check}" ToolTip.Tip="Use profile" AutomationProperties.Name="Use profile" Content="Use profile" Click="UseProfile" />
     </Grid>
   </Grid>
 </Window>

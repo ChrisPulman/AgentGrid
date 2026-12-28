@@ -9,10 +9,13 @@
     <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
     <ProgressBar Classes="load" IsIndeterminate="{Binding !IsReady}" IsVisible="{Binding !IsReady}" AutomationProperties.Name="Working" />
     <v:AdviceView Text="{Binding Help}" IsVisible="{Binding HasHelp}" />
-    <HyperlinkButton NavigateUri="{Binding Link}" Content="Open the sign-in page" IsVisible="{Binding HasLink}" />
+    <HyperlinkButton NavigateUri="{Binding Link}"
+            ContentTemplate="{StaticResource Caption-login}" ToolTip.Tip="Open the sign-in page" AutomationProperties.Name="Open the sign-in page" Content="Open the sign-in page" IsVisible="{Binding HasLink}" />
     <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsReady}">
-      <Button Content="Set up Tailscale" Command="{Binding SetUpAsync}" IsVisible="{Binding CanSetUp}" />
-      <Button Content="Check again" Command="{Binding CheckAsync}" />
+      <Button
+              ContentTemplate="{StaticResource Glyph-vpn}" ToolTip.Tip="Set up Tailscale" AutomationProperties.Name="Set up Tailscale" Content="Set up Tailscale" Command="{Binding SetUpAsync}" IsVisible="{Binding CanSetUp}" />
+      <Button
+              ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Check again" AutomationProperties.Name="Check again" Content="Check again" Command="{Binding CheckAsync}" />
     </StackPanel>
   </StackPanel>
 </UserControl>

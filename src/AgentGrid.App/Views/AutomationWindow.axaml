@@ -32,7 +32,8 @@
             <StackPanel Grid.Row="1" Spacing="5" IsVisible="{Binding HasRoute}">
               <TextBlock IsVisible="{Binding HasHook}" Text="Webhook URL · select to copy" Classes="quiet"/>
               <TextBox IsVisible="{Binding HasHook}" Text="{Binding HookUrl, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Webhook URL"/>
-              <Button Content="{Binding ToggleLabel}" Click="OnToggle" HorizontalAlignment="Left"/>
+              <Button
+                      ContentTemplate="{StaticResource Caption-toggle-switch}" ToolTip.Tip="{Binding ToggleLabel}" AutomationProperties.Name="{Binding ToggleLabel}" Content="{Binding ToggleLabel}" Click="OnToggle" HorizontalAlignment="Left"/>
             </StackPanel>
             <TextBlock Grid.Row="2" Text="Delivery history · newest first" FontWeight="SemiBold"/>
             <ListBox Grid.Row="3" ItemsSource="{Binding History}" SelectedItem="{Binding SelectedDelivery}" AutomationProperties.Name="Automation delivery history">
@@ -47,8 +48,10 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <WrapPanel Grid.Row="4">
-              <Button Content="Open child conversation" Click="OnOpen" IsEnabled="{Binding CanOpen}" Margin="0,0,8,0"/>
-              <Button Content="Retry delivery" Click="OnRetry" IsEnabled="{Binding CanRetry}"/>
+              <Button
+                      ContentTemplate="{StaticResource Glyph-comment-arrow-right}" ToolTip.Tip="Open child conversation" AutomationProperties.Name="Open child conversation" Content="Open child conversation" Click="OnOpen" IsEnabled="{Binding CanOpen}" Margin="0,0,8,0"/>
+              <Button
+                      ContentTemplate="{StaticResource Glyph-send-clock}" ToolTip.Tip="Retry delivery" AutomationProperties.Name="Retry delivery" Content="Retry delivery" Click="OnRetry" IsEnabled="{Binding CanRetry}"/>
             </WrapPanel>
             <TextBox Grid.Row="5" Text="{Binding DeliveryDetail, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Delivery result"/>
           </Grid>
@@ -92,7 +95,8 @@
               <CheckBox Content="Require a clean Git working tree before dispatch" IsChecked="{Binding RequireClean}"/>
             </StackPanel>
           </ScrollViewer>
-          <Button Grid.Row="1" Content="Create automation" Classes="primary" Click="OnCreate" HorizontalAlignment="Right"/>
+          <Button Grid.Row="1"
+                  ContentTemplate="{StaticResource Caption-robot-outline}" ToolTip.Tip="Create automation" AutomationProperties.Name="Create automation" Content="Create automation" Classes="primary" Click="OnCreate" HorizontalAlignment="Right"/>
         </Grid>
       </TabItem>
     </TabControl>

@@ -7,7 +7,8 @@
              x:DataType="vm:NearbyViewModel">
   <StackPanel Spacing="8" IsVisible="{Binding CanSearch}">
     <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Look for computers" Command="{Binding SearchAsync}" IsEnabled="{Binding !IsSearching}" />
+      <Button DockPanel.Dock="Right"
+              ContentTemplate="{StaticResource Glyph-lan-check}" ToolTip.Tip="Look for computers" AutomationProperties.Name="Look for computers" Content="Look for computers" Command="{Binding SearchAsync}" IsEnabled="{Binding !IsSearching}" />
       <TextBlock Classes="section" Text="Computers in this network" VerticalAlignment="Center" />
     </DockPanel>
     <ProgressBar Classes="load" IsIndeterminate="{Binding IsSearching}" IsVisible="{Binding IsSearching}" AutomationProperties.Name="Looking for computers" />
@@ -16,7 +17,8 @@
         <DataTemplate x:DataType="vm:NeighborViewModel">
           <Border Classes="box" Padding="12,8" Margin="0,0,0,6">
             <DockPanel>
-              <Button DockPanel.Dock="Right" Content="Add…" IsVisible="{Binding CanAdd}" VerticalAlignment="Center"
+              <Button DockPanel.Dock="Right"
+                      ContentTemplate="{StaticResource Glyph-plus-box}" ToolTip.Tip="Add" AutomationProperties.Name="Add" Content="Add…" IsVisible="{Binding CanAdd}" VerticalAlignment="Center"
                       Command="{Binding $parent[v:NearbyView].((vm:NearbyViewModel)DataContext).Choose}" CommandParameter="{Binding}" />
               <Border DockPanel.Dock="Right" Classes="tag" IsVisible="{Binding !CanAdd}"><TextBlock Text="{Binding State}" /></Border>
               <StackPanel>
@@ -31,7 +33,8 @@
     <StackPanel Spacing="8" IsVisible="{Binding HasChosen}">
       <TextBlock Text="{Binding Request}" TextWrapping="Wrap" />
       <DockPanel>
-        <Button DockPanel.Dock="Right" Classes="primary" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />
+        <Button DockPanel.Dock="Right" Classes="primary"
+                ContentTemplate="{StaticResource Glyph-plus}" ToolTip.Tip="Add" AutomationProperties.Name="Add" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />
         <TextBox Text="{Binding Code}" PlaceholderText="XXXX-XXXX" AutomationProperties.Name="Short code of the other computer" />
       </DockPanel>
     </StackPanel>

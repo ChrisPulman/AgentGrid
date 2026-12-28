@@ -15,10 +15,12 @@
       </ComboBox.ItemTemplate>
     </ComboBox>
     <v:FolderBrowserView />
-    <Button Classes="primary" Content="Open this folder" Command="{Binding UseFolderAsync}" IsEnabled="{Binding !IsBusy}" />
+    <Button Classes="primary"
+            ContentTemplate="{StaticResource Glyph-folder-open}" ToolTip.Tip="Open this folder" AutomationProperties.Name="Open this folder" Content="Open this folder" Command="{Binding UseFolderAsync}" IsEnabled="{Binding !IsBusy}" />
     <TextBlock Classes="section" Text="Or clone a repository into this folder" Margin="0,6,0,0" />
     <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Clone" Command="{Binding CloneAsync}" IsEnabled="{Binding !IsBusy}" Margin="6,0,0,0" />
+      <Button DockPanel.Dock="Right"
+              ContentTemplate="{StaticResource Glyph-source-branch}" ToolTip.Tip="Clone" AutomationProperties.Name="Clone" Content="Clone" Command="{Binding CloneAsync}" IsEnabled="{Binding !IsBusy}" Margin="6,0,0,0" />
       <TextBox Text="{Binding Address}" PlaceholderText="https://github.com/owner/name" AutomationProperties.Name="Address of the repository" />
     </DockPanel>
     <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

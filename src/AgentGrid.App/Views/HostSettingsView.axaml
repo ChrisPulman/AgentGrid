@@ -27,14 +27,18 @@
         <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
         <ProgressBar Classes="load" Value="{Binding Progress}" Maximum="100" IsVisible="{Binding IsSending}" AutomationProperties.Name="Sent files" />
         <StackPanel Orientation="Horizontal" Spacing="8">
-          <Button Content="Update" Command="{Binding Start}" IsVisible="{Binding CanStart}" />
-          <Button Content="Try again" Command="{Binding Retry}" IsVisible="{Binding CanRetry}" />
-          <Button Content="Update now" IsVisible="{Binding CanHurry}">
+          <Button
+                  ContentTemplate="{StaticResource Glyph-update}" ToolTip.Tip="Update" AutomationProperties.Name="Update" Content="Update" Command="{Binding Start}" IsVisible="{Binding CanStart}" />
+          <Button
+                  ContentTemplate="{StaticResource Glyph-reload}" ToolTip.Tip="Try again" AutomationProperties.Name="Try again" Content="Try again" Command="{Binding Retry}" IsVisible="{Binding CanRetry}" />
+          <Button
+                  ContentTemplate="{StaticResource Glyph-download-circle}" ToolTip.Tip="Update now" AutomationProperties.Name="Update now" Content="Update now" IsVisible="{Binding CanHurry}">
             <Button.Flyout>
               <Flyout>
                 <StackPanel Width="260" Spacing="8">
                   <TextBlock TextWrapping="Wrap" Text="The agents that work on this computer stop, and their tasks end unfinished." />
-                  <Button Content="Stop them and update" Command="{Binding HurryAsync}" />
+                  <Button
+                          ContentTemplate="{StaticResource Caption-update}" ToolTip.Tip="Stop them and update" AutomationProperties.Name="Stop them and update" Content="Stop them and update" Command="{Binding HurryAsync}" />
                 </StackPanel>
               </Flyout>
             </Button.Flyout>
@@ -55,16 +59,22 @@
                  Text="Your own work starts here even when this computer is busy, up to the agents at a time. The limits for CPU and memory hold back the work of others." />
       <SelectableTextBlock Text="{Binding LimitNote}" TextWrapping="Wrap" IsVisible="{Binding LimitNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Classes="primary" Content="Apply limits" Command="{Binding ApplyLimits}" IsEnabled="{Binding IsOnline}" />
-        <Button Content="Look for agents" Command="{Binding RefreshAsync}" IsEnabled="{Binding IsOnline}" />
-        <Button Content="Install agents…" Command="{Binding Missing.ToggleAsync}" IsEnabled="{Binding IsOnline}" ToolTip.Tip="Lists the agents that this computer does not have" />
-        <Button Content="Connection…" Command="{Binding Network.ToggleAsync}" IsVisible="{Binding CanSwitch}" ToolTip.Tip="Shows how this computer is reached, and switches it to Tailscale" />
-        <Button Content="Remove" IsVisible="{Binding CanRemove}">
+        <Button Classes="primary"
+                ContentTemplate="{StaticResource Caption-speedometer}" ToolTip.Tip="Apply limits" AutomationProperties.Name="Apply limits" Content="Apply limits" Command="{Binding ApplyLimits}" IsEnabled="{Binding IsOnline}" />
+        <Button
+                ContentTemplate="{StaticResource Glyph-robot-outline}" ToolTip.Tip="Look for agents" AutomationProperties.Name="Look for agents" Content="Look for agents" Command="{Binding RefreshAsync}" IsEnabled="{Binding IsOnline}" />
+        <Button
+                ContentTemplate="{StaticResource Glyph-download}" AutomationProperties.Name="Install agents" Content="Install agents…" Command="{Binding Missing.ToggleAsync}" IsEnabled="{Binding IsOnline}" ToolTip.Tip="Lists the agents that this computer does not have" />
+        <Button
+                ContentTemplate="{StaticResource Glyph-connection}" AutomationProperties.Name="Connection" Content="Connection…" Command="{Binding Network.ToggleAsync}" IsVisible="{Binding CanSwitch}" ToolTip.Tip="Shows how this computer is reached, and switches it to Tailscale" />
+        <Button
+                ContentTemplate="{StaticResource Glyph-minus-circle}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove" Content="Remove" IsVisible="{Binding CanRemove}">
           <Button.Flyout>
             <Flyout>
               <StackPanel Width="260" Spacing="8">
                 <TextBlock TextWrapping="Wrap" Text="Remove this computer from the grid? You need a new code to add it again." />
-                <Button Content="Remove computer" Command="{Binding Remove}" />
+                <Button
+                        ContentTemplate="{StaticResource Caption-monitor-off}" ToolTip.Tip="Remove computer" AutomationProperties.Name="Remove computer" Content="Remove computer" Command="{Binding Remove}" />
               </StackPanel>
             </Flyout>
           </Button.Flyout>

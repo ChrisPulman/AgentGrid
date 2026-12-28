@@ -26,8 +26,10 @@
               <TextBlock Text="Filter usage" />
               <TextBox Text="{Binding Filter, Mode=TwoWay}" PlaceholderText="Provider, account, model or project" Width="280" AutomationProperties.Name="Filter fleet usage" />
             </StackPanel>
-            <Button Name="RefreshButton" Content="Refresh" VerticalAlignment="Bottom" Margin="0,0,8,8" />
-            <Button Name="ExportButton" Content="Export CSV…" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+            <Button Name="RefreshButton"
+                    ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh" Content="Refresh" VerticalAlignment="Bottom" Margin="0,0,8,8" />
+            <Button Name="ExportButton"
+                    ContentTemplate="{StaticResource Glyph-file-export}" ToolTip.Tip="Export CSV" AutomationProperties.Name="Export CSV" Content="Export CSV…" VerticalAlignment="Bottom" Margin="0,0,0,8" />
           </WrapPanel>
           <Border Grid.Row="1" Classes="box" Padding="14">
             <StackPanel Spacing="6">
@@ -73,7 +75,8 @@
           <StackPanel Spacing="14">
             <TextBlock Text="Shared account and pool limits" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
             <TextBlock Classes="quiet" Text="Review the latest available quota snapshots. Each pool shares one allowance per limit window." TextWrapping="Wrap" />
-            <Button Name="ImportButton" Content="Import quota JSON…" HorizontalAlignment="Left" AutomationProperties.Name="Import shared quota snapshots from a JSON file" />
+            <Button Name="ImportButton"
+                    ContentTemplate="{StaticResource Glyph-database-import}" ToolTip.Tip="Import quota JSON" Content="Import quota JSON…" HorizontalAlignment="Left" AutomationProperties.Name="Import shared quota snapshots from a JSON file" />
             <Expander Header="Installation IDs for shared pools">
               <SelectableTextBlock Text="{Binding Identities}" TextWrapping="Wrap" Margin="8" />
             </Expander>
@@ -96,14 +99,16 @@
             <TextBlock Text="{Binding Instructions}" Classes="quiet" TextWrapping="Wrap" />
             <TextBlock Text="Configuration JSON" FontWeight="SemiBold" />
             <TextBox Text="{Binding Configuration, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="280" MaxHeight="540" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Model prices and shared pool configuration JSON" />
-            <Button Name="SaveButton" Content="Save configuration" Classes="primary" HorizontalAlignment="Left" />
+            <Button Name="SaveButton"
+                    ContentTemplate="{StaticResource Glyph-content-save-cog}" ToolTip.Tip="Save configuration" AutomationProperties.Name="Save configuration" Content="Save configuration" Classes="primary" HorizontalAlignment="Left" />
           </StackPanel>
         </ScrollViewer>
       </TabItem>
     </TabControl>
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="16">
       <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-      <Button Name="CloseButton" Grid.Column="1" Content="Close" IsCancel="True" />
+      <Button Name="CloseButton" Grid.Column="1"
+              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" IsCancel="True" />
     </Grid>
   </Grid>
 </Window>

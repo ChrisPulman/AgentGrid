@@ -8,8 +8,10 @@
     <TextBlock Classes="quiet" Text="Inspect a live device, try an interaction, and bring a screenshot into your draft." TextWrapping="Wrap"/>
    </StackPanel>
    <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Top">
-    <Button Content="Stop agent access" Click="OnStop"/>
-    <Button Content="Disconnect" Click="OnDisconnect"/>
+    <Button
+            ContentTemplate="{StaticResource Glyph-robot-off}" ToolTip.Tip="Stop agent access" AutomationProperties.Name="Stop agent access" Content="Stop agent access" Click="OnStop"/>
+    <Button
+            ContentTemplate="{StaticResource Caption-lan-disconnect}" ToolTip.Tip="Disconnect" AutomationProperties.Name="Disconnect" Content="Disconnect" Click="OnDisconnect"/>
    </WrapPanel>
   </Grid>
   <Grid Grid.Row="1" ColumnDefinitions="310,*" ColumnSpacing="20">
@@ -18,27 +20,34 @@
      <TextBlock FontWeight="SemiBold" Text="1. Connect a device"/>
      <TextBlock Text="Paired host"/>
      <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding Host}" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch" AutomationProperties.Name="Test device host"/>
-     <Button Content="Discover devices" Click="OnDiscover" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch"/>
+     <Button
+             ContentTemplate="{StaticResource Caption-devices}" ToolTip.Tip="Discover devices" AutomationProperties.Name="Discover devices" Content="Discover devices" Click="OnDiscover" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch"/>
      <TextBlock Text="Device or simulator"/>
      <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" ToolTip.Tip="{Binding Target}" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch" AutomationProperties.Name="Test device target"/>
-     <Button Content="Connect" Classes="primary" Click="OnConnect" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch"/>
+     <Button
+             ContentTemplate="{StaticResource Caption-lan-connect}" ToolTip.Tip="Connect" AutomationProperties.Name="Connect" Content="Connect" Classes="primary" Click="OnConnect" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch"/>
      <TextBlock Classes="quiet" Text="On the host, enable access with agentgrid-node test-devices allow [master]. Android needs adb and an authorized device. iOS needs a macOS simulator and Appium." TextWrapping="Wrap"/>
     </StackPanel></Border>
     <Border Classes="box" Padding="16"><StackPanel Spacing="10">
      <TextBlock FontWeight="SemiBold" Text="2. Share with an agent"/>
      <TextBlock Classes="quiet" Text="Choose a paired agent node. Access lasts 10 minutes. Every requested frame and action needs your approval; the live view freezes while you review." TextWrapping="Wrap"/>
      <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding AgentNode}" IsEnabled="{Binding !Granted}" HorizontalAlignment="Stretch" AutomationProperties.Name="Agent node for device access"/>
-     <Button Content="Grant 10-minute access" IsVisible="{Binding !Granted}" Click="OnGrant" IsEnabled="{Binding Ready}" HorizontalAlignment="Stretch"/>
-     <Button Content="Copy agent key" IsVisible="{Binding Granted}" Click="OnCopyCredential" IsEnabled="{Binding Granted}" HorizontalAlignment="Stretch"/>
+     <Button
+             ContentTemplate="{StaticResource Caption-timer-lock}" ToolTip.Tip="Grant 10-minute access" AutomationProperties.Name="Grant 10-minute access" Content="Grant 10-minute access" IsVisible="{Binding !Granted}" Click="OnGrant" IsEnabled="{Binding Ready}" HorizontalAlignment="Stretch"/>
+     <Button
+             ContentTemplate="{StaticResource Caption-key-link}" ToolTip.Tip="Copy agent key" AutomationProperties.Name="Copy agent key" Content="Copy agent key" IsVisible="{Binding Granted}" Click="OnCopyCredential" IsEnabled="{Binding Granted}" HorizontalAlignment="Stretch"/>
      <TextBlock Name="CopyHint" IsVisible="{Binding Granted}" Classes="quiet" Text="Set AGENTGRID_TEST_DEVICE for the chosen agent using the copied value. Treat this value as a temporary credential." TextWrapping="Wrap"/>
      <TextBlock Text="{Binding AgentStatus}" TextWrapping="Wrap"/>
     </StackPanel></Border>
    </StackPanel></ScrollViewer>
    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="12">
     <WrapPanel ItemSpacing="8">
-     <Button Content="Portrait" Click="OnPortrait" IsEnabled="{Binding Ready}"/>
-     <Button Content="Landscape" Click="OnLandscape" IsEnabled="{Binding Ready}"/>
-     <Button Content="Attach screenshot to draft" Click="OnAttach" IsEnabled="{Binding Ready}"/>
+     <Button
+             ContentTemplate="{StaticResource Glyph-rotate-left}" ToolTip.Tip="Portrait" AutomationProperties.Name="Portrait" Content="Portrait" Click="OnPortrait" IsEnabled="{Binding Ready}"/>
+     <Button
+             ContentTemplate="{StaticResource Glyph-rotate-right}" ToolTip.Tip="Landscape" AutomationProperties.Name="Landscape" Content="Landscape" Click="OnLandscape" IsEnabled="{Binding Ready}"/>
+     <Button
+             ContentTemplate="{StaticResource Glyph-monitor-screenshot}" ToolTip.Tip="Attach screenshot to draft" AutomationProperties.Name="Attach screenshot to draft" Content="Attach screenshot to draft" Click="OnAttach" IsEnabled="{Binding Ready}"/>
     </WrapPanel>
     <Border Grid.Row="1" Classes="box" Background="#11151B" Padding="12" ClipToBounds="True">
      <Grid>
@@ -51,7 +60,9 @@
      <Border Classes="box" Padding="16" IsVisible="{Binding Pending}"><StackPanel Spacing="10">
       <TextBlock FontWeight="SemiBold" Text="Agent request · live view paused"/>
       <TextBlock Text="{Binding Request}" TextWrapping="Wrap"/>
-      <WrapPanel ItemSpacing="8"><Button Content="Allow this request" Classes="primary" Click="OnAllow"/><Button Content="Deny" Click="OnDeny"/></WrapPanel>
+      <WrapPanel ItemSpacing="8"><Button
+        ContentTemplate="{StaticResource Caption-message-check}" ToolTip.Tip="Allow this request" AutomationProperties.Name="Allow this request" Content="Allow this request" Classes="primary" Click="OnAllow"/><Button
+        ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Deny" AutomationProperties.Name="Deny" Content="Deny" Click="OnDeny"/></WrapPanel>
      </StackPanel></Border>
     </StackPanel>
    </Grid>

@@ -12,7 +12,8 @@
     <Border Classes="box" Padding="12,8" IsVisible="{Binding Selected.Queue.HasItems, FallbackValue=False}">
       <StackPanel DataContext="{Binding Selected.Queue}" Spacing="4">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Classes="small" Content="Start next" Command="{Binding Release}" IsVisible="{Binding IsHeld}" />
+          <Button DockPanel.Dock="Right" Classes="small"
+                  ContentTemplate="{StaticResource Glyph-skip-next}" ToolTip.Tip="Start next" AutomationProperties.Name="Start next" Content="Start next" Command="{Binding Release}" IsVisible="{Binding IsHeld}" />
           <TextBlock Classes="quiet" Text="{Binding Text}" VerticalAlignment="Center" />
         </DockPanel>
         <ScrollViewer MaxHeight="130">
@@ -26,9 +27,12 @@
                             IsEnabled="{Binding $parent[ItemsControl].((vm:TaskQueueViewModel)DataContext).IsRunning, FallbackValue=False}">
                       <PathIcon Data="{StaticResource SteerActionIcon}" />
                     </Button>
-                    <Button Classes="small" Content="Edit" Command="{Binding Edit}" IsVisible="{Binding CanSteer}" ToolTip.Tip="Put this back into the box" />
-                    <Button Classes="small" Content="Up" Command="{Binding MoveUp}" ToolTip.Tip="Do this earlier" />
-                    <Button Classes="close" Content="✕" Command="{Binding Remove}" AutomationProperties.Name="Remove from the queue" />
+                    <Button Classes="small"
+                            ContentTemplate="{StaticResource Glyph-pencil}" AutomationProperties.Name="Edit" Content="Edit" Command="{Binding Edit}" IsVisible="{Binding CanSteer}" ToolTip.Tip="Put this back into the box" />
+                    <Button Classes="small"
+                            ContentTemplate="{StaticResource Glyph-arrow-up}" AutomationProperties.Name="Up" Content="Up" Command="{Binding MoveUp}" ToolTip.Tip="Do this earlier" />
+                    <Button Classes="close"
+                            ContentTemplate="{StaticResource Glyph-minus-circle}" ToolTip.Tip="Remove from the queue" Content="✕" Command="{Binding Remove}" AutomationProperties.Name="Remove from the queue" />
                   </StackPanel>
                   <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" VerticalAlignment="Center" Margin="10,0,0,0" />
                   <TextBlock Text="{Binding Prompt}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Prompt}" />
@@ -65,9 +69,12 @@
       </StackPanel>
     </Border>
     <DockPanel Margin="0,0,0,2">
-      <Button DockPanel.Dock="Right" Classes="small" Content="Clean up text" Click="OnCleanup" ToolTip.Tip="Review an edited copy of the draft or selected transcript" />
-      <Button DockPanel.Dock="Right" Classes="small" Content="Audio" Margin="0,0,6,0" Click="OnVoice" ToolTip.Tip="Record, review, transcribe or attach audio" />
-      <Button DockPanel.Dock="Left" Classes="small" Name="AccountButton" Content="{Binding AccountRoute}" Click="OnAccounts" MaxWidth="240"
+      <Button DockPanel.Dock="Right" Classes="small"
+              ContentTemplate="{StaticResource Glyph-text-box-edit}" AutomationProperties.Name="Clean up text" Content="Clean up text" Click="OnCleanup" ToolTip.Tip="Review an edited copy of the draft or selected transcript" />
+      <Button DockPanel.Dock="Right" Classes="small"
+              ContentTemplate="{StaticResource Glyph-waveform}" AutomationProperties.Name="Audio" Content="Audio" Margin="0,0,6,0" Click="OnVoice" ToolTip.Tip="Record, review, transcribe or attach audio" />
+      <Button DockPanel.Dock="Left" Classes="small" Name="AccountButton"
+              ContentTemplate="{StaticResource Caption-account-switch}" AutomationProperties.Name="{Binding AccountRoute}" Content="{Binding AccountRoute}" Click="OnAccounts" MaxWidth="240"
               IsEnabled="{Binding !IsSending}" ToolTip.Tip="Choose an installed account and model for one send" />
       <TextBlock Classes="quiet" Text="{Binding AccountOwner}" VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding AccountOwner}" />
     </DockPanel>
@@ -102,15 +109,19 @@
             </Button>
           </StackPanel>
           <WrapPanel DockPanel.Dock="Left" ItemSpacing="2" LineSpacing="4" Margin="0,0,10,0">
-            <Button Classes="plain" Content="Attach" Name="AttachButton" ToolTip.Tip="You can also paste or drop files and images" />
-            <Button Classes="plain" Content="Desktop…" Name="DesktopButton" ToolTip.Tip="Review a Windows window before sharing its screenshot and accessibility context" />
-            <Button Name="DraftsButton" Classes="plain" Content="Drafts" AutomationProperties.Name="Saved drafts and prompt links">
+            <Button Classes="plain"
+                    ContentTemplate="{StaticResource Glyph-paperclip}" AutomationProperties.Name="Attach" Content="Attach" Name="AttachButton" ToolTip.Tip="You can also paste or drop files and images" />
+            <Button Classes="plain"
+                    ContentTemplate="{StaticResource Glyph-remote-desktop}" AutomationProperties.Name="Desktop" Content="Desktop…" Name="DesktopButton" ToolTip.Tip="Review a Windows window before sharing its screenshot and accessibility context" />
+            <Button Name="DraftsButton" Classes="plain"
+                    ContentTemplate="{StaticResource Glyph-note-multiple}" ToolTip.Tip="Drafts" Content="Drafts" AutomationProperties.Name="Saved drafts and prompt links">
               <Button.Flyout>
                 <Flyout Placement="TopEdgeAlignedLeft" Opened="OnDraftShelfOpened">
                   <StackPanel Width="400" Spacing="8">
                     <TextBlock Classes="title" Text="Drafts on this computer" />
                     <TextBlock Classes="quiet" Text="Stashed drafts expire after seven days. Restoring never sends." TextWrapping="Wrap" />
-                    <Button Content="Stash current draft" Command="{Binding Composer.Drafts.Stash}" />
+                    <Button
+                            ContentTemplate="{StaticResource Glyph-archive-arrow-down}" ToolTip.Tip="Stash current draft" AutomationProperties.Name="Stash current draft" Content="Stash current draft" Command="{Binding Composer.Drafts.Stash}" />
                     <ListBox ItemsSource="{Binding Composer.Drafts.Items}" SelectedItem="{Binding Composer.Drafts.Selected}" MaxHeight="180" AutomationProperties.Name="Stashed drafts">
                       <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="services:ComposerDraft">
@@ -119,15 +130,19 @@
                       </ListBox.ItemTemplate>
                     </ListBox>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Button Content="Restore" Command="{Binding Composer.Drafts.Restore}" />
-                      <Button Content="Delete" Command="{Binding Composer.Drafts.Delete}" />
+                      <Button
+                              ContentTemplate="{StaticResource Caption-backup-restore}" ToolTip.Tip="Restore" AutomationProperties.Name="Restore" Content="Restore" Command="{Binding Composer.Drafts.Restore}" />
+                      <Button
+                              ContentTemplate="{StaticResource Caption-delete}" ToolTip.Tip="Delete" AutomationProperties.Name="Delete" Content="Delete" Command="{Binding Composer.Drafts.Delete}" />
                     </StackPanel>
                     <TextBlock Classes="quiet" Text="{Binding Composer.Drafts.Status}" TextWrapping="Wrap" />
                     <TextBlock Text="Preview a prompt link" FontWeight="SemiBold" />
                     <TextBox Text="{Binding Composer.PromptLink}" PlaceholderText="agentgrid://prompt?text=...&amp;expires=..." AutomationProperties.Name="Prompt link to preview" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Button Content="Preview" Command="{Binding Composer.PreviewLink}" />
-                      <Button Content="Load prompt" Command="{Binding Composer.LoadLink}" />
+                      <Button
+                              ContentTemplate="{StaticResource Glyph-eye}" ToolTip.Tip="Preview" AutomationProperties.Name="Preview" Content="Preview" Command="{Binding Composer.PreviewLink}" />
+                      <Button
+                              ContentTemplate="{StaticResource Glyph-text-box-search}" ToolTip.Tip="Load prompt" AutomationProperties.Name="Load prompt" Content="Load prompt" Command="{Binding Composer.LoadLink}" />
                     </StackPanel>
                     <TextBlock Classes="quiet" Text="{Binding Composer.LinkStatus}" TextWrapping="Wrap" />
                     <SelectableTextBlock Text="{Binding Composer.LinkPreview}" MaxHeight="120" TextWrapping="Wrap" />
@@ -139,12 +154,15 @@
                     AutomationProperties.Name="Reference project file" ToolTip.Tip="Reference a project file or lines (Ctrl+Shift+F or ⌘+Shift+F)">
               <PathIcon Data="M8 4 0 12l8 8 1.5-1.5L3 12l6.5-6.5ZM16 4l-1.5 1.5L21 12l-6.5 6.5L16 20l8-8Z" />
             </Button>
-            <Button Classes="plain" Content="Skills and MCP" Command="{Binding ShowTools}">
+            <Button Classes="plain"
+                    ContentTemplate="{StaticResource Glyph-puzzle}" ToolTip.Tip="Skills and MCP" AutomationProperties.Name="Skills and MCP" Content="Skills and MCP" Command="{Binding ShowTools}">
               <Button.Flyout>
                 <Flyout Placement="TopEdgeAlignedLeft">
                   <DockPanel Width="400" Height="430">
-                    <Button DockPanel.Dock="Bottom" Content="Request a project secret…" Click="OnRequestSecret" Margin="0,6,0,0" HorizontalAlignment="Stretch" />
-                    <Button DockPanel.Dock="Bottom" Content="Manage project tools…" Click="OnManageProjectTools" Margin="0,8,0,0" HorizontalAlignment="Stretch" />
+                    <Button DockPanel.Dock="Bottom"
+                            ContentTemplate="{StaticResource Caption-key-plus}" ToolTip.Tip="Request a project secret" AutomationProperties.Name="Request a project secret" Content="Request a project secret…" Click="OnRequestSecret" Margin="0,6,0,0" HorizontalAlignment="Stretch" />
+                    <Button DockPanel.Dock="Bottom"
+                            ContentTemplate="{StaticResource Caption-wrench}" ToolTip.Tip="Manage project tools" AutomationProperties.Name="Manage project tools" Content="Manage project tools…" Click="OnManageProjectTools" Margin="0,8,0,0" HorizontalAlignment="Stretch" />
                     <TextBlock DockPanel.Dock="Top" Classes="title" Text="Skills and MCP servers" />
                     <TextBlock DockPanel.Dock="Top" Classes="quiet" TextWrapping="Wrap" Margin="0,4,0,8"
                                Text="Pick what the grid should use. Work goes to a node that has it, and nodes without it skip it." />
@@ -165,7 +183,8 @@
                 </Flyout>
               </Button.Flyout>
             </Button>
-            <Button Classes="plain" Content="Memory" AutomationProperties.Name="Task memory consent">
+            <Button Classes="plain"
+                    ContentTemplate="{StaticResource Glyph-brain}" ToolTip.Tip="Memory" Content="Memory" AutomationProperties.Name="Task memory consent">
               <Button.Flyout>
                 <Flyout Placement="TopEdgeAlignedLeft">
                   <StackPanel Spacing="8" Width="380">
@@ -178,20 +197,23 @@
                 </Flyout>
               </Button.Flyout>
             </Button>
-            <Button Classes="plain" Content="Budget" AutomationProperties.Name="Task budget settings">
+            <Button Classes="plain"
+                    ContentTemplate="{StaticResource Glyph-cash-multiple}" ToolTip.Tip="Budget" Content="Budget" AutomationProperties.Name="Task budget settings">
               <Button.Flyout>
                 <Flyout Placement="TopEdgeAlignedLeft">
                   <ScrollViewer MaxHeight="540">
                     <StackPanel Spacing="8" Width="460">
                       <v:TaskBudgetView DataContext="{Binding Composer.Budget}" />
                       <TextBlock Text="For new tasks and goals. While paused, review these values before applying them to the current task. Disabling enforcement removes its limits." TextWrapping="Wrap" />
-                      <Button Content="Apply reviewed budget and resume" Command="{Binding ApplyTaskBudget}" IsVisible="{Binding Selected.CanResume, FallbackValue=False}" AutomationProperties.Name="Apply reviewed budget and resume" />
+                      <Button
+                              ContentTemplate="{StaticResource Caption-cash-check}" ToolTip.Tip="Apply reviewed budget and resume" Content="Apply reviewed budget and resume" Command="{Binding ApplyTaskBudget}" IsVisible="{Binding Selected.CanResume, FallbackValue=False}" AutomationProperties.Name="Apply reviewed budget and resume" />
                     </StackPanel>
                   </ScrollViewer>
                 </Flyout>
               </Button.Flyout>
             </Button>
-            <ToggleButton Classes="plain" Content="Goal" IsChecked="{Binding Composer.IsGoal}"
+            <ToggleButton Classes="plain"
+                    ContentTemplate="{StaticResource Glyph-target}" AutomationProperties.Name="Goal" Content="Goal" IsChecked="{Binding Composer.IsGoal}"
                           ToolTip.Tip="The grid works until the goal is reached and checked. It asks you only for what it cannot decide." />
           </WrapPanel>
           <TextBlock Classes="quiet" Text="{Binding Team}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" ToolTip.Tip="{Binding Team}" />
@@ -199,7 +221,8 @@
 
         <StackPanel DockPanel.Dock="Bottom" IsVisible="{Binding Composer.HasSecrets}" Spacing="4" Margin="4">
           <TextBlock Text="{Binding Composer.SecretStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-          <Button Content="Redact suspected secrets" Command="{Binding Composer.RedactSecrets}" ToolTip.Tip="Replaces detected credentials in the prompt and removes affected source excerpts. Review before sending." />
+          <Button
+                  ContentTemplate="{StaticResource Glyph-eye-off}" AutomationProperties.Name="Redact suspected secrets" Content="Redact suspected secrets" Command="{Binding Composer.RedactSecrets}" ToolTip.Tip="Replaces detected credentials in the prompt and removes affected source excerpts. Review before sending." />
         </StackPanel>
         <TextBlock DockPanel.Dock="Bottom" Classes="quiet" Text="Enter to send · Shift+Enter for a new line" Margin="4,0,0,4" />
 
@@ -208,7 +231,8 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="services:ProjectReference">
                 <DockPanel Margin="4,2">
-                  <Button DockPanel.Dock="Right" Classes="close" Content="✕" Click="OnRemoveReference" AutomationProperties.Name="Remove reference" ToolTip.Tip="Remove reference" />
+                  <Button DockPanel.Dock="Right" Classes="close"
+                          ContentTemplate="{StaticResource Glyph-close-circle-outline}" Content="✕" Click="OnRemoveReference" AutomationProperties.Name="Remove reference" ToolTip.Tip="Remove reference" />
                   <Expander Header="{Binding Label}" HorizontalAlignment="Stretch" ToolTip.Tip="{Binding Place.Text}">
                     <TextBox IsReadOnly="True" Text="{Binding Preview, Mode=OneWay}" TextWrapping="Wrap" MaxHeight="90" AutomationProperties.Name="Reference preview" />
                   </Expander>
@@ -229,7 +253,8 @@
               <Border Classes="chip" ToolTip.Tip="{Binding Tip}">
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
-                  <Button Classes="close" Content="✕" Command="{Binding Drop}" AutomationProperties.Name="Do not use it" />
+                  <Button Classes="close"
+                          ContentTemplate="{StaticResource Glyph-cancel}" ToolTip.Tip="Do not use it" Content="✕" Command="{Binding Drop}" AutomationProperties.Name="Do not use it" />
                 </StackPanel>
               </Border>
             </DataTemplate>
@@ -251,7 +276,8 @@
                     <TextBlock Text="{Binding Name}" MaxWidth="180" TextTrimming="CharacterEllipsis" />
                     <TextBlock Classes="quiet" Text="{Binding SizeText}" />
                   </StackPanel>
-                  <Button Classes="close" Content="✕" Command="{Binding Remove}" AutomationProperties.Name="Remove file" />
+                  <Button Classes="close"
+                          ContentTemplate="{StaticResource Glyph-file-remove}" ToolTip.Tip="Remove file" Content="✕" Command="{Binding Remove}" AutomationProperties.Name="Remove file" />
                 </StackPanel>
               </Border>
             </DataTemplate>
@@ -264,9 +290,12 @@
             <TextBlock Name="VoiceStatus" Classes="quiet" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           </DockPanel>
           <WrapPanel>
-            <Button Name="VoiceAction" Classes="small" Content="Start recording" Margin="0,0,6,0" />
-            <Button Name="VoiceCancel" Classes="plain" Content="Cancel" ToolTip.Tip="Cancel dictation (Esc)" />
-            <HyperlinkButton Name="VoiceHelp" Content="Dictate setup" NavigateUri="https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#dictate" />
+            <Button Name="VoiceAction" Classes="small"
+                    ContentTemplate="{StaticResource Glyph-record}" ToolTip.Tip="Start recording" AutomationProperties.Name="Start recording" Content="Start recording" Margin="0,0,6,0" />
+            <Button Name="VoiceCancel" Classes="plain"
+                    ContentTemplate="{StaticResource Glyph-close}" AutomationProperties.Name="Cancel" Content="Cancel" ToolTip.Tip="Cancel dictation (Esc)" />
+            <HyperlinkButton Name="VoiceHelp"
+                    ContentTemplate="{StaticResource Caption-message-text}" ToolTip.Tip="Dictate setup" AutomationProperties.Name="Dictate setup" Content="Dictate setup" NavigateUri="https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#dictate" />
           </WrapPanel>
         </StackPanel>
         <Button DockPanel.Dock="Right" Name="Dictate" Classes="plain" VerticalAlignment="Top" AutomationProperties.Name="Dictate"

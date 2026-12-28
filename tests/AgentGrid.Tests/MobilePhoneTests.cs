@@ -8,8 +8,10 @@ using AgentGrid.Core.Mobile;
 using AgentGrid.Mobile.Client;
 using AgentGrid.Mobile.Views;
 using AgentGrid.Tests.Fakes;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
+using ShapePath = Avalonia.Controls.Shapes.Path;
 
 namespace AgentGrid.Tests;
 
@@ -56,7 +58,12 @@ internal sealed class MobilePhoneTests
             await Assert.That(session.Tasks.Length).IsEqualTo(0);
             view.OpenTask(task.TaskId);
             window.Show();
+            window.UpdateLayout();
             await Assert.That(session.Detail?.Task.TaskId).IsEqualTo(task.TaskId);
+            await CheckActions(view);
+            var allowIcon = (ShapePath)((Grid)FindAction(view, "Allow this request").Content!).Children[0];
+            var denyIcon = (ShapePath)((Grid)FindAction(view, "Deny this request").Content!).Children[0];
+            await Assert.That(allowIcon.Data!.Bounds).IsNotEqualTo(denyIcon.Data!.Bounds);
             foreach (var control in view.GetVisualDescendants())
             {
                 if (control is TextBox { PlaceholderText: "Release name" } input)
@@ -116,6 +123,7 @@ internal sealed class MobilePhoneTests
             window.UpdateLayout();
             await Pictures.SaveAsync(window, paired ? "mobile-tasks-phone" : "mobile-pair-phone");
             await Assert.That(view.Bounds.Width).IsEqualTo((double)Width);
+            await CheckActions(view);
             foreach (var control in view.GetVisualDescendants())
             {
                 if (control is Button button)
@@ -129,6 +137,8 @@ internal sealed class MobilePhoneTests
             if (paired)
             {
                 view.OpenTask(task.TaskId);
+                window.UpdateLayout();
+                await CheckActions(view);
                 await Pictures.SaveAsync(window, "mobile-review-phone");
                 await Assert.That(session.Detail?.Task.TaskId).IsEqualTo(task.TaskId);
             }
@@ -145,20 +155,54 @@ internal sealed class MobilePhoneTests
     /// <param name="view">The phone screen.</param>
     /// <param name="label">The action label.</param>
     /// <exception cref="InvalidOperationException">The expected action is absent.</exception>
-    private static void Click(PhoneView view, string label)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Click(PhoneView view, string label) => FindAction(view, label).RaiseEvent(new(Button.ClickEvent));
+
+    /// <summary>Finds an action by the name exposed to assistive technology.</summary>
+    /// <param name="view">The phone screen.</param>
+    /// <param name="label">The accessible action name.</param>
+    /// <returns>The matching button.</returns>
+    /// <exception cref="InvalidOperationException">The expected action is absent.</exception>
+    private static Button FindAction(PhoneView view, string label)
     {
         foreach (var control in view.GetVisualDescendants())
         {
-            if (control is not Button { Content: TextBlock text } button || text.Text != label)
+            if (control is not Button button || AutomationProperties.GetName(button) != label)
             {
                 continue;
             }
 
-            button.RaiseEvent(new(Button.ClickEvent));
-            return;
+            return button;
         }
 
         throw new InvalidOperationException($"Missing phone action: {label}");
+    }
+
+    /// <summary>Checks that each visible action retains its label, tooltip and icon.</summary>
+    /// <param name="view">The phone screen.</param>
+    /// <returns>The completed assertions.</returns>
+    private static async Task CheckActions(PhoneView view)
+    {
+        var count = 0;
+        foreach (var control in view.GetVisualDescendants())
+        {
+            // Scrollbar repeat buttons belong to the Avalonia theme.
+            if (control is not Button button || button is RepeatButton)
+            {
+                continue;
+            }
+
+            count++;
+            var name = AutomationProperties.GetName(button);
+            await Assert.That(string.IsNullOrWhiteSpace(name)).IsFalse();
+            await Assert.That(ToolTip.GetTip(button) as string).IsEqualTo(name);
+            var content = button.Content as Grid;
+            await Assert.That(content).IsNotNull();
+            await Assert.That(content!.Children[0] is ShapePath { Data: not null }).IsTrue();
+            await Assert.That((content.Children[1] as TextBlock)?.Text).IsEqualTo(name);
+        }
+
+        await Assert.That(count).IsGreaterThan(0);
     }
 
     /// <summary>Creates a private phone session with a deterministic desktop response.</summary>

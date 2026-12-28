@@ -7,9 +7,12 @@
    <DockPanel>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
      <TextBlock Text="{Binding ProfileName}" VerticalAlignment="Center" Classes="quiet"/>
-     <Button Name="BrowserProfiles" Content="Profiles…" Click="OnProfiles"/>
-     <ToggleButton Name="BrowserTools" Content="Developer tools"/>
-     <ToggleButton Name="BrowserSettingsToggle" Content="Settings"/>
+     <Button Name="BrowserProfiles"
+             ContentTemplate="{StaticResource Glyph-account-multiple}" ToolTip.Tip="Profiles" AutomationProperties.Name="Profiles" Content="Profiles…" Click="OnProfiles"/>
+     <ToggleButton Name="BrowserTools"
+             ContentTemplate="{StaticResource Glyph-code-tags}" ToolTip.Tip="Developer tools" AutomationProperties.Name="Developer tools" Content="Developer tools"/>
+     <ToggleButton Name="BrowserSettingsToggle"
+             ContentTemplate="{StaticResource Glyph-cog}" ToolTip.Tip="Settings" AutomationProperties.Name="Settings" Content="Settings"/>
     </StackPanel>
     <StackPanel Spacing="2"><TextBlock Classes="title" Text="Workspace browser"/><TextBlock Classes="quiet" Text="A separate browser session for your workspace"/></StackPanel>
    </DockPanel>
@@ -17,14 +20,20 @@
   <StackPanel Grid.Row="1" Margin="12,8" Spacing="8">
    <DockPanel>
     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6" Margin="0,0,8,0">
-     <Button Name="BrowserBack" Content="←" Click="OnBack" ToolTip.Tip="Back" AutomationProperties.Name="Back"/>
-     <Button Name="BrowserForward" Content="→" Click="OnForward" ToolTip.Tip="Forward" AutomationProperties.Name="Forward"/>
-     <Button Name="BrowserReload" Content="Reload" Click="OnReload"/>
+     <Button Name="BrowserBack"
+             ContentTemplate="{StaticResource Glyph-arrow-left}" Content="←" Click="OnBack" ToolTip.Tip="Back" AutomationProperties.Name="Back"/>
+     <Button Name="BrowserForward"
+             ContentTemplate="{StaticResource Glyph-arrow-right}" Content="→" Click="OnForward" ToolTip.Tip="Forward" AutomationProperties.Name="Forward"/>
+     <Button Name="BrowserReload"
+             ContentTemplate="{StaticResource Glyph-reload}" ToolTip.Tip="Reload" AutomationProperties.Name="Reload" Content="Reload" Click="OnReload"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
-     <Button Name="BrowserGo" Content="Go" Classes="primary" Click="OnGo" IsEnabled="{Binding !Busy}"/>
-     <Button Name="BrowserNewTab" Content="+ Tab" Click="OnNewTab"/>
-     <Button Name="BrowserCloseTab" Content="Close tab" Click="OnCloseTab" IsEnabled="{Binding Running}"/>
+     <Button Name="BrowserGo"
+             ContentTemplate="{StaticResource Glyph-arrow-right-circle}" ToolTip.Tip="Go" AutomationProperties.Name="Go" Content="Go" Classes="primary" Click="OnGo" IsEnabled="{Binding !Busy}"/>
+     <Button Name="BrowserNewTab"
+             ContentTemplate="{StaticResource Glyph-tab-plus}" ToolTip.Tip="+ Tab" AutomationProperties.Name="+ Tab" Content="+ Tab" Click="OnNewTab"/>
+     <Button Name="BrowserCloseTab"
+             ContentTemplate="{StaticResource Glyph-tab-remove}" ToolTip.Tip="Close tab" AutomationProperties.Name="Close tab" Content="Close tab" Click="OnCloseTab" IsEnabled="{Binding Running}"/>
     </StackPanel>
     <TextBox Name="BrowserAddress" Text="{Binding Address}" PlaceholderText="Enter a local or HTTPS address" KeyDown="OnAddressKey" AutomationProperties.Name="Browser address"/>
    </DockPanel>
@@ -35,14 +44,16 @@
    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" MaxHeight="48">
     <ItemsControl Name="BrowserBookmarks" ItemsSource="{Binding Bookmarks}">
      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-     <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><Button Classes="small" Content="{Binding}" MaxWidth="260" Click="OnBookmark" ToolTip.Tip="{Binding}"/></DataTemplate></ItemsControl.ItemTemplate>
+     <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><Button Classes="small"
+        ContentTemplate="{StaticResource Caption-bookmark}" AutomationProperties.Name="{Binding}" Content="{Binding}" MaxWidth="260" Click="OnBookmark" ToolTip.Tip="{Binding}"/></DataTemplate></ItemsControl.ItemTemplate>
     </ItemsControl>
    </ScrollViewer>
   </StackPanel>
   <StackPanel Grid.Row="2" Margin="12,0,12,8" Spacing="8">
    <Border Name="BrowserControlBanner" Classes="box" Padding="12" IsVisible="{Binding Controlled}">
     <DockPanel>
-     <Button DockPanel.Dock="Right" Name="BrowserRevokeControl" Content="Revoke control" Click="OnRevokeControl" Margin="12,0,0,0"/>
+     <Button DockPanel.Dock="Right" Name="BrowserRevokeControl"
+             ContentTemplate="{StaticResource Caption-hand-back-right-off}" ToolTip.Tip="Revoke control" AutomationProperties.Name="Revoke control" Content="Revoke control" Click="OnRevokeControl" Margin="12,0,0,0"/>
      <StackPanel Spacing="3"><TextBlock FontWeight="SemiBold" Text="Agent control is active"/><TextBlock Text="{Binding Controller}" TextWrapping="Wrap"/><TextBlock Classes="quiet" Text="Each page action needs your approval. Revoke access at any time." TextWrapping="Wrap"/></StackPanel>
     </DockPanel>
    </Border>
@@ -50,7 +61,10 @@
     <StackPanel Spacing="8">
      <TextBlock FontWeight="SemiBold" Text="Review agent action"/>
      <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><SelectableTextBlock Name="BrowserControlRequest" Text="{Binding RequestSummary}" TextWrapping="Wrap"/></ScrollViewer>
-     <WrapPanel ItemSpacing="8"><Button Name="BrowserAllowAction" Content="Allow once" Click="OnAllowAction"/><Button Name="BrowserDenyAction" Content="Deny" Click="OnDenyAction"/><Button Name="BrowserRevokePending" Content="Revoke control" Click="OnRevokeControl"/></WrapPanel>
+     <WrapPanel ItemSpacing="8"><Button Name="BrowserAllowAction"
+        ContentTemplate="{StaticResource Caption-check-circle-outline}" ToolTip.Tip="Allow once" AutomationProperties.Name="Allow once" Content="Allow once" Click="OnAllowAction"/><Button Name="BrowserDenyAction"
+        ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Deny" AutomationProperties.Name="Deny" Content="Deny" Click="OnDenyAction"/><Button Name="BrowserRevokePending"
+        ContentTemplate="{StaticResource Caption-hand-back-right-off}" ToolTip.Tip="Revoke control" AutomationProperties.Name="Revoke control" Content="Revoke control" Click="OnRevokeControl"/></WrapPanel>
     </StackPanel>
    </Border>
    <Expander Name="BrowserAgentControl" Header="Agent control" IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
@@ -60,17 +74,20 @@
       <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8" IsEnabled="{Binding !Controlled}">
        <ComboBox Name="BrowserControlNode" ItemsSource="{Binding NodeNames}" SelectedItem="{Binding ControlNode, Mode=TwoWay}" PlaceholderText="Choose a paired node" HorizontalAlignment="Stretch" AutomationProperties.Name="Paired node for browser control"/>
        <TextBox Grid.Column="1" Name="BrowserControlAgent" Text="{Binding AgentName, Mode=TwoWay}" PlaceholderText="Agent label" AutomationProperties.Name="Agent label for browser control"/>
-       <Button Grid.Column="2" Name="BrowserGrantControl" Content="Grant for 10 min" IsEnabled="{Binding Running}" Click="OnGrantControl"/>
+       <Button Grid.Column="2" Name="BrowserGrantControl"
+               ContentTemplate="{StaticResource Caption-clock-check}" ToolTip.Tip="Grant for 10 min" AutomationProperties.Name="Grant for 10 min" Content="Grant for 10 min" IsEnabled="{Binding Running}" Click="OnGrantControl"/>
       </Grid>
       <StackPanel Spacing="5" IsVisible="{Binding Controlled}">
-       <WrapPanel ItemSpacing="8"><Button Name="BrowserCopyControlKey" Content="Copy key" Click="OnCopyControlKey"/><TextBlock Text="Set AGENTGRID_BROWSER to this key in the agent's environment." VerticalAlignment="Center" TextWrapping="Wrap"/></WrapPanel>
+       <WrapPanel ItemSpacing="8"><Button Name="BrowserCopyControlKey"
+        ContentTemplate="{StaticResource Glyph-key}" ToolTip.Tip="Copy key" AutomationProperties.Name="Copy key" Content="Copy key" Click="OnCopyControlKey"/><TextBlock Text="Set AGENTGRID_BROWSER to this key in the agent's environment." VerticalAlignment="Center" TextWrapping="Wrap"/></WrapPanel>
        <TextBlock Name="BrowserControlCopyStatus" Classes="quiet" TextWrapping="Wrap"/>
       </StackPanel>
      </StackPanel>
     </Border>
    </Expander>
   <Border Name="BrowserApproval" Classes="box" Padding="12" IsVisible="{Binding NeedsApproval}">
-   <DockPanel><Button DockPanel.Dock="Right" Name="BrowserApprove" Content="Allow this exact origin" Click="OnApprove" Margin="12,0,0,0"/><StackPanel Spacing="3"><TextBlock FontWeight="SemiBold" Text="Navigation needs your approval"/><TextBlock Text="{Binding PendingOrigin}" TextWrapping="Wrap"/><TextBlock Classes="quiet" Text="Review the scheme, host and port before continuing. Other origins require separate approval." TextWrapping="Wrap"/></StackPanel></DockPanel>
+   <DockPanel><Button DockPanel.Dock="Right" Name="BrowserApprove"
+        ContentTemplate="{StaticResource Caption-shield-check}" ToolTip.Tip="Allow this exact origin" AutomationProperties.Name="Allow this exact origin" Content="Allow this exact origin" Click="OnApprove" Margin="12,0,0,0"/><StackPanel Spacing="3"><TextBlock FontWeight="SemiBold" Text="Navigation needs your approval"/><TextBlock Text="{Binding PendingOrigin}" TextWrapping="Wrap"/><TextBlock Classes="quiet" Text="Review the scheme, host and port before continuing. Other origins require separate approval." TextWrapping="Wrap"/></StackPanel></DockPanel>
   </Border>
   </StackPanel>
   <Grid Grid.Row="3" RowDefinitions="Auto,*,Auto">
@@ -79,8 +96,13 @@
      <TextBlock FontWeight="SemiBold" Text="Browser preferences"/>
      <TextBox Name="BrowserExecutable" Text="{Binding Executable}" PlaceholderText="Optional Chrome or Edge executable path" AutomationProperties.Name="Browser executable path"/>
      <CheckBox Name="BrowserHandleLinks" Content="Open workspace web links in this browser" IsChecked="{Binding HandleLinks}"/>
-     <WrapPanel ItemSpacing="8"><TextBlock Text="Viewport" VerticalAlignment="Center"/><Button Content="Desktop · 1280 × 800" Click="OnDesktop"/><Button Content="Tablet · 768 × 1024" Click="OnTablet"/><Button Content="Mobile · 390 × 844" Click="OnMobile"/></WrapPanel>
-     <WrapPanel ItemSpacing="8"><Button Name="BrowserCookies" Content="Clear profile cookies…" Click="OnCookies"/><Button Name="BrowserStop" Content="Stop browser" Click="OnStop" IsEnabled="{Binding Running}"/></WrapPanel>
+     <WrapPanel ItemSpacing="8"><TextBlock Text="Viewport" VerticalAlignment="Center"/><Button
+        ContentTemplate="{StaticResource Caption-monitor}" ToolTip.Tip="Desktop · 1280 × 800" AutomationProperties.Name="Desktop · 1280 × 800" Content="Desktop · 1280 × 800" Click="OnDesktop"/><Button
+        ContentTemplate="{StaticResource Caption-tablet}" ToolTip.Tip="Tablet · 768 × 1024" AutomationProperties.Name="Tablet · 768 × 1024" Content="Tablet · 768 × 1024" Click="OnTablet"/><Button
+        ContentTemplate="{StaticResource Caption-cellphone}" ToolTip.Tip="Mobile · 390 × 844" AutomationProperties.Name="Mobile · 390 × 844" Content="Mobile · 390 × 844" Click="OnMobile"/></WrapPanel>
+     <WrapPanel ItemSpacing="8"><Button Name="BrowserCookies"
+        ContentTemplate="{StaticResource Caption-cookie-remove}" ToolTip.Tip="Clear profile cookies" AutomationProperties.Name="Clear profile cookies" Content="Clear profile cookies…" Click="OnCookies"/><Button Name="BrowserStop"
+        ContentTemplate="{StaticResource Glyph-web-off}" ToolTip.Tip="Stop browser" AutomationProperties.Name="Stop browser" Content="Stop browser" Click="OnStop" IsEnabled="{Binding Running}"/></WrapPanel>
      <TextBlock Classes="quiet" Text="Profiles keep their own sign-ins, bookmarks and site permissions. Browser sharing is managed separately in the Grid Browser panel." TextWrapping="Wrap"/>
     </StackPanel>
    </Border>

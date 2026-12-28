@@ -9,27 +9,33 @@
       <StackPanel Spacing="10" IsVisible="{Binding HasTask}">
         <TextBlock Text="{Binding Health}" TextWrapping="Wrap" AutomationProperties.Name="Shared memory owner and provider health" AutomationProperties.LiveSetting="Polite" />
         <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" AutomationProperties.Name="Contacting memory host" />
-        <Button Content="Refresh status" IsEnabled="{Binding !IsBusy}" Command="{Binding RefreshAsync}" AutomationProperties.Name="Refresh selected task memory status" />
+        <Button
+                ContentTemplate="{StaticResource Glyph-sync}" ToolTip.Tip="Refresh status" Content="Refresh status" IsEnabled="{Binding !IsBusy}" Command="{Binding RefreshAsync}" AutomationProperties.Name="Refresh selected task memory status" />
         <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
           <TextBlock Classes="section" Text="Recall" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
             <TextBox Text="{Binding Search}" PlaceholderText="Search facts" MaxLength="4000" AutomationProperties.Name="Memory search" />
-            <Button Grid.Column="1" Content="Search" Command="{Binding SearchAsync}" AutomationProperties.Name="Search memory" />
+            <Button Grid.Column="1"
+                    ContentTemplate="{StaticResource Glyph-magnify}" ToolTip.Tip="Search" Content="Search" Command="{Binding SearchAsync}" AutomationProperties.Name="Search memory" />
           </Grid>
           <SelectableTextBlock Text="{Binding Result}" TextWrapping="Wrap" AutomationProperties.Name="Memory status and results" AutomationProperties.LiveSetting="Polite"
                                IsVisible="{Binding Result, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           <TextBlock Classes="section" Text="Add a fact" Margin="0,6,0,0" />
           <TextBox Text="{Binding Fact}" PlaceholderText="Exclude secrets and personal data" MinHeight="68" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" AutomationProperties.Name="Reviewed memory fact" />
           <CheckBox Content="I approve storing this fact on the task orchestrator" IsChecked="{Binding ApprovesFact}" />
-          <Button Content="Add approved fact" IsEnabled="{Binding ApprovesFact}" Command="{Binding RememberAsync}" />
+          <Button
+                  ContentTemplate="{StaticResource Glyph-database-plus}" ToolTip.Tip="Add approved fact" AutomationProperties.Name="Add approved fact" Content="Add approved fact" IsEnabled="{Binding ApprovesFact}" Command="{Binding RememberAsync}" />
           <Expander Header="Recovery and deletion" HorizontalAlignment="Stretch" Margin="0,8,0,0">
             <StackPanel Spacing="8">
               <TextBlock Classes="quiet" Text="{Binding Recovery}" TextWrapping="Wrap" AutomationProperties.Name="Memory recovery actions" />
-              <Button Content="Clear task memory…" Command="{Binding RequestClear}" IsVisible="{Binding !IsConfirmingClear}" />
+              <Button
+                      ContentTemplate="{StaticResource Caption-database-remove}" ToolTip.Tip="Clear task memory" AutomationProperties.Name="Clear task memory" Content="Clear task memory…" Command="{Binding RequestClear}" IsVisible="{Binding !IsConfirmingClear}" />
               <StackPanel IsVisible="{Binding IsConfirmingClear}" Spacing="8">
                 <TextBlock Text="Delete this conversation’s memory? This cannot be undone." TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
-                <Button Content="Cancel" Command="{Binding CancelClear}" />
-                <Button Content="Confirm clear task memory" Command="{Binding ConfirmClearAsync}" />
+                <Button
+                        ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel" Content="Cancel" Command="{Binding CancelClear}" />
+                <Button
+                        ContentTemplate="{StaticResource Caption-database-remove}" ToolTip.Tip="Confirm clear task memory" AutomationProperties.Name="Confirm clear task memory" Content="Confirm clear task memory" Command="{Binding ConfirmClearAsync}" />
               </StackPanel>
             </StackPanel>
           </Expander>

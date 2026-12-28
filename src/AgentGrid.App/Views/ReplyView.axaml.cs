@@ -131,7 +131,7 @@ internal sealed partial class ReplyView : UserControl
         _stop = stop;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _running.Add(stop, finished.Task);
-        Toggle.Content = "Close preview";
+        ButtonPresentation.Set(Toggle, "Close preview", "Glyph-eye-off");
         Notice.Text = "Starting an isolated offline preview…";
         try
         {
@@ -152,7 +152,7 @@ internal sealed partial class ReplyView : UserControl
             _stop = null;
             Stop();
             Alternative.IsExpanded = true;
-            Toggle.Content = "Open preview";
+            ButtonPresentation.Set(Toggle, "Open preview", "Glyph-eye");
         }
     }
 

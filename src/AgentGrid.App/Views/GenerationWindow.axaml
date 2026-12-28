@@ -37,7 +37,8 @@
               <TextBlock Classes="quiet" Text="Enter the variable name only. Its secret value is never displayed in this dialog." TextWrapping="Wrap" />
             </StackPanel>
             <WrapPanel>
-              <Button Name="SaveDefaultsButton" Content="Save provider defaults" Margin="0,0,12,6"
+              <Button Name="SaveDefaultsButton"
+                      ContentTemplate="{StaticResource Glyph-content-save-cog}" ToolTip.Tip="Save provider defaults" Content="Save provider defaults" Margin="0,0,12,6"
                       AutomationProperties.Name="Save generation provider defaults" />
               <TextBlock Classes="quiet" Text="Saves provider settings only; input and drafts are excluded."
                          TextWrapping="Wrap" VerticalAlignment="Center" />
@@ -50,9 +51,11 @@
             <TextBox Text="{Binding Input, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="250"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Draft generation input" />
             <WrapPanel>
-              <Button Name="SuggestButton" Content="Create offline suggestion" IsVisible="{Binding Offline}"
+              <Button Name="SuggestButton"
+                      ContentTemplate="{StaticResource Caption-lightbulb-on}" ToolTip.Tip="Create offline suggestion" Content="Create offline suggestion" IsVisible="{Binding Offline}"
                       Classes="primary" AutomationProperties.Name="Create offline draft suggestion" />
-              <Button Name="PreviewButton" Content="Review external request" IsVisible="{Binding !Offline}"
+              <Button Name="PreviewButton"
+                      ContentTemplate="{StaticResource Caption-open-in-new}" ToolTip.Tip="Review external request" Content="Review external request" IsVisible="{Binding !Offline}"
                       AutomationProperties.Name="Preview exact external generation request" />
             </WrapPanel>
           </StackPanel>
@@ -69,7 +72,8 @@
             <TextBox Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
                      MinHeight="120" MaxHeight="300" FontFamily="Cascadia Code,Consolas,monospace"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Exact external request JSON" />
-            <Button Name="SendButton" Content="Send request" Classes="primary" IsEnabled="{Binding !Busy}"
+            <Button Name="SendButton"
+                    ContentTemplate="{StaticResource Glyph-send}" ToolTip.Tip="Send request" Content="Send request" Classes="primary" IsEnabled="{Binding !Busy}"
                     AutomationProperties.Name="Send reviewed external generation request" />
           </StackPanel>
         </Border>
@@ -90,8 +94,10 @@
                            AutomationProperties.LiveSetting="Polite" />
     </StackPanel>
     <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
-      <Button Name="CancelButton" Content="Cancel" IsCancel="True" IsDefault="True" AutomationProperties.Name="Cancel draft generation" />
-      <Button Name="UseButton" Content="Use draft" Classes="primary" IsEnabled="{Binding CanApply}" IsVisible="{Binding !Busy}"
+      <Button Name="CancelButton"
+              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" Content="Cancel" IsCancel="True" IsDefault="True" AutomationProperties.Name="Cancel draft generation" />
+      <Button Name="UseButton"
+              ContentTemplate="{StaticResource Caption-note-check}" ToolTip.Tip="Use draft" Content="Use draft" Classes="primary" IsEnabled="{Binding CanApply}" IsVisible="{Binding !Busy}"
               AutomationProperties.Name="Accept edited draft" />
     </StackPanel>
   </Grid>

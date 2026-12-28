@@ -13,8 +13,10 @@
     </StackPanel>
     <Grid Grid.Row="1" IsEnabled="{Binding !Active}" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <ComboBox Name="WindowChoice" ItemsSource="{Binding Windows}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" IsEnabled="{Binding !Busy}" PlaceholderText="Choose a window" AutomationProperties.Name="Window to capture" />
-      <Button Grid.Column="1" Content="Refresh" Name="RefreshButton" IsEnabled="{Binding !Busy}" AutomationProperties.Name="Refresh available windows" />
-      <Button Grid.Column="2" Classes="primary" Content="Capture" Name="CaptureButton" IsEnabled="{Binding !Busy}" AutomationProperties.Name="Capture selected window for review" />
+      <Button Grid.Column="1"
+              ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" Content="Refresh" Name="RefreshButton" IsEnabled="{Binding !Busy}" AutomationProperties.Name="Refresh available windows" />
+      <Button Grid.Column="2" Classes="primary"
+              ContentTemplate="{StaticResource Glyph-camera}" ToolTip.Tip="Capture" Content="Capture" Name="CaptureButton" IsEnabled="{Binding !Busy}" AutomationProperties.Name="Capture selected window for review" />
     </Grid>
     <Grid Grid.Row="2" ColumnDefinitions="3*,2*" ColumnSpacing="12">
       <Border Classes="box" Padding="12">
@@ -33,7 +35,8 @@
           </ScrollViewer>
         </Border>
         <StackPanel Grid.Row="2" IsEnabled="{Binding !Busy}">
-          <Button Content="Attach reviewed capture" Classes="primary" Name="AttachButton" IsVisible="{Binding !Attached}" IsEnabled="{Binding HasCapture}" HorizontalAlignment="Stretch" AutomationProperties.Name="Attach reviewed screenshot and context to draft" />
+          <Button
+                  ContentTemplate="{StaticResource Caption-camera-plus}" ToolTip.Tip="Attach reviewed capture" Content="Attach reviewed capture" Classes="primary" Name="AttachButton" IsVisible="{Binding !Attached}" IsEnabled="{Binding HasCapture}" HorizontalAlignment="Stretch" AutomationProperties.Name="Attach reviewed screenshot and context to draft" />
           <TextBlock Classes="quiet" Text="Added to your draft" IsVisible="{Binding Attached}" Margin="0,5,0,0" />
         </StackPanel>
       </Grid>
@@ -50,9 +53,11 @@
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
           <ComboBox ItemsSource="{Binding Nodes}" SelectedItem="{Binding Node}" HorizontalAlignment="Stretch" IsEnabled="{Binding !Active}" PlaceholderText="Choose an online node" AutomationProperties.Name="Node allowed desktop control" />
           <StackPanel Grid.Column="1" IsEnabled="{Binding !Active}">
-            <Button Content="Grant control" Name="GrantButton" IsEnabled="{Binding HasCapture}" AutomationProperties.Name="Grant time limited control of selected window" />
+            <Button
+                    ContentTemplate="{StaticResource Caption-account-key}" ToolTip.Tip="Grant control" Content="Grant control" Name="GrantButton" IsEnabled="{Binding HasCapture}" AutomationProperties.Name="Grant time limited control of selected window" />
           </StackPanel>
-          <Button Grid.Column="2" Content="Copy node key" Name="CopyKeyButton" IsEnabled="{Binding Ready}" ToolTip.Tip="Explicitly copy the secret key. Set AGENTGRID_DESKTOP on the chosen node; keep it out of prompts." />
+          <Button Grid.Column="2"
+                  ContentTemplate="{StaticResource Glyph-key-chain}" AutomationProperties.Name="Copy node key" Content="Copy node key" Name="CopyKeyButton" IsEnabled="{Binding Ready}" ToolTip.Tip="Explicitly copy the secret key. Set AGENTGRID_DESKTOP on the chosen node; keep it out of prompts." />
         </Grid>
         <TextBlock Classes="quiet" Name="CopyHint" Text="Set AGENTGRID_DESKTOP on the selected node using the copied key. Keep the key out of prompts." TextWrapping="Wrap" />
         <Border IsVisible="{Binding Pending}" BorderBrush="{DynamicResource BadBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
@@ -61,8 +66,10 @@
             <SelectableTextBlock Text="{Binding Request}" TextWrapping="Wrap" AutomationProperties.Name="Requested desktop action" />
             <TextBlock Text="Approve only the intended action. After approval, focus the target window within 10 seconds." TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Name="DenyAction" Content="Deny" />
-              <Button Content="Approve once" Name="ApproveButton" AutomationProperties.Name="Approve this one desktop button invocation" />
+              <Button Name="DenyAction"
+                      ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Deny" AutomationProperties.Name="Deny" Content="Deny" />
+              <Button
+                      ContentTemplate="{StaticResource Caption-check-circle}" ToolTip.Tip="Approve once" Content="Approve once" Name="ApproveButton" AutomationProperties.Name="Approve this one desktop button invocation" />
             </StackPanel>
           </StackPanel>
         </Border>
@@ -70,8 +77,10 @@
       </ScrollViewer>
     </Border>
     <DockPanel Grid.Row="4">
-      <Button DockPanel.Dock="Right" Content="Close" Name="CloseButton" Margin="12,0,0,0" />
-      <Button DockPanel.Dock="Right" Content="Stop control" Name="StopButton" IsEnabled="{Binding Active}" Margin="12,0,0,0" AutomationProperties.Name="Stop desktop control immediately" />
+      <Button DockPanel.Dock="Right"
+              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" Name="CloseButton" Margin="12,0,0,0" />
+      <Button DockPanel.Dock="Right"
+              ContentTemplate="{StaticResource Glyph-stop-circle}" ToolTip.Tip="Stop control" Content="Stop control" Name="StopButton" IsEnabled="{Binding Active}" Margin="12,0,0,0" AutomationProperties.Name="Stop desktop control immediately" />
       <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
     </DockPanel>
   </Grid>

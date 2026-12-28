@@ -92,29 +92,29 @@ internal sealed partial class PreviewWindow : Window, IDisposable
         panel.Children.Add(new TextBlock { Text = "Local development URL" });
         panel.Children.Add(_address);
         panel.Children.Add(_connect);
-        panel.Children.Add(Button("Open isolated preview", async () =>
+        panel.Children.Add(Button("Open isolated preview", "Caption-web", async () =>
         {
             InvalidateReview();
             await _browser.OpenAsync(_executable.Text ?? string.Empty, _address.Text ?? string.Empty, _connect.IsChecked == true);
             _status.Text = "Preview opened. Choose a picker, then click an element or drag a region in the browser. Escape cancels.";
         }));
         var picks = new WrapPanel { ItemSpacing = SmallGap, LineSpacing = SmallGap };
-        picks.Children.Add(Button("Select element", () => PickAsync(false)));
-        picks.Children.Add(Button("Select region", () => PickAsync(true)));
-        picks.Children.Add(Button("Reload and retest", RetestAsync));
+        picks.Children.Add(Button("Select element", "Caption-cursor-default-click", () => PickAsync(false)));
+        picks.Children.Add(Button("Select region", "Caption-selection", () => PickAsync(true)));
+        picks.Children.Add(Button("Reload and retest", "Caption-reload", RetestAsync));
         panel.Children.Add(picks);
         ConfigureNote();
         panel.Children.Add(new TextBlock { Text = "Requested change" });
         panel.Children.Add(_note);
-        panel.Children.Add(Button("Dictate note", () => VoiceEditor.OpenAsync(_note, "Dictate preview note")));
-        panel.Children.Add(Button("Review selection", ReviewAsync));
+        panel.Children.Add(Button("Dictate note", "Caption-microphone", () => VoiceEditor.OpenAsync(_note, "Dictate preview note")));
+        panel.Children.Add(Button("Review selection", "Caption-magnify", ReviewAsync));
         panel.Children.Add(Options());
         panel.Children.Add(new TextBlock { Text = "Annotation to add" });
         panel.Children.Add(_review);
         panel.Children.Add(_included);
         panel.Children.Add(_share);
-        panel.Children.Add(Button("Add annotation to task draft", () => AddAsync(add)));
-        panel.Children.Add(Button("Close preview", () =>
+        panel.Children.Add(Button("Add annotation to task draft", "Caption-note-plus", () => AddAsync(add)));
+        panel.Children.Add(Button("Close preview", "Caption-close", () =>
         {
             Close();
             return Task.CompletedTask;
@@ -165,11 +165,13 @@ internal sealed partial class PreviewWindow : Window, IDisposable
 
     /// <summary>Creates a guarded asynchronous action.</summary>
     /// <param name="text">The label.</param>
+    /// <param name="symbol">The action template.</param>
     /// <param name="action">The action.</param>
     /// <returns>The button.</returns>
-    private Button Button(string text, Func<Task> action)
+    private Button Button(string text, string symbol, Func<Task> action)
     {
-        var button = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Left };
+        var button = ButtonPresentation.Create(text, symbol);
+        button.HorizontalAlignment = HorizontalAlignment.Left;
         button.Click += (_, _) => _ = RunAsync(button, action);
         return button;
     }

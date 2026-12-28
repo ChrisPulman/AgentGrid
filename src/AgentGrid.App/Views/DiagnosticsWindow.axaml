@@ -20,7 +20,8 @@
                 <StackPanel Spacing="8">
                   <TextBlock Text="Grid health" FontSize="18" FontWeight="SemiBold" />
                   <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" AutomationProperties.Name="Diagnostic health summary" />
-                  <Button Name="RefreshButton" Content="Refresh diagnostics" HorizontalAlignment="Left" />
+                  <Button Name="RefreshButton"
+                          ContentTemplate="{StaticResource Glyph-stethoscope}" ToolTip.Tip="Refresh diagnostics" AutomationProperties.Name="Refresh diagnostics" Content="Refresh diagnostics" HorizontalAlignment="Left" />
                 </StackPanel>
               </Border>
               <StackPanel Spacing="6">
@@ -33,7 +34,8 @@
                   <TextBlock Text="Repair plan" FontSize="18" FontWeight="SemiBold" />
                   <SelectableTextBlock Text="{Binding Plan}" TextWrapping="Wrap" AutomationProperties.Name="Proposed repair plan" />
                   <TextBlock Classes="quiet" Text="Review the exact action before approving a repair. Only the selected host is targeted." TextWrapping="Wrap" />
-                  <Button Name="RepairButton" Content="Review repair…" IsEnabled="{Binding CanRepair}" HorizontalAlignment="Left" />
+                  <Button Name="RepairButton"
+                          ContentTemplate="{StaticResource Caption-wrench-check}" ToolTip.Tip="Review repair" AutomationProperties.Name="Review repair" Content="Review repair…" IsEnabled="{Binding CanRepair}" HorizontalAlignment="Left" />
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -44,7 +46,8 @@
             <StackPanel Spacing="12">
               <TextBlock Text="Local performance timings" FontSize="18" FontWeight="SemiBold" />
               <TextBlock Classes="quiet" Text="Use recorded timings to understand slow operations. Clearing resets the local timing history." TextWrapping="Wrap" />
-              <Button Name="ClearTimingsButton" Content="Clear local timings" HorizontalAlignment="Left" />
+              <Button Name="ClearTimingsButton"
+                      ContentTemplate="{StaticResource Glyph-timer-off}" ToolTip.Tip="Clear local timings" AutomationProperties.Name="Clear local timings" Content="Clear local timings" HorizontalAlignment="Left" />
               <Border Classes="box" Padding="16">
                 <SelectableTextBlock Text="{Binding Timings}" TextWrapping="Wrap" AutomationProperties.Name="Recorded performance timings" />
               </Border>
@@ -60,21 +63,24 @@
                 <StackPanel Spacing="8">
                   <TextBlock Text="Export a local bundle" FontWeight="SemiBold" />
                   <TextBlock Text="Choose a ZIP file on this computer. Export saves evidence locally; it does not upload or send it." TextWrapping="Wrap" />
-                  <Button Name="ExportButton" Content="Review ZIP export…" HorizontalAlignment="Left" />
+                  <Button Name="ExportButton"
+                          ContentTemplate="{StaticResource Caption-folder-zip}" ToolTip.Tip="Review ZIP export" AutomationProperties.Name="Review ZIP export" Content="Review ZIP export…" HorizontalAlignment="Left" />
                 </StackPanel>
               </Border>
               <Border Classes="box" Padding="16">
                 <StackPanel Spacing="8">
                   <TextBlock Text="Investigate with an agent" FontWeight="SemiBold" />
                   <TextBlock Text="Prepare an unsent investigation prompt. You review it in the conversation before sending it to an agent." TextWrapping="Wrap" />
-                  <Button Name="InvestigateButton" Content="Review investigation…" HorizontalAlignment="Left" />
+                  <Button Name="InvestigateButton"
+                          ContentTemplate="{StaticResource Caption-magnify-scan}" ToolTip.Tip="Review investigation" AutomationProperties.Name="Review investigation" Content="Review investigation…" HorizontalAlignment="Left" />
                 </StackPanel>
               </Border>
               <Border Classes="box" Padding="16">
                 <StackPanel Spacing="8">
                   <TextBlock Text="Prepare a GitHub issue" FontWeight="SemiBold" />
                   <TextBlock Text="Copy a local draft to your clipboard and open a blank GitHub issue form. Paste and review it before choosing whether to submit." TextWrapping="Wrap" />
-                  <Button Name="IssueButton" Content="Review issue draft…" HorizontalAlignment="Left" />
+                  <Button Name="IssueButton"
+                          ContentTemplate="{StaticResource Caption-bug-outline}" ToolTip.Tip="Review issue draft" AutomationProperties.Name="Review issue draft" Content="Review issue draft…" HorizontalAlignment="Left" />
                 </StackPanel>
               </Border>
               <TextBlock Text="Redacted evidence preview" FontWeight="SemiBold" />
@@ -91,8 +97,10 @@
           <SelectableTextBlock Text="{Binding Approval}" TextWrapping="Wrap" AutomationProperties.Name="Exact action awaiting approval" />
         </ScrollViewer>
         <WrapPanel Grid.Row="2" IsEnabled="{Binding !Busy}">
-          <Button Name="CancelButton" Content="Cancel action" Margin="0,0,12,0" />
-          <Button Name="ConfirmButton" Content="Approve this action" Classes="primary" />
+          <Button Name="CancelButton"
+                  ContentTemplate="{StaticResource Caption-close-circle-outline}" ToolTip.Tip="Cancel action" AutomationProperties.Name="Cancel action" Content="Cancel action" Margin="0,0,12,0" />
+          <Button Name="ConfirmButton"
+                  ContentTemplate="{StaticResource Caption-check-bold}" ToolTip.Tip="Approve this action" AutomationProperties.Name="Approve this action" Content="Approve this action" Classes="primary" />
         </WrapPanel>
       </Grid>
     </Border>
@@ -101,7 +109,8 @@
         <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Diagnostic action status" />
         <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" Height="3" AutomationProperties.Name="Diagnostic action in progress" />
       </StackPanel>
-      <Button Grid.Column="1" Name="CloseButton" Content="Close" IsEnabled="{Binding !Busy}" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Name="CloseButton"
+              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" IsEnabled="{Binding !Busy}" VerticalAlignment="Center" />
     </Grid>
   </Grid>
 </Window>

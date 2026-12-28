@@ -7,13 +7,15 @@
         <TextBlock Text="Activity inbox" FontSize="24" FontWeight="SemiBold" />
         <TextBlock Classes="quiet" Text="{Binding Summary}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
       </StackPanel>
-      <Button Name="CloseInbox" Grid.Column="1" Content="Close inbox" Click="CloseClick" VerticalAlignment="Top" />
+      <Button Name="CloseInbox" Grid.Column="1"
+              ContentTemplate="{StaticResource Glyph-inbox-remove}" ToolTip.Tip="Close inbox" AutomationProperties.Name="Close inbox" Content="Close inbox" Click="CloseClick" VerticalAlignment="Top" />
     </Grid>
     <Border Grid.Row="1" Classes="box" Padding="12">
       <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Classes="section" Text="FILTER TASKS" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Classes="small" Content="Reset filters" Click="ResetClick" />
+          <Button Grid.Column="1" Classes="small"
+                  ContentTemplate="{StaticResource Glyph-filter-remove}" ToolTip.Tip="Reset filters" AutomationProperties.Name="Reset filters" Content="Reset filters" Click="ResetClick" />
         </Grid>
         <Grid Grid.Row="1" ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
           <StackPanel Spacing="4">
@@ -54,7 +56,8 @@
                   </StackPanel>
                   <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="14">
                     <TextBlock Text="{Binding When}" Classes="quiet" VerticalAlignment="Center" />
-                    <Button Content="Open task" Click="OpenClick" VerticalAlignment="Center" />
+                    <Button
+                            ContentTemplate="{StaticResource Glyph-clipboard-arrow-right}" ToolTip.Tip="Open task" AutomationProperties.Name="Open task" Content="Open task" Click="OpenClick" VerticalAlignment="Center" />
                   </StackPanel>
                 </Grid>
                 <WrapPanel>
@@ -66,16 +69,23 @@
                 <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Header="Organize task" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Task inbox organization controls">
                   <StackPanel Spacing="10" Margin="0,8,0,0">
                     <WrapPanel>
-                      <Button Classes="small" Content="{Binding PinLabel}" Click="PinClick" Margin="0,0,6,6" />
-                      <Button Classes="small" Content="{Binding SnoozeLabel}" Click="SnoozeClick" Margin="0,0,6,6" ToolTip.Tip="Snooze for one hour, or wake this task" />
-                      <Button Classes="small" Content="{Binding SettleLabel}" Click="SettleClick" Margin="0,0,6,6" />
-                      <Button Classes="small" Content="{Binding ArchiveLabel}" Click="ArchiveClick" Margin="0,0,6,6" />
-                      <Button Classes="small" Content="{Binding ReadLabel}" Click="ReadClick" Margin="0,0,6,6" />
-                      <Button Classes="small" Content="{Binding MuteLabel}" Click="MuteClick" Margin="0,0,6,6" ToolTip.Tip="Change notifications for the task's original workspace" />
+                      <Button Classes="small"
+                              ContentTemplate="{StaticResource Caption-pin}" ToolTip.Tip="{Binding PinLabel}" AutomationProperties.Name="{Binding PinLabel}" Content="{Binding PinLabel}" Click="PinClick" Margin="0,0,6,6" />
+                      <Button Classes="small"
+                              ContentTemplate="{StaticResource Caption-clock}" AutomationProperties.Name="{Binding SnoozeLabel}" Content="{Binding SnoozeLabel}" Click="SnoozeClick" Margin="0,0,6,6" ToolTip.Tip="Snooze for one hour, or wake this task" />
+                      <Button Classes="small"
+                              ContentTemplate="{StaticResource Caption-check}" ToolTip.Tip="{Binding SettleLabel}" AutomationProperties.Name="{Binding SettleLabel}" Content="{Binding SettleLabel}" Click="SettleClick" Margin="0,0,6,6" />
+                      <Button Classes="small"
+                              ContentTemplate="{StaticResource Caption-archive}" ToolTip.Tip="{Binding ArchiveLabel}" AutomationProperties.Name="{Binding ArchiveLabel}" Content="{Binding ArchiveLabel}" Click="ArchiveClick" Margin="0,0,6,6" />
+                      <Button Classes="small"
+                              ContentTemplate="{StaticResource Caption-email-open}" ToolTip.Tip="{Binding ReadLabel}" AutomationProperties.Name="{Binding ReadLabel}" Content="{Binding ReadLabel}" Click="ReadClick" Margin="0,0,6,6" />
+                      <Button Classes="small"
+                              ContentTemplate="{StaticResource Caption-bell}" AutomationProperties.Name="{Binding MuteLabel}" Content="{Binding MuteLabel}" Click="MuteClick" Margin="0,0,6,6" ToolTip.Tip="Change notifications for the task's original workspace" />
                     </WrapPanel>
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                       <ComboBox ItemsSource="{Binding Destinations}" SelectedItem="{Binding Destination, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Destination inbox project group" />
-                      <Button Grid.Column="1" Content="Move group" Click="MoveClick" />
+                      <Button Grid.Column="1"
+                              ContentTemplate="{StaticResource Glyph-folder-move}" ToolTip.Tip="Move group" AutomationProperties.Name="Move group" Content="Move group" Click="MoveClick" />
                     </Grid>
                     <TextBlock Classes="quiet" Text="Moving changes the inbox project group only. Task execution stays with its original host and workspace." TextWrapping="Wrap" />
                   </StackPanel>
