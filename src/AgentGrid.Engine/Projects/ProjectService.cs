@@ -27,6 +27,12 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
     /// <summary>The option resolving a repository metadata path.</summary>
     private const string GitPathOption = "--git-path";
 
+    /// <summary>Stops Git from interpreting a branch name as an option.</summary>
+    private const string EndOfOptions = "--end-of-options";
+
+    /// <summary>Combines the histories of two branches.</summary>
+    private const string MergeCommand = "merge";
+
     /// <summary>The command that changes the branch.</summary>
     private const string SwitchCommand = "switch";
 
@@ -259,7 +265,7 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
         ProjectAction.Fetch => ["fetch", "--prune"],
         ProjectAction.Push => ["push", "--set-upstream", "origin", "HEAD"],
         ProjectAction.CreateBranch => [SwitchCommand, "--create", command.Name, "--"],
-        ProjectAction.AbortMerge => ["merge", "--abort"],
+        ProjectAction.AbortMerge => [MergeCommand, "--abort"],
         _ => [],
     };
 
@@ -334,9 +340,16 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
     /// <returns>What the command wrote.</returns>
     private static async Task<string> MergeAsync(string root, string branch, CancellationToken cancellationToken)
     {
+        // A fast-forward only moves a ref. Enforce that again in Git if either ref changes after this check.
+        var forward = await Git.RunAsync(root, ["merge-base", "--is-ancestor", EndOfOptions, "HEAD", branch], cancellationToken).ConfigureAwait(false);
+        if (forward.IsSuccess)
+        {
+            return await Git.ReadAsync(root, [MergeCommand, "--ff-only", EndOfOptions, branch], cancellationToken).ConfigureAwait(false);
+        }
+
         var message = $"Merge {branch}";
         GitAttribution.Validate(message);
-        var result = await Git.PublishAsync(root, ["merge", "--no-edit", "-m", message, "--end-of-options", branch], cancellationToken).ConfigureAwait(false);
+        var result = await Git.PublishAsync(root, [MergeCommand, "--no-edit", "-m", message, EndOfOptions, branch], cancellationToken).ConfigureAwait(false);
         var isOpen = (await Git.RunAsync(root, [RevisionCommand, "--verify", Quiet, "MERGE_HEAD"], cancellationToken).ConfigureAwait(false)).IsSuccess;
         return isOpen ? result.Output : result.Require();
     }
