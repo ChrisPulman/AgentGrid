@@ -7,7 +7,7 @@
              x:DataType="vm:MainViewModel">
   <DockPanel Margin="0,12">
     <StackPanel DockPanel.Dock="Top" Spacing="6">
-      <Button Classes="icon" Command="{Binding Panel.Open}" ToolTip.Tip="Show projects and tasks" AutomationProperties.Name="Show projects and tasks">
+      <Button Name="ShowPanel" Classes="icon" Command="{Binding Panel.Open}" ToolTip.Tip="Show projects and tasks" AutomationProperties.Name="Show projects and tasks">
         <PathIcon Data="{StaticResource PanelIcon}" />
       </Button>
       <Button Classes="icon primary" Command="{Binding StartNew}" ToolTip.Tip="New task" AutomationProperties.Name="New task">
