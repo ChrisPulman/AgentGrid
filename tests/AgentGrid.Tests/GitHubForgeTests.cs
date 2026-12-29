@@ -109,6 +109,7 @@ internal sealed class GitHubForgeTests
         }
 
         await Assert.That(sent).Contains($"sha={Head}").And.Contains("merge_method=squash");
+        await Assert.That(sent).Contains("commit_title=Review").And.Contains("commit_message=Merge pull request #7.");
         await Assert.That(sent).DoesNotContain("--admin").And.DoesNotContain("bypass_rules=true");
         await Assert.That(() => adapter.MergeAsync(_target, review with { Gate = "Blocked" }, "merge", CancellationToken.None)).Throws<InvalidOperationException>();
     }

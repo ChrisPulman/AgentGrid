@@ -2,6 +2,25 @@
 
 Select a local repository under **Project** and choose **Git review**. The Master uses the exact checkout selected on this computer. Connect its local node and check out a local branch. Other project locations keep their existing file review controls.
 
+## Commit and pull request identity
+
+AgentGrid uses a single human account for publication. The rule is always on and applies to the task host, including delegated workers. A sign-in on the Master does not sign a remote Node in to GitHub or GitLab.
+
+| Origin | Identity required on the host doing the work |
+| --- | --- |
+| GitHub.com | Sign in with `gh auth login`. AgentGrid reads the active GitHub login and numeric ID and uses the corresponding GitHub private commit address. |
+| GitLab.com | Sign in with `glab auth login`. The account must supply a commit email. |
+| Local repository without a network origin | Configure an explicit Git `user.name` and `user.email` for the human owner. There is no server account to query. |
+
+The authenticated forge CLI is the source of account identity for supported network origins. Git credentials used for transport can be different. AgentGrid cannot infer that an arbitrary SSH key or credential helper belongs to the same person. Unsupported network origins, ambiguous push destinations or missing account information block managed publication. Reading files and editing the project remain available.
+
+- Both author and committer must match the account. AgentGrid rejects extra author credits, provider signatures and generated-by footers. A commit may contain an exact `Signed-off-by: Name <email>` for the verified identity. AgentGrid does not sign off automatically.
+- Before creating or merging a change request, AgentGrid checks the complete outgoing commit range, including earlier commits behind a clean tip. Fetch missing history and review the branch if verification fails. AgentGrid never rewrites existing history or silently assigns another person's commits to your account.
+- For local provider processes, AgentGrid supplies temporary Git settings and hooks, forwards repository hooks and disables Claude Code's automatic attribution. User and repository configuration files remain unchanged. After changing accounts, start a new turn.
+- Cloud jobs and unrestricted agents receive the same instructions. Their own APIs, hosted services and commands that deliberately replace Git's environment can publish outside AgentGrid. Enforce repository-side controls when those paths also need a hard guarantee. A forge can still identify its own merge or signing service.
+
+The optional local contribution ledger below is separate from public Git metadata. Private objects used solely to transfer workspace snapshots are never published as user commits.
+
 ## Compare changes
 
 - **Commit graph** shows up to 300 recent commits across branches and tags. Follow the graph edges to see merges. Copy a commit ID to use it as a base.

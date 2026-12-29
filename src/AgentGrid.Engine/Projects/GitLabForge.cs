@@ -85,6 +85,8 @@ internal sealed partial class GitLabForge(ForgeCall call) : IForgeAdapter
     /// <exception cref="InvalidOperationException">Publication inputs or source identity are invalid.</exception>
     public async Task<string> PublishAsync(ForgeTarget target, string branch, string head, string basis, string title, string body, CancellationToken token)
     {
+        GitAttribution.Validate(title);
+        GitAttribution.Validate(body);
         if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(basis) || branch == basis)
         {
             throw new InvalidOperationException("Choose a title and a different target branch before publishing.");
@@ -115,6 +117,7 @@ internal sealed partial class GitLabForge(ForgeCall call) : IForgeAdapter
     /// <exception cref="InvalidOperationException">The request is blocked or the merge strategy is unsupported.</exception>
     public async Task MergeAsync(ForgeTarget target, ForgeReview review, string method, CancellationToken token)
     {
+        GitAttribution.Validate(review.Change.Title);
         if (review.Gate.Length != 0 || review.Change.Head.Length == 0)
         {
             throw new InvalidOperationException("Refresh the request and resolve its merge gates before merging.");
@@ -130,6 +133,7 @@ internal sealed partial class GitLabForge(ForgeCall call) : IForgeAdapter
             "api", "--hostname", target.Host, "--method", "PUT", $"{Request(target, review.Change.Number)}/{Merge}",
             RawField, $"sha={review.Change.Head}", Field, $"squash={(method == Squash ? "true" : "false")}",
             Field, "auto_merge=false", Field, "should_remove_source_branch=false",
+            RawField, $"merge_commit_message={review.Change.Title}", RawField, $"squash_commit_message={review.Change.Title}",
         ];
         using var result = Parse(await call(target, arguments, token).ConfigureAwait(false));
         if (Text(result.RootElement, "state") != "merged")

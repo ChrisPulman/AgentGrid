@@ -88,6 +88,8 @@ internal static class ReviewCommits
             throw new InvalidOperationException("Enter a commit message.");
         }
 
+        var account = await GitAccount.ResolveAsync(root, token).ConfigureAwait(false);
+        GitAttribution.ValidateCommit(message, account);
         await RequireCurrentAsync(root, preview, token).ConfigureAwait(false);
         var temporary = Directory.CreateTempSubdirectory("agentgrid-review-").FullName;
         try
@@ -120,6 +122,9 @@ internal static class ReviewCommits
             {
                 throw new InvalidOperationException("A commit hook changed the reviewed contents. The branch was kept.");
             }
+
+            var actualMessage = await RunPrivateAsync(root, temporary, ["log", "-1", "--format=%B", commit, "--"], token).ConfigureAwait(false);
+            GitAttribution.ValidateCommit(actualMessage, account);
 
             var originalIndex = await Git.ReadAsync(root, [Revision, AbsolutePaths, GitPath, IndexName], token).ConfigureAwait(false);
             var originalHead = await Git.ReadAsync(root, [Revision, AbsolutePaths, GitPath, "HEAD"], token).ConfigureAwait(false);
@@ -269,6 +274,11 @@ internal static class ReviewCommits
         start.Environment["GIT_INDEX_FILE"] = Path.Combine(directory, IndexName);
         GitInteraction.Configure(start);
         start.Environment["GIT_EDITOR"] = "true";
+        if (arguments[0] == "commit")
+        {
+            await GitPublication.ConfigureAsync(start, root, token).ConfigureAwait(false);
+        }
+
         return (await ToolProcess.RunAsync(start, token).ConfigureAwait(false)).Require().TrimEnd('\n');
     }
 }

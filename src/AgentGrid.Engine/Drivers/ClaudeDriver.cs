@@ -116,7 +116,9 @@ internal sealed class ClaudeDriver(Func<AgentSpec, string, IEnumerable<string>, 
         });
         Add(arguments, "--model", request.Model);
         Add(arguments, "--effort", request.Effort);
-        Add(arguments, SettingsArgument, request.IsUltracode ? """{"ultracode":true}""" : string.Empty);
+        Add(arguments, SettingsArgument, request.IsUltracode
+            ? """{"ultracode":true,"attribution":{"commit":"","pr":"","sessionUrl":false},"includeCoAuthoredBy":false}"""
+            : """{"attribution":{"commit":"","pr":"","sessionUrl":false},"includeCoAuthoredBy":false}""");
         var denied = deniedTools ?? [];
         if (denied.Count > 0)
         {
@@ -153,7 +155,7 @@ internal sealed class ClaudeDriver(Func<AgentSpec, string, IEnumerable<string>, 
     {
         try
         {
-            await ClaudeRequests.InitializeAsync(process, request.Instructions, cancellationToken).ConfigureAwait(false);
+            await ClaudeRequests.InitializeAsync(process, ProviderIdentity.Combine(request.Instructions), cancellationToken).ConfigureAwait(false);
             if (request.IsUltracode)
             {
                 await ClaudeRequests.AskSettingsAsync(process, cancellationToken).ConfigureAwait(false);

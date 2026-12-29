@@ -4,6 +4,7 @@
 
 using System.IO.Pipelines;
 using System.Text;
+using System.Text.Json;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Settings;
@@ -15,6 +16,9 @@ namespace AgentGrid.Tests;
 /// <summary>Tests the parts that talk to agents.</summary>
 internal sealed class DriverTests
 {
+    /// <summary>Git or provider argument for --settings.</summary>
+    private const string SettingsSwitch = "--settings";
+
     /// <summary>The number in the sample.</summary>
     private const long SampleNumber = 7;
 
@@ -106,9 +110,28 @@ internal sealed class DriverTests
     internal async Task ClaudeArgumentsFollowTheRequest()
     {
         var request = new RunRequest(Guid.Empty, "a", "b", string.Empty, string.Empty, PermissionLevel.AutoEdit, ".", string.Empty, "go", string.Empty, Guid.Empty, 0);
-        await Assert.That(ClaudeDriver.CreateArguments(request)).Contains("acceptEdits").And.DoesNotContain("--model").And.DoesNotContain("--resume").And.DoesNotContain("--settings");
+        await Assert.That(ClaudeDriver.CreateArguments(request)).Contains("acceptEdits").And.DoesNotContain("--model").And.DoesNotContain("--resume").And.Contains(SettingsSwitch);
         var full = ClaudeDriver.CreateArguments(request with { Model = "haiku", SessionId = "s", Effort = "low" });
-        await Assert.That(string.Join(' ', full)).EndsWith("--model haiku --effort low --resume s");
+        await Assert.That(string.Join(' ', full)).Contains("--model haiku --effort low").And.EndsWith("--resume s");
+    }
+
+    /// <summary>Claude's attribution overrides compose with workflow settings.</summary>
+    /// <param name="ultracode">Whether the workflow is enabled.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    internal async Task ClaudeAttributionIsDisabled(bool ultracode)
+    {
+        var request = new RunRequest(Guid.Empty, "a", "b", string.Empty, string.Empty, PermissionLevel.Full, ".", string.Empty, "go", string.Empty, Guid.Empty, 0) { IsUltracode = ultracode };
+        var arguments = ClaudeDriver.CreateArguments(request);
+        await Assert.That(arguments.FindAll(static value => value == SettingsSwitch).Count).IsEqualTo(1);
+        using var settings = JsonDocument.Parse(arguments[arguments.IndexOf(SettingsSwitch) + 1]);
+        var attribution = settings.RootElement.GetProperty("attribution");
+        await Assert.That(attribution.GetProperty("commit").GetString()).IsEqualTo(string.Empty);
+        await Assert.That(attribution.GetProperty("pr").GetString()).IsEqualTo(string.Empty);
+        await Assert.That(attribution.GetProperty("sessionUrl").GetBoolean()).IsFalse();
+        await Assert.That(settings.RootElement.TryGetProperty(nameof(ultracode), out _)).IsEqualTo(ultracode);
     }
 
     /// <summary>Several agents that answer at once are all published.</summary>

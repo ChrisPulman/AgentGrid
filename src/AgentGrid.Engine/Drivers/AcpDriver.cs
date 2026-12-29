@@ -344,7 +344,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
     /// <param name="state">The conversation, the run and its pictures.</param>
     private static void WritePrompt(Utf8JsonWriter writer, (string Session, RunRequest Request, List<(string MediaType, byte[] Content)> Images) state)
     {
-        var instructions = state.Request.Instructions;
+        var instructions = ProviderIdentity.Combine(state.Request.Instructions);
         writer.WriteString(SessionMember, state.Session);
         writer.WriteStartArray("prompt");
         writer.WriteStartObject();

@@ -29,6 +29,9 @@ internal sealed record AgentSpec(
     /// <summary>Gets a value indicating whether the catalog is probing capabilities or account status without a task.</summary>
     internal bool IsCatalogCheck { get; init; }
 
+    /// <summary>Gets the task host identity for local Git commands, or null to block publication.</summary>
+    internal Projects.GitAccount? PublicationAccount { get; init; }
+
     /// <summary>Gets the resolved credential shield for this invocation.</summary>
     internal SecretShield? Shield { get; init; }
 }

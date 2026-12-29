@@ -45,6 +45,7 @@ internal static partial class ForgeBranches
         var remote = await RemoteAsync(root, target, basis, token).ConfigureAwait(false);
         _ = await ReadAsync(root, ["cat-file", "-e", $"{remote}^{{commit}}"], token).ConfigureAwait(false);
         var head = await ReadAsync(root, [Revision, "--verify", "HEAD^{commit}"], token).ConfigureAwait(false);
+        await GitPublication.VerifyAsync(root, remote, head, token).ConfigureAwait(false);
         var commits = await ReadAsync(root, ["log", "--format=%h %s", "-50", $"{remote}..{head}", "--"], token).ConfigureAwait(false);
         if (commits.Length == 0)
         {
@@ -53,6 +54,8 @@ internal static partial class ForgeBranches
 
         var title = await ReadAsync(root, ["log", "-1", "--format=%s", head, "--"], token).ConfigureAwait(false);
         var body = Details(commits);
+        GitAttribution.Validate(title);
+        GitAttribution.Validate(body);
         return new(branch, head, basis, remote, title, body);
     }
 
@@ -71,10 +74,10 @@ internal static partial class ForgeBranches
             throw new InvalidOperationException("The branch or target changed. Generate and review the publication again.");
         }
 
-        _ = await ReadAsync(
+        _ = (await Git.PublishAsync(
             root,
             ["-c", "push.followTags=false", "-c", "push.recurseSubmodules=no", "push", "--no-follow-tags", "--recurse-submodules=no", "--", target.Url, $"{draft.Head}:{Heads}{draft.Branch}"],
-            token).ConfigureAwait(false);
+            token).ConfigureAwait(false)).Require();
     }
 
     /// <summary>Creates the editable pull request template using bounded commit subjects.</summary>

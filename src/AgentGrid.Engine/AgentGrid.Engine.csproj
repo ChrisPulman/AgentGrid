@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="Projects/publication-hook.sh" LogicalName="AgentGrid.PublicationHook" />
     <PackageReference Include="Porta.Pty" />
     <ProjectReference Include="../AgentGrid.Core/AgentGrid.Core.csproj" />
   </ItemGroup>

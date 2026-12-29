@@ -129,7 +129,7 @@ internal sealed class AcpTests
         await Assert.That(sink.SessionId).IsEqualTo("s-1");
         await Assert.That(sink.Used).IsEqualTo(new(InputTokens, OutputTokens));
         var prompt = agent.Find(PromptCall)[0].GetProperty(Parameters).GetProperty("prompt")[0].GetProperty("text").GetString();
-        await Assert.That(prompt).IsEqualTo("Be brief.\n\ngo");
+        await Assert.That(prompt).IsEqualTo($"{ProviderIdentity.Combine("Be brief.")}\n\ngo");
         var changes = Array.ConvertAll(agent.Find("session/set_config_option"), static call => call.GetProperty(Parameters));
         string[] access = mode.Length == 0 ? [] : ["allow_all=off", $"mode=https://modes#{mode}"];
         string[] expected = ["model=large", "reasoning_effort=high", .. access];
@@ -186,7 +186,7 @@ internal sealed class AcpTests
         _ = await new AcpDriver(_product, agent.Start).RunAsync(_agent, request, new RecordingSink(true), CancellationToken.None);
         var blocks = agent.Find(PromptCall)[0].GetProperty(Parameters).GetProperty("prompt");
         await Assert.That(blocks[0].GetProperty("text").GetString()).IsEqualTo(request.Prompt);
-        await Assert.That(blocks[1].GetProperty("text").GetString()).IsEqualTo(request.Instructions);
+        await Assert.That(blocks[1].GetProperty("text").GetString()).IsEqualTo(ProviderIdentity.Combine(request.Instructions));
     }
 
     /// <summary>An edit elsewhere on the computer needs a person, even when edits in the project do not.</summary>

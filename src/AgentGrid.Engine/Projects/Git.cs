@@ -55,6 +55,15 @@ internal static class Git
     internal static Task<GitResult> RunAsync(string folder, string[] arguments, CancellationToken cancellationToken) =>
         StartAsync("git", [.. _options, .. arguments], folder, string.Empty, cancellationToken);
 
+    /// <summary>Runs an operation that can publish history under the verified user account.</summary>
+    /// <param name="root">The project checkout.</param>
+    /// <param name="arguments">Git arguments.</param>
+    /// <param name="token">Command lifetime.</param>
+    /// <returns>The Git result.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Task<GitResult> PublishAsync(string root, string[] arguments, CancellationToken token) =>
+        StartAsync("git", [.. _options, .. arguments], root, string.Empty, token, publish: true);
+
     /// <summary>Runs a Git command that must succeed.</summary>
     /// <param name="folder">Where to run it.</param>
     /// <param name="arguments">The arguments.</param>
@@ -101,9 +110,10 @@ internal static class Git
     /// <param name="index">The list of what will be committed, or an empty string for the user's own.</param>
     /// <param name="cancellationToken">Stops the program.</param>
     /// <param name="objects">Optional private object directory for a comparison.</param>
+    /// <param name="publish">Whether the operation may publish user commits.</param>
     /// <returns>How it ended.</returns>
     /// <exception cref="InvalidOperationException">The program is not installed.</exception>
-    private static async Task<GitResult> StartAsync(string program, string[] arguments, string folder, string index, CancellationToken cancellationToken, string? objects = null)
+    private static async Task<GitResult> StartAsync(string program, string[] arguments, string folder, string index, CancellationToken cancellationToken, string? objects = null, bool publish = false)
     {
         var start = new ProcessStartInfo(program, arguments)
         {
@@ -123,6 +133,11 @@ internal static class Git
         foreach (var (name, value) in _settings)
         {
             start.Environment[name] = value;
+        }
+
+        if (publish)
+        {
+            await GitPublication.ConfigureAsync(start, folder, cancellationToken).ConfigureAwait(false);
         }
 
         if (objects is not null)

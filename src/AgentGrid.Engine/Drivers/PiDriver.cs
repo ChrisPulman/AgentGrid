@@ -198,7 +198,7 @@ internal sealed class PiDriver(Func<AgentSpec, string, IEnumerable<string>, Agen
     /// <param name="state">The run and its pictures.</param>
     private static void WritePrompt(Utf8JsonWriter writer, (RunRequest Request, List<(string MediaType, byte[] Content)> Images) state)
     {
-        var instructions = state.Request.Instructions;
+        var instructions = ProviderIdentity.Combine(state.Request.Instructions);
         writer.WriteString("message", instructions.Length > 0 ? $"{instructions}\n\n{state.Request.Prompt}" : state.Request.Prompt);
         writer.WriteStartArray("images");
         foreach (var (mediaType, content) in state.Images)
