@@ -107,6 +107,35 @@ internal sealed class ManagedPolicyTests
         await Assert.That(node.Driver.Requests.Count).IsEqualTo(0);
     }
 
+    /// <summary>A machine veto stops an opted-in cloud memory run before provider execution.</summary>
+    /// <param name="kind">Hosted provider identity.</param>
+    /// <returns>The authenticated admission checks.</returns>
+    [Test]
+    [Arguments(AgentKind.Codex)]
+    [Arguments(AgentKind.Copilot)]
+    internal async Task MachineCanVetoCloudMemory(AgentKind kind)
+    {
+        await using var grid = new TestGrid();
+        var node = new TestNode(new FakeSampler(), "Hosted jobs", kind, true);
+        grid.Nodes.Add(node);
+        var master = new TestMaster(node.Endpoint);
+        grid.Masters.Add(master);
+        await master.ReadyAsync(kind, Wait.Patience);
+        var file = Path.Combine(Directory.CreateDirectory(Path.Combine(node.Folder, Managed)).FullName, MachineFile);
+        await File.WriteAllTextAsync(file, """{"allowCloudMemory":false}""");
+        var request = grid.Create("Check the release", [0], []);
+        var shared = request with { SharedMemory = true, AllowCloudMemory = true };
+        _ = master.Link.StartTask(shared);
+        await master.ReachAsync(shared.TaskId, RunPhase.Failed);
+        await Assert.That(master.Observer.GetMessage(shared.TaskId)).Contains(ManagedRules.Export);
+        await Assert.That(node.Driver.Requests.IsEmpty).IsTrue();
+        var ordinary = request with { TaskId = Guid.NewGuid() };
+        _ = master.Link.StartTask(ordinary);
+        await master.ReachAsync(ordinary.TaskId, RunPhase.Completed);
+        await Assert.That(node.Driver.Requests).HasSingleItem();
+        await Assert.That(node.Driver.Requests.ToArray()[0].MemoryEndpoint).IsEmpty();
+    }
+
     /// <summary>Finds the named result.</summary>
     /// <param name="report">The effective policy.</param>
     /// <param name="name">The key.</param>

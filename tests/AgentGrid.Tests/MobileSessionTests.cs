@@ -60,8 +60,10 @@ internal sealed class MobileSessionTests
             using (var session = new MobileSession(folder, key, Pair, Send))
             {
                 await session.PairAsync(Ticket, Phone, default);
-                await session.QueueAsync(Guid.NewGuid(), "private-follow-up", default);
-                await session.QueueAsync(Guid.NewGuid(), "second-follow-up", default);
+                await session.SaveFollowUpAsync(Guid.NewGuid(), "private-follow-up", default);
+                await session.RefreshAsync(Guid.Empty, default);
+                await session.SaveFollowUpAsync(Guid.NewGuid(), "second-follow-up", default);
+                await session.RefreshAsync(Guid.Empty, default);
                 await Assert.That(session.Pending).IsEqualTo(QueueCount);
                 await Assert.That(session.Online).IsFalse();
             }
@@ -82,6 +84,21 @@ internal sealed class MobileSessionTests
         {
             Directory.Delete(folder, true);
         }
+    }
+
+    /// <summary>A local save failure leaves the draft with its caller and reports no delivery.</summary>
+    /// <returns>The failed persistence checks.</returns>
+    [Test]
+    internal async Task FailedSaveDoesNotReportOfflineSuccess()
+    {
+        using var folder = new Fakes.TestFolder();
+        var storage = Path.Combine(folder.Path, "cache");
+        using var session = new MobileSession(storage, RandomNumberGenerator.GetBytes(KeySize), Pair, static (_, _, _) => throw new InvalidOperationException("Unexpected network call."));
+        await session.PairAsync(Ticket, Phone, default);
+        Directory.Move(storage, Path.Combine(folder.Path, "moved"));
+        await Assert.That(async () => await session.SaveFollowUpAsync(Guid.NewGuid(), "Keep this draft", default)).Throws<InvalidOperationException>();
+        await Assert.That(session.Online).IsTrue();
+        await Assert.That(session.Pending).IsEqualTo(0);
     }
 
     /// <summary>A revoked credential clears durable cache and pending follow-ups.</summary>

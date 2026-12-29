@@ -426,7 +426,6 @@ internal sealed class TaskBudgetTests
         var lane = new LaneViewModel(new(Guid.NewGuid(), 0), new("Orchestrator", "Research agent", "Studio PC", string.Empty, string.Empty));
         lane.Apply(new(node.HostId, FeedKind.Activity, lane.Key, 0, null, new RunActivity(RunActivity.TaskUsage, summary)));
         var view = new TaskUsageView { DataContext = lane };
-        view.FindControl<Expander>("Details")!.IsExpanded = true;
         var window = new Window { Width = UsageWidth, Height = UsageHeight, Content = new Border { Padding = new(PicturePadding), Child = view } };
         window.Show();
         await Assert.That(lane.TaskUsageSummary).Contains("Unavailable reports 1 of 2");

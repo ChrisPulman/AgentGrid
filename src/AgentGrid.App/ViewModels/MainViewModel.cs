@@ -59,8 +59,8 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <summary>The tasks that wait for others whose host has not been reached yet.</summary>
     private QueuedTask[] _unclaimed;
 
-    /// <summary>The message that is on its way to a task, or an empty string.</summary>
-    private string _told = string.Empty;
+    /// <summary>The task and message awaiting confirmation from its leader.</summary>
+    private (Guid Run, string Text) _told = (Guid.Empty, string.Empty);
 
     /// <summary>Ends when the host has that message.</summary>
     private TaskCompletionSource? _arrival;
@@ -191,6 +191,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             Raise(nameof(IsStart));
             Error = string.Empty;
             Tasks.Select(value);
+            ShowWorkerLabels();
             _memory?.SelectionChanged();
         }
     }
@@ -417,6 +418,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
 
         RankOrchestrators();
         Settings.SetNodes(ListNodes());
+        ShowWorkerLabels();
         SaveNodes();
         ShowTeam();
         ShareSchedule();
@@ -756,52 +758,6 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
     }
 
-    /// <summary>Sends the prompt using the chosen default action.</summary>
-    /// <returns>A task that ends when the prompt has been handled.</returns>
-    internal Task SubmitAsync() => QueuesByDefault ? QueueAsync() : SendAsync();
-
-    /// <summary>Puts what the user has written behind the task that runs. Without one, it starts now.</summary>
-    /// <returns>A task that ends when it is in the queue.</returns>
-    internal async Task QueueAsync()
-    {
-        var prompt = Composer.GetPrompt();
-        if (RejectSecrets(prompt))
-        {
-            return;
-        }
-
-        if (FindContinued() is not { IsActive: true } thread)
-        {
-            await SendAsync();
-            return;
-        }
-
-        if (prompt.Length == 0 || IsSending || RejectActiveCommand())
-        {
-            return;
-        }
-
-        IsSending = true;
-        try
-        {
-            thread.Queue.Add(await CreateTaskAsync(prompt, _line.List(FindPlace(thread) ?? Projects.Selected)));
-            SaveQueues();
-            Error = string.Empty;
-            Composer.Clear();
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
-        {
-            Error = $"The task was not put in the queue: {exception.Message}";
-        }
-        finally
-        {
-            IsSending = false;
-        }
-
-        // The task before may have ended while the files were on their way.
-        Advance(thread);
-    }
-
     /// <summary>Lists the skills and MCP servers of the grid.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void ShowTools() => Composer.ShowTools(ListNodes());
@@ -860,7 +816,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <param name="item">What has happened to a task.</param>
     private void NoteArrival(in FeedEvent item)
     {
-        if (item.Value is RunActivity { Title: RunActivity.UserMessage } message && message.Detail == _told)
+        if (item.Lane.RunId == _told.Run && item.Value is RunActivity { Title: RunActivity.UserMessage } message && message.Detail == _told.Text)
         {
             _ = _arrival?.TrySetResult();
         }
@@ -890,6 +846,8 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <returns>A task that ends when the host has the message, or does not take it.</returns>
     private async Task SteerAsync(ThreadViewModel thread, string text)
     {
+        var worker = thread.WorkerContext;
+        var run = thread.TaskId;
         if (IsSending)
         {
             return;
@@ -906,7 +864,13 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         {
             await ValidateReferencesAsync(text);
             var files = await Composer.SendFilesAsync([host.Link]);
-            if (await TellAsync(thread, text, files))
+            if (run != thread.TaskId || !CheckContext(thread, worker))
+            {
+                Error = "The task or node changed. Review the selected activity before sending again.";
+                return;
+            }
+
+            if (await TellAsync(thread, thread.Contextualize(text), files, includeAnswers: worker is null))
             {
                 Composer.Clear();
             }
@@ -973,7 +937,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             return false;
         }
 
-        (IsSending, Error, _told) = (true, string.Empty, text);
+        (IsSending, Error, _told) = (true, string.Empty, (thread.TaskId, text));
         _arrival = new(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
@@ -988,7 +952,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
         finally
         {
-            (IsSending, _arrival, _told) = (false, null, string.Empty);
+            (IsSending, _arrival, _told) = (false, null, (Guid.Empty, string.Empty));
         }
     }
 

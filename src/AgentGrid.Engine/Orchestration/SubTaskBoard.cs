@@ -350,7 +350,13 @@ internal sealed class SubTaskBoard(
     {
         _lastLane++;
         var host = hosts.Find(worker.HostId)?.Member.Name ?? string.Empty;
-        log.Open(_lastLane, new(task.Title, worker.Name, host, worker.Model, task.Prompt));
+        log.Open(_lastLane, new(task.Title, worker.Name, host, worker.Model, task.Prompt)
+        {
+            WorkerLabel = _writer.LabelFor(worker),
+            AssignmentId = task.Id,
+            WorkerHostId = worker.HostId,
+            InstallationId = worker.InstallationId,
+        });
         return _lastLane;
     }
 

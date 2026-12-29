@@ -97,10 +97,13 @@ internal sealed partial class ThreadViewModel : ViewModel
         get;
         set
         {
-            if (value is not null)
+            if (value is null || !Set(ref field, value))
             {
-                _ = Set(ref field, value);
+                return;
             }
+
+            WorkerContext = IsCurrentWorker(value) ? value : null;
+            RefreshContext();
         }
     }
 
@@ -279,6 +282,7 @@ internal sealed partial class ThreadViewModel : ViewModel
         Main.Begin(key, retained ? null : summary.Prompt);
         SelectedLane = Main;
         Raise(nameof(IsActive));
+        RefreshContext();
         Queue.Show();
     }
 
@@ -365,6 +369,7 @@ internal sealed partial class ThreadViewModel : ViewModel
     {
         ClearApprovals();
         Raise(nameof(IsActive));
+        RefreshContext();
         Queue.Show();
     }
 
@@ -557,6 +562,7 @@ internal sealed partial class ThreadViewModel : ViewModel
                 {
                     CheckLostWorkers(item);
                     Raise(nameof(IsActive));
+                    RefreshContext();
                     Queue.Show();
                     Place(lane);
                     if (lane.Phase.IsFinished)
