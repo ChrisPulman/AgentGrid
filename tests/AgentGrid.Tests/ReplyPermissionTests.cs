@@ -2,9 +2,15 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using AgentGrid.App.ViewModels;
+using AgentGrid.App.Views;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Tests.Fakes;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 
 namespace AgentGrid.Tests;
 
@@ -34,6 +40,63 @@ internal sealed class ReplyPermissionTests
 
     /// <summary>The test HTTPS port.</summary>
     private const int Port = 443;
+
+    /// <summary>Require explicit approval even when the selected host is available.</summary>
+    /// <param name="approve">Focus and invoke Allow once when true, otherwise cancel.</param>
+    /// <returns>The modal decision without calling an external tool.</returns>
+    [Test]
+    [NotInParallel]
+    [Arguments(true)]
+    [Arguments(false)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ChooseHost(bool approve) => HeadlessApp.RunAsync(async () =>
+    {
+        const int LongName = 128;
+        const int MinimumReviewHeight = 200;
+        var project = new ProjectInfo(Guid.NewGuid(), new string('P', LongName), string.Empty, []);
+        var endpoint = new NodeEndpoint([HostAddress], Port, "pin", System.Security.Cryptography.RandomNumberGenerator.GetHexString(SecretLength));
+        var model = new ReplyPermissionViewModel(project, () => new() { ["host"] = endpoint }, new() { ["host"] = ProjectFolder }, new string('s', LongName), Request);
+        var owner = new Window();
+        owner.Show();
+        var dialog = new ReplyPermissionWindow(model);
+        dialog.Width = dialog.MinWidth;
+        dialog.Height = dialog.MinHeight;
+        try
+        {
+            var decision = dialog.ShowDialog<bool>(owner);
+            var allow = dialog.FindControl<Button>("AllowButton")!;
+            await Wait.UntilAsync(() => dialog.FindControl<Button>("DenyButton")!.IsFocused);
+            await Assert.That(allow.IsEnabled).IsFalse();
+            dialog.FindControl<ComboBox>("HostPicker")!.SelectedIndex = 0;
+            await Wait.UntilAsync(() => allow.IsEnabled);
+            await Pictures.SaveAsync(dialog, $"permission-compact-{approve}");
+            var area = dialog.FindControl<ScrollViewer>("RequestArea")!;
+            await Assert.That(area.Bounds.Height).IsGreaterThan(MinimumReviewHeight);
+            await Assert.That(area.Extent.Width).IsLessThanOrEqualTo(area.Viewport.Width);
+            area.ScrollToEnd();
+            await Pictures.SaveAsync(dialog, $"permission-request-{approve}");
+            await Assert.That(model.Host).IsEqualTo("host");
+            if (approve)
+            {
+                await Assert.That(allow.Focus()).IsTrue();
+            }
+
+            var key = approve ? Key.Enter : Key.Escape;
+            dialog.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+            owner.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, null);
+            await Wait.UntilAsync(() => decision.IsCompleted);
+            await Assert.That(await decision).IsEqualTo(approve);
+        }
+        finally
+        {
+            if (dialog.IsVisible)
+            {
+                dialog.Close();
+            }
+
+            owner.Close();
+        }
+    });
 
     /// <summary>Only complete, bounded and unambiguous tool requests can be reviewed.</summary>
     /// <returns>The test completion.</returns>

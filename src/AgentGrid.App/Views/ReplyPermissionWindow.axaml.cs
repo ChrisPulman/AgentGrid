@@ -18,7 +18,7 @@ internal sealed partial class ReplyPermissionWindow : Window
 
     /// <summary>Initializes a new instance of the <see cref="ReplyPermissionWindow"/> class.</summary>
     /// <param name="model">The captured request.</param>
-    private ReplyPermissionWindow(ReplyPermissionViewModel model)
+    internal ReplyPermissionWindow(ReplyPermissionViewModel model)
     {
         InitializeComponent();
         DataContext = model;

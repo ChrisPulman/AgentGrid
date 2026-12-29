@@ -26,8 +26,44 @@ internal sealed class PromptMenuTests
     /// <summary>Editor identifier.</summary>
     private const string Editor = "PromptBox";
 
+    /// <summary>Prompt suggestion list.</summary>
+    private const string Choices = "MentionList";
+
+    /// <summary>Prompt suggestion popup.</summary>
+    private const string PopupName = "MentionPopup";
+
     /// <summary>Web destination with a query and fragment.</summary>
     private const string Address = "https://example.org/docs?q=task#section";
+
+    /// <summary>Committed text may arrive together or before the dispatcher processes the at sign.</summary>
+    /// <param name="together">Whether the query arrives as a single input event.</param>
+    /// <returns>The keyboard interaction.</returns>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task FastQuery(bool together) => RunAsync(async (main, window, view) =>
+    {
+        var popup = view.FindControl<Popup>(PopupName)!;
+        var list = view.FindControl<ListBox>(Choices)!;
+        if (together)
+        {
+            window.KeyTextInput("Review @plan");
+        }
+        else
+        {
+            window.KeyTextInput("Review ");
+            window.KeyTextInput("@");
+            window.KeyTextInput("plan");
+        }
+
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(popup.IsOpen).IsTrue();
+        await Assert.That((list.SelectedItem as PromptChoice)?.Name).IsEqualTo("Plan");
+        Press(window, Key.Tab);
+        await Assert.That(main.Composer.Prompt).StartsWith("Review Draft a step-by-step plan");
+        await Assert.That(main.Selected).IsNull();
+    });
 
     /// <summary>Search, cancel and choose without accidentally sending a turn.</summary>
     /// <returns>The interaction.</returns>
@@ -36,8 +72,8 @@ internal sealed class PromptMenuTests
     internal Task KeyboardSuggestions() => RunAsync(static async (main, window, view) =>
     {
         var editor = view.FindControl<TextBox>(Editor)!;
-        var popup = view.FindControl<Popup>("MentionPopup")!;
-        var list = view.FindControl<ListBox>("MentionList")!;
+        var popup = view.FindControl<Popup>(PopupName)!;
+        var list = view.FindControl<ListBox>(Choices)!;
         Type(window, "me");
         Type(window, "@");
         await Assert.That(popup.IsOpen).IsFalse();
@@ -76,7 +112,7 @@ internal sealed class PromptMenuTests
     {
         Type(window, "@");
         Type(window, "plan");
-        var list = view.FindControl<ListBox>("MentionList")!;
+        var list = view.FindControl<ListBox>(Choices)!;
         window.UpdateLayout();
         var row = list.ContainerFromIndex(0)!;
         var point = row.TranslatePoint(new Rect(row.Bounds.Size).Center, window)!.Value;
