@@ -15,7 +15,8 @@ internal static class MobilePairingQr
     /// <returns>The image owned by the pairing editor.</returns>
     internal static Bitmap Create(string ticket)
     {
-        const int moduleSize = 6;
+        // Fit whole modules in the pairing panel without fractional resampling at 100% scale.
+        const int moduleSize = 3;
         using var data = QRCodeGenerator.GenerateQrCode(ticket, QRCodeGenerator.ECCLevel.M);
         using var code = new PngByteQRCode(data);
         var bytes = code.GetGraphic(moduleSize);
