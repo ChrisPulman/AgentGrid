@@ -149,7 +149,7 @@
                 <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" IsVisible="{Binding PairingMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               </StackPanel>
               <TextBlock Classes="title" Text="Computers" Margin="0,14,0,0" />
-              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Each computer keeps the stricter of these limits and the ones its owner set. A busy computer also starts fewer agents, but this one never holds back your own work." />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Each computer keeps the stricter of these limits and the ones its owner set. Tasks on all projects share the available capacity, including on this computer." />
               <ItemsControl ItemsSource="{Binding Hosts}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:HostViewModel">

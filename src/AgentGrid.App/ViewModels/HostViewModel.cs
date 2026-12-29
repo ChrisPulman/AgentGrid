@@ -566,7 +566,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         Disk = disk.State;
     }
 
-    /// <summary>Describes this computer. The work of its user never waits for it to calm down, so its load is only news.</summary>
+    /// <summary>Explains when local tasks are waiting for host capacity.</summary>
     /// <param name="status">The load.</param>
     /// <param name="agents">The agents in words.</param>
     /// <returns>The words and their tone.</returns>
@@ -577,7 +577,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
             return (agents, Tone.Good);
         }
 
-        return (status.Running < status.MaxAgents ? $"{agents}. Your own work still starts here." : agents, Tone.Warning);
+        return (status.Running >= status.Capacity ? $"{agents}. Tasks wait for capacity." : agents, Tone.Warning);
     }
 
     /// <summary>Takes the scheduled tasks that the host starts.</summary>

@@ -33,6 +33,9 @@ internal sealed class FakeSampler(int freeGigabytes = 16, int load = 0) : IHostS
     /// <summary>Gets or sets the free disk space in gigabytes.</summary>
     public int FreeDisk { get; set; } = DiskSize - Step;
 
+    /// <summary>Gets or sets the available memory in gigabytes.</summary>
+    public int FreeGigabytes { get; set; } = freeGigabytes;
+
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public (long Total, long Free) ReadDisk(string folder) => (DiskSize * Gigabyte, FreeDisk * Gigabyte);
@@ -41,6 +44,6 @@ internal sealed class FakeSampler(int freeGigabytes = 16, int load = 0) : IHostS
     public HostSample Read()
     {
         var reading = Interlocked.Increment(ref _readings);
-        return new((long)reading * (Step - load), (long)reading * Step, Total * Gigabyte, freeGigabytes * Gigabyte);
+        return new((long)reading * (Step - load), (long)reading * Step, Total * Gigabyte, FreeGigabytes * Gigabyte);
     }
 }

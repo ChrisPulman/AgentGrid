@@ -30,14 +30,8 @@ internal sealed class SubTaskBoard(
     /// <summary>The most failures of agents before a sub-task is given up.</summary>
     private const int MaxFailures = 3;
 
-    /// <summary>The most sub-tasks the leader's own node works on at a time. The rest waits for other nodes.</summary>
-    private const int MaxOwn = 1;
-
     /// <summary>How often to look at the nodes.</summary>
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(250);
-
-    /// <summary>How long it takes until a new run shows in the load of its host.</summary>
-    private static readonly TimeSpan StatusDelay = TimeSpan.FromMilliseconds(1500);
 
     /// <summary>The sub-tasks nodes work on.</summary>
     private readonly Dictionary<SubTaskState, SubTaskJob> _active = [];
@@ -100,8 +94,7 @@ internal sealed class SubTaskBoard(
     /// <returns>A task that ends then.</returns>
     internal async Task RunAsync(CancellationToken cancellationToken)
     {
-        var shown = -1;
-        var isPaused = false;
+        PhaseChange? shown = null;
         using var timer = new PeriodicTimer(Interval);
         while (true)
         {
@@ -110,7 +103,7 @@ internal sealed class SubTaskBoard(
             if (state.IsPaused)
             {
                 await HoldAsync(null, cancellationToken).ConfigureAwait(false);
-                shown = -1;
+                shown = null;
             }
 
             if (!CheckBeforeAssign())
@@ -125,7 +118,12 @@ internal sealed class SubTaskBoard(
                 return;
             }
 
-            (shown, isPaused) = ShowWaiting(open, shown, isPaused);
+            var waiting = WaitingStatus(open);
+            if (shown != waiting)
+            {
+                log.SetPhase(0, waiting);
+                shown = waiting;
+            }
 
             _ = await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -373,7 +371,8 @@ internal sealed class SubTaskBoard(
             return;
         }
 
-        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider) { Memory = state.Memory };
+        var slot = hosts.Workers.Reserve(() => worker)!;
+        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider) { Memory = state.Memory, Slot = slot };
         _active.Add(task, job);
         job.Follow(CreateRequest(task, worker));
     }
@@ -419,7 +418,7 @@ internal sealed class SubTaskBoard(
                 // A reattached worker may have missed the original resume message.
                 _ = job.SetPaused(false);
             }
-            else if (job.Run is { Phase.IsFinished: false } run && FindDelay(run) is { } delay)
+            else if (job.Run is { Phase.IsFinished: false } run && FindDelay(run, task.Worker!) is { } delay)
             {
                 job.Stop();
                 Close(task, job, delay);
@@ -429,17 +428,19 @@ internal sealed class SubTaskBoard(
 
     /// <summary>Decides whether a node has kept its work for too long.</summary>
     /// <param name="run">The run.</param>
+    /// <param name="worker">Current assignment.</param>
     /// <returns>The reason to take the work away, or <see langword="null"/>.</returns>
-    private PhaseChange? FindDelay(RemoteRun run)
+    private PhaseChange? FindDelay(RemoteRun run, NodeProfile worker)
     {
         if (run.SinceContact > TimeSpan.FromSeconds(options.UnreachableSeconds) && run.Phase != RunPhase.Queued)
         {
             return new(RunPhase.Failed, RunFailure.Unreachable, "The node has not reported for too long.");
         }
 
-        if (run.Phase == RunPhase.Queued && run.Age > TimeSpan.FromSeconds(options.QueuedSeconds))
+        if (run.Phase == RunPhase.Queued && run.SinceContact > TimeSpan.FromSeconds(options.QueuedSeconds)
+            && hosts.Find(worker.HostId) is not { IsOnline: true })
         {
-            return new(RunPhase.Failed, RunFailure.HostCapacity, "The host has been too busy to start.");
+            return new(RunPhase.Failed, RunFailure.Unreachable, "The host disconnected while the run was queued.");
         }
 
         return run.Phase == RunPhase.Running && run.Silence > TimeSpan.FromSeconds(options.SilentSeconds)
@@ -484,9 +485,17 @@ internal sealed class SubTaskBoard(
 
             hasOpening = true;
             task.OpenSince ??= timeProvider.GetTimestamp();
-            if (Pick(task) is { } worker)
+            if (hosts.Workers.Reserve(() => Pick(task)) is { } slot)
             {
-                Start(task, worker);
+                try
+                {
+                    Start(task, slot);
+                }
+                catch
+                {
+                    slot.Dispose();
+                    throw;
+                }
             }
         }
 
@@ -621,13 +630,6 @@ internal sealed class SubTaskBoard(
         return host?.DescribeProblem(worker.InstallationId).Length == 0 && !task.Excluded.Exists(worker.IsSameNode) ? host : null;
     }
 
-    /// <summary>Gets how many agents a host takes for this task. The host at which the user sits never holds back their own work.</summary>
-    /// <param name="worker">The node.</param>
-    /// <param name="status">The load of its host.</param>
-    /// <returns>The number.</returns>
-    private int GetCapacity(NodeProfile worker, in NodeStatus status) =>
-        worker.HostId == state.Request.MasterHostId ? Math.Max(status.Capacity, status.MaxAgents) : status.Capacity;
-
     /// <summary>Checks whether a node has room.</summary>
     /// <param name="worker">The node.</param>
     /// <param name="host">Its host.</param>
@@ -635,15 +637,7 @@ internal sealed class SubTaskBoard(
     private bool IsFree(NodeProfile worker, PeerHost host)
     {
         var status = host.View.Status;
-        var free = GetCapacity(worker, status) - status.Running - status.Queued;
-        var own = 0;
-        foreach (var (task, job) in _active)
-        {
-            free -= task.Worker!.HostId == worker.HostId && (job.Run is not { } run || run.Age < StatusDelay) ? 1 : 0;
-            own += task.Worker.IsSameNode(state.Leader) ? 1 : 0;
-        }
-
-        return free > 0 && (own < MaxOwn || !worker.IsSameNode(state.Leader));
+        return hosts.Workers.Load(worker, status).Occupied < status.Capacity;
     }
 
     /// <summary>Rates a node for a sub-task. Lower is better.</summary>
@@ -655,29 +649,21 @@ internal sealed class SubTaskBoard(
     {
         const double MissingTool = 2000;
         const double OwnNode = 1000;
-        const double BusyHost = 10;
         const double FullLoad = 100;
         var status = host.View.Status;
-        var score = (status.CpuPercent / FullLoad) + ((double)status.Running / Math.Max(1, GetCapacity(worker, status)));
-
-        // A host without room is only here because the user sits at it. Others are the better choice while they have some.
-        score += status.Running >= status.Capacity ? BusyHost : 0;
+        var (occupied, assigned) = hosts.Workers.Load(worker, status);
+        var score = (status.CpuPercent / FullLoad) + ((double)occupied / Math.Max(1, status.Capacity));
         score += worker.IsSameNode(state.Leader) ? OwnNode : 0;
         score += CountMissing(task, worker, host) * MissingTool;
-        foreach (var other in _active.Keys)
-        {
-            // Spreading work over accounts matters more than the load of a host.
-            score += other.Worker!.IsSameNode(worker) ? FullLoad : 0;
-        }
-
-        return score;
+        return score + (assigned * FullLoad);
     }
 
     /// <summary>Starts a sub-task on a node.</summary>
     /// <param name="task">The sub-task.</param>
-    /// <param name="worker">The node.</param>
-    private void Start(SubTaskState task, NodeProfile worker)
+    /// <param name="slot">The reserved worker.</param>
+    private void Start(SubTaskState task, WorkerPool.Slot slot)
     {
+        var worker = slot.Worker;
         var host = hosts.Find(worker.HostId)!;
         task.RunId = Guid.NewGuid();
         task.Worker = worker;
@@ -692,30 +678,26 @@ internal sealed class SubTaskBoard(
             }
         }
 
-        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider) { Memory = state.Memory };
+        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider) { Memory = state.Memory, Slot = slot };
         _active.Add(task, job);
-        _ = TaskUsage.Record(state.Usage, task.RunId, worker, timeProvider.GetUtcNow());
         save();
         job.Start(CreateRequest(task, worker), files);
     }
 
-    /// <summary>Publishes a changed worker count or disk wait.</summary>
+    /// <summary>Explains whether workers are active or waiting for an eligible node.</summary>
     /// <param name="open">The current unfinished worker count.</param>
-    /// <param name="shown">The previously shown count.</param>
-    /// <param name="wasPaused">Whether disk space blocked work before.</param>
-    /// <returns>The new display state.</returns>
-    private (int Shown, bool Paused) ShowWaiting(int open, int shown, bool wasPaused)
+    /// <returns>The status shown in the Master.</returns>
+    private PhaseChange WaitingStatus(int open)
     {
         var full = FindFull();
-        var paused = full.Length > 0;
-        if (open != shown || wasPaused != paused)
+        if (full.Length > 0)
         {
-            log.SetPhase(0, paused
-                ? new(RunPhase.Queued, RunFailure.DiskFull, $"{full} has no disk space left and no other node is ready. The task goes on when there is room again.")
-                : new(RunPhase.Running, RunFailure.None, $"Waiting for {open} sub-task{(open == 1 ? string.Empty : "s")}."));
+            return new(RunPhase.Queued, RunFailure.DiskFull, $"{full} has no disk space left and no other node is ready. The task goes on when there is room again.");
         }
 
-        return (open, paused);
+        return _active.Count == 0
+            ? new(RunPhase.Queued, RunFailure.None, "Waiting for an eligible node to have capacity.")
+            : new(RunPhase.Running, RunFailure.None, $"Waiting for {open} sub-task{(open == 1 ? string.Empty : "s")}.");
     }
 
     /// <summary>Collects completed work and verifies its usage before dispatching another attempt.</summary>
@@ -827,5 +809,6 @@ internal sealed class SubTaskBoard(
     /// <returns>Whether the durable ledger changed.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool Capture(RemoteRun? run, NodeProfile node, bool finished) => run is not null
+        && (finished || run.Phase != RunPhase.Queued || run.ReportedUsage is not null)
         && TaskUsage.Record(state.Usage, run.Request.RunId, node, timeProvider.GetUtcNow(), run.ReportedUsage, finished);
 }

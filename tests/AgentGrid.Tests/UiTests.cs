@@ -351,13 +351,15 @@ internal sealed class UiTests
         window.Close();
     });
 
-    /// <summary>This computer goes on with the user's work while it is very busy and says so, and an agent without credits says that until it is used again.</summary>
+    /// <summary>Local tasks wait for memory, resume automatically and still report an exhausted account.</summary>
     /// <returns>A task that ends with the test.</returns>
     [Test]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Task BusyComputerStaysInTheGrid() => HeadlessApp.RunAsync(async () =>
     {
-        await using var node = new TestNode(FakeSampler.Exhausted, Studio);
+        const int available = 16;
+        var sampler = new FakeSampler(0);
+        await using var node = new TestNode(sampler, Studio);
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
         await using var main = new MainViewModel(new(folder.Path), new(), themes, CreateLocal(node, node.Endpoint), AvaloniaScheduler.Instance);
@@ -365,10 +367,15 @@ internal sealed class UiTests
         window.Show();
         await Wait.UntilAsync(() => main.Orchestrators.Count == 1 && main.Hosts[0].IsStrained);
         var (host, agent) = (main.Hosts[0], main.Orchestrators[0]);
-        await Assert.That(host.Summary).Contains("Your own work still starts here");
+        await Assert.That(host.Summary).Contains("Tasks wait for capacity");
 
-        main.Composer.Prompt = "work anyway";
+        main.Composer.Prompt = "wait for memory";
         await main.SendAsync();
+        await Wait.UntilAsync(() => host.IsBusy && main.Threads[0].Main.Phase == RunPhase.Queued);
+        await Assert.That(node.Driver.Requests.Count).IsEqualTo(0);
+        await Assert.That(host.Summary).Contains("1 waiting");
+        await Pictures.SaveAsync(window, "parallel-waiting");
+        sampler.FreeGigabytes = available;
         await Wait.UntilAsync(() => !main.Threads[0].IsActive);
         await Assert.That(main.Threads[0].Main.Phase).IsEqualTo(RunPhase.Completed);
 

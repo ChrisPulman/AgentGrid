@@ -13,7 +13,7 @@ internal sealed record OrchestratorOptions
     /// <summary>Gets how long an agent may report nothing before its work goes to another node.</summary>
     public int SilentSeconds { get; init; } = 900;
 
-    /// <summary>Gets how long a node may keep a sub-task waiting before it goes to another node.</summary>
+    /// <summary>Gets how long to wait for a better tool match or for a disconnected queued worker to reconnect.</summary>
     public int QueuedSeconds { get; init; } = 60;
 
     /// <summary>Gets how long the leading host may be unreachable before the next orchestrator takes over.</summary>

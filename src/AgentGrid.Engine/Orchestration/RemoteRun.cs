@@ -48,9 +48,6 @@ internal sealed class RemoteRun(
     /// <summary>The agent's text.</summary>
     private readonly FrameBuffer _text = new();
 
-    /// <summary>When the run was started, resumed or adopted.</summary>
-    private long _startedAt = timeProvider.GetTimestamp();
-
     /// <summary>The last phase reported by the node.</summary>
     private volatile RunPhase _phase;
 
@@ -111,9 +108,6 @@ internal sealed class RemoteRun(
     /// <summary>Gets a task that ends with the run.</summary>
     public Task<PhaseChange> Completion => _completion.Task;
 
-    /// <summary>Gets how long the run has existed.</summary>
-    public TimeSpan Age => timeProvider.GetElapsedTime(Volatile.Read(ref _startedAt));
-
     /// <summary>Gets how long ago the host last reported about the run.</summary>
     public TimeSpan SinceContact => timeProvider.GetElapsedTime(Volatile.Read(ref _contactAt));
 
@@ -166,7 +160,6 @@ internal sealed class RemoteRun(
     {
         if (Phase == RunPhase.Paused)
         {
-            Volatile.Write(ref _startedAt, timeProvider.GetTimestamp());
             Silence = TimeSpan.Zero;
 
             // Keep partial output in the transcript but parse the resumed answer separately.

@@ -302,7 +302,6 @@ internal sealed class TaskRunner(
         }
 
         var request = CreateTurnRequest();
-        _ = TaskUsage.Record(state.Usage, request.RunId, leader, timeProvider.GetUtcNow());
         save();
         state.RememberCheckpointText($"\nTurn request\n{request.Prompt}");
         var checkpoint = await BeginCheckpointAsync(cancellationToken).ConfigureAwait(false);

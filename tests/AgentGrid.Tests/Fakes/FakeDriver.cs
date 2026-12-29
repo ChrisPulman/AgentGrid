@@ -137,6 +137,12 @@ internal sealed class FakeDriver : IAgentDriver
         return plan < 0 ? prompt : $"I will share this.\n```agentgrid\n{prompt[(plan + PlanMark.Length)..prompt.IndexOf('\n', plan)]}\n```";
     }
 
+    /// <summary>Matches a scripted command with or without appended project instructions.</summary>
+    /// <param name="prompt">Full provider prompt.</param>
+    /// <param name="command">Expected first line.</param>
+    /// <returns>Whether the driver should run the command.</returns>
+    private static bool Matches(string prompt, string command) => prompt == command || prompt.StartsWith(command + Environment.NewLine, StringComparison.Ordinal);
+
     /// <summary>Emits the scripted events for one provider turn.</summary>
     /// <param name="request">Provider request.</param>
     /// <param name="sink">Run event destination.</param>
@@ -172,14 +178,14 @@ internal sealed class FakeDriver : IAgentDriver
             return RunOutcome.Success;
         }
 
-        if (request.Prompt == AskPrompt)
+        if (Matches(request.Prompt, AskPrompt))
         {
             var allowed = await sink.ApproveAsync(new("Write", "file.txt"), cancellationToken).ConfigureAwait(false);
             sink.Text(OutputChannel.Answer, allowed ? "allowed"u8 : "denied"u8);
             return RunOutcome.Success;
         }
 
-        if (request.Prompt == KnowPrompt)
+        if (Matches(request.Prompt, KnowPrompt))
         {
             var answer = await sink.AskAsync(new(new("Question", "Which color?"), Questions), cancellationToken).ConfigureAwait(false);
             sink.Text(OutputChannel.Answer, Encoding.UTF8.GetBytes(answer.IsAllowed ? string.Join(';', answer.Texts) : "no answer"));

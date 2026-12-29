@@ -39,6 +39,9 @@ internal sealed class SubTaskJob(
     /// <summary>What happened to the project.</summary>
     private string _note = string.Empty;
 
+    /// <summary>Gets the reservation shared with other active tasks.</summary>
+    public required WorkerPool.Slot Slot { get; init; }
+
     /// <summary>Gets the lane.</summary>
     public int Lane => lane;
 
@@ -55,6 +58,7 @@ internal sealed class SubTaskJob(
     public void Dispose()
     {
         // The node goes on. After a restart the orchestrator finds the run again.
+        Slot.Dispose();
         _stop.Cancel();
         host.Release(task.RunId);
         _run?.Dispose();
@@ -98,6 +102,7 @@ internal sealed class SubTaskJob(
         var run = new RemoteRun(request, log, lane, timeProvider) { IsAdopted = true, MemoryCall = Memory?.Bind(request, _stop.Token) };
         _run = run;
         host.Follow(run);
+        Slot.Submitted();
         Completion = WatchAsync(FinishAsync(run, _stop.Token));
     }
 
@@ -167,7 +172,9 @@ internal sealed class SubTaskJob(
 
         var run = new RemoteRun(request, log, lane, timeProvider) { MemoryCall = Memory?.Bind(request, cancellationToken) };
         _run = run;
-        return host.Start(run)
+        var submitted = host.Start(run);
+        Slot.Submitted();
+        return submitted
             ? await FinishAsync(run, cancellationToken).ConfigureAwait(false)
             : new(RunPhase.Failed, RunFailure.Unreachable, "The host was lost.");
     }

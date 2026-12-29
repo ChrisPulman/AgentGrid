@@ -165,7 +165,7 @@ internal sealed class TaskGroupViewModel(Guid projectId, Action<ThreadViewModel>
         (Summary, Tone) = (active, asking) switch
         {
             (_, > 0) => ("needs you", Tone.Warning),
-            (> 0, _) => ($"{active} of {Threads.Count} working", Tone.Busy),
+            (> 0, _) => ($"{active} of {Threads.Count} active", Tone.Busy),
             _ => (Threads.Count == 1 ? "1 task" : $"{Threads.Count} tasks", Tone.Idle),
         };
     }

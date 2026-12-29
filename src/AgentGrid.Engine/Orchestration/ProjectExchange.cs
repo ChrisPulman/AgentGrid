@@ -154,14 +154,15 @@ internal sealed class ProjectExchange(
     /// <returns>The commit.</returns>
     private async Task<string> TakeAsync(string name, CancellationToken cancellationToken)
     {
-        await _folder.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var gate = ProjectFolders.Gate(root);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             return await Snapshot.TakeAsync(root, name, string.Empty, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            _ = _folder.Release();
+            _ = gate.Release();
         }
     }
 }

@@ -77,6 +77,27 @@ internal sealed class SchedulerTests
         await Assert.That(Phase(scheduler, foreign)).IsEqualTo(RunPhase.Queued);
     }
 
+    /// <summary>Tasks started locally must wait for CPU and memory just like remote work.</summary>
+    /// <param name="memory">Whether memory or CPU is exhausted.</param>
+    /// <returns>The pressure and recovery checks.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    internal async Task LocalTaskWaitsForCapacity(bool memory)
+    {
+        var clock = new ManualTime();
+        using var scheduler = new RunScheduler(HoldAsync, static _ => { }, _limits, clock, Processors);
+        using var follower = new FrameSender(Stream.Null);
+        scheduler.SetLoad(memory ? _critical : _calm with { CpuPercent = _limits.MaxCpuPercent });
+        var id = Submit(scheduler, follower, Guid.NewGuid(), 0, Guid.NewGuid());
+        clock.Advance(_patience);
+        await Assert.That(Phase(scheduler, id)).IsEqualTo(RunPhase.Queued);
+        scheduler.SetLoad(_calm);
+        await Wait.UntilAsync(() => Phase(scheduler, id) == RunPhase.Running);
+        scheduler.Cancel(id);
+        await Wait.UntilAsync(() => Phase(scheduler, id) == RunPhase.Cancelled);
+    }
+
     /// <summary>An orchestrator that was replaced cannot start more work.</summary>
     /// <returns>The test.</returns>
     [Test]
