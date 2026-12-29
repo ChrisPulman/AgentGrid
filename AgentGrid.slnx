@@ -13,6 +13,7 @@
     <Project Path="src/AgentGrid.Engine/AgentGrid.Engine.csproj" />
     <Project Path="src/AgentGrid.Mobile/AgentGrid.Mobile.csproj" />
     <Project Path="src/AgentGrid.Node/AgentGrid.Node.csproj" />
+    <Project Path="src/AgentGrid.TeamsRelay/AgentGrid.TeamsRelay.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AgentGrid.Tests/AgentGrid.Tests.csproj" />

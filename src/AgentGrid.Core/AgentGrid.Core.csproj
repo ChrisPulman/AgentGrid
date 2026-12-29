@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AgentGrid.Mobile" />
+    <InternalsVisibleTo Include="AgentGrid.TeamsRelay" />
     <PackageReference Include="ReactiveUI.Primitives" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,116 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:teams="using:AgentGrid.App.Services.Teams"
+        x:Class="AgentGrid.App.Views.TeamsWindow" x:ClassModifier="internal"
+        x:DataType="vm:TeamsViewModel" Title="Microsoft Teams setup"
+        Width="820" Height="820" MinWidth="560" MinHeight="500" WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="24" IsEnabled="{Binding Ready}">
+    <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,14">
+      <TextBlock Text="Microsoft Teams" FontSize="24" FontWeight="SemiBold" />
+      <TextBlock Classes="quiet" Text="Connect your work account to projects on this Master." TextWrapping="Wrap" />
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,16,0,0">
+      <Border Classes="box" Padding="12"><TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" /></Border>
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Close" ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close setup without disconnecting" AutomationProperties.Name="Close setup without disconnecting" IsCancel="True" Click="OnClose" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Classes="primary" Content="Connect" ContentTemplate="{StaticResource Caption-lan-connect}" ToolTip.Tip="Connect this Master to Teams" AutomationProperties.Name="Connect this Master to Teams" IsEnabled="{Binding !Connected}" Click="OnConnect" />
+          <Button Content="Disconnect" ContentTemplate="{StaticResource Caption-lan-disconnect}" ToolTip.Tip="Stop Teams access immediately" AutomationProperties.Name="Stop Teams access immediately" IsEnabled="{Binding Connected}" Click="OnDisconnect" />
+        </StackPanel>
+      </DockPanel>
+      <TextBlock Classes="quiet" Text="Closing this window keeps access running. Disconnect or exit the Master to end it." TextWrapping="Wrap" />
+    </StackPanel>
+    <ScrollViewer Padding="0,0,14,0">
+      <StackPanel Spacing="14">
+        <DockPanel>
+          <HyperlinkButton DockPanel.Dock="Right" Classes="small" Content="Setup guide" ContentTemplate="{StaticResource Caption-open-in-new}"
+                           ToolTip.Tip="Open the Teams deployment guide on GitHub" NavigateUri="https://github.com/ChrisPulman/AgentGrid/blob/main/docs/teams.md" />
+          <TextBlock Text="1. Connect to your organisation" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+        </DockPanel>
+        <StackPanel Spacing="8" IsEnabled="{Binding !Connected}">
+          <TextBlock Classes="quiet" Text="Enter your relay URL and credential, or open Set up a bot for a new installation." TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
+            <TextBlock Text="HTTPS relay URL" />
+            <TextBlock Grid.Column="1" Text="Relay credential" />
+            <TextBox Grid.Row="1" Text="{Binding Url, Mode=TwoWay}" PlaceholderText="https://relay.example" AutomationProperties.Name="HTTPS relay URL" />
+            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Key, Mode=TwoWay}" PasswordChar="●" PlaceholderText="At least 32 characters" AutomationProperties.Name="Relay credential" />
+          </Grid>
+          <WrapPanel>
+            <Button Content="Check relay" ContentTemplate="{StaticResource Caption-shield-check}" Click="OnCheckRelay" ToolTip.Tip="Verify the credential and fill tenant and bot IDs without connecting" AutomationProperties.Name="Verify the credential and fill tenant and bot IDs without connecting" Margin="0,0,8,4" />
+            <Button Content="Use my Azure account" ContentTemplate="{StaticResource Caption-account-check}" Click="OnAccount" ToolTip.Tip="Read the tenant and user IDs from your signed-in Azure CLI" AutomationProperties.Name="Read the tenant and user IDs from your signed-in Azure CLI" Margin="0,0,8,4" />
+          </WrapPanel>
+          <TextBlock Text="Microsoft tenant ID" />
+          <TextBox Text="{Binding Tenant, Mode=TwoWay}" PlaceholderText="Directory ID from Microsoft Entra" AutomationProperties.Name="Microsoft tenant ID" />
+          <Expander Header="Set up a bot or create the Teams app" HorizontalAlignment="Stretch" Name="Installation">
+            <StackPanel Spacing="10" Margin="4,10">
+              <TextBlock Text="Register the bot" FontWeight="SemiBold" />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Create a single-tenant app in Microsoft Entra. Enter its application ID here and the directory ID above. Keep the app secret on your relay." />
+              <HyperlinkButton Content="App registrations" ContentTemplate="{StaticResource Caption-open-in-new}" ToolTip.Tip="Open App registrations" NavigateUri="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" />
+              <TextBox Text="{Binding BotId, Mode=TwoWay}" PlaceholderText="Application (client) ID" AutomationProperties.Name="Bot application ID" />
+              <TextBlock Text="Prepare the relay" FontWeight="SemiBold" />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Save the relay source with your IDs. Host it behind HTTPS. Set Teams__AppSecret to your Entra secret and Teams__MasterKey to the generated credential. Enter the relay URL above." />
+              <WrapPanel>
+                <Button Content="Save relay kit" ContentTemplate="{StaticResource Caption-file-code}" Click="OnKit" ToolTip.Tip="Export a standalone .NET project and Dockerfile without secrets" AutomationProperties.Name="Save relay kit" Margin="0,0,8,4" />
+                <Button Content="Generate credential" ContentTemplate="{StaticResource Caption-key-plus}" Click="OnGenerate" ToolTip.Tip="Create a random credential for a new relay" AutomationProperties.Name="Create a random credential for a new relay" Margin="0,0,8,4" />
+                <Button Content="Copy credential" ContentTemplate="{StaticResource Caption-content-copy}" Click="OnCopyKey" ToolTip.Tip="Copy the relay secret to the system clipboard" AutomationProperties.Name="Copy the relay secret to the system clipboard" Margin="0,0,8,4" />
+              </WrapPanel>
+              <TextBlock Text="Create the Azure Bot and Teams channel" FontWeight="SemiBold" />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Save the template, then open Azure and choose Build your own template → Load file. Review the subscription and resource group before deploying." />
+              <WrapPanel>
+                <Button Content="Save Azure template" ContentTemplate="{StaticResource Caption-robot}" Click="OnTemplate" ToolTip.Tip="Save the Azure Bot and Teams channel configuration without deploying" AutomationProperties.Name="Save the Azure Bot and Teams channel configuration without deploying" Margin="0,0,8,4" />
+                <HyperlinkButton Content="Azure custom deployment" ContentTemplate="{StaticResource Caption-open-in-new}" ToolTip.Tip="Open Azure custom deployment" NavigateUri="https://portal.azure.com/#create/Microsoft.Template" />
+              </WrapPanel>
+              <TextBlock Text="Install in Teams" FontWeight="SemiBold" />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Use your organisation’s published links. Save the ZIP, then in Teams Work open Apps → Manage your apps → Upload an app. Your admin may need to approve it." />
+              <TextBox Text="{Binding Website, Mode=TwoWay}" PlaceholderText="https://…  Publisher website" AutomationProperties.Name="Publisher website" />
+              <TextBox Text="{Binding Privacy, Mode=TwoWay}" PlaceholderText="https://…  Privacy policy" AutomationProperties.Name="Privacy policy" />
+              <TextBox Text="{Binding Terms, Mode=TwoWay}" PlaceholderText="https://…  Terms of use" AutomationProperties.Name="Terms of use" />
+              <WrapPanel>
+                <Button Content="Save Teams ZIP" ContentTemplate="{StaticResource Caption-folder-zip}" Click="OnPackage" ToolTip.Tip="Build a Teams package with the manifest and both icons" AutomationProperties.Name="Build a Teams package with the manifest and both icons" Margin="0,0,8,4" />
+                <HyperlinkButton Content="Teams Work" ContentTemplate="{StaticResource Caption-open-in-new}" ToolTip.Tip="Open Teams Work" NavigateUri="https://teams.microsoft.com/" />
+              </WrapPanel>
+            </StackPanel>
+          </Expander>
+        </StackPanel>
+        <StackPanel Spacing="8" IsEnabled="{Binding !Connected}">
+          <TextBlock Text="2. Choose project access" FontWeight="SemiBold" FontSize="16" />
+          <Grid ColumnDefinitions="2*,3*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
+            <TextBlock Text="Project" />
+            <TextBlock Grid.Column="1" Text="User object ID" />
+            <ComboBox Grid.Row="1" PlaceholderText="{Binding ProjectHint}" ItemsSource="{Binding Projects}" SelectedItem="{Binding Project, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Authorized project">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="teams:TeamsProject"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding User, Mode=TwoWay}" PlaceholderText="Object ID from Microsoft Entra" AutomationProperties.Name="Allowed user's Entra object ID" />
+          </Grid>
+          <WrapPanel>
+            <CheckBox Content="Start tasks" IsChecked="{Binding Start, Mode=TwoWay}" Margin="0,0,16,0" />
+            <CheckBox Content="Steer tasks" IsChecked="{Binding Steer, Mode=TwoWay}" Margin="0,0,16,0" />
+            <CheckBox Content="Respond to approvals" IsChecked="{Binding Approve, Mode=TwoWay}" Margin="0,0,16,0" />
+            <CheckBox Content="Share results" IsChecked="{Binding Results, Mode=TwoWay}" Margin="0,0,16,0" />
+            <CheckBox Content="Use shared memory" IsChecked="{Binding Memory, Mode=TwoWay}" />
+          </WrapPanel>
+          <CheckBox Content="Allow channel mentions" IsChecked="{Binding Channels, Mode=TwoWay}" />
+          <TextBlock Classes="quiet" Text="Channel members can see replies, results and approval details. Leave off for direct chats only." TextWrapping="Wrap" />
+          <Button Content="Add or update access" ContentTemplate="{StaticResource Caption-account-plus}" ToolTip.Tip="Add or replace access for this user and project" AutomationProperties.Name="Add or replace access for this user and project" Click="OnAdd" HorizontalAlignment="Left" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Grants}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TeamsGrantRow">
+              <Border Classes="box" Padding="12" Margin="0,0,0,8">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="Remove" ContentTemplate="{StaticResource Glyph-account-remove}" ToolTip.Tip="Remove project grant" Click="OnRemove" IsEnabled="{Binding !$parent[Window].((vm:TeamsViewModel)DataContext).Connected}" AutomationProperties.Name="Remove project grant" />
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding User}" TextWrapping="Wrap" />
+                    <TextBlock Classes="quiet" Text="{Binding Permissions}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>
