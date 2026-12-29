@@ -46,11 +46,11 @@ Firebase is initialized explicitly from its values.
 Firebase auto-init, default data collection, and analytics collection default to
 disabled. Tap **Enable alerts** in the phone UI to opt in. Android 13+ requests
 `POST_NOTIFICATIONS` at that point; denial leaves the app usable. After permission
-is granted, the app persists alert opt-in and obtains the current FCM token.
-`OnNewToken` registers subsequent rotations through `PhoneRuntime.RegisterPush`;
-startup also refreshes the current token, allowing a retry after pairing or a
-registration failure. Errors expose only a generic safe message. Enable alerts
-again to retry; Android Settings controls notification revocation.
+is granted, the app saves opt-in with this pairing in encrypted storage. The app
+refreshes the Firebase installation ID on startup and sends changes through
+`OnRegistered`. Forgetting or replacing a pairing clears its permission. Enable
+alerts again after upgrading from a version that stored opt-in outside the pairing.
+Android Settings controls notification revocation.
 
 ## Payload and tap boundary
 

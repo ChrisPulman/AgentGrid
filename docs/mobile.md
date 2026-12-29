@@ -13,11 +13,15 @@ Select a task to review its answer. The foreground view checks for updates every
 
 ## Work offline
 
+Open any task in the cached task list to queue a follow-up, even if its detail has never been loaded on this phone. The phone keeps details for the last task you opened. Other tasks show their cached title and status with a follow-up editor. Reconnect to load answers, requests, files and diffs. Follow-ups retain their original task destination. The Master checks the device's current queue permission when they are delivered.
+
 The phone encrypts its cached state and pending messages with a device-protected key. Unsent drafts stay separate for each task until you close the app or lose the pairing. If a local save fails, the editor keeps your text. Once saved, the message leaves the editor and appears in the outbox until acknowledged. Follow-ups retry in order on refresh with the same order ID. A refused message pauses delivery. Check the desktop queue before discarding pending messages or re-entering anything. If the Master stops between accepting an order and confirming it, the saved receipt blocks duplicate delivery. The Master keeps up to 4,096 receipts across devices and refuses additional orders at capacity. Revoking a device removes its receipts.
 
 **Stop listener** disconnects phones and prevents automatic restart. Registered devices retain their grants. Use **Revoke selected device** for a lost phone. Revocation blocks future requests and the client clears cached data when it receives the rejection. If a push registration detects revocation, the phone immediately returns to pairing and clears the displayed task and drafts. If the operating system blocks cache deletion, the app warns you to clear its local data before reopening it. An offline device cannot be remotely wiped. Changing a saved address or certificate requires pairing again.
 
 ## Notifications
+
+The Master checks registered phones when it reads task status. A phone registered before that check can receive the next alert. The Master checks permission again before each delivery, so revoking access also stops queued alerts that have yet to be sent.
 
 Configure [push delivery](mobile-push.md) on the Master and grant alerts during pairing. Enable notifications on the phone. The Master watches for questions and task completion while running. Polling may miss brief transitions. Alerts carry opaque device and task IDs and generic text. Tapping an alert opens the matching task on the paired device. A private route to the Master is still required for fresh data. A push cannot approve a request.
 

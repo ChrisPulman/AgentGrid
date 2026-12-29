@@ -281,9 +281,7 @@ internal sealed class AcpDriver(AgentProduct product, Func<AgentSpec, string, IE
         }
 
         sink.Server(MemoryServer.Name, true);
-        sink.Activity(new("Shared memory", native
-            ? "Session uses the scoped HTTP bridge with mediated fallback."
-            : "Session uses policy-controlled mediated memory; native HTTP MCP is unavailable."));
+        sink.Activity(new(MemoryServer.Transport, native ? MemoryServer.Native : MemoryServer.Mediated));
     }
 
     /// <summary>Writes the parameters that open a conversation.</summary>

@@ -23,7 +23,16 @@ internal sealed partial class PhoneView
         var detail = _session.Detail;
         if (detail is null || detail.Task.TaskId != _selected)
         {
-            _body.Children.Add(Card("Loading task", "Reconnect to your desktop to see the latest work."));
+            var task = Array.Find(_session.Tasks, task => task.TaskId == _selected);
+            if (task is null)
+            {
+                _body.Children.Add(Card("Loading task", "Reconnect to your desktop to see the latest work."));
+                return;
+            }
+
+            _body.Children.Add(Card(task.Title, task.Status));
+            _body.Children.Add(Label("Reconnect to load the latest answer, requests and changes. You can queue a follow-up for this cached task.", Size14, Muted));
+            FollowUp(task.TaskId);
             return;
         }
 
@@ -33,6 +42,13 @@ internal sealed partial class PhoneView
         _body.Children.Add(_answerText);
         Questions(detail);
         Files(detail);
+        FollowUp(detail.Task.TaskId);
+    }
+
+    /// <summary>Shows the composer for the selected cached task without requiring its detail.</summary>
+    /// <param name="taskId">The original follow-up destination.</param>
+    private void FollowUp(Guid taskId)
+    {
         _body.Children.Add(Label("FOLLOW UP", Size12, Accent));
         _body.Children.Add(_message);
         _body.Children.Add(Action("Send or queue follow-up", PhoneAction.Send, () => Run(async token =>
@@ -43,7 +59,12 @@ internal sealed partial class PhoneView
                 return;
             }
 
-            await _session.SaveFollowUpAsync(detail.Task.TaskId, _message.Text, token);
+            if (_selected != taskId)
+            {
+                return;
+            }
+
+            await _session.SaveFollowUpAsync(taskId, _message.Text, token);
             _message.Text = string.Empty;
             await RefreshAsync(token);
             Render();

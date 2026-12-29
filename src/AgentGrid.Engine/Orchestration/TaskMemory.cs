@@ -11,6 +11,12 @@ namespace AgentGrid.Engine.Orchestration;
 /// <summary>Serialises access to one conversation on its owning node, including ownership changes.</summary>
 internal sealed class TaskMemory : IAsyncDisposable
 {
+    /// <summary>Store a fact.</summary>
+    private const string Remember = "remember";
+
+    /// <summary>Remove the current records.</summary>
+    private const string Clear = "clear";
+
     /// <summary>Number of bytes in a persisted identifier.</summary>
     private const int GuidSize = 16;
 
@@ -32,8 +38,8 @@ internal sealed class TaskMemory : IAsyncDisposable
     /// <summary>Lazy process used by all attached runs.</summary>
     private MemoryCore? _core;
 
-    /// <summary>Previous successful memory operation.</summary>
-    private DateTimeOffset? _lastSuccess;
+    /// <summary>Latest health marker when persistence failed.</summary>
+    private string? _unsaved;
 
     /// <summary>Set when the hosting node shuts down.</summary>
     private int _disposed;
@@ -66,6 +72,9 @@ internal sealed class TaskMemory : IAsyncDisposable
     /// <summary>Gets the task that requested this handover.</summary>
     internal Guid? PendingTask => ReadIdentity(GuidSize);
 
+    /// <summary>Gets the generation-local marker, separate from the store and its transferable data.</summary>
+    private string Marker => Path.ChangeExtension(_fence, "health");
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
@@ -92,8 +101,8 @@ internal sealed class TaskMemory : IAsyncDisposable
     internal Func<string, string, CancellationToken, Task<string>> Bind(RunRequest request, CancellationToken stopping) =>
         async (operation, text, token) =>
         {
-            if (!request.SharedMemory || request.MemoryBinding != Binding || operation is not ("remember" or "recall")
-                || (operation == "remember" && request.Permission == PermissionLevel.ReadOnly))
+            if (!request.SharedMemory || request.MemoryBinding != Binding || operation is not (Remember or "recall")
+                || (operation == Remember && request.Permission == PermissionLevel.ReadOnly))
             {
                 throw new IOException("This run cannot perform that memory operation.");
             }
@@ -115,19 +124,15 @@ internal sealed class TaskMemory : IAsyncDisposable
         try
         {
             RequireOwner();
-            if (operation == "clear" && (source != "Master" || text != "clear"))
+            if (operation == Clear && (source != "Master" || text != Clear))
             {
                 throw new IOException("Confirm clearing this conversation's memory.");
             }
 
-            _core ??= new(await MemoryInstaller.EnsureAsync(token).ConfigureAwait(false), _directory);
+            _core ??= new(await MemoryInstaller.EnsureAsync(token).ConfigureAwait(false), _directory) { OnSuccess = RecordSuccess };
             var result = await _core.ExecuteAsync(operation, text, source, canWrite: true, token).ConfigureAwait(false);
-            var previous = _lastSuccess;
-            _lastSuccess = _clock.GetUtcNow();
             return operation == "status"
-                ? $"{result} Previous successful call (UTC): {previous?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? "none"}. "
-                    + "Master via authenticated link. Claude Code, Codex and compatible ACP use MCP plus mediation. Pi and other ACP use mediation. "
-                    + "Codex Cloud and Copilot cloud require export consent. Refresh to retry setup on this orchestrator."
+                ? $"{result} Last successful operation: {ReadSuccess()}. Refresh to retry setup on this orchestrator."
                 : result;
         }
         finally
@@ -198,6 +203,58 @@ internal sealed class TaskMemory : IAsyncDisposable
         RequireOwner();
         _ = Directory.CreateDirectory(Path.GetDirectoryName(_directory)!);
         MemoryTransfer.Restore(_directory, snapshot);
+    }
+
+    /// <summary>Records only a trusted operation name and UTC time after a successful data operation.</summary>
+    /// <param name="operation">The verified action.</param>
+    private void RecordSuccess(string operation)
+    {
+        var stamp = FormattableString.Invariant($"{operation} at {_clock.GetUtcNow():O}");
+        try
+        {
+            PrivateFile.Write(Marker, System.Text.Encoding.UTF8.GetBytes(stamp));
+            _unsaved = null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // A failed health write cannot turn a committed operation into a retry.
+            _unsaved = $"{stamp} (health record could not be saved)";
+        }
+    }
+
+    /// <summary>Reads a bounded, validated health record without displaying arbitrary file contents.</summary>
+    /// <returns>The last successful operation and time or a recovery hint.</returns>
+    private string ReadSuccess()
+    {
+        if (_unsaved is not null)
+        {
+            return _unsaved;
+        }
+
+        const int maximumBytes = 64;
+        const string unavailable = "unavailable (check node storage)";
+        try
+        {
+            if (!File.Exists(Marker))
+            {
+                return "none recorded";
+            }
+
+            if (new FileInfo(Marker).Length > maximumBytes)
+            {
+                return unavailable;
+            }
+
+            var value = System.Text.Encoding.UTF8.GetString(PrivateFile.Read(Marker));
+            return value.Split(" at ") is [Remember or Clear or "recall", var timestamp]
+                && DateTimeOffset.TryParseExact(timestamp, "O", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)
+                ? value
+                : unavailable;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return unavailable;
+        }
     }
 
     /// <summary>Reads one identifier from a durable handover fence.</summary>

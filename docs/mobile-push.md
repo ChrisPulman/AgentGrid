@@ -4,7 +4,7 @@ Desktop AgentGrid can send generic task alerts directly to Apple APNs and Fireba
 
 Open **Mobile devices** in the Master to inspect Android and iOS setup separately. The Master checks whether the local files exist and whether the Apple identifiers are present and well formed. It shows the Apple sandbox or production environment. It does not display credentials or validate a provider login during this check. Expand **Push notification setup** for the environment variable names.
 
-Task alerts carry the 12-character hexadecimal device ID issued during pairing and a separate task GUID. A tap must match the current device registration and a task the paired Master shares. Neither field grants access.
+Task alerts carry the 12-character hexadecimal device ID issued during pairing and a separate task GUID. A tap must match the current device registration and a task the paired Master shares. Neither field grants access. If a tap arrives while the phone is loading work, the app opens the latest requested task after the current operation finishes. Switching tasks keeps each unsent follow-up with its original task.
 
 A registration confirms that the phone supplied a destination. After a task transition the Master reports how many attempted notifications the providers accepted. Acceptance does not prove that a phone displayed a notification. The monitor samples every five seconds and queues up to 64 transitions in memory while providers respond. At capacity observation waits for delivery to catch up. Brief changes between samples may be missed. Each send rechecks device permissions and token ownership. Stopping the listener cancels outstanding delivery and discards pending alerts.
 

@@ -94,13 +94,14 @@ internal sealed partial class MobileSession
     /// <summary>Sends a live request; approvals and answers are never queued.</summary>
     /// <param name="request">The live operation.</param>
     /// <param name="token">Cancellation token.</param>
+    /// <param name="alertDevice">Original pairing for deferred native push registration.</param>
     /// <returns>The host reply.</returns>
-    internal async Task<MobileReply> SendAsync(MobileRequest request, CancellationToken token)
+    internal async Task<MobileReply> SendAsync(MobileRequest request, CancellationToken token, string? alertDevice = null)
     {
         await _operations.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            return await RequestAsync(request, token).ConfigureAwait(false);
+            return await RequestAsync(request, token, alertDevice).ConfigureAwait(false);
         }
         finally
         {
@@ -167,15 +168,22 @@ internal sealed partial class MobileSession
     /// <summary>Sends against an immutable pairing generation and handles revocation.</summary>
     /// <param name="request">The operation.</param>
     /// <param name="token">Cancellation token.</param>
+    /// <param name="alertDevice">Expected push registration identity after waiting for other operations.</param>
     /// <returns>The successful reply.</returns>
     /// <exception cref="InvalidOperationException">The host refused the request.</exception>
-    private async Task<MobileReply> RequestAsync(MobileRequest request, CancellationToken token)
+    /// <exception cref="OperationCanceledException">A deferred registration belongs to a different pairing.</exception>
+    private async Task<MobileReply> RequestAsync(MobileRequest request, CancellationToken token, string? alertDevice = null)
     {
         MobileEndpoint endpoint;
         long generation;
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (alertDevice is not null && (alertDevice.Length == 0 || alertDevice != AlertDevice))
+            {
+                throw new OperationCanceledException("Pairing changed before notification registration.");
+            }
+
             endpoint = RequireEndpoint();
             generation = _generation;
         }
@@ -187,6 +195,11 @@ internal sealed partial class MobileSession
             {
                 Check(generation);
                 Online = true;
+                if (alertDevice is not null && !string.IsNullOrEmpty(reply.Error))
+                {
+                    return new() { Error = "The Master declined alert registration. Check device permissions in Mobile devices." };
+                }
+
                 Status = string.IsNullOrEmpty(reply.Error) ? "Connected." : $"Host refused: {reply.Error}. Discard pending follow-ups or resolve the task and refresh.";
                 if (!string.IsNullOrEmpty(reply.Error))
                 {

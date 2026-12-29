@@ -4,7 +4,7 @@ Select an active worker card to discuss that assignment with the orchestrator. T
 
 Select **Orchestrator** or use **Return to project context** beside the prompt to restore normal project steering and queue settings. If the selected assignment ends while you are writing, the draft stays in the composer until you choose a new context.
 
-The Activity bar shows the orchestrator immediately and adds a card for each delegated assignment. A badge such as **n2** identifies the worker in the orchestrator’s plan. **me** means the orchestrator took the assignment itself. Multiple cards can share a worker. Older records without a node label show the assignment number, such as **#2**.
+The Activity bar shows the orchestrator immediately and adds a card for each delegated assignment. A badge such as **n2** identifies the worker in the orchestrator’s plan. **me** means the orchestrator took the assignment itself. Multiple cards can share a worker. A retry can open another card for the same assignment. Use the assignment ID and completion status to find the successful attempt. Older records without a node label show the assignment number, such as **#2**.
 
 Match the badge to the same label in the Grid for the selected task. Selecting a worker shows its assignment ID and host next to the branch controls. Use the calculator button to expand task usage and estimated cost.
 
