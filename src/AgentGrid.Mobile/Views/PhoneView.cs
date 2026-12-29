@@ -20,6 +20,9 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>The secondary text color.</summary>
     private const string Muted = "#AAB8CE";
 
+    /// <summary>Native camera access invoked only from the scan button.</summary>
+    private readonly Func<Task<string?>>? _scan;
+
     /// <summary>The paired connection and encrypted outbox.</summary>
     private readonly MobileSession _session;
 
@@ -44,14 +47,17 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>The retained follow-up draft input.</summary>
     private readonly TextBox _message = Input("What should happen next?", true);
 
-    /// <summary>Unsent follow-ups kept in memory for this pairing only.</summary>
-    private readonly Dictionary<Guid, string> _drafts = [];
+    /// <summary>In-memory drafts separated by registration and task.</summary>
+    private readonly Dictionary<(string Device, Guid Task), string> _drafts = [];
 
     /// <summary>The current task's answer, updated without replacing question editors.</summary>
     private SelectableTextBlock? _answerText;
 
     /// <summary>The current visual attachment cancellation source.</summary>
     private CancellationTokenSource? _lifetime;
+
+    /// <summary>Allows leaving an unreachable Master during background polling.</summary>
+    private Action? _cancelPoll;
 
     /// <summary>The paired task currently being reviewed.</summary>
     private Guid _selected;
@@ -77,11 +83,22 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>Whether a file is being reviewed while background polling continues.</summary>
     private bool _readingFile;
 
+    /// <summary>Whether the user is pairing a second Master.</summary>
+    private bool _addingMaster;
+
+    /// <summary>Whether to show the list of saved Masters.</summary>
+    private bool _choosingMaster;
+
+    /// <summary>Private QR payload pending user confirmation.</summary>
+    private string? _scanned;
+
     /// <summary>Initializes a new instance of the <see cref="PhoneView"/> class.</summary>
     /// <param name="session">The device's private pairing and offline queue.</param>
-    internal PhoneView(MobileSession session)
+    /// <param name="scan">Optional camera adapter.</param>
+    internal PhoneView(MobileSession session, Func<Task<string?>>? scan = null)
     {
         _session = session;
+        _scan = scan;
         Background = Brush.Parse("#101827");
         Foreground = Brush.Parse("#F0F4FC");
         Content = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
@@ -90,7 +107,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         _pairFields.Children.Add(_ticket);
         _pairFields.SizeChanged += (_, args) => ArrangePairing(args.NewSize.Width);
         ArrangePairing(0);
-        _timer.Tick += (_, _) => Run(RefreshAsync);
+        _timer.Tick += (_, _) => Run(PollAsync);
         AttachedToVisualTree += (_, _) => Start();
         DetachedFromVisualTree += (_, _) => Stop();
         Render();
@@ -148,7 +165,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     {
         _lifetime = new();
         _timer.Start();
-        Run(RefreshAsync);
+        Run(PollAsync);
     }
 
     /// <summary>Cancels in-flight work and stops detached polling.</summary>
@@ -176,6 +193,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             return;
         }
 
+        var device = _session.DeviceId;
         try
         {
             await action(_lifetime?.Token ?? CancellationToken.None);
@@ -184,7 +202,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         {
             _status.Text = "Connection paused";
         }
-        catch (System.Security.Authentication.AuthenticationException) when (!_session.Paired)
+        catch (System.Security.Authentication.AuthenticationException) when (device != _session.DeviceId)
         {
             ShowPairing();
         }
@@ -206,12 +224,37 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         }
     }
 
+    /// <summary>Stops waiting on a slow network when the user opens the Master picker.</summary>
+    /// <param name="token">The view lifetime.</param>
+    /// <returns>The foreground poll.</returns>
+    private async Task PollAsync(CancellationToken token)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        _cancelPoll = stop.Cancel;
+        try
+        {
+            await RefreshAsync(stop.Token);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested && !token.IsCancellationRequested)
+        {
+            return;
+        }
+        finally
+        {
+            _cancelPoll = null;
+        }
+    }
+
+    /// <summary>Gets whether the foreground should refresh the current Master.</summary>
+    /// <returns>Whether a paired workspace is visible.</returns>
+    private bool CanRefresh() => _session.Paired && !_addingMaster && !_choosingMaster;
+
     /// <summary>Refreshes the paired snapshot while preserving unchanged editors.</summary>
     /// <param name="token">The attachment lifetime.</param>
     /// <returns>The refreshed session snapshot.</returns>
     private async Task RefreshAsync(CancellationToken token)
     {
-        if (!_session.Paired)
+        if (!CanRefresh())
         {
             return;
         }
@@ -277,19 +320,31 @@ internal sealed partial class PhoneView : UserControl, IDisposable
 
         if (_selected != Guid.Empty && !string.IsNullOrEmpty(_message.Text))
         {
-            _drafts[_selected] = _message.Text;
+            _drafts[(_session.DeviceId, _selected)] = _message.Text;
         }
 
         _selected = id;
-        _message.Text = _drafts.Remove(id, out var draft) ? draft : string.Empty;
+        _message.Text = _drafts.Remove((_session.DeviceId, id), out var draft) ? draft : string.Empty;
     }
 
     /// <summary>Removes sensitive controls, drafts and pending confirmations on loss of pairing.</summary>
     private void ShowPairing()
     {
+        _addingMaster = false;
+        _choosingMaster = false;
+        _scanned = null;
+        _ticket.Text = string.Empty;
         _confirmDiscard = false;
         _confirmForget = false;
-        _drafts.Clear();
+        var saved = _session.Masters;
+        foreach (var key in _drafts.Keys)
+        {
+            if (!Array.Exists(saved, master => master.DeviceId == key.Device))
+            {
+                _ = _drafts.Remove(key);
+            }
+        }
+
         _selected = Guid.Empty;
         _pendingTarget = Guid.Empty;
         _message.Text = string.Empty;
@@ -305,12 +360,17 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     {
         _body.Children.Clear();
         _body.Children.Add(Label("AGENTGRID  /  COMPANION", Size12, Accent));
-        _body.Children.Add(Label(_session.Paired ? "Your work, in view." : "Pair with your desktop", Size30));
-        _status.Text = _session.Paired ? $"{_session.Status} · {_session.Pending} pending" : "In AgentGrid on your desktop, open Mobile devices and create a pairing ticket.";
-        _body.Children.Add(_status);
-        if (!_session.Paired)
+        if (!_session.Paired || _addingMaster)
         {
+            _body.Children.Add(Label("Pair with your desktop", Size30));
+            _status.Text = "On your Master, open Mobile devices and create a pairing ticket.";
+            _body.Children.Add(_status);
             Pairing();
+            return;
+        }
+
+        if (MasterSelector())
+        {
             return;
         }
 
@@ -342,14 +402,19 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>Shows explicit desktop pairing instructions and inputs.</summary>
     private void Pairing()
     {
-        _body.Children.Add(_pairFields);
-        _body.Children.Add(Action("Pair this device", PhoneAction.Pair, () => Run(async token =>
+        if (_scan is not null)
         {
-            await _session.PairAsync(_ticket.Text ?? string.Empty, _name.Text ?? string.Empty, token);
-            _ticket.Text = string.Empty;
-            await RefreshAsync(token);
-            Render();
-        })));
+            _body.Children.Add(Action("Scan QR code", PhoneAction.Scan, () => Run(ScanAsync)));
+        }
+
+        _ticket.IsVisible = _scanned is null;
+        _body.Children.Add(_pairFields);
+        _body.Children.Add(Action("Pair this device", PhoneAction.Pair, () => Run(PairAsync)));
+        if (_addingMaster || _scanned is not null)
+        {
+            _body.Children.Add(Action("Cancel", PhoneAction.Cancel, CancelPairing));
+        }
+
         _body.Children.Add(Label("Pair only with a desktop you trust. Keep the ticket private.", Size14, Muted));
     }
 

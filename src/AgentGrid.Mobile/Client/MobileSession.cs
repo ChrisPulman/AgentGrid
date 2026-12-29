@@ -58,6 +58,20 @@ internal sealed partial class MobileSession : IDisposable
         _send = send;
     }
 
+    /// <summary>Gets all paired Masters, with the selected Master first.</summary>
+    internal MobileEndpoint[] Masters
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _state.Endpoint is { } endpoint
+                    ? [endpoint, .. Array.ConvertAll(_state.OtherMasters, static state => state.Endpoint!)]
+                    : [];
+            }
+        }
+    }
+
     /// <summary>Gets whether this device is paired.</summary>
     internal bool Paired => _state.Endpoint is not null;
 
@@ -97,6 +111,28 @@ internal sealed partial class MobileSession : IDisposable
         }
     }
 
+    /// <summary>Selects a saved Master and its isolated private snapshot.</summary>
+    /// <param name="device">The registered endpoint device identifier.</param>
+    /// <exception cref="ArgumentException">The Master is unknown.</exception>
+    internal void SelectMaster(string device)
+    {
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_state.Endpoint?.DeviceId == device)
+            {
+                return;
+            }
+
+            var selected = Array.Find(_state.OtherMasters, state => state.Endpoint?.DeviceId == device)
+                ?? throw new ArgumentException("The Master is not paired.", nameof(device));
+            Commit(selected with { OtherMasters = [.. Array.FindAll(_state.OtherMasters, state => state.Endpoint?.DeviceId != device), _state with { OtherMasters = [] }] });
+            _generation++;
+            Online = false;
+            Status = "Master selected. Refresh to connect.";
+        }
+    }
+
     /// <summary>Deletes credentials, cached data, and pending follow-ups.</summary>
     internal void Forget()
     {
@@ -104,10 +140,9 @@ internal sealed partial class MobileSession : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             _generation++;
-            _store.Clear();
-            _state = new();
+            RemoveActive();
             Online = false;
-            Status = "Device forgotten. Pair again to connect.";
+            Status = Paired ? "Previous Master forgotten. Refresh to connect." : "Device forgotten. Pair again to connect.";
         }
     }
 
@@ -119,6 +154,19 @@ internal sealed partial class MobileSession : IDisposable
             Commit(_state with { Outbox = [] });
             Status = "Pending follow-ups discarded.";
         }
+    }
+
+    /// <summary>Removes the active pairing while preserving every other Master.</summary>
+    private void RemoveActive()
+    {
+        if (_state.OtherMasters.Length == 0)
+        {
+            _store.Clear();
+            _state = new();
+            return;
+        }
+
+        Commit(_state.OtherMasters[0] with { OtherMasters = _state.OtherMasters[1..] });
     }
 
     /// <summary>Commits state before exposing it.</summary>

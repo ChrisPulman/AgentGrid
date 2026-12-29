@@ -43,6 +43,7 @@ public sealed class AppDelegate : AvaloniaAppDelegate<MobileApplication>
         UNUserNotificationCenter.Current.Delegate = _notifications;
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AgentGrid");
         PhoneRuntime.Configure(folder, DeviceKeyStore.LoadOrCreate(), EnableAlerts);
+        PhoneRuntime.SetScanner(QrScanner.ScanAsync);
         if (PhoneRuntime.AlertDevice.Length > 0)
         {
             UNUserNotificationCenter.Current.GetNotificationSettings(static settings =>

@@ -26,6 +26,7 @@ public sealed class AndroidApplication : AvaloniaAndroidApplication<MobileApplic
     {
         var folder = NoBackupFilesDir?.AbsolutePath ?? throw new InvalidOperationException("Private storage unavailable.");
         PhoneRuntime.Configure(folder, AndroidStorageKey.Load(folder), MainActivity.EnableAlerts);
+        MainActivity.RegisterScanner();
         base.OnCreate();
         AndroidPush.Restore(this);
     }

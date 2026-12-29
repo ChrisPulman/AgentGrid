@@ -18,7 +18,7 @@ namespace AgentGrid.Tests;
 
 /// <summary>Exercises real phone layouts with the private session transport.</summary>
 [NotInParallel]
-internal sealed class MobilePhoneTests
+internal sealed partial class MobilePhoneTests
 {
     /// <summary>Test pairing code.</summary>
     private const string Ticket = "ticket";

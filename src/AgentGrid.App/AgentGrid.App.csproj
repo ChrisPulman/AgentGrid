@@ -23,6 +23,7 @@
     <AvaloniaResource Include="Assets/AgentGrid.Dark.ico" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="QRCoder" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />

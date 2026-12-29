@@ -7,7 +7,17 @@ The Android and iOS clients connect to a running Master over a reachable private
 1. Open **Mobile devices** on the Master. Choose the private interface reachable by the phone and an available TCP port. Loopback is for local testing. Keep the port private.
 2. Select **Enable listener**. The Master saves the address for the next startup. Every paired device can see titles, status, pending questions and answers for current and retained tasks. Check which projects are open before sharing.
 3. Grant only the additional capabilities the device needs. Changed files and diffs, answering requests, follow-ups and push alerts have independent switches.
-4. Generate a ticket and privately transfer the whole line to the phone. Paste it, enter a recognizable device name and pair. The ticket pins the Master certificate and expires after ten minutes. A new ticket replaces the old one. Closing the dialog cancels an unused ticket.
+4. Select **Create pairing ticket**, then the eye button to show the one-time QR code in private.
+5. In the phone app, choose **Scan QR code** and allow camera access. Check the displayed address against the Master. Choose a recognizable device name and tap **Pair this device**. You can also paste the full ticket if you do not want to use the camera.
+6. Once a device pairs, the Master clears the code and refuses any further use of that invitation, including a copy of its text. Scanning alone does not use up the code. The ticket pins the Master certificate and expires after ten minutes. Generating another ticket, cancelling, closing the dialog or stopping the listener invalidates the previous invitation.
+
+The app reads camera frames locally. QR scanning needs a camera on iOS or Android 9 and later. Android 8 supports pasting tickets. Never share a screenshot of an unused code.
+
+## Switch Masters
+
+Tap **Master** at the top of the phone screen, choose **Add Master** and repeat pairing on the other computer. Each Master grants its own permissions. Select a saved address to show its tasks and control it. The phone remembers the selected Master on restart.
+
+Only the selected Master refreshes in the foreground. Cached answers, queued follow-ups and alert consent are stored separately for each registration. Pending messages resume delivery when you select that Master and reconnect. Unsent drafts stay in memory for their original Master and task. **Forget this desktop** removes just the selected connection and its local data. Revoke the phone on that Master to withdraw access there.
 
 Select a task to review its answer. The foreground view checks for updates every four seconds. File review accepts paths from the current changed-file list. Decisions require a connection and the current question revision. Refresh if someone else has already answered.
 
@@ -23,7 +33,7 @@ The phone encrypts its cached state and pending messages with a device-protected
 
 The Master checks registered phones when it reads task status. A phone registered before that check can receive the next alert. The Master checks permission again before each delivery, so revoking access also stops queued alerts that have yet to be sent.
 
-Configure [push delivery](mobile-push.md) on the Master and grant alerts during pairing. Enable notifications on the phone. The Master watches for questions and task completion while running. Polling may miss brief transitions. Alerts carry opaque device and task IDs and generic text. Tapping an alert opens the matching task on the paired device. A private route to the Master is still required for fresh data. A push cannot approve a request.
+Configure [push delivery](mobile-push.md) on the Master and grant alerts during pairing. Enable notifications on the phone. The Master watches for questions and task completion while running. Polling may miss brief transitions. Alerts carry opaque device and task IDs and generic text. Tapping an alert opens its task only when its pairing is selected. A private route to the Master is still required for fresh data. A push cannot approve a request.
 
 ## Widget preview evaluation
 
@@ -31,4 +41,4 @@ Keep agent-defined home widgets out of the initial release. A future preview cou
 
 ## Pairing controls
 
-In **Mobile devices**, choose permissions before creating a ticket. The ticket actions stay below the scrolling settings. Copy the ticket directly or use the eye button to show it in private. Cancel a ticket before changing permissions. Expired, consumed and cancelled tickets are cleared, and a new ticket starts hidden. The status below the actions confirms pairing.
+In **Mobile devices**, choose permissions before creating a ticket. The ticket actions stay below the scrolling settings. Copy the ticket directly or use the eye button to show the QR code and text in private. Cancel a ticket before changing permissions. Expired, consumed and cancelled tickets are cleared, and a new ticket starts hidden. The status below the actions confirms pairing.

@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using AgentGrid.App.Services.Mobile;
 using AgentGrid.Core.Mobile;
+using Avalonia.Media.Imaging;
 
 namespace AgentGrid.App.ViewModels;
 
@@ -84,13 +85,31 @@ internal sealed class MobileAccessViewModel : ViewModel
     public bool Alerts { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] set => Set(ref field, value); }
 
     /// <summary>Gets or sets whether the owner explicitly revealed this ticket.</summary>
-    public bool RevealTicket { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] set => Set(ref field, value); }
+    public bool RevealTicket
+    {
+        get;
+        set
+        {
+            value &= HasTicket;
+            if (!Set(ref field, value))
+            {
+                return;
+            }
+
+            var previous = TicketQr;
+            TicketQr = value ? MobilePairingQr.Create(Ticket) : null;
+            previous?.Dispose();
+        }
+    }
+
+    /// <summary>Gets the locally generated image only while the owner reveals the ticket.</summary>
+    public Bitmap? TicketQr { get; private set => Set(ref field, value); }
 
     /// <summary>Gets the current one-time connection ticket.</summary>
     public string Ticket { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] private set => Set(ref field, value); } = string.Empty;
 
     /// <summary>Gets whether a live connection ticket can be copied.</summary>
-    public bool HasTicket => Ticket.Length > 0 && _host.Expires > _clock.GetUtcNow();
+    public bool HasTicket => Ticket.Length > 0 && _host.Expires > _clock.GetUtcNow() && _host.IsCurrentOffer(Ticket);
 
     /// <summary>Gets the ticket expiry in local time.</summary>
     public string Expiry => HasTicket ? $"One use · expires {_host.Expires.ToLocalTime():t}" : string.Empty;
@@ -133,6 +152,7 @@ internal sealed class MobileAccessViewModel : ViewModel
     /// <returns>The stop operation.</returns>
     internal async Task StopAsync()
     {
+        RevealTicket = false;
         try
         {
             await _host.StopAsync();
@@ -173,6 +193,7 @@ internal sealed class MobileAccessViewModel : ViewModel
     /// <summary>Invalidates the outstanding ticket immediately.</summary>
     internal void Cancel()
     {
+        RevealTicket = false;
         _host.CancelOffer();
         Ticket = string.Empty;
         Status = "Pairing ticket cancelled.";

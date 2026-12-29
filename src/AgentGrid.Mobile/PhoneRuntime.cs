@@ -26,6 +26,9 @@ public static class PhoneRuntime
     /// <summary>Requests OS authorization after an explicit tap.</summary>
     private static Action? _authorize;
 
+    /// <summary>Native scanner registered before the first view.</summary>
+    private static Func<Task<string?>>? _scan;
+
     /// <summary>Cold-start notification destination.</summary>
     private static (string Device, Guid Task)? _destination;
 
@@ -37,6 +40,16 @@ public static class PhoneRuntime
 
     /// <summary>Gets the pairing with explicit permission to refresh its native registration.</summary>
     public static string AlertDevice => _session?.AlertDevice ?? string.Empty;
+
+    /// <summary>Provides the native QR scanner for an explicit user action.</summary>
+    /// <param name="scan">Reads one code locally or returns null on cancellation.</param>
+    public static void SetScanner(Func<Task<string?>> scan)
+    {
+        lock (Gate)
+        {
+            _scan = scan;
+        }
+    }
 
     /// <summary>Accepts the native authorization only for the requesting pairing.</summary>
     /// <returns>Whether the native provider may register a destination.</returns>
@@ -143,7 +156,7 @@ public static class PhoneRuntime
         lock (Gate)
         {
             _view?.Dispose();
-            _view = new(_session ?? throw new InvalidOperationException("The device key is unavailable."));
+            _view = new(_session ?? throw new InvalidOperationException("The device key is unavailable."), _scan);
             _view.EnableAlertsRequested += static (_, _) =>
             {
                 lock (Gate)
