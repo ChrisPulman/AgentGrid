@@ -31,6 +31,8 @@
           <TextBlock Text="Settings" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
         </DockPanel>
       </Border>
+      <SelectableTextBlock DockPanel.Dock="Top" Margin="20,12,20,0" Foreground="{DynamicResource WarningBrush}"
+                           Text="{Binding Settings.NodeProblem}" TextWrapping="Wrap" IsVisible="{Binding Settings.HasNodeProblem}" AutomationProperties.LiveSetting="Polite" />
       <TabControl Name="Sections" Classes="pages" TabStripPlacement="Left" SelectedIndex="{Binding Settings.Page}" Margin="12,16,0,0" Padding="28,4,0,0">
 
         <TabItem Header="General">
@@ -229,7 +231,7 @@
 
         <TabItem Header="This computer" IsVisible="{Binding Settings.HasLocal}">
           <ScrollViewer>
-            <v:LocalNodeView DataContext="{Binding Settings}" Width="720" HorizontalAlignment="Left" Margin="0,0,0,24" />
+            <v:LocalNodeView DataContext="{Binding Settings}" MaxWidth="720" HorizontalAlignment="Left" Margin="0,0,0,24" />
           </ScrollViewer>
         </TabItem>
 

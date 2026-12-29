@@ -95,6 +95,12 @@ internal sealed class SettingsViewModel : ViewModel
     /// <summary>Gets the steps that add a computer in the cloud.</summary>
     public CloudSetupViewModel Cloud { get; }
 
+    /// <summary>Gets the reason this profile could not start its local node.</summary>
+    public string NodeProblem { get; internal set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether local setup needs attention.</summary>
+    public bool HasNodeProblem => NodeProblem.Length > 0;
+
     /// <summary>Gets a value indicating whether this computer has a node.</summary>
     public bool HasLocal => Local is not null;
 
@@ -161,6 +167,20 @@ internal sealed class SettingsViewModel : ViewModel
 
     /// <summary>Gets or sets what else to check when the settings are shown.</summary>
     internal Action OnOpened { get; set; } = static () => { };
+
+    /// <summary>Offers local recovery steps without showing raw exceptions or credential paths.</summary>
+    /// <param name="failure">The startup error.</param>
+    /// <returns>Guidance for the current profile.</returns>
+    internal static string DescribeNodeFailure(Exception failure) => failure switch
+    {
+        System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.AddressAlreadyInUse } =>
+            "This computer’s node could not start. Its port is in use. Choose a different port for this profile with agentgrid-node listen 127.0.0.1 <port>, then restart AgentGrid.",
+        System.Net.Sockets.SocketException =>
+            "This computer’s node could not start. Check the configured network address and port, then restart AgentGrid.",
+        UnauthorizedAccessException =>
+            "This computer’s node could not start. Check that your account can access the node profile, then restart AgentGrid.",
+        _ => "This computer’s node could not start. Open Diagnostics and repair to check the node profile. You can still use other computers.",
+    };
 
     /// <summary>Shows the settings.</summary>
     internal void Open()

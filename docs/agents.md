@@ -38,6 +38,32 @@ agentgrid-node agent add copilot Work home=/home/me/.copilot-work
 
 Sign in once with that folder. AgentGrid sets the variable the product uses for it, such as `COPILOT_HOME`.
 
+### Add a second Codex or Claude account
+
+In **Settings → This computer → Agents**, select the product and give the account a distinct name. Browse to a separate settings folder for each account. Leave the program field empty to use the detected executable. Check the profile path under each configured agent before assigning work.
+
+Sign in from a fresh terminal for each profile. For example, on Windows, create or select the folder first, then run the matching PowerShell commands.
+
+```powershell
+$env:CODEX_HOME = 'C:\AgentProfiles\Codex-Work'
+codex login
+codex login status
+```
+
+```powershell
+$env:CLAUDE_CONFIG_DIR = 'C:\AgentProfiles\Claude-Work'
+claude auth login
+claude auth status
+```
+
+Check the account reported by the provider. Credentials from the OS credential store or inherited environment may take precedence. These settings folders share the Windows user’s file permissions, network and desktop. Use separate operating system accounts or virtual machines and independent clones when a task needs a security boundary.
+
+### Recover a local node
+
+If the local node fails to start, the Master explains the problem in Settings. When two profiles use the same port, quit the affected instance. In a terminal with `AGENTGRID_HOME` pointing at that profile, use `agentgrid-node listen 127.0.0.1 47822` with a free port, then restart that instance. Loopback accepts local connections only. Remote pairings may need to be renewed if you change an existing listener.
+
+### Custom agents
+
 Any other program that speaks ACP can be added with the arguments that start it:
 
 ```text

@@ -17,6 +17,9 @@ internal sealed class LocalAgentViewModel(AgentSpec agent, bool isAdded, bool is
     /// <summary>Gets its name.</summary>
     public string Name => agent.Name;
 
+    /// <summary>Gets only the provider profile location, never the rest of its environment.</summary>
+    public string ProfileFolder => agent.Environment.TryGetValue(AgentProducts.GetHomeVariable(agent.Kind), out var folder) ? folder : string.Empty;
+
     /// <summary>Gets its product and program.</summary>
     public string Detail => $"{agent.Kind}, {agent.Path}";
 

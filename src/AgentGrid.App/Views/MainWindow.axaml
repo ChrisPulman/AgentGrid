@@ -140,6 +140,8 @@
               <TextBlock Text="Choose an orchestrator" TextWrapping="Wrap" FontSize="24" FontWeight="SemiBold" TextAlignment="Center" />
               <TextBlock Classes="quiet" TextWrapping="Wrap" TextAlignment="Center"
                          Text="Connect an agent to lead your tasks. Your draft stays here during setup." />
+              <TextBlock Name="LocalStartupWarning" Text="{Binding Settings.NodeProblem}" IsVisible="{Binding Settings.HasNodeProblem}" Foreground="{DynamicResource WarningBrush}"
+                         MaxWidth="460" TextWrapping="Wrap" TextAlignment="Center" />
               <Button Name="SetUpLeader" Content="Set up an orchestrator" Command="{Binding Settings.SetUpLeader}" HorizontalAlignment="Center"
                       Classes="primary" ContentTemplate="{StaticResource Caption-robot}" ToolTip.Tip="Open the next setup step in Settings" AutomationProperties.Name="Set up an orchestrator" />
             </StackPanel>

@@ -35,11 +35,25 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
                 return;
             }
 
+            Raise(nameof(HasHome));
+            Raise(nameof(ProfileHelp));
             Raise(nameof(IsOther));
             Raise(nameof(IsCodex));
             Raise(nameof(IsCopilot));
         }
     } = AgentKind.Claude;
+
+    /// <summary>Gets a value indicating whether the provider accepts a profile folder.</summary>
+    public bool HasHome => AgentProducts.GetHomeVariable(Kind).Length > 0;
+
+    /// <summary>Gets the selected provider’s sign-in instructions.</summary>
+    public string ProfileHelp => Kind switch
+    {
+        AgentKind.Codex => "For another account, use a separate settings folder. Set CODEX_HOME to that folder in a new terminal, then run codex login and codex login status.",
+        AgentKind.Claude => "For another account, use a separate settings folder. Set CLAUDE_CONFIG_DIR to that folder in a new terminal, then run claude auth login and claude auth status.",
+        _ when HasHome => $"For another account, set {AgentProducts.GetHomeVariable(Kind)} to its settings folder in a new terminal before signing in.",
+        _ => "This provider has no standard settings folder. For custom environment variables, use agentgrid-node agent add.",
+    };
 
     /// <summary>Gets a value indicating whether the new agent needs arguments, because AgentGrid does not know the product.</summary>
     public bool IsOther => Kind == AgentKind.Other;
@@ -92,7 +106,7 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
     internal void Add()
     {
         List<string> options = [];
-        if (!string.IsNullOrWhiteSpace(Home))
+        if (HasHome && !string.IsNullOrWhiteSpace(Home))
         {
             options.Add($"home={Home.Trim()}");
         }
