@@ -60,18 +60,18 @@
      <TextBlock Text="Paired host"/>
      <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding Host}" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch" AutomationProperties.Name="Test device host"/>
      <Button
-             ContentTemplate="{StaticResource Caption-devices}" ToolTip.Tip="Discover devices" AutomationProperties.Name="Discover devices" Content="Discover devices" Click="OnDiscover" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch"/>
+             ContentTemplate="{StaticResource Caption-devices}" ToolTip.Tip="Discover devices" AutomationProperties.Name="Discover devices" Content="Discover devices" Click="OnDiscover" IsEnabled="{Binding CanDiscover}" HorizontalAlignment="Stretch"/>
      <DockPanel LastChildFill="True">
       <Button DockPanel.Dock="Right" Content="Auto" IsVisible="{Binding HasTask}" IsEnabled="{Binding CanRecommend}" Click="OnAuto" ToolTip.Tip="Ask the orchestrator to choose from multiple devices using the task description and device names" AutomationProperties.Name="Suggest a device for this task"/>
       <TextBlock Text="Device or simulator" VerticalAlignment="Center"/>
      </DockPanel>
      <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" ToolTip.Tip="{Binding Target}" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch" AutomationProperties.Name="Test device target"/>
      <Button
-             ContentTemplate="{StaticResource Caption-lan-connect}" ToolTip.Tip="Connect" AutomationProperties.Name="Connect" Content="Connect" Classes="primary" Click="OnConnect" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch"/>
+             ContentTemplate="{StaticResource Caption-lan-connect}" ToolTip.Tip="Connect" AutomationProperties.Name="Connect" Content="Connect" Classes="primary" Click="OnConnect" IsEnabled="{Binding CanConnect}" HorizontalAlignment="Stretch"/>
      <TextBlock IsVisible="{Binding HasTask}" Classes="quiet" TextWrapping="Wrap" Text="After connecting, open the settings icon and choose Use for this task."/>
      <Expander Header="Configure devices" HorizontalAlignment="Stretch">
       <StackPanel Spacing="8">
-       <TextBlock Classes="quiet" Text="Open tools on this computer, start a virtual device, then discover again. For a remote host, run its tools there." TextWrapping="Wrap"/>
+       <TextBlock Classes="quiet" Text="Start a virtual device here, then discover again. Windows may ask for approval. For a remote host, use its tools there." TextWrapping="Wrap"/>
        <Button Content="Android device manager" Click="OnConfigure" ToolTip.Tip="Open Android Studio or Visual Studio Android Device Manager" HorizontalAlignment="Stretch"/>
        <Button Name="ConfigureIos" Content="iOS Simulator" IsVisible="{x:Static vm:TestDevicesViewModel.SupportsIos}" Click="OnConfigure" ToolTip.Tip="Open Simulator on this Mac" HorizontalAlignment="Stretch"/>
        <TextBlock Classes="quiet" Text="On the host, enable access with agentgrid-node test-devices allow [master]. Android needs adb and an authorized device. iOS needs a macOS simulator and Appium." TextWrapping="Wrap"/>

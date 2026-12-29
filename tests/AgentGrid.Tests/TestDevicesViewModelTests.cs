@@ -71,7 +71,10 @@ internal sealed class TestDevicesViewModelTests
         window.Show();
         try
         {
+            await Assert.That(model.CanDiscover).IsTrue();
+            await Assert.That(model.CanConnect).IsFalse();
             await model.DiscoverAsync();
+            await Assert.That(model.CanConnect).IsTrue();
             await Assert.That(model.Android).IsTrue();
             await model.RecommendAsync();
             await Assert.That(model.Android).IsTrue();

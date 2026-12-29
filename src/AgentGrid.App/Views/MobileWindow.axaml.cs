@@ -75,6 +75,7 @@ internal sealed partial class MobileWindow : Window
         _testDevices = window;
         window.Closed += (_, _) => _testDevices = null;
         window.Show(this);
+        window.Activate();
     }
 
     /// <summary>Enables the listener.</summary>

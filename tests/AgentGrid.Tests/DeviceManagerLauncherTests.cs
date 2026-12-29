@@ -61,7 +61,8 @@ internal sealed class DeviceManagerLauncherTests
             static path => Path.GetFileName(path) == executable,
             start => (captured = start) == start);
         await Assert.That(Path.GetFileName(captured?.FileName)).IsEqualTo(executable);
-        await Assert.That(captured!.UseShellExecute).IsFalse();
+        await Assert.That(captured!.UseShellExecute).IsTrue();
+        await Assert.That(captured.Verb).IsEmpty();
         await Assert.That(result).Contains("Android Device Manager");
     }
 
@@ -106,6 +107,22 @@ internal sealed class DeviceManagerLauncherTests
         var result = DeviceManagerLauncher.Open(false, false, true, name => name == StudioHome ? root : null, static _ => true, static _ => throw new Win32Exception("launch denied"));
         await Assert.That(result).Contains("launch denied");
         await Assert.That(result).Contains("Open it manually");
+    }
+
+    /// <summary>Declining an operating system prompt is a normal outcome.</summary>
+    /// <returns>The launch result.</returns>
+    [Test]
+    internal async Task CancelledManagerLaunch()
+    {
+        const int cancelled = 1223;
+        var result = DeviceManagerLauncher.Open(
+            false,
+            false,
+            true,
+            static name => name == "ProgramFiles" ? Path.GetTempPath() : null,
+            static path => Path.GetFileName(path) == "AndroidDevices.exe",
+            static _ => throw new Win32Exception(cancelled));
+        await Assert.That(result).Contains("cancelled");
     }
 
     /// <summary>A null process result does not claim the tool opened successfully.</summary>

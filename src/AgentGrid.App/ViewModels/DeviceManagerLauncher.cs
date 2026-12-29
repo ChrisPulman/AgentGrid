@@ -20,6 +20,9 @@ internal static class DeviceManagerLauncher
     /// <summary>The Windows Android Studio executable.</summary>
     private const string StudioExecutable = "studio64.exe";
 
+    /// <summary>Windows ERROR_CANCELLED when the owner declines the launch.</summary>
+    private const int Cancelled = 1223;
+
     /// <summary>The Visual Studio Android Device Manager executable.</summary>
     private const string Manager = "AndroidDevices.exe";
 
@@ -69,6 +72,10 @@ internal static class DeviceManagerLauncher
 
             return Launch(tool, name, instructions, mac, launch);
         }
+        catch (Win32Exception error) when (error.NativeErrorCode == Cancelled)
+        {
+            return "Device manager launch cancelled.";
+        }
         catch (Exception error) when (IsLaunchError(error))
         {
             return $"Unable to open the device configuration tool: {error.Message} Open it manually. {instructions}";
@@ -97,7 +104,9 @@ internal static class DeviceManagerLauncher
         }
 
         var start = mac ? new ProcessStartInfo("/usr/bin/open", ["-a", tool]) : new ProcessStartInfo(tool);
-        start.UseShellExecute = false;
+
+        // Windows handles the installed manager's own manifest and consent dialog.
+        start.UseShellExecute = !mac && Path.GetFileName(tool) == Manager;
         return launch(start)
             ? $"Requested {name} on this Master. {instructions}"
             : $"The device configuration tool could not be started. Open it manually. {instructions}";
