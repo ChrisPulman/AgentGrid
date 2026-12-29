@@ -16,6 +16,9 @@ namespace AgentGrid.Tests;
 /// <summary>Tests the agents that work in the cloud of their makers.</summary>
 internal sealed class CloudAgentTests
 {
+    /// <summary>GitHub task creation command.</summary>
+    private const string CreateCommand = "create";
+
     /// <summary>The name of the server in the project.</summary>
     private const string Origin = "origin";
 
@@ -95,7 +98,7 @@ internal sealed class CloudAgentTests
         var received = string.Empty;
         async Task<GitResult> InvokeAsync(string[] arguments, string text)
         {
-            if (arguments[1] == "create")
+            if (arguments[1] == CreateCommand)
             {
                 received = text;
                 await cloud.PushAsync(RequestBranch, First);
@@ -104,7 +107,7 @@ internal sealed class CloudAgentTests
 
             var payload = arguments[0] == "pr"
                 ? $$"""{"body":"{{CloudReply}}","headRefName":"{{RequestBranch}}"}"""
-                : $$"""{"state":"completed","pullRequestUrl":"https://github.com/{{CloudRepository.Name}}/pull/7"}""";
+                : $$"""{"id":"{{TaskId}}","state":"completed","pullRequestUrl":"https://github.com/{{CloudRepository.Name}}/pull/7"}""";
             return new(0, payload, string.Empty);
         }
 
@@ -264,7 +267,7 @@ internal sealed class CloudAgentTests
             calls.Add(string.Join(' ', arguments));
             switch (arguments[1])
             {
-                case "create":
+                case CreateCommand:
                     {
                         input = text;
                         await cloud.PushAsync(RequestBranch, $"{Guid.NewGuid()}");
@@ -278,7 +281,7 @@ internal sealed class CloudAgentTests
 
                 default:
                     {
-                        return new(0, $$"""{"state":"{{states.Dequeue()}}","pullRequestUrl":"https://github.com/{{CloudRepository.Name}}/pull/7"}""", string.Empty);
+                        return new(0, $$"""{"id":"{{TaskId}}","state":"{{states.Dequeue()}}","pullRequestUrl":"https://github.com/{{CloudRepository.Name}}/pull/7"}""", string.Empty);
                     }
             }
         }
@@ -299,6 +302,58 @@ internal sealed class CloudAgentTests
         await Assert.That(cloud.Project.Read(CloudRepository.NewFile)).IsNotEqualTo(content);
     }
 
+    /// <summary>Unverified jobs must never reach the pull request or the memory reply parser.</summary>
+    /// <param name="identity">The session returned by the poll.</param>
+    /// <param name="repository">The repository named in its result.</param>
+    /// <param name="state">Reported state.</param>
+    /// <param name="problem">Required failure reason.</param>
+    /// <returns>The rejected job checks.</returns>
+    [Test]
+    [Arguments("11111111-2222-3333-4444-555555555555", CloudRepository.Name, "completed", "identity")]
+    [Arguments("", CloudRepository.Name, "completed", "identity")]
+    [Arguments(TaskId, "someone/else", "completed", "repository")]
+    [Arguments(TaskId, CloudRepository.Name, "unexpected", "unexpected")]
+    internal async Task RejectsUnverifiedCopilotJob(string identity, string repository, string state, string problem)
+    {
+        using var cloud = await CloudRepository.CreateAsync();
+        var response = $$"""{"id":"{{identity}}","state":"{{state}}","pullRequestUrl":"https://github.com/{{repository}}/pull/7"}""";
+        var calls = new List<string>();
+        var driver = new CopilotCloudDriver(
+            (_, _, arguments, _, _) =>
+            {
+                calls.Add(string.Join(' ', arguments));
+                var output = arguments[1] == CreateCommand ? TaskId : response;
+                return Task.FromResult(new GitResult(0, output, string.Empty));
+            },
+            TimeSpan.Zero);
+        var sink = new SharedMemoryTurn.MemorySink(new RecordingSink(isAllowed: true), "job", true);
+        var request = cloud.CreateRun() with { SharedMemory = true, AllowCloudMemory = true };
+        var result = await driver.RunAsync(_copilot, request, sink, CancellationToken.None);
+        const int expectedCalls = 2;
+        await Assert.That(result.Message).Contains(problem);
+        await Assert.That(calls.Count).IsEqualTo(expectedCalls);
+        await Assert.That(calls[1]).Contains("id,state,pullRequestUrl");
+        await Assert.That(sink.Answer).IsEmpty();
+        await Assert.That(CopilotCloudDriver.FindTask($"{TaskId} {Guid.NewGuid():D}")).IsEmpty();
+    }
+
+    /// <summary>A session cannot switch to a different pull request in the correct repository.</summary>
+    /// <returns>The refused redirect.</returns>
+    [Test]
+    internal async Task RejectsChangedSessionPullRequest()
+    {
+        using var cloud = await CloudRepository.CreateAsync();
+        const string Created = $"https://github.com/{CloudRepository.Name}/pull/8/agent-sessions/{TaskId}";
+        const string Status = $$"""{"id":"{{TaskId}}","state":"completed","pullRequestUrl":"https://github.com/{{CloudRepository.Name}}/pull/7"}""";
+        var driver = new CopilotCloudDriver(
+            static (_, _, arguments, _, _) => Task.FromResult(new GitResult(0, arguments[1] == CreateCommand ? Created : Status, string.Empty)),
+            TimeSpan.Zero);
+        var sink = new RecordingSink(isAllowed: true);
+        var result = await driver.RunAsync(_copilot, cloud.CreateRun(), sink, CancellationToken.None);
+        await Assert.That(result.Message).Contains("identity");
+        await Assert.That(sink.Answer.Length).IsEqualTo(0);
+    }
+
     /// <summary>What Copilot cannot do in the cloud, or does not do, is said.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -311,7 +366,10 @@ internal sealed class CloudAgentTests
         await Assert.That((await refusing.RunAsync(_copilot, cloud.CreateRun(permission: PermissionLevel.ReadOnly), sink, CancellationToken.None)).Message).Contains("only read");
 
         var failing = new CopilotCloudDriver(
-            static (_, _, arguments, _, _) => Task.FromResult(new GitResult(0, arguments[1] == "create" ? TaskId : """{"state":"timed_out","pullRequestUrl":""}""", string.Empty)),
+            static (_, _, arguments, _, _) => Task.FromResult(new GitResult(
+                0,
+                arguments[1] == CreateCommand ? TaskId : $$"""{"id":"{{TaskId}}","state":"timed_out","pullRequestUrl":""}""",
+                string.Empty)),
             TimeSpan.Zero);
         await Assert.That((await failing.RunAsync(_copilot, cloud.CreateRun(), sink, CancellationToken.None)).Message).Contains("timed out");
 

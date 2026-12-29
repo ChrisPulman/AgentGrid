@@ -245,13 +245,19 @@ internal sealed class TaskKeeperTests
 
         await Assert.That(icons).IsEqualTo(main.Threads.Count);
         var row = FindRow(window, thread);
-        var place = row.TranslatePoint(row.Bounds.WithX(0).WithY(0).Center, window)!.Value;
-        window.MouseDown(place, MouseButton.Left);
-        window.MouseUp(place, MouseButton.Left);
+        ClickCenter(window, row);
         await Assert.That(main.Selected).IsEqualTo(thread);
 
         main.Panel.Open();
         await Assert.That((wide.IsVisible, side.DisplayMode)).IsEqualTo((true, SplitViewDisplayMode.CompactOverlay));
+        ClickCenter(window, window.Composer.PromptBox);
+        await Assert.That(side.IsPaneOpen).IsFalse();
+        await Assert.That(main.Panel.IsOpen).IsFalse();
+        await Assert.That((rail.IsVisible, wide.IsVisible)).IsEqualTo((true, false));
+
+        await Pictures.SaveAsync(window, $"panel-dismissed-{choice}");
+        ClickCenter(window, rail.ShowPanel);
+        await Assert.That((side.IsPaneOpen, wide.IsVisible, rail.IsVisible)).IsEqualTo((true, true, false));
         main.Open(main.Threads[0]);
         await Assert.That(rail.IsVisible).IsTrue();
         window.KeyPress(Key.OemComma, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control, PhysicalKey.Comma, null);
@@ -290,6 +296,18 @@ internal sealed class TaskKeeperTests
         second.Update(second.Agent with { LimitedUntil = DateTimeOffset.MaxValue.AddDays(-1) });
         await Assert.That(line.Keep(line.List(none), thread)[0].InstallationId).IsEqualTo(First);
     });
+
+    /// <summary>Clicks a control through the window so overlay dismissal participates in hit testing.</summary>
+    /// <param name="window">Host window.</param>
+    /// <param name="control">Target control.</param>
+    private static void ClickCenter(MainWindow window, Control control)
+    {
+        window.UpdateLayout();
+        var point = control.TranslatePoint(control.Bounds.WithX(0).WithY(0).Center, window)!.Value;
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        window.UpdateLayout();
+    }
 
     /// <summary>Writes the agents of a line.</summary>
     /// <param name="line">The line.</param>

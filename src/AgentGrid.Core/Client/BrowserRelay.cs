@@ -110,7 +110,6 @@ internal static class BrowserRelay
     {
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(token);
         var replies = Channel.CreateBounded<string>(1);
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var receive = ReceiveAsync(stream, replies.Writer, ending.Token);
         var listener = BrowserPipe.ServeAsync(
             pipe,
@@ -121,19 +120,15 @@ internal static class BrowserRelay
                 await McpPipeFrame.WriteAsync(stream, request, MaximumRequest, ending.Token).ConfigureAwait(false);
                 return await replies.Reader.ReadAsync(ending.Token).ConfigureAwait(false);
             },
-            () => started.TrySetResult(),
+            () => Handshake.SendAsync(stream, MessageKind.PreviewReady, 0, static (_, _) => { }, ending.Token),
             ending.Token);
         try
         {
-            var startup = await Task.WhenAny(started.Task, listener, receive).ConfigureAwait(false);
-            if (startup != started.Task)
+            var completed = await Task.WhenAny(listener, receive).WaitAsync(ending.Token).ConfigureAwait(false);
+            if (completed == listener)
             {
-                await startup.ConfigureAwait(false);
-                return;
+                await listener.ConfigureAwait(false);
             }
-
-            await Handshake.SendAsync(stream, MessageKind.PreviewReady, 0, static (_, _) => { }, ending.Token).ConfigureAwait(false);
-            _ = await Task.WhenAny(listener, receive).WaitAsync(ending.Token).ConfigureAwait(false);
         }
         finally
         {

@@ -77,6 +77,9 @@ internal sealed class MemoryCore : IAsyncDisposable
         _sidecar = new(executable, _directory);
     }
 
+    /// <summary>Gets the optional owner callback for verified data operations, excluding health checks and rejections.</summary>
+    internal Action<string>? OnSuccess { get; init; }
+
     /// <summary>Stops the server and cancels outstanding operations.</summary>
     /// <returns>The asynchronous disposal.</returns>
     public async ValueTask DisposeAsync()
@@ -222,6 +225,7 @@ internal sealed class MemoryCore : IAsyncDisposable
             var serialized = result.ToJsonString();
             if (serialized.Length <= MaximumRecallLength)
             {
+                OnSuccess?.Invoke("recall");
                 return serialized;
             }
 
@@ -256,6 +260,7 @@ internal sealed class MemoryCore : IAsyncDisposable
         var normalized = text.Trim();
         if (await IsDuplicateAsync(normalized, cancellationToken).ConfigureAwait(false))
         {
+            NotifyStored();
             return "Memory already stored; no duplicate added.";
         }
 
@@ -268,8 +273,13 @@ internal sealed class MemoryCore : IAsyncDisposable
             throw new IOException("Memory storage was rejected.");
         }
 
+        NotifyStored();
         return "Memory stored with provenance.";
     }
+
+    /// <summary>Records a verified contribution, including an idempotent duplicate.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void NotifyStored() => OnSuccess?.Invoke("remember");
 
     /// <summary>Compares actual durable records without maintaining a second database.</summary>
     /// <param name="text">The normalized candidate.</param>
@@ -337,6 +347,7 @@ internal sealed class MemoryCore : IAsyncDisposable
             throw new IOException("Memory clear could not be verified.");
         }
 
+        OnSuccess?.Invoke("clear");
         return "Task memory cleared and verified empty, including retained journals and derived records.";
     }
 
