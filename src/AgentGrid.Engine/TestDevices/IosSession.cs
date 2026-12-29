@@ -96,7 +96,10 @@ internal sealed class IosSession(HttpClient client, string sessionId) : IDeviceS
                 request.Content = new StringContent(body, Encoding.UTF8, "application/json");
             }
 
-            const int timeoutSeconds = 30;
+            // XCUITest may have to build and launch WebDriverAgent on first use.
+            const int setupSeconds = 330;
+            const int commandSeconds = 30;
+            var timeoutSeconds = method == HttpMethod.Post && path == "session" ? setupSeconds : commandSeconds;
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
             lifetime.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, lifetime.Token).ConfigureAwait(false);
