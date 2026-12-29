@@ -40,6 +40,15 @@ final class GestureScreen: UIViewController {
         record("ready")
     }
 
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        guard size.width > size.height, tapped else { return }
+        coordinator.animate(alongsideTransition: nil) { [weak self] context in
+            guard !context.isCancelled else { return }
+            self?.record("landscape")
+        }
+    }
+
     @objc private func tap() {
         tapped = true
         show("Tap received", .systemBlue)
