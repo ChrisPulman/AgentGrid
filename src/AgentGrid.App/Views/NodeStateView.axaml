@@ -7,7 +7,7 @@
              x:DataType="vm:NodeViewModel"
              Width="26">
   <Panel>
-    <v:StatusDot Tone="{Binding Tone}" HorizontalAlignment="Left" IsVisible="{Binding !IsUsedUp}" />
+    <v:PlatformIcon Platform="{Binding Platform}" IsHosted="{Binding IsHosted}" Tone="{Binding Tone}" HorizontalAlignment="Left" IsVisible="{Binding !IsUsedUp}" />
     <Border Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="{Binding IsUsedUp}" ToolTip.Tip="{Binding UsageAdvice}">
       <PathIcon Classes="used" Classes.refilling="{Binding IsRefilling}" Data="{StaticResource EmptyIcon}" />
     </Border>

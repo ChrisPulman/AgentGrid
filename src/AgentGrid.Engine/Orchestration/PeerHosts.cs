@@ -53,6 +53,19 @@ internal sealed class PeerHosts(
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal PeerHost? Find(Guid hostId) => _hosts.GetValueOrDefault(hostId);
 
+    /// <summary>Returns only the platform reported by the selected host.</summary>
+    /// <param name="node">The selected node.</param>
+    /// <returns>The platform or empty when unknown.</returns>
+    internal string PlatformFor(NodeProfile node)
+    {
+        if (node.HostId == self.Id)
+        {
+            return self.Platform.Length > 0 ? self.Platform : ExecutionPlatform.Current;
+        }
+
+        return Find(node.HostId)?.Calls.Platform ?? string.Empty;
+    }
+
     /// <summary>Opens links to all hosts of the grid and closes links to hosts that left it.</summary>
     /// <returns>A task that ends when the links are being opened.</returns>
     internal async Task OpenAsync()

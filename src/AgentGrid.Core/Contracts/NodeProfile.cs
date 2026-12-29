@@ -26,6 +26,9 @@ internal sealed record NodeProfile(
     /// <summary>Gets a value indicating whether the agent plans and runs a whole workflow of agents for a big task.</summary>
     public bool IsUltracode { get; init; }
 
+    /// <summary>Gets the expected Copilot cloud runner operating system, or empty for its default.</summary>
+    public string CloudPlatform { get; init; } = string.Empty;
+
     /// <summary>Checks whether two profiles use the same node.</summary>
     /// <param name="other">The other profile.</param>
     /// <returns>Whether they do.</returns>

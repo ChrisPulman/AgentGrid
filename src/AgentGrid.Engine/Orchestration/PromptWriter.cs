@@ -11,7 +11,7 @@ namespace AgentGrid.Engine.Orchestration;
 /// <summary>Writes what an orchestrator and its nodes are told.</summary>
 /// <param name="state">The task.</param>
 /// <param name="hosts">The hosts.</param>
-internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
+internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
 {
     /// <summary>The most characters of one result to pass on.</summary>
     private const int MaxResult = 40_000;
@@ -102,6 +102,8 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
             WriteNodes(text);
         }
 
+        WritePlatformGuidance(text);
+        WriteExecutionEnvironment(text, state.Leader, "Your execution environment", includeGuidance: true);
         _ = state.Request.IsGoal ? text.AppendLine(GoalRules) : text;
         return state.Leader.Instructions.Length > 0 ? text.AppendLine().Append(state.Leader.Instructions).ToString() : text.ToString();
     }
@@ -310,6 +312,7 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
         }
 
         _ = text.AppendLine(problem.Length == 0 ? ". Ready." : $". Not ready: {problem}.");
+        WriteExecutionEnvironment(text, node, "  Execution environment", includeGuidance: false);
         WriteNodeTools(text, node);
     }
 

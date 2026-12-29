@@ -2,6 +2,22 @@
 
 Open **Settings → General → Connections → Remote nodes** to add an existing WSL distribution or an SSH host. Each approval creates a separate AgentGrid profile under the target user's account. Remote paths, agents, Git and terminal processes belong to that computer. Use native absolute project paths such as `/home/dev/src/project`.
 
+## Choose a Node by operating system
+
+The **Grid** shows computers with at least one enabled worker or orchestrator. Each Windows, Linux or macOS icon uses the Node’s readiness color. A cloud badge marks hosted execution. **Unknown** means the OS has not been confirmed. A WSL Node reports Linux even when the Master runs on Windows.
+
+![Grid with local and cloud providers, operating systems and readiness](images/grid-platforms.png)
+
+Use **Settings → Nodes** to enable a worker and **Settings → Orchestrators** to choose leaders. Disable both roles to remove a Node from the Grid. Its settings remain available. Enabled Nodes stay visible while offline or temporarily unavailable.
+
+The orchestrator receives each selected worker’s OS and readiness. It can assign Windows desktop tests to a Windows Node and Xcode builds to a Mac. It still needs to check the project’s required tools and devices.
+
+- A paired Node reports its own OS. A cloud job can run on a different OS from the computer that launches it.
+- Codex Cloud uses a [Linux container](https://github.com/openai/codex-universal/blob/main/Dockerfile). Copilot defaults to Linux and can use a [Windows runner](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment).
+- For a Copilot cloud Node, set **Settings → Nodes → Expected runner OS** to match the repository’s runner. Choose **Unknown** when repositories use different runners. This preference guides assignments and does not reconfigure GitHub. The agent must confirm the actual cloud environment before OS-specific work.
+
+The Node’s `status` command lists installed providers for diagnostics, including defaults for cloud jobs. Each Master controls which roles it enables.
+
 ## Before connecting
 
 - On Windows, start the distribution once to finish its normal user setup. AgentGrid uses the default Linux account and WSL localhost forwarding. A custom networking configuration that disables localhost forwarding prevents pairing.

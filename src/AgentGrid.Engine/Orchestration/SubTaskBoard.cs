@@ -389,7 +389,7 @@ internal sealed class SubTaskBoard(
         worker.Effort,
         worker.Permission,
         state.FindFolder(worker),
-        worker.Instructions,
+        _writer.WriteWorkerInstructions(worker),
         _writer.WriteSubTask(task, worker),
         string.Empty,
         state.Request.TaskId,

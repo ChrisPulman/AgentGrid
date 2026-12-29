@@ -87,7 +87,9 @@
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </v:PluginPanels>
-                      <ItemsControl ItemsSource="{Binding Hosts}">
+                      <TextBlock IsVisible="{Binding NoEnabledNodes}" Classes="quiet" TextWrapping="Wrap"
+                               Text="No nodes enabled. Choose a worker or orchestrator in Settings → Nodes." />
+                    <ItemsControl ItemsSource="{Binding Hosts}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:HostViewModel">
                             <v:HostView />
