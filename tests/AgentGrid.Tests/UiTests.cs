@@ -59,6 +59,67 @@ internal sealed class UiTests
     /// <summary>The task the tests use.</summary>
     private const string Task = $"Add a health check to the service\n{FakeDriver.PlanMark}{{\"tasks\":[{Api},{Docs}]}}\n";
 
+    /// <summary>The selected worker scopes Enter and the queue shortcut to immediate steering.</summary>
+    /// <param name="shortcut">Whether to use the explicit queue shortcut.</param>
+    /// <returns>The two-node check.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task WorkerContextSteers(bool shortcut) => HeadlessApp.RunAsync(async () =>
+    {
+        await using var north = new TestNode(Studio);
+        await using var south = new TestNode(Server);
+        using var folder = new TestFolder();
+        var remote = south.Endpoint;
+        var host = new SavedHost(south.Settings.Id, Server, Loopback, south.Relay.Port, remote.Fingerprint, remote.Token);
+        var settings = new MasterSettings { Hosts = [host], QueuesByDefault = true };
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), settings, themes, CreateLocal(north, north.Endpoint), AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        try
+        {
+            window.Show();
+            await Wait.UntilAsync(() => main.Settings.Nodes.Count == main.Hosts.Count && main.Settings.Nodes[0].IsReady && main.Settings.Nodes[1].IsReady);
+            SetOrder(main);
+            south.Driver.IsStuck = true;
+            main.Composer.Prompt = Task;
+            await main.SendAsync();
+            var thread = main.Threads[0];
+            await Wait.UntilAsync(() => thread.Lanes.Count > 1 && !south.Driver.Requests.IsEmpty);
+            thread.SelectedLane = thread.Lanes[1];
+            var composer = window.FindControl<ComposerView>("Composer")!;
+            var queue = composer.FindControl<Button>("QueuePrompt")!;
+            window.UpdateLayout();
+            await Assert.That(queue.IsEffectivelyVisible).IsFalse();
+            await Assert.That(composer.FindControl<Button>("SteerWorker")!.IsEffectivelyVisible).IsTrue();
+            await Assert.That(thread.ContextLabel).Contains(Server);
+            const string message = "Include the build date";
+            _ = composer.FindControl<TextBox>("PromptBox")!.Focus();
+            window.KeyTextInput(message);
+            await Pictures.SaveAsync(window, $"worker-context-{shortcut}");
+            var keys = shortcut ? RawInputModifiers.Control | RawInputModifiers.Shift : RawInputModifiers.None;
+            window.KeyPress(Key.Enter, keys, PhysicalKey.None, null);
+            window.KeyRelease(Key.Enter, keys, PhysicalKey.None, null);
+            await Wait.UntilAsync(() => north.Driver.Requests.Count > 1 && !main.IsSending);
+            var received = north.Driver.Requests.ToArray()[1].Prompt;
+            await Assert.That(received).Contains($"[AgentGrid worker context · {thread.SelectedLane.Assignment}");
+            await Assert.That(received).Contains(message);
+            await Assert.That(thread.Queue.HasItems).IsFalse();
+            await Assert.That(main.Composer.Prompt).IsEmpty();
+            Click(composer.FindControl<Button>("ProjectContext")!);
+            await Wait.UntilAsync(() => thread.SelectedLane == thread.Main);
+            window.UpdateLayout();
+            await Assert.That(queue.IsEffectivelyVisible).IsTrue();
+            await Assert.That(main.QueuesByDefault).IsTrue();
+            await CheckEndedWorkerAsync(main, thread);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>The orchestrator is visible before delegation and stays selected as workers join.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -78,6 +139,7 @@ internal sealed class UiTests
             await Assert.That(cards.ItemCount).IsEqualTo(1);
             await Assert.That(cards.SelectedItem).IsSameReferenceAs(thread.Main);
             thread.Apply(new(host, FeedKind.Lane, new(summary.RunId, 1), 0, null, new LaneInfo("Build", "Worker", Server, "model", "Build project")));
+            await Assert.That(thread.Lanes[1].Badge).IsEqualTo("#1");
             const int both = 2;
             await Assert.That(cards.ItemCount).IsEqualTo(both);
             await Assert.That(cards.SelectedItem).IsSameReferenceAs(thread.Main);
@@ -118,6 +180,8 @@ internal sealed class UiTests
         await Assert.That(thread.Main.Phase).IsEqualTo(RunPhase.Completed);
         await Assert.That(thread.Lanes.Count).IsEqualTo(main.Hosts.Count + 1);
         LaneViewModel[] lanes = [.. thread.Lanes];
+        await Assert.That(main.Hosts[1].Nodes[0].ActivityLabel).IsEqualTo("n2");
+        await Assert.That(Array.Exists(lanes, static lane => lane.Badge == "n2" && lane.Assignment.Contains("api", StringComparison.Ordinal))).IsTrue();
         await Assert.That(Array.Exists(lanes, static lane => lane.Place.Contains(Server, StringComparison.Ordinal))).IsTrue();
         await Assert.That(Array.Exists(lanes, static lane => lane.GetAnswer().Contains("GET /health", StringComparison.Ordinal))).IsTrue();
         await Pictures.SaveAsync(window, "task-light");
@@ -129,6 +193,10 @@ internal sealed class UiTests
         await Assert.That(isDark).IsTrue();
         await Assert.That(window.ActualThemeVariant).IsEqualTo(ThemeVariant.Dark);
         await Pictures.SaveAsync(window, "task-dark");
+        main.Selected = null;
+        await Assert.That(main.Hosts[1].Nodes[0].ActivityLabel).IsEmpty();
+        main.Selected = thread;
+        await Assert.That(main.Hosts[1].Nodes[0].ActivityLabel).IsEqualTo("n2");
         await Assert.That(store.Load().Theme).IsEqualTo(ThemeChoice.Dark);
         await Assert.That(store.Load().Nodes.Length).IsEqualTo(main.Hosts.Count);
         window.Close();
@@ -637,6 +705,25 @@ internal sealed class UiTests
         await Assert.That(access.IsBlocked).IsFalse();
         window.Close();
     });
+
+    /// <summary>Ending the task must not silently start a project turn with a worker draft.</summary>
+    /// <param name="main">Master hosting the prompt.</param>
+    /// <param name="thread">Conversation currently running.</param>
+    /// <returns>The stale destination checks.</returns>
+    private static async Task CheckEndedWorkerAsync(MainViewModel main, ThreadViewModel thread)
+    {
+        thread.SelectedLane = thread.Lanes[1];
+        const string draft = "Keep this note for the worker";
+        main.Composer.Prompt = draft;
+        main.Stop();
+        await Wait.UntilAsync(() => !thread.IsActive);
+        await Assert.That(thread.HasWorkerContext).IsTrue();
+        await Assert.That(thread.CanSteerWorker).IsFalse();
+        await main.SubmitAsync();
+        await Assert.That(main.Composer.Prompt).IsEqualTo(draft);
+        await Assert.That(thread.Queue.HasItems).IsFalse();
+        await Assert.That(main.Error).Contains("no longer active");
+    }
 
     /// <summary>Describes this computer without anything that would change it.</summary>
     /// <param name="node">Its node.</param>

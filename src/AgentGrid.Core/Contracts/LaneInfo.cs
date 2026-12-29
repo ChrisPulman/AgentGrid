@@ -15,4 +15,17 @@ internal sealed record LaneInfo(
     string Node,
     string Host,
     string Model,
-    string Prompt);
+    string Prompt)
+{
+    /// <summary>Gets the actual worker label from the orchestrator's plan, if recorded.</summary>
+    public string WorkerLabel { get; init; } = string.Empty;
+
+    /// <summary>Gets the sub-task identifier used in the plan, if recorded.</summary>
+    public string AssignmentId { get; init; } = string.Empty;
+
+    /// <summary>Gets the actual executing host, independent of its display name.</summary>
+    public Guid WorkerHostId { get; init; }
+
+    /// <summary>Gets the selected installation on that host.</summary>
+    public string InstallationId { get; init; } = string.Empty;
+}

@@ -99,13 +99,28 @@ internal static class RunEventReader
 
             case MessageKind.RunLane:
                 {
-                    observer.OnLane(lane, new(reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadString()));
+                    observer.OnLane(lane, ReadLane(ref reader));
                     break;
                 }
 
             default:
                 break;
         }
+    }
+
+    /// <summary>Reads an assignment, including optional identity fields from updated nodes.</summary>
+    /// <param name="reader">The bounded lane event.</param>
+    /// <returns>The live or recorded assignment.</returns>
+    private static LaneInfo ReadLane(ref WireReader reader)
+    {
+        var info = new LaneInfo(reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadString());
+        return !reader.HasMore ? info : info with
+        {
+            WorkerLabel = reader.ReadString(),
+            AssignmentId = reader.ReadString(),
+            WorkerHostId = reader.ReadGuid(),
+            InstallationId = reader.ReadString(),
+        };
     }
 
     /// <summary>Reads the optional child or interactive reply after the legacy activity fields.</summary>
