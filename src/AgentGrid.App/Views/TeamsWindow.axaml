@@ -19,9 +19,9 @@
           <Button Content="Disconnect" ContentTemplate="{StaticResource Caption-lan-disconnect}" ToolTip.Tip="Stop Teams access immediately" AutomationProperties.Name="Stop Teams access immediately" IsEnabled="{Binding Connected}" Click="OnDisconnect" />
         </StackPanel>
       </DockPanel>
-      <TextBlock Classes="quiet" Text="Closing this window keeps access running. Disconnect or exit the Master to end it." TextWrapping="Wrap" />
+      <TextBlock Classes="quiet" IsVisible="{Binding Connected}" Text="Closing this window keeps access running. Disconnect or exit the Master to end it." TextWrapping="Wrap" />
     </StackPanel>
-    <ScrollViewer Padding="0,0,14,0">
+    <ScrollViewer Name="SetupScroll" Padding="0,0,14,0">
       <StackPanel Spacing="14">
         <DockPanel>
           <HyperlinkButton DockPanel.Dock="Right" Classes="small" Content="Setup guide" ContentTemplate="{StaticResource Caption-open-in-new}"
@@ -79,7 +79,7 @@
             <TextBlock Text="Project" />
             <TextBlock Grid.Column="1" Text="User object ID" />
             <ComboBox Grid.Row="1" PlaceholderText="{Binding ProjectHint}" ItemsSource="{Binding Projects}" SelectedItem="{Binding Project, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Authorized project">
-              <ComboBox.ItemTemplate><DataTemplate x:DataType="teams:TeamsProject"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="teams:TeamsProject"><TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
             </ComboBox>
             <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding User, Mode=TwoWay}" PlaceholderText="Object ID from Microsoft Entra" AutomationProperties.Name="Allowed user's Entra object ID" />
           </Grid>
@@ -92,16 +92,16 @@
           </WrapPanel>
           <CheckBox Content="Allow channel mentions" IsChecked="{Binding Channels, Mode=TwoWay}" />
           <TextBlock Classes="quiet" Text="Channel members can see replies, results and approval details. Leave off for direct chats only." TextWrapping="Wrap" />
-          <Button Content="Add or update access" ContentTemplate="{StaticResource Caption-account-plus}" ToolTip.Tip="Add or replace access for this user and project" AutomationProperties.Name="Add or replace access for this user and project" Click="OnAdd" HorizontalAlignment="Left" />
+          <Button Name="AddAccess" Content="Add or update access" ContentTemplate="{StaticResource Caption-account-plus}" ToolTip.Tip="Add or replace access for this user and project" AutomationProperties.Name="Add or replace access for this user and project" Click="OnAdd" HorizontalAlignment="Left" />
         </StackPanel>
         <ItemsControl ItemsSource="{Binding Grants}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:TeamsGrantRow">
               <Border Classes="box" Padding="12" Margin="0,0,0,8">
                 <DockPanel>
-                  <Button DockPanel.Dock="Right" Content="Remove" ContentTemplate="{StaticResource Glyph-account-remove}" ToolTip.Tip="Remove project grant" Click="OnRemove" IsEnabled="{Binding !$parent[Window].((vm:TeamsViewModel)DataContext).Connected}" AutomationProperties.Name="Remove project grant" />
+                  <Button Name="RemoveAccess" DockPanel.Dock="Right" Content="Remove" ContentTemplate="{StaticResource Glyph-account-remove}" ToolTip.Tip="Remove project grant" Click="OnRemove" IsEnabled="{Binding !$parent[Window].((vm:TeamsViewModel)DataContext).Connected}" AutomationProperties.Name="Remove project grant" />
                   <StackPanel Spacing="4">
-                    <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding ProjectName}" TextWrapping="Wrap" FontWeight="SemiBold" />
                     <TextBlock Text="{Binding User}" TextWrapping="Wrap" />
                     <TextBlock Classes="quiet" Text="{Binding Permissions}" TextWrapping="Wrap" />
                   </StackPanel>
