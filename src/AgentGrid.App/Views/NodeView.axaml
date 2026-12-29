@@ -5,10 +5,13 @@
              x:Class="AgentGrid.App.Views.NodeView"
              x:ClassModifier="internal"
              x:DataType="vm:NodeViewModel">
-  <Button Classes="plain" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,6"
+  <Button IsVisible="{Binding IsEnabledForWork}" Classes="plain" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,6"
           Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Settings.Show}" CommandParameter="{Binding}"
           AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Summary}">
     <DockPanel>
+      <Border DockPanel.Dock="Right" Background="Transparent" IsVisible="{Binding HasAvailability}" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip.Tip="{Binding AvailabilityDescription}">
+        <PathIcon Data="{StaticResource ClockIcon}" Width="14" Height="14" AutomationProperties.Name="{Binding AvailabilityLabel}" />
+      </Border>
       <v:UsageRing DockPanel.Dock="Right" DataContext="{Binding Usage}" VerticalAlignment="Center" Margin="10,0,0,0" />
       <Border DockPanel.Dock="Right" Classes="rank" IsVisible="{Binding IsOrchestrator}" Margin="8,0,0,0" ToolTip.Tip="Orchestrator order">
         <TextBlock Text="{Binding RankText}" />
@@ -16,15 +19,19 @@
       <Border DockPanel.Dock="Right" Background="Transparent" VerticalAlignment="Center" Margin="8,0,0,0" IsVisible="{Binding News.IsOutdated}" ToolTip.Tip="{Binding News.Text}">
         <PathIcon Classes="news" Data="{StaticResource UpdateIcon}" AutomationProperties.Name="Out of date" />
       </Border>
-      <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="Not used" IsVisible="{Binding IsIdle}" VerticalAlignment="Center" Margin="8,0,0,0" />
-      <v:NodeStateView />
+      <v:PlatformIcon Platform="{Binding Platform}" Tone="{Binding Tone}" IsHosted="{Binding IsHosted}" Margin="0,0,8,0" />
       <StackPanel>
         <DockPanel>
           <TextBlock Text="{Binding ActivityLabel}" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,6,0"
                      IsVisible="{Binding ActivityLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" ToolTip.Tip="Worker in the selected task" />
           <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
         </DockPanel>
-        <TextBlock Classes="quiet" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+        <DockPanel>
+          <TextBlock Classes="quiet" Text="Cloud · " IsVisible="{Binding IsHosted}" />
+          <TextBlock Classes="quiet" Text="{Binding Platform}" />
+          <TextBlock Classes="quiet" Text=" · " />
+          <TextBlock Classes="quiet" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
       </StackPanel>
     </DockPanel>
   </Button>

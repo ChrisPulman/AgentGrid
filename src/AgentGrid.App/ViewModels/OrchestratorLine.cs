@@ -8,7 +8,7 @@ using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.App.ViewModels;
 
-/// <summary>Chooses who leads a task. A computer keeps its first orchestrator until that one has no usage left.</summary>
+/// <summary>Chooses a ready orchestrator within its configured hours and usage limits.</summary>
 /// <param name="orchestrators">The nodes that may lead, in order.</param>
 internal sealed class OrchestratorLine(ObservableCollection<NodeViewModel> orchestrators)
 {
@@ -28,9 +28,9 @@ internal sealed class OrchestratorLine(ObservableCollection<NodeViewModel> orche
                 continue;
             }
 
-            if (!node.IsReady && !node.IsUsedUp)
+            if (!node.IsReady && !node.IsUsedUp && !node.IsOutsideHours)
             {
-                // The next agent of this computer only takes over when the first one has no usage left.
+                // An offline or otherwise unavailable host blocks its other agents too.
                 _ = closed.Add(node.HostId);
             }
 
@@ -40,7 +40,7 @@ internal sealed class OrchestratorLine(ObservableCollection<NodeViewModel> orche
         return ready.Count == 0 ? [] : [.. ready, .. others];
     }
 
-    /// <summary>Lets the agent that led a conversation go on with it. Another one of the same computer only takes over when that one has no usage left.</summary>
+    /// <summary>Keeps the previous leader while it remains ready.</summary>
     /// <param name="line">The orchestrators for a new task.</param>
     /// <param name="thread">The conversation, or <see langword="null"/> for a new one.</param>
     /// <returns>The orchestrators for this conversation.</returns>
@@ -62,10 +62,13 @@ internal sealed class OrchestratorLine(ObservableCollection<NodeViewModel> orche
     {
         foreach (var node in orchestrators)
         {
-            if ((project.IsNone || project.Info.FindFolder(node.HostId).Length > 0) && !node.IsReady && !node.IsUsedUp)
+            if ((!project.IsNone && project.Info.FindFolder(node.HostId).Length == 0) || node.IsReady || node.IsUsedUp)
             {
-                return $"No orchestrator is ready. {node.Name} on {node.HostName}: {node.Summary}. Another agent of the same computer takes over only when this one has no usage left.";
+                continue;
             }
+
+            var reason = node.IsOutsideHours ? node.AvailabilityDescription : node.Summary;
+            return $"No orchestrator is ready. {node.Name} on {node.HostName}: {reason}.";
         }
 
         return project.IsNone

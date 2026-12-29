@@ -29,6 +29,27 @@ internal sealed class SchedulerTests
     /// <summary>How long the scheduler waits before it stops a run.</summary>
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(11);
 
+    /// <summary>A waiting run cannot start when capacity returns too late for its window.</summary>
+    /// <returns>The queue check.</returns>
+    [Test]
+    internal async Task ExpiredAssignmentDoesNotLaunch()
+    {
+        var time = new ManualTime();
+        using var scheduler = new RunScheduler(HoldAsync, static _ => { }, _limits, time, Processors);
+        using var follower = new FrameSender(Stream.Null);
+        var id = Guid.NewGuid();
+        scheduler.Submit(
+            new(id, "a", "b", string.Empty, string.Empty, PermissionLevel.Full, Path.GetTempPath(), string.Empty, "go", string.Empty, Guid.NewGuid(), 1)
+            {
+                StartByUtc = time.GetUtcNow().AddMinutes(1),
+            },
+            follower);
+        time.Advance(TimeSpan.FromHours(1));
+        scheduler.SetLoad(_calm);
+        await Assert.That(Phase(scheduler, id)).IsEqualTo(RunPhase.Failed);
+        await Assert.That(scheduler.Find(id)!.StopReason.Failure).IsEqualTo(RunFailure.HostCapacity);
+    }
+
     /// <summary>When memory stays critically short, the newest run is stopped and says why.</summary>
     /// <returns>The test.</returns>
     [Test]

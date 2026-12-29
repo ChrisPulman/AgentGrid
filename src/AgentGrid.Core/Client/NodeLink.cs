@@ -139,6 +139,9 @@ internal sealed class NodeLink(
     /// <summary>Gets the operating system and architecture of the node, or an empty string before the first connection.</summary>
     public string Platform => _identity.Value?.Platform ?? string.Empty;
 
+    /// <summary>Gets whether this paired Node runs in a cloud environment.</summary>
+    public bool IsCloudHost => _identity.Value?.Cloud.Length > 0;
+
     /// <summary>Gets how far the update of the node is.</summary>
     public IObservable<UpdateStatus> Update => _update;
 

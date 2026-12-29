@@ -33,7 +33,7 @@ internal static class StatusCommand
         var hasCatalog = false;
         while (!(hasStatus && hasCatalog) && await link.Reader.ReadAsync(deadline.Token).ConfigureAwait(false))
         {
-            var text = Describe(link.Reader);
+            var text = Describe(link.Reader, node.Platform);
             if (text.Length == 0)
             {
                 continue;
@@ -53,11 +53,12 @@ internal static class StatusCommand
 
     /// <summary>Describes a message.</summary>
     /// <param name="reader">The reader.</param>
+    /// <param name="platform">Reported host platform.</param>
     /// <returns>The description, or an empty string when the message says nothing yet.</returns>
-    private static string Describe(FrameReader reader) => reader.Kind switch
+    private static string Describe(FrameReader reader, string platform) => reader.Kind switch
     {
         MessageKind.Status => DescribeStatus(reader),
-        MessageKind.Catalog => DescribeCatalog(reader),
+        MessageKind.Catalog => DescribeCatalog(reader, platform),
         _ => string.Empty,
     };
 
@@ -82,15 +83,18 @@ internal static class StatusCommand
 
     /// <summary>Describes the installed agents.</summary>
     /// <param name="reader">The reader.</param>
+    /// <param name="platform">Reported host platform.</param>
     /// <returns>The description.</returns>
-    private static string DescribeCatalog(FrameReader reader)
+    private static string DescribeCatalog(FrameReader reader, string platform)
     {
         var lines = new List<string>();
         foreach (var agent in WireCodec.ReadCatalog(reader.Payload))
         {
+            var system = ExecutionPlatform.Resolve(platform, agent);
+            var location = agent.IsHosted ? $"Cloud · {system} (default)" : system;
             lines.Add(agent.IsUsable
-                ? $"{agent.Name} {agent.Version}{DescribeAccount(agent)}: {string.Join(", ", Array.ConvertAll(agent.Models, static model => model.Id))}"
-                : $"{agent.Name} {agent.Version}: {agent.Problem}");
+                ? $"[{location}] {agent.Name} {agent.Version}{DescribeAccount(agent)}: {string.Join(", ", Array.ConvertAll(agent.Models, static model => model.Id))}"
+                : $"[{location}] {agent.Name} {agent.Version}: {agent.Problem}");
         }
 
         return string.Join(Environment.NewLine, lines);

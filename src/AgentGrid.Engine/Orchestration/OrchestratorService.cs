@@ -1056,6 +1056,11 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
         {
             foreach (var (id, standby) in _standbys)
             {
+                if (standby.State.IsPaused)
+                {
+                    continue;
+                }
+
                 // Silence cannot establish exclusive ownership or recover the last acknowledged write.
                 if (standby.State.Request.SharedMemory)
                 {
@@ -1101,7 +1106,7 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
         {
             var index = (state.Active + step) % orchestrators.Length;
             var hostId = orchestrators[index].HostId;
-            if (hostId == state.Leader.HostId || !state.CanLead(orchestrators[index]))
+            if (hostId == state.Leader.HostId || !state.CanLead(orchestrators[index]) || !TaskRunner.CanStartLeader(orchestrators[index], _timeProvider.GetUtcNow()))
             {
                 continue;
             }

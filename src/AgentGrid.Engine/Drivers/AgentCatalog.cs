@@ -120,7 +120,8 @@ internal sealed class AgentCatalog(
             for (var index = 0; index < results.Length; index++)
             {
                 var agent = agents[index];
-                results[index] = Array.Find(known, item => item.Id == agent.Id && item.IsUsable) ?? Describe(agent, AgentInstallation.Checking);
+                results[index] = Array.Find(known, item => item.Id == agent.Id && item.IsUsable && item.IsHosted == (agent.Cloud.Length > 0))
+                    ?? Describe(agent, AgentInstallation.Checking);
             }
 
             Publish(results);
@@ -275,7 +276,8 @@ internal sealed class AgentCatalog(
     /// <param name="agent">The agent.</param>
     /// <param name="problem">The problem.</param>
     /// <returns>The description.</returns>
-    private static AgentInstallation Describe(AgentSpec agent, string problem) => new(agent.Id, agent.Kind, agent.Name, string.Empty, problem, [], default);
+    private static AgentInstallation Describe(AgentSpec agent, string problem) =>
+        new(agent.Id, agent.Kind, agent.Name, string.Empty, problem, [], default) { IsHosted = agent.Cloud.Length > 0 };
 
     /// <summary>Fills the gaps of a slow answer with what the agent said before.</summary>
     /// <param name="found">The models of the slow answer.</param>

@@ -142,6 +142,9 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <summary>Gets the hosts.</summary>
     public ObservableCollection<HostViewModel> Hosts { get; } = [];
 
+    /// <summary>Gets whether every known agent is disabled for this grid.</summary>
+    public bool NoEnabledNodes { get; private set => Set(ref field, value); }
+
     /// <inheritdoc/>
     public ITailnet Tailnet { get; }
 
@@ -422,7 +425,9 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         RankOrchestrators();
-        Settings.SetNodes(ListNodes());
+        var nodes = ListNodes();
+        Settings.SetNodes(nodes);
+        NoEnabledNodes = nodes.Count > 0 && !nodes.Exists(static node => node.IsEnabledForWork);
         ShowWorkerLabels();
         SaveNodes();
         ShowTeam();
@@ -1259,7 +1264,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
 
         // The place of an orchestrator whose host has not been reached yet stays free.
         var absent = Array.FindAll(_settings.Nodes, node => node.Rank != 0 && FindHost(node.HostId) is { Nodes.Count: 0 });
-        if (line.Count == 0 && absent.Length == 0 && nodes.Find(static node => node.IsReady) is { } first)
+        if (line.Count == 0 && absent.Length == 0 && nodes.Find(static node => node.IsWorker && node.IsReady) is { } first)
         {
             line.Add(first);
         }

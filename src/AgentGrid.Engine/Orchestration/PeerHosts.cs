@@ -34,6 +34,9 @@ internal sealed class PeerHosts(
     /// <summary>Allows one change of the links at a time.</summary>
     private readonly SemaphoreSlim _changing = new(1, 1);
 
+    /// <summary>Gets the current scheduling instant for the live node roster.</summary>
+    internal DateTimeOffset UtcNow => timeProvider.GetUtcNow();
+
     /// <summary>Gets the shared worker assignments for every active task.</summary>
     internal WorkerPool Workers { get; } = new();
 
@@ -52,6 +55,19 @@ internal sealed class PeerHosts(
     /// <returns>The host, or <see langword="null"/> when it is not part of the grid.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal PeerHost? Find(Guid hostId) => _hosts.GetValueOrDefault(hostId);
+
+    /// <summary>Returns only the platform reported by the selected host.</summary>
+    /// <param name="node">The selected node.</param>
+    /// <returns>The platform or empty when unknown.</returns>
+    internal string PlatformFor(NodeProfile node)
+    {
+        if (node.HostId == self.Id)
+        {
+            return self.Platform.Length > 0 ? self.Platform : ExecutionPlatform.Current;
+        }
+
+        return Find(node.HostId)?.Calls.Platform ?? string.Empty;
+    }
 
     /// <summary>Opens links to all hosts of the grid and closes links to hosts that left it.</summary>
     /// <returns>A task that ends when the links are being opened.</returns>

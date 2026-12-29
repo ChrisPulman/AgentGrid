@@ -2,6 +2,38 @@
 
 Open **Settings → General → Connections → Remote nodes** to add an existing WSL distribution or an SSH host. Each approval creates a separate AgentGrid profile under the target user's account. Remote paths, agents, Git and terminal processes belong to that computer. Use native absolute project paths such as `/home/dev/src/project`.
 
+## Set weekly availability
+
+Open **Settings → Nodes**, select the agent, expand **Weekly availability** and enable **Only use this agent during weekly hours**. Choose the weekdays and set **From** and **To** using the displayed Master time zone. Existing Nodes are unrestricted by default. Configure each agent that shares a computer you want to keep idle. The schedule also applies to hosted providers.
+
+For example, select Monday through Friday and set 18:00 to 07:00 for overnight work. Friday's window ends on Saturday at 07:00. Equal times allow a full day starting at the selected time. Adjacent full days run continuously. The Grid shows whether a scheduled agent is within its hours. Hover over the clock icon for details.
+
+The Master includes these settings in each new task. Update both the orchestrator and worker Nodes so they can enforce start deadlines even after a queue delay. A task already in progress retains its original schedule. The orchestrator sees the weekly hours, the remaining minutes and the closing time in UTC, or the next opening. It estimates each step including setup, tests and cleanup. AgentGrid reserves one extra minute for handoff, allows 15 minutes when the estimate is missing, and checks again before launching queued work. A 20-minute step at 06:45 needs a different Node if the window closes at 07:00. If no selected Node has enough time, the orchestrator gets a request to split or reconsider that step.
+
+An orchestrator needs at least one minute left to start a turn. If its hours end, another eligible orchestrator can take over. When all are outside their hours, the task waits. Estimates cannot guarantee a finish time. AgentGrid lets an action already in progress finish to preserve work.
+
+## Choose a Node for unpublished work
+
+Hosted jobs can only see project files on GitHub. A new job needs a clean project matching the tip of a pushed branch. The orchestrator sees this restriction alongside the Node list and is instructed to use an eligible connected computer for local edits, untracked files, unpushed commits and changes from earlier sub-tasks. This also applies when the hosted provider is registered on the Master.
+
+If no suitable computer is available, enable one or commit and push the work you want the job to see. AgentGrid does not publish changes to make a job eligible. If a job fails the project check, look for a reassignment in task activity before starting another copy.
+
+## Choose a Node by operating system
+
+The **Grid** shows computers with at least one enabled worker or orchestrator. Each Windows, Linux or macOS icon uses the Node’s readiness color. A cloud badge marks hosted execution. **Unknown** means the OS has not been confirmed. A WSL Node reports Linux even when the Master runs on Windows.
+
+![Grid with local and cloud providers, operating systems and readiness](images/grid-platforms.png)
+
+Use **Settings → Nodes** to enable a worker and **Settings → Orchestrators** to choose leaders. Disable both roles to remove a Node from the Grid. Its settings remain available. Enabled Nodes stay visible while offline or temporarily unavailable.
+
+The orchestrator receives each selected worker’s OS and readiness. It can assign Windows desktop tests to a Windows Node and Xcode builds to a Mac. It still needs to check the project’s required tools and devices.
+
+- A paired Node reports its own OS. A cloud job can run on a different OS from the computer that launches it.
+- Codex Cloud uses a [Linux container](https://github.com/openai/codex-universal/blob/main/Dockerfile). Copilot defaults to Linux and can use a [Windows runner](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment).
+- For a Copilot cloud Node, set **Settings → Nodes → Expected runner OS** to match the repository’s runner. Choose **Unknown** when repositories use different runners. This preference guides assignments and does not reconfigure GitHub. The agent must confirm the actual cloud environment before OS-specific work.
+
+The Node’s `status` command lists installed providers for diagnostics, including defaults for cloud jobs. Each Master controls which roles it enables.
+
 ## Before connecting
 
 - On Windows, start the distribution once to finish its normal user setup. AgentGrid uses the default Linux account and WSL localhost forwarding. A custom networking configuration that disables localhost forwarding prevents pairing.

@@ -389,7 +389,7 @@ internal sealed class SubTaskBoard(
         worker.Effort,
         worker.Permission,
         state.FindFolder(worker),
-        worker.Instructions,
+        _writer.WriteWorkerInstructions(worker),
         _writer.WriteSubTask(task, worker),
         string.Empty,
         state.Request.TaskId,
@@ -399,6 +399,7 @@ internal sealed class SubTaskBoard(
         MasterHostId = state.Request.MasterHostId,
         Device = TaskDeviceRouting.Select(state.Request.Device, worker.HostId, hosts.Find(worker.HostId)?.FindAgent(worker.InstallationId)?.IsHosted == true),
         IsUltracode = worker.IsUltracode,
+        StartByUtc = task.StartBy(worker, timeProvider.GetUtcNow()),
         ToolProjectId = state.Request.Project?.Id ?? Guid.Empty,
         MemoryBinding = state.Binding,
         SharedMemory = state.Request.SharedMemory,
@@ -486,18 +487,7 @@ internal sealed class SubTaskBoard(
 
             hasOpening = true;
             task.OpenSince ??= timeProvider.GetTimestamp();
-            if (hosts.Workers.Reserve(() => Pick(task)) is { } slot)
-            {
-                try
-                {
-                    Start(task, slot);
-                }
-                catch
-                {
-                    slot.Dispose();
-                    throw;
-                }
-            }
+            TryAssign(task);
         }
 
         if (hasOpening || _active.Count > 0)
@@ -546,6 +536,28 @@ internal sealed class SubTaskBoard(
         task.Phase = SubTaskPhase.Failed;
         task.Result = reason;
         save();
+    }
+
+    /// <summary>Reserves capacity or returns an impossible estimate to the planner.</summary>
+    /// <param name="task">The next unblocked step.</param>
+    private void TryAssign(SubTaskState task)
+    {
+        if (hosts.Workers.Reserve(() => Pick(task)) is { } slot)
+        {
+            try
+            {
+                Start(task, slot);
+            }
+            catch
+            {
+                slot.Dispose();
+                throw;
+            }
+        }
+        else if (!state.ListWorkers().Exists(worker => HasTime(task, worker)))
+        {
+            GiveUp(task, "No selected node has enough scheduled time. Split the work into shorter steps or ask for a wider availability window.");
+        }
     }
 
     /// <summary>Chooses a node for a sub-task.</summary>
@@ -619,7 +631,17 @@ internal sealed class SubTaskBoard(
     /// <returns>Whether it lacks fewer.</returns>
     private bool MayHaveMore(SubTaskState task, NodeProfile worker, int missing) => FindReady(task, worker) is { } host
         ? CountMissing(task, worker, host) < missing
-        : hosts.Find(worker.HostId)?.IsChecking(worker.InstallationId) == true;
+        : hosts.Find(worker.HostId)?.IsChecking(worker.InstallationId) == true && HasTime(task, worker);
+
+    /// <summary>Checks the estimate again for every assignment, including retries and preferred nodes.</summary>
+    /// <param name="task">The planned work.</param>
+    /// <param name="worker">The candidate.</param>
+    /// <returns>Whether the work still fits.</returns>
+    private bool HasTime(SubTaskState task, NodeProfile worker)
+    {
+        var now = timeProvider.GetUtcNow();
+        return task.StartBy(worker, now) is not { } deadline || now <= deadline;
+    }
 
     /// <summary>Finds the host of a node that may work on a sub-task.</summary>
     /// <param name="task">The sub-task.</param>
@@ -628,7 +650,7 @@ internal sealed class SubTaskBoard(
     private PeerHost? FindReady(SubTaskState task, NodeProfile worker)
     {
         var host = hosts.Find(worker.HostId);
-        return host?.DescribeProblem(worker.InstallationId).Length == 0 && !task.Excluded.Exists(worker.IsSameNode) ? host : null;
+        return host?.DescribeProblem(worker.InstallationId).Length == 0 && !task.Excluded.Exists(worker.IsSameNode) && HasTime(task, worker) ? host : null;
     }
 
     /// <summary>Checks whether a node has room.</summary>

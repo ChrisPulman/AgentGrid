@@ -137,6 +137,29 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>Gets the host's nodes.</summary>
     public ObservableCollection<NodeViewModel> Nodes { get; } = [];
 
+    /// <summary>Gets whether this host has a node enabled for work, including unavailable nodes.</summary>
+    public bool HasEnabledNodes
+    {
+        get
+        {
+            foreach (var node in Nodes)
+            {
+                if (node.IsEnabledForWork)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Gets the host operating system.</summary>
+    public string Platform => ExecutionPlatform.Resolve(_link.Platform);
+
+    /// <summary>Gets whether the computer is cloud hosted.</summary>
+    public bool IsHosted => Saved.Cloud.Length > 0;
+
     /// <summary>Gets the host's name.</summary>
     public string Name { get; private set => Set(ref field, value); }
 
@@ -407,9 +430,11 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
         _identity = identity;
         Name = identity.Name;
+        Raise(nameof(Platform));
         foreach (var node in Nodes)
         {
             node.HostName = Name;
+            node.RefreshPlatform();
         }
 
         // The next start begins with the address that works now. A host that accepts no others for a while still has its old ones later.
@@ -417,6 +442,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
         var saved = Saved with { Addresses = addresses, LastAddress = _link.Host.Length > 0 ? _link.Host : Saved.LastAddress, Cloud = identity.Cloud };
         var isSame = saved.LastAddress == Saved.LastAddress && saved.Cloud == Saved.Cloud && saved.Addresses.AsSpan().SequenceEqual(Saved.Addresses);
         Saved = isSame ? Saved : saved;
+        Raise(nameof(IsHosted));
         Place = $"{identity.Platform}, AgentGrid {identity.Version.Split('+')[0]}, {(Saved.LastAddress.Length > 0 ? Saved.LastAddress : Saved.Address)}:{Saved.Port}";
         if (!isSame)
         {
@@ -466,10 +492,13 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     {
         for (var index = Nodes.Count - 1; index >= 0; index--)
         {
-            if (!Array.Exists(agents, agent => agent.Id == Nodes[index].InstallationId))
+            if (Array.Exists(agents, agent => agent.Id == Nodes[index].InstallationId))
             {
-                Nodes.RemoveAt(index);
+                continue;
             }
+
+            Nodes[index].PropertyChanged -= OnNodePropertyChanged;
+            Nodes.RemoveAt(index);
         }
 
         foreach (var agent in agents)
@@ -482,7 +511,15 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
             if (known is null)
             {
-                Nodes.Add(new(Saved.Id, agent, _owner.FindSetup(Saved.Id, agent.Id), _owner.OnNodesChanged) { HostName = Name, Folders = _folders, Link = _link, MaxPermission = _permission });
+                var added = new NodeViewModel(Saved.Id, agent, _owner.FindSetup(Saved.Id, agent.Id), _owner.OnNodesChanged)
+                {
+                    HostName = Name,
+                    Folders = _folders,
+                    Link = _link,
+                    MaxPermission = _permission,
+                };
+                added.PropertyChanged += OnNodePropertyChanged;
+                Nodes.Add(added);
             }
             else
             {
@@ -490,7 +527,19 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
             }
         }
 
+        Raise(nameof(HasEnabledNodes));
         _owner.OnNodesChanged();
+    }
+
+    /// <summary>Refreshes grid visibility when settings enable or disable a node.</summary>
+    /// <param name="sender">The node.</param>
+    /// <param name="args">The changed property.</param>
+    private void OnNodePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(NodeViewModel.IsEnabledForWork))
+        {
+            Raise(nameof(HasEnabledNodes));
+        }
     }
 
     /// <summary>Describes what a search has found.</summary>

@@ -139,6 +139,8 @@ internal sealed class WireTests
             IsUltracode = true,
             ProviderCommand = ReviewCommand,
             ToolProjectId = Guid.NewGuid(),
+            Device = new(Guid.NewGuid(), "auto"),
+            StartByUtc = DateTimeOffset.UnixEpoch,
             MemoryBinding = new(Guid.NewGuid(), Guid.NewGuid(), 1, Guid.NewGuid()),
             SharedMemory = true,
             AllowCloudMemory = true,

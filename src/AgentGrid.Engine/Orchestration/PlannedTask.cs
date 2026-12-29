@@ -17,4 +17,8 @@ internal sealed record PlannedTask(
     string? Prompt,
     string? Node,
     string[]? After,
-    string[]? Tools);
+    string[]? Tools)
+{
+    /// <summary>Gets the expected duration including setup and verification.</summary>
+    public int EstimatedMinutes { get; init; }
+}

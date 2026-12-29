@@ -18,7 +18,7 @@ namespace AgentGrid.Engine.Orchestration;
 /// <param name="files">The files that belong to prompts.</param>
 /// <param name="timeProvider">The clock.</param>
 /// <param name="save">Saves the task and sends it to the other orchestrators.</param>
-internal sealed class TaskRunner(
+internal sealed partial class TaskRunner(
     TaskState state,
     RunLog log,
     PeerHosts hosts,
@@ -288,6 +288,7 @@ internal sealed class TaskRunner(
     /// <returns>How the turn ended and what the leader said.</returns>
     private async Task<(PhaseChange End, string Answer)> RunTurnAsync(SubTaskBoard board, CancellationToken cancellationToken)
     {
+        await WaitForLeaderAvailabilityAsync(board, cancellationToken).ConfigureAwait(false);
         var leader = state.Leader;
         var host = hosts.Find(leader.HostId)!;
         if (!state.CanLead(leader))
@@ -369,6 +370,7 @@ internal sealed class TaskRunner(
             MemoryBinding = state.Binding,
             SharedMemory = state.Request.SharedMemory,
             AllowCloudMemory = state.Request.AllowCloudMemory,
+            StartByUtc = LeaderStartDeadline(leader, timeProvider.GetUtcNow()),
         };
     }
 
@@ -552,12 +554,12 @@ internal sealed class TaskRunner(
         return Task.Delay(RetryDelay, timeProvider, cancellationToken);
     }
 
-    /// <summary>Checks whether an orchestrator may take over. One on the same computer does so only when the leader has no usage left.</summary>
+    /// <summary>Allows the same computer when only the current agent is out of hours or usage.</summary>
     /// <param name="index">The orchestrator.</param>
     /// <param name="failure">Why the leader stops.</param>
     /// <returns>Whether it may.</returns>
     private bool MayFollow(int index, RunFailure failure) =>
-        !_failed.Contains(index) && (failure == RunFailure.UsageLimit || state.Request.Orchestrators[index].HostId != state.Leader.HostId);
+        !_failed.Contains(index) && (failure is RunFailure.None or RunFailure.UsageLimit || state.Request.Orchestrators[index].HostId != state.Leader.HostId);
 
     /// <summary>Checks whether no orchestrator can ever go on.</summary>
     /// <param name="failure">Why the leader stops.</param>
@@ -586,7 +588,8 @@ internal sealed class TaskRunner(
         {
             var index = (state.Active + step) % orchestrators.Length;
             var candidate = orchestrators[index];
-            if (MayFollow(index, failure) && state.CanLead(candidate) && hosts.Find(candidate.HostId)?.DescribeProblem(candidate.InstallationId).Length == 0)
+            if (MayFollow(index, failure) && CanStartLeader(candidate, timeProvider.GetUtcNow()) && state.CanLead(candidate)
+                && hosts.Find(candidate.HostId)?.DescribeProblem(candidate.InstallationId).Length == 0)
             {
                 return index;
             }

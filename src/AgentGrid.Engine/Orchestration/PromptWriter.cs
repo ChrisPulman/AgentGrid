@@ -11,7 +11,7 @@ namespace AgentGrid.Engine.Orchestration;
 /// <summary>Writes what an orchestrator and its nodes are told.</summary>
 /// <param name="state">The task.</param>
 /// <param name="hosts">The hosts.</param>
-internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
+internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
 {
     /// <summary>The most characters of one result to pass on.</summary>
     private const int MaxResult = 40_000;
@@ -23,7 +23,7 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
 
         To give work to nodes, end your answer with exactly one block like this and then stop:
         ```agentgrid
-        {"tasks":[{"id":"api","title":"Short title","node":"n1","after":[],"tools":[],"prompt":"Complete instructions"}]}
+        {"tasks":[{"id":"api","title":"Short title","node":"n1","estimatedMinutes":10,"after":[],"tools":[],"prompt":"Complete instructions"}]}
         ```
         AgentGrid runs these sub-tasks and sends you their results as the next message. You can then hand out more work.
 
@@ -41,7 +41,10 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
         - List ids in "after" when a sub-task needs the results of others. AgentGrid adds those results to its prompt.
         - A node knows nothing about this conversation. Its prompt must contain everything it needs, including what to answer.
         - Nodes differ in their skills and MCP servers. Name the ones a sub-task needs in "tools" and AgentGrid prefers a node that has them.
-        - Do small tasks yourself, and do everything yourself when no node is ready.
+        - Give each sub-task a realistic positive whole number of estimatedMinutes including setup, validation and cleanup.
+          Respect weekly availability, including your own. Allow an extra minute for handoff before closing. If work will not fit,
+          choose another ready node or split it into independently verifiable steps. Never shorten an estimate just to fit.
+        - Do small tasks yourself when they fit your remaining time.
         - If a node is lost or runs out of usage, AgentGrid gives its work to another node or to you.
         - Never write a question to the user as text, because they cannot answer it there. Put each decision into a question of its own,
           with 2 to 4 options if possible, and mark the one you recommend. Pass on the questions of nodes in the same way.
@@ -51,7 +54,7 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
 
     /// <summary>The instructions for work in a project.</summary>
     private const string ProjectRules = """
-        - Every sub-task gets its own copy of the project as it is in your folder at that moment, on any computer. When it completes, AgentGrid merges
+        - A sub-task on a connected computer gets its own copy of the current project folder. Hosted jobs have separate access rules. AgentGrid merges
           its changes into your folder and tells you which files changed. Never ask for a patch or for the content of changed files.
         - Several nodes can change the project at the same time. Give each its own part, because changes to the same lines end as conflicts.
         - When AgentGrid reports conflicts, solve them in your folder before you go on. The usual markers show them.
@@ -61,7 +64,7 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
     /// <summary>The instructions for work without a project.</summary>
     private const string FolderRules = """
         - A node on another computer cannot see your files. Put what it needs in the prompt and ask for the full result, such as a patch.
-        - Nodes on the same computer share its files. Never let two of them change the same files at the same time.
+        - Only agents running directly on the same computer share its files. Never let two of them change the same files at the same time.
         """;
 
     /// <summary>The instructions for a goal.</summary>
@@ -104,6 +107,8 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
             WriteNodes(text);
         }
 
+        WritePlatformGuidance(text);
+        WriteExecutionEnvironment(text, state.Leader, "Your execution environment", includeGuidance: true);
         _ = state.Request.IsGoal ? text.AppendLine(GoalRules) : text;
         return state.Leader.Instructions.Length > 0 ? text.AppendLine().Append(state.Leader.Instructions).ToString() : text.ToString();
     }
@@ -289,7 +294,19 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
     private void WriteNodes(StringBuilder text)
     {
         _ = text.AppendLine("# Nodes");
-        foreach (var (label, node) in ListNodes())
+        var nodes = ListNodes();
+        if (nodes.Exists(entry => FindAgent(entry.Node)?.IsHosted == true))
+        {
+            _ = text.AppendLine("""
+                Hosted jobs only see project files on GitHub. A new job needs a GitHub repository and a clean checkout matching a pushed branch tip.
+                Local edits, untracked files, unpushed commits and changes from earlier sub-tasks are invisible until published.
+                If the required state is unpublished or uncertain, choose a ready selected agent on a connected computer with access to it.
+                If none is available, ask the user to commit and push or enable a suitable agent. Never publish just to make a job eligible.
+                If a hosted job is rejected, check whether another node has taken over before delegating again.
+                """);
+        }
+
+        foreach (var (label, node) in nodes)
         {
             WriteNode(text, label, node);
         }
@@ -334,7 +351,13 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
             _ = text.Append(CultureInfo.InvariantCulture, $", folder {folder}");
         }
 
+        if (!TaskRunner.CanStartLeader(node, hosts.UtcNow))
+        {
+            problem = "outside availability or closing";
+        }
+
         _ = text.AppendLine(problem.Length == 0 ? ". Ready." : $". Not ready: {problem}.");
+        WriteExecutionEnvironment(text, node, "  Execution environment", includeGuidance: false);
         WriteNodeTools(text, node);
     }
 

@@ -39,6 +39,42 @@
     </Border>
     <TextBlock Classes="quiet" Text="These settings apply to work from this grid only. The agent's own setup stays as it is." TextWrapping="Wrap" />
     <CheckBox IsChecked="{Binding IsWorker}" Content="Orchestrators may give work to this node" />
+    <Expander Header="Weekly availability" HorizontalAlignment="Stretch">
+      <StackPanel Spacing="8">
+        <CheckBox IsChecked="{Binding HasAvailability}" Content="Only use this agent during weekly hours" />
+        <StackPanel Spacing="8" IsVisible="{Binding HasAvailability}">
+          <TextBlock Classes="quiet" Text="{Binding AvailabilityZone}" TextWrapping="Wrap" />
+          <WrapPanel>
+            <CheckBox IsChecked="{Binding AvailabilityMonday}" Content="Mon" Margin="0,0,12,0" />
+            <CheckBox IsChecked="{Binding AvailabilityTuesday}" Content="Tue" Margin="0,0,12,0" />
+            <CheckBox IsChecked="{Binding AvailabilityWednesday}" Content="Wed" Margin="0,0,12,0" />
+            <CheckBox IsChecked="{Binding AvailabilityThursday}" Content="Thu" Margin="0,0,12,0" />
+            <CheckBox IsChecked="{Binding AvailabilityFriday}" Content="Fri" Margin="0,0,12,0" />
+            <CheckBox IsChecked="{Binding AvailabilitySaturday}" Content="Sat" Margin="0,0,12,0" />
+            <CheckBox IsChecked="{Binding AvailabilitySunday}" Content="Sun" />
+          </WrapPanel>
+          <WrapPanel>
+            <StackPanel Spacing="4" Margin="0,0,12,4">
+              <TextBlock Text="From" />
+              <TimePicker SelectedTime="{Binding AvailabilityFrom, Mode=TwoWay}" ClockIdentifier="24HourClock" AutomationProperties.Name="Availability from" />
+            </StackPanel>
+            <StackPanel Spacing="4" Margin="0,0,0,4">
+              <TextBlock Text="To" />
+              <TimePicker SelectedTime="{Binding AvailabilityTo, Mode=TwoWay}" ClockIdentifier="24HourClock" AutomationProperties.Name="Availability to" />
+            </StackPanel>
+          </WrapPanel>
+          <TextBlock Classes="quiet" Text="Choose at least one day. Equal times mean a full day. An earlier end time continues into the next day. Roles above still control whether this agent works or leads." TextWrapping="Wrap" />
+          <TextBlock Text="{Binding AvailabilityDescription}" TextWrapping="Wrap" />
+        </StackPanel>
+      </StackPanel>
+    </Expander>
+    <Grid IsVisible="{Binding CanChooseRunner}" ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" RowSpacing="4">
+      <TextBlock Text="Expected runner OS" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:NodeViewModel.RunnerChoices}" SelectedItem="{Binding RunnerChoice, Mode=TwoWay}"
+                HorizontalAlignment="Stretch" AutomationProperties.Name="Expected Copilot runner operating system" />
+      <TextBlock Grid.Row="1" Grid.Column="1" Classes="quiet" TextWrapping="Wrap"
+                 Text="Match the repository’s Copilot runner. This helps the orchestrator assign work and does not change GitHub settings." />
+    </Grid>
     <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
       <TextBlock Text="Model" VerticalAlignment="Center" />
       <ComboBox Grid.Column="1" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Model" />

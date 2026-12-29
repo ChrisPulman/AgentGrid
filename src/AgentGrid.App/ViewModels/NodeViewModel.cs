@@ -11,7 +11,7 @@ using AgentGrid.Core.Contracts;
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Shows one node: an agent on a host, and how the grid uses it.</summary>
-internal sealed class NodeViewModel : ViewModel
+internal sealed partial class NodeViewModel : ViewModel
 {
     /// <summary>What to do when the user does not wait for the reset.</summary>
     private const string Early = "If you top it up earlier, choose Use again.";
@@ -45,7 +45,9 @@ internal sealed class NodeViewModel : ViewModel
         _onChanged = onChanged;
         _agent = agent;
         setup ??= new(hostId, agent.Id, string.Empty, string.Empty, PermissionLevel.Supervised, string.Empty, string.Empty, IsWorker: true, 0);
+        _availability = setup.Availability;
         Permission = setup.Permission;
+        CloudPlatform = setup.CloudPlatform;
         WorkingDirectory = setup.WorkingDirectory;
         Instructions = setup.Instructions;
         IsWorker = setup.IsWorker;
@@ -82,6 +84,15 @@ internal sealed class NodeViewModel : ViewModel
 
     /// <summary>Gets the agent's name.</summary>
     public string Name => _agent.Name;
+
+    /// <summary>Gets the operating system on which the agent executes.</summary>
+    public string Platform => ExecutionPlatform.Resolve(Link?.Platform ?? string.Empty, _agent, CloudPlatform);
+
+    /// <summary>Gets whether this agent executes in the cloud.</summary>
+    public bool IsHosted => _agent.IsHosted || Link?.IsCloudHost == true;
+
+    /// <summary>Gets whether this node is enabled to work or orchestrate.</summary>
+    public bool IsEnabledForWork => !IsIdle;
 
     /// <summary>Gets the name of the node and its host.</summary>
     public string FullName => $"{_agent.Name} on {HostName}";
@@ -145,7 +156,7 @@ internal sealed class NodeViewModel : ViewModel
     {
         get
         {
-            var name = ActivityLabel.Length > 0 ? $"{ActivityLabel}, {Name}" : Name;
+            var name = $"{(ActivityLabel.Length > 0 ? $"{ActivityLabel}, {Name}" : Name)}, {Platform}{(IsHosted ? ", cloud hosted" : string.Empty)}";
             return Usage is { IsShown: true, IsKnown: true } ? $"{name}, {Summary}, {Usage.Percent}% used" : $"{name}, {Summary}";
         }
     }
@@ -244,6 +255,7 @@ internal sealed class NodeViewModel : ViewModel
         {
             Change(ref field, value);
             Raise(nameof(IsIdle));
+            Raise(nameof(IsEnabledForWork));
         }
     }
 
@@ -258,6 +270,7 @@ internal sealed class NodeViewModel : ViewModel
             Raise(nameof(IsOrchestrator));
             Raise(nameof(IsFirst));
             Raise(nameof(IsIdle));
+            Raise(nameof(IsEnabledForWork));
         }
     }
 
@@ -304,8 +317,19 @@ internal sealed class NodeViewModel : ViewModel
         UpdateEfforts();
         _isLoading = false;
         Raise(nameof(Heading));
+        Raise(nameof(Platform));
+        Raise(nameof(IsHosted));
+        Raise(nameof(CanChooseRunner));
         Tools.Update(agent);
         ShowState(isOnline: true);
+    }
+
+    /// <summary>Refreshes the execution platform after the host identity arrives.</summary>
+    internal void RefreshPlatform()
+    {
+        Raise(nameof(IsHosted));
+        Raise(nameof(Platform));
+        Raise(nameof(Label));
     }
 
     /// <summary>Shows whether the node can take work.</summary>
@@ -321,11 +345,13 @@ internal sealed class NodeViewModel : ViewModel
             { IsUsable: false, Problem: AgentInstallation.Checking } => ("Checking…", Tone.Idle),
             { IsUsable: false, Problem: AgentInstallation.Updating } => ("Updating…", Tone.Idle),
             { IsUsable: false } => (_agent.Problem, Tone.Bad),
+            _ when _availability is not null && _availability.AvailableUntil(now) is null => ("Outside available hours", Tone.Idle),
             _ when _agent.IsAvailable(now) => (DescribeChoice(), Tone.Good),
             { Account: AccountState.NoCredits } => ("Out of credits", Tone.Bad),
             { Account: AccountState.UsedUpForNow } => ($"No usage left, next try {until}", Tone.Warning),
             _ => ($"No usage left until {until}", Tone.Warning),
         };
+        RefreshAvailability();
         Usage.Update(_agent, isOnline, now);
         News.Show(_agent, isOnline);
         IsUsedUp = isOnline && _agent.IsUsable && !_agent.IsAvailable(now);
@@ -353,7 +379,8 @@ internal sealed class NodeViewModel : ViewModel
         var model = NodeChoices.Find(_agent.Models, _model);
         var effort = model is null || model.Efforts.Contains(_effort) ? _effort : string.Empty;
         var permission = Permission > MaxPermission ? MaxPermission : Permission;
-        return new(HostId, _agent.Id, _agent.Name, _model, effort, permission, WorkingDirectory, Instructions) { IsUltracode = IsUltracode && HasUltracode };
+        return new(HostId, _agent.Id, _agent.Name, _model, effort, permission, WorkingDirectory, Instructions)
+        { IsUltracode = IsUltracode && HasUltracode, CloudPlatform = CloudPlatform, Availability = _availability };
     }
 
     /// <summary>Creates the profile for a short question. The agent only reads, and does not think longer than it has to.</summary>
@@ -363,13 +390,14 @@ internal sealed class NodeViewModel : ViewModel
     {
         const string Quick = "low";
         var model = NodeChoices.Find(_agent.Models, _model);
-        return new(HostId, _agent.Id, _agent.Name, _model, model?.Efforts.Contains(Quick) == true ? Quick : string.Empty, PermissionLevel.ReadOnly, folder, string.Empty);
+        return new(HostId, _agent.Id, _agent.Name, _model, model?.Efforts.Contains(Quick) == true ? Quick : string.Empty, PermissionLevel.ReadOnly, folder, string.Empty)
+        { Availability = _availability };
     }
 
     /// <summary>Creates what the master remembers.</summary>
     /// <returns>How the grid uses the node.</returns>
     internal NodeSetup ToSetup() =>
-        new(HostId, _agent.Id, _model, _effort, Permission, WorkingDirectory, Instructions, IsWorker, Rank) { IsUltracode = IsUltracode };
+        new(HostId, _agent.Id, _model, _effort, Permission, WorkingDirectory, Instructions, IsWorker, Rank) { IsUltracode = IsUltracode, CloudPlatform = CloudPlatform, Availability = _availability };
 
     /// <summary>Describes what the user has chosen.</summary>
     /// <returns>The words.</returns>

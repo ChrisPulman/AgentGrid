@@ -30,6 +30,8 @@ You need one computer and a [supported coding agent](https://github.com/ChrisPul
 3. **Choose a leader.** In **Settings → Nodes**, set the agent’s access to `ReadOnly` for this walkthrough. In **Settings → Orchestrators**, add that agent as the first entry.
 4. **Open a project folder**, paste the prompt below and press **Enter** or choose **Start**. Use **Shift+Enter** for a new line.
 
+To reserve a computer for other uses, set [weekly availability](docs/remote-nodes.md#set-weekly-availability) for its agents in **Settings → Nodes**. The orchestrator plans work around the remaining time.
+
 > Where does this project start? Trace one request or user action through the code. Show me the files I should read first and explain how they fit together. Leave the files unchanged.
 
 Open the files the agent cites and compare them with its explanation. For a first edit, switch to [Supervised access](https://github.com/ChrisPulman/AgentGrid/wiki/Settings#access) if your agent supports it and the computer allows it. Ask for a small change, then inspect the diff in **Project**.
