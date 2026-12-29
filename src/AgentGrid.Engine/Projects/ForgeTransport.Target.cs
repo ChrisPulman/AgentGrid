@@ -46,6 +46,30 @@ internal static partial class ForgeTransport
         return new(uri.Host == GitLabHost, uri.Host, repository, string.Empty, url);
     }
 
+    /// <summary>Requires matching fetch and push URLs with no custom rewrite rules.</summary>
+    /// <param name="root">The local checkout.</param>
+    /// <param name="token">Stops Git.</param>
+    /// <returns>The exact origin address.</returns>
+    /// <exception cref="InvalidOperationException">Remote routing is ambiguous.</exception>
+    internal static async Task<string> DestinationAsync(string root, CancellationToken token)
+    {
+        const string pattern = "^(url\\..*\\.(insteadof|pushinsteadof)|remote\\.origin\\.(mirror|push|receivepack)|push\\.pushoption|remote\\.pushdefault|branch\\..*\\.pushremote)$";
+        var routing = await Git.RunAsync(root, ["config", "--get-regexp", pattern], token).ConfigureAwait(false);
+        if (routing.Code != 1)
+        {
+            throw new InvalidOperationException("Remove custom Git push routing before publishing from forge review.");
+        }
+
+        var fetch = await Git.ReadAsync(root, ["remote", "get-url", "--all", Origin], token).ConfigureAwait(false);
+        var push = await Git.ReadAsync(root, ["remote", "get-url", "--push", "--all", Origin], token).ConfigureAwait(false);
+        if (fetch.Contains('\n', StringComparison.Ordinal) || push.Contains('\n', StringComparison.Ordinal) || fetch != push)
+        {
+            throw new InvalidOperationException("Origin needs one identical fetch and push destination.");
+        }
+
+        return fetch.TrimEnd('\r');
+    }
+
     /// <summary>Converts Git's SCP spelling while preserving the literal repository path.</summary>
     /// <param name="url">The configured origin.</param>
     /// <returns>An absolute URI spelling.</returns>
@@ -118,29 +142,5 @@ internal static partial class ForgeTransport
                 throw new InvalidOperationException(InvalidRemote);
             }
         }
-    }
-
-    /// <summary>Requires matching fetch and push URLs with no custom rewrite rules.</summary>
-    /// <param name="root">The local checkout.</param>
-    /// <param name="token">Stops Git.</param>
-    /// <returns>The exact origin address.</returns>
-    /// <exception cref="InvalidOperationException">Remote routing is ambiguous.</exception>
-    private static async Task<string> DestinationAsync(string root, CancellationToken token)
-    {
-        const string pattern = "^(url\\..*\\.(insteadof|pushinsteadof)|remote\\.origin\\.(mirror|push|receivepack)|push\\.pushoption|remote\\.pushdefault|branch\\..*\\.pushremote)$";
-        var routing = await Git.RunAsync(root, ["config", "--get-regexp", pattern], token).ConfigureAwait(false);
-        if (routing.Code != 1)
-        {
-            throw new InvalidOperationException("Remove custom Git push routing before publishing from forge review.");
-        }
-
-        var fetch = await Git.ReadAsync(root, ["remote", "get-url", "--all", Origin], token).ConfigureAwait(false);
-        var push = await Git.ReadAsync(root, ["remote", "get-url", "--push", "--all", Origin], token).ConfigureAwait(false);
-        if (fetch.Contains('\n', StringComparison.Ordinal) || push.Contains('\n', StringComparison.Ordinal) || fetch != push)
-        {
-            throw new InvalidOperationException("Origin needs one identical fetch and push destination.");
-        }
-
-        return fetch.TrimEnd('\r');
     }
 }

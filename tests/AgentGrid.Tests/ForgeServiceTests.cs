@@ -11,6 +11,9 @@ namespace AgentGrid.Tests;
 /// <summary>Checks the node boundary between inspecting a change and writing to the forge.</summary>
 internal sealed class ForgeServiceTests
 {
+    /// <summary>Git or provider argument for rev-parse.</summary>
+    private const string Revision = "rev-parse";
+
     /// <summary>One repository on a test account.</summary>
     private static readonly ForgeTarget _target = new(false, "github.com", "user/project", "maintainer", "https://github.com/user/project.git");
 
@@ -51,13 +54,23 @@ internal sealed class ForgeServiceTests
             "signal" => previous with { Signals = [previous.Signals[0] with { Detail = "Changed" }] },
             _ => previous with { Signals = [.. previous.Signals] },
         };
+        using var repo = mutation == "passed" ? await TestRepository.CreateAsync() : null;
+        if (repo is not null)
+        {
+            var basis = await repo.GitAsync(Revision, "HEAD");
+            _ = await repo.GitAsync("commit", "--allow-empty", "-m", "fix: verify source history");
+            var head = await repo.GitAsync(Revision, "HEAD");
+            current = current with { Base = basis, Change = current.Change with { Head = head } };
+            previous = current;
+        }
+
         var account = mutation == "account" ? _target with { Account = "other" } : _target;
         var client = new Adapter(current);
         var service = new ForgeService((_, _) => Task.FromResult(account), _ => client);
         var command = new ProjectCommand(ProjectAction.ForgeMerge, string.Empty) { Forge = _target, Inspection = previous, Target = "squash" };
         if (mutation == "passed")
         {
-            var answer = await service.RunAsync(string.Empty, command, CancellationToken.None);
+            var answer = await service.RunAsync(repo!.Root, command, CancellationToken.None);
             await Assert.That(answer.Text).Contains("Merged");
             await Assert.That(client.Merged).IsEqualTo(current);
             return;
@@ -111,7 +124,7 @@ internal sealed class ForgeServiceTests
             await Assert.That(client.Published).IsEqualTo(edited.Body);
         }
 
-        var published = await repo.GitAsync($"--git-dir={repo.Remote}", "rev-parse", "refs/heads/proposal");
+        var published = await repo.GitAsync($"--git-dir={repo.Remote}", Revision, "refs/heads/proposal");
         await Assert.That(published).IsEqualTo(edited.Head);
     }
 

@@ -70,6 +70,7 @@ internal sealed class ForgeService(Func<string, CancellationToken, Task<ForgeTar
         }
 
         RequireMerge(current, command.Target);
+        await GitPublication.VerifyAsync(root, current.Base, current.Change.Head, token).ConfigureAwait(false);
         await client.MergeAsync(target, current, command.Target, token).ConfigureAwait(false);
         return $"Merged #{current.Change.Number} into {current.Change.Target}.";
     }
@@ -113,6 +114,8 @@ internal sealed class ForgeService(Func<string, CancellationToken, Task<ForgeTar
             throw new InvalidOperationException("Generate a preview with a title up to 240 characters and details up to 12,000 characters.");
         }
 
+        GitAttribution.Validate(draft.Title);
+        GitAttribution.Validate(draft.Body);
         await ForgeBranches.PushAsync(root, target, draft, token).ConfigureAwait(false);
         try
         {

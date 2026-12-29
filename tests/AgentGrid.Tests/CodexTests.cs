@@ -220,7 +220,7 @@ internal sealed class CodexTests
         (agent, _) = await RunAsync(new() { Turn = [Start(), End()] }, request);
         thread = agent.Find(Begin)[0];
         await Assert.That(ReadText(thread, Model)).IsEqualTo("small");
-        await Assert.That(ReadText(thread, "developerInstructions")).IsEqualTo("Be brief.");
+        await Assert.That(ReadText(thread, "developerInstructions")).IsEqualTo(ProviderIdentity.Combine("Be brief."));
         var turn = agent.Find(Work)[0];
         await Assert.That(ReadText(turn, "threadId")).IsEqualTo(CodexScript.Main);
         await Assert.That(ReadText(turn, Effort)).IsEqualTo("low");

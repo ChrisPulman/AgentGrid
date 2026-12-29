@@ -131,14 +131,19 @@ internal sealed class ClaudeTests
     [Arguments("", "", false, "--permission-mode bypassPermissions")]
     [Arguments("opus", "", false, "--permission-mode bypassPermissions --model opus")]
     [Arguments("", "xhigh", false, "--permission-mode bypassPermissions --effort xhigh")]
-    [Arguments("", "", true, """--permission-mode bypassPermissions --settings {"ultracode":true}""")]
-    [Arguments("claude-opus-5-6", "max", true, """--permission-mode bypassPermissions --model claude-opus-5-6 --effort max --settings {"ultracode":true}""")]
+    [Arguments("", "", true, """--permission-mode bypassPermissions --settings {"ultracode":true,"attribution":{"commit":"","pr":"","sessionUrl":false},"includeCoAuthoredBy":false}""")]
+    [Arguments(
+        "claude-opus-5-6",
+        "max",
+        true,
+        "--permission-mode bypassPermissions --model claude-opus-5-6 --effort max "
+        + """--settings {"ultracode":true,"attribution":{"commit":"","pr":"","sessionUrl":false},"includeCoAuthoredBy":false}""")]
     internal async Task ChoicesBecomeArguments(string model, string effort, bool isUltracode, string expected)
     {
         var agent = new ScriptedAgent(Script(Start, FirstEnd));
         var request = CreateRequest() with { Model = model, Effort = effort, IsUltracode = isUltracode };
         _ = await new ClaudeDriver(agent.Start).RunAsync(_agent, request, new RecordingSink(true), CancellationToken.None);
-        await Assert.That(agent.Arguments).EndsWith(expected);
+        await Assert.That(agent.Arguments).EndsWith(isUltracode ? expected : expected + """ --settings {"attribution":{"commit":"","pr":"","sessionUrl":false},"includeCoAuthoredBy":false}""");
         await Assert.That(agent.Arguments).StartsWith("-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-prompt-tool stdio");
     }
 
@@ -172,7 +177,7 @@ internal sealed class ClaudeTests
         await Assert.That(sink.HasStarted).IsTrue();
         var sent = agent.Received.ToArray();
         await Assert.That(Array.ConvertAll(sent, static message => message.GetProperty(Kind).GetString()!)).IsEquivalentTo(["control_request", Prompt]);
-        await Assert.That(sent[0].GetProperty(Request).GetProperty("appendSystemPrompt").GetString()).IsEqualTo("Be brief.");
+        await Assert.That(sent[0].GetProperty(Request).GetProperty("appendSystemPrompt").GetString()).IsEqualTo(ProviderIdentity.Combine("Be brief."));
         await Assert.That(sent[^1].GetProperty("message").GetProperty("content")[0].GetProperty("text").GetString()).IsEqualTo("go");
 
         // Without these variables Claude does not say when its helpers are done.

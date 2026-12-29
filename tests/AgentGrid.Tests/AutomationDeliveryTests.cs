@@ -103,6 +103,7 @@ internal sealed class AutomationDeliveryTests
     /// <summary>Route filters reject wrong repositories and disabled or tampered events.</summary>
     /// <returns>The checks.</returns>
     [Test]
+    [NotInParallel(nameof(AutomationListener))]
     internal async Task IssueFilters()
     {
         const string issues = "issues";

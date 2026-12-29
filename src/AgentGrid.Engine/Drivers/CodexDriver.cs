@@ -176,7 +176,7 @@ internal sealed class CodexDriver(Func<AgentSpec, string, IEnumerable<string>, A
         }
 
         Write(writer, "model", request.Model);
-        Write(writer, "developerInstructions", request.Instructions);
+        Write(writer, "developerInstructions", ProviderIdentity.Combine(request.Instructions));
         writer.WriteString("cwd", request.WorkingDirectory);
         var (approval, sandbox) = request.Permission switch
         {

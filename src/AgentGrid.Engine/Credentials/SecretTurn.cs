@@ -20,6 +20,11 @@ internal static class SecretTurn
     /// <returns>The sanitized result.</returns>
     internal static async Task<RunOutcome> RunAsync(string node, IAgentDriver driver, AgentSpec agent, RunRequest request, RunExecution run)
     {
+        if (!driver.IsCloud && Directory.Exists(request.WorkingDirectory))
+        {
+            agent = await Projects.GitPublication.PrepareAsync(agent, request.WorkingDirectory, run.Stopping).ConfigureAwait(false);
+        }
+
         var access = new SecretAccess(node, run.ToolOwner, request, TimeProvider.System);
         SecretShield? shield;
         try

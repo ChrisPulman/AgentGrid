@@ -67,7 +67,8 @@ internal static class ReviewLeases
             "-c", "push.followTags=false", "-c", "push.recurseSubmodules=no", "push", "--no-follow-tags", "--recurse-submodules=no",
             $"--force-with-lease=refs/heads/{expected.Branch}:{expected.Remote}", "--", expected.Url, $"{expected.Local}:refs/heads/{expected.Branch}",
         ];
-        _ = await ReadAsync(root, arguments, token).ConfigureAwait(false);
+        await GitPublication.VerifyAsync(root, expected.Remote, expected.Local, token).ConfigureAwait(false);
+        _ = (await Git.PublishAsync(root, arguments, token).ConfigureAwait(false)).Require();
     }
 
     /// <summary>Checks identity, routing, protected refs, and live tracking freshness.</summary>

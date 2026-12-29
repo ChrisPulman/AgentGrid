@@ -32,5 +32,5 @@ internal static class CloudRules
     /// <returns>The text for the agent.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static string Write(RunRequest request, string note) =>
-        string.Join("\n\n", Array.FindAll([request.Instructions, request.Prompt, note], static part => part.Length > 0));
+        string.Join("\n\n", Array.FindAll([ProviderIdentity.Combine(request.Instructions), request.Prompt, note], static part => part.Length > 0));
 }

@@ -73,6 +73,8 @@ internal sealed partial class GitHubForge(ForgeCall call) : IForgeAdapter
     /// <inheritdoc/>
     public async Task<string> PublishAsync(ForgeTarget target, string branch, string head, string basis, string title, string body, CancellationToken token)
     {
+        GitAttribution.Validate(title);
+        GitAttribution.Validate(body);
         using var source = Parse(await ApiAsync(target, $"repos/{target.Repository}/git/ref/heads/{Uri.EscapeDataString(branch)}", [], token).ConfigureAwait(false));
         if (Text(source.RootElement.GetProperty("object"), "sha") != head)
         {
@@ -87,6 +89,7 @@ internal sealed partial class GitHubForge(ForgeCall call) : IForgeAdapter
     /// <inheritdoc/>
     public async Task MergeAsync(ForgeTarget target, ForgeReview review, string method, CancellationToken token)
     {
+        GitAttribution.Validate(review.Change.Title);
         if (review.Gate.Length != 0 || review.Change.Draft)
         {
             throw new InvalidOperationException("The pull request is blocked. Refresh and review its merge requirements.");
@@ -98,7 +101,11 @@ internal sealed partial class GitHubForge(ForgeCall call) : IForgeAdapter
         }
 
         var endpoint = $"repos/{target.Repository}/pulls/{review.Change.Number.ToString(CultureInfo.InvariantCulture)}/merge";
-        string[] fields = ["--method", "PUT", "-f", $"sha={review.Change.Head}", "-f", $"merge_method={method}"];
+        string[] fields =
+        [
+            "--method", "PUT", "-f", $"sha={review.Change.Head}", "-f", $"merge_method={method}",
+            "-f", $"commit_title={review.Change.Title}", "-f", $"commit_message=Merge pull request #{review.Change.Number.ToString(CultureInfo.InvariantCulture)}.",
+        ];
         using var result = Parse(await ApiAsync(target, endpoint, fields, token).ConfigureAwait(false));
         if (!Flag(result.RootElement, "merged"))
         {

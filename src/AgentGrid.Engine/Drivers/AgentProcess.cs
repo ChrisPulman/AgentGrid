@@ -160,6 +160,11 @@ internal sealed class AgentProcess : IAsyncDisposable
         {
             agent.Shield?.Apply(info);
             GitInteraction.Configure(info, agent.IsCatalogCheck);
+            if (!agent.IsCatalogCheck)
+            {
+                GitPublication.Apply(info, agent.PublicationAccount);
+            }
+
             var group = ProcessGroup.Start(info);
             LowerPriority(group.Process);
             return new(group, agent.Shield);

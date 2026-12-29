@@ -21,6 +21,18 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
     /// <summary>Includes all entries in a Git operation.</summary>
     private const string AllOption = "--all";
 
+    /// <summary>The command that resolves repository paths and revisions.</summary>
+    private const string RevisionCommand = "rev-parse";
+
+    /// <summary>The option resolving a repository metadata path.</summary>
+    private const string GitPathOption = "--git-path";
+
+    /// <summary>Stops Git from interpreting a branch name as an option.</summary>
+    private const string EndOfOptions = "--end-of-options";
+
+    /// <summary>Combines the histories of two branches.</summary>
+    private const string MergeCommand = "merge";
+
     /// <summary>The command that changes the branch.</summary>
     private const string SwitchCommand = "switch";
 
@@ -197,6 +209,16 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
                     return await CommitAsync(root, command, cancellationToken).ConfigureAwait(false);
                 }
 
+            case ProjectAction.Push:
+                return (await Git.PublishAsync(root, CreateArguments(command), cancellationToken).ConfigureAwait(false)).Require();
+            case ProjectAction.FinishMerge:
+                {
+                    var path = await Git.ReadAsync(root, [RevisionCommand, GitPathOption, "MERGE_MSG"], cancellationToken).ConfigureAwait(false);
+                    var message = await File.ReadAllTextAsync(Path.GetFullPath(path, root), cancellationToken).ConfigureAwait(false);
+                    GitAttribution.ValidateCommit(message, await GitAccount.ResolveAsync(root, cancellationToken).ConfigureAwait(false));
+                    return (await Git.PublishAsync(root, ["commit", "--no-edit"], cancellationToken).ConfigureAwait(false)).Require();
+                }
+
             case ProjectAction.Pull:
                 {
                     _ = await Git.ReadAsync(root, ["fetch", "--prune"], cancellationToken).ConfigureAwait(false);
@@ -243,8 +265,7 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
         ProjectAction.Fetch => ["fetch", "--prune"],
         ProjectAction.Push => ["push", "--set-upstream", "origin", "HEAD"],
         ProjectAction.CreateBranch => [SwitchCommand, "--create", command.Name, "--"],
-        ProjectAction.FinishMerge => ["commit", "--no-edit"],
-        ProjectAction.AbortMerge => ["merge", "--abort"],
+        ProjectAction.AbortMerge => [MergeCommand, "--abort"],
         _ => [],
     };
 
@@ -259,7 +280,7 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
         var scratch = Directory.CreateTempSubdirectory("agentgrid-diff-");
         try
         {
-            var locations = await Git.ReadAsync(root, ["rev-parse", "--git-path", "index", "--git-path", "objects"], cancellationToken).ConfigureAwait(false);
+            var locations = await Git.ReadAsync(root, [RevisionCommand, GitPathOption, "index", GitPathOption, "objects"], cancellationToken).ConfigureAwait(false);
             var files = locations.Split('\n');
             var own = Path.GetFullPath(files[0], root);
             if (File.Exists(own))
@@ -289,6 +310,7 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
     /// <exception cref="InvalidOperationException">There is nothing to commit or no message.</exception>
     private static async Task<string> CommitAsync(string root, ProjectCommand command, CancellationToken cancellationToken)
     {
+        GitAttribution.ValidateCommit(command.Text, await GitAccount.ResolveAsync(root, cancellationToken).ConfigureAwait(false));
         if (command.Paths.Length == 0 || string.IsNullOrWhiteSpace(command.Text))
         {
             throw new InvalidOperationException("Choose files and write a message first.");
@@ -296,7 +318,7 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
 
         using var paths = new PathList(command.Paths);
         _ = await Git.ReadAsync(root, ["add", AllOption, .. paths.Arguments], cancellationToken).ConfigureAwait(false);
-        return await Git.ReadAsync(root, ["commit", "--only", "-m", command.Text, .. paths.Arguments], cancellationToken).ConfigureAwait(false);
+        return (await Git.PublishAsync(root, ["commit", "--only", "-m", command.Text, .. paths.Arguments], cancellationToken).ConfigureAwait(false)).Require();
     }
 
     /// <summary>Switches to a branch. A remote branch gets a local one that follows it.</summary>
@@ -318,8 +340,17 @@ internal sealed class ProjectService(Func<string> defaultFolder, Guid hostId = d
     /// <returns>What the command wrote.</returns>
     private static async Task<string> MergeAsync(string root, string branch, CancellationToken cancellationToken)
     {
-        var result = await Git.RunAsync(root, ["merge", "--no-edit", "--end-of-options", branch], cancellationToken).ConfigureAwait(false);
-        var isOpen = (await Git.RunAsync(root, ["rev-parse", "--verify", Quiet, "MERGE_HEAD"], cancellationToken).ConfigureAwait(false)).IsSuccess;
+        // A fast-forward only moves a ref. Enforce that again in Git if either ref changes after this check.
+        var forward = await Git.RunAsync(root, ["merge-base", "--is-ancestor", EndOfOptions, "HEAD", branch], cancellationToken).ConfigureAwait(false);
+        if (forward.IsSuccess)
+        {
+            return await Git.ReadAsync(root, [MergeCommand, "--ff-only", EndOfOptions, branch], cancellationToken).ConfigureAwait(false);
+        }
+
+        var message = $"Merge {branch}";
+        GitAttribution.Validate(message);
+        var result = await Git.PublishAsync(root, [MergeCommand, "--no-edit", "-m", message, EndOfOptions, branch], cancellationToken).ConfigureAwait(false);
+        var isOpen = (await Git.RunAsync(root, [RevisionCommand, "--verify", Quiet, "MERGE_HEAD"], cancellationToken).ConfigureAwait(false)).IsSuccess;
         return isOpen ? result.Output : result.Require();
     }
 
