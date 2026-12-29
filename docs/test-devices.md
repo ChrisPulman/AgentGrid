@@ -10,7 +10,7 @@ Open **Mobile devices → Test devices** in the Master. This window controls an 
 
 ## Use the live view
 
-Choose a host, select **Discover devices**, choose the target, then **Connect**. The host reserves the target until disconnect, permission loss or inactivity. Other AgentGrid sessions in the same login session cannot take that target. Independent tools and physical users can still interact with it.
+Choose a host, select **Discover devices**, choose the target, then **Connect**. The host reserves the target until disconnect, permission loss or inactivity. Closing the connection during startup cancels the pending driver request and releases the reservation when the driver exits. Other AgentGrid sessions in the same login session cannot take that target. Independent tools and physical users can still interact with it.
 
 The Master polls PNG screenshots with one outstanding capture at a time. Click the picture to tap, drag to swipe, or choose **Portrait** or **Landscape**. The view scales input to device pixels and ignores the margins. **Attach screenshot to draft** stages the displayed frame without sending it. Inspect it for sensitive information. **Disconnect** stops access and clears the live view.
 

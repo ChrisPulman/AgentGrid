@@ -72,6 +72,24 @@ internal sealed class DeviceServerTests
         await Assert.That(driver.Opens).IsEqualTo(expectedOpens);
     }
 
+    /// <summary>Disconnect during a cold start cancels setup and releases the exclusive target.</summary>
+    /// <returns>The cancelled setup and subsequent reservation.</returns>
+    [Test]
+    internal async Task DisconnectDuringStartupReleasesTarget()
+    {
+        var node = Guid.NewGuid().ToString("N");
+        var driver = new Driver { Startup = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        using var deadline = new CancellationTokenSource(Wait.Patience);
+        await using var pair = await Pair.OpenAsync(deadline.Token);
+        var serving = ServeAsync(node, pair.Server.GetStream(), driver, deadline.Token);
+        await Assert.That(driver.Opens).IsEqualTo(1);
+        pair.Client.Dispose();
+        await Assert.That(() => serving.WaitAsync(deadline.Token)).Throws<OperationCanceledException>();
+        await Assert.That(deadline.IsCancellationRequested).IsFalse();
+        using var reservation = DeviceReservation.TryAcquire(node);
+        await Assert.That(reservation).IsNotNull();
+    }
+
     /// <summary>Revocation and idle expiry close a session without another request.</summary>
     /// <param name="revoke">Whether to revoke instead of waiting for the idle deadline.</param>
     /// <returns>The released session.</returns>
@@ -229,6 +247,9 @@ internal sealed class DeviceServerTests
     /// <summary>Supplies fake device inventory and sessions.</summary>
     private sealed class Driver : IDeviceDriver
     {
+        /// <summary>Gets a pending session for slow setup tests.</summary>
+        internal TaskCompletionSource<IDeviceSession>? Startup { get; init; }
+
         /// <summary>Gets inventory calls.</summary>
         internal int Discoveries { get; private set; }
 
@@ -249,7 +270,7 @@ internal sealed class DeviceServerTests
         public Task<IDeviceSession> OpenAsync(string id, CancellationToken token)
         {
             Opens++;
-            return Task.FromResult<IDeviceSession>(new Session(this));
+            return Startup?.Task.WaitAsync(token) ?? Task.FromResult<IDeviceSession>(new Session(this));
         }
 
         /// <summary>Tracks release of a fake device reservation.</summary>

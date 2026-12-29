@@ -87,6 +87,7 @@ internal static class DeviceServer
     /// <param name="ending">Session lifetime.</param>
     /// <param name="idle">Inactivity limit.</param>
     /// <returns>The exclusive session lifetime.</returns>
+    /// <exception cref="InvalidDataException">The command or driver reply is invalid.</exception>
     private static async Task ServeTargetAsync(string id, Stream stream, IDeviceDriver driver, Func<bool> allows, CancellationTokenSource ending, TimeSpan idle)
     {
         using var reservation = DeviceReservation.TryAcquire(id);
@@ -95,15 +96,61 @@ internal static class DeviceServer
             return;
         }
 
-        await using var session = await driver.OpenAsync(id, ending.Token).ConfigureAwait(false);
-        ending.CancelAfter(idle);
-        if (!allows())
+        var next = McpPipeFrame.ReadAsync(stream, DeviceFrame.MaximumCommand, ending.Token);
+        try
         {
-            return;
+            // A cold simulator may take minutes to open. Keep this read for the first command on success.
+            await using var session = await OpenWhileConnectedAsync(driver, id, next, ending).ConfigureAwait(false);
+            if (ending.IsCancellationRequested || !allows())
+            {
+                return;
+            }
+
+            ending.CancelAfter(idle);
+            await Handshake.SendAsync(stream, MessageKind.PreviewReady, 0, static (_, _) => { }, ending.Token).ConfigureAwait(false);
+            while (true)
+            {
+                var command = await next.ConfigureAwait(false);
+                if (!allows() || !DeviceFrame.Allows(command))
+                {
+                    throw new InvalidDataException("Test-device operation is not permitted.");
+                }
+
+                ending.CancelAfter(idle);
+                next = McpPipeFrame.ReadAsync(stream, DeviceFrame.MaximumCommand, ending.Token);
+                var operation = session.ExecuteAsync(command, ending.Token);
+                await CompleteOperationAsync(operation, next, ending).ConfigureAwait(false);
+                var reply = await operation.ConfigureAwait(false);
+                if (!allows() || (command == "frame" ? !DeviceFrame.IsPng(reply) : reply.Length != 0))
+                {
+                    throw new InvalidDataException("Invalid test-device reply.");
+                }
+
+                await DeviceFrame.WriteAsync(stream, reply, ending.Token).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await ending.CancelAsync().ConfigureAwait(false);
+            await ObserveAsync(next).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Cancels startup on disconnect or a premature command and returns any late session for disposal.</summary>
+    /// <param name="driver">Selected adapter.</param>
+    /// <param name="id">Reserved target.</param>
+    /// <param name="next">First command or connection closure.</param>
+    /// <param name="ending">Session lifetime.</param>
+    /// <returns>The opened driver session.</returns>
+    private static async Task<IDeviceSession> OpenWhileConnectedAsync(IDeviceDriver driver, string id, Task next, CancellationTokenSource ending)
+    {
+        var opening = driver.OpenAsync(id, ending.Token);
+        if (await Task.WhenAny(next, opening).ConfigureAwait(false) == next)
+        {
+            await ending.CancelAsync().ConfigureAwait(false);
         }
 
-        await Handshake.SendAsync(stream, MessageKind.PreviewReady, 0, static (_, _) => { }, ending.Token).ConfigureAwait(false);
-        await ServeAsync(stream, session, allows, ending, idle).ConfigureAwait(false);
+        return await opening.ConfigureAwait(false);
     }
 
     /// <summary>Returns a bounded inventory after rechecking owner approval.</summary>
@@ -171,47 +218,6 @@ internal static class DeviceServer
         catch (OperationCanceledException) when (ending.IsCancellationRequested)
         {
             // Session completion also stops the revocation monitor.
-        }
-    }
-
-    /// <summary>Executes bounded fixed commands and observes disconnects during work.</summary>
-    /// <param name="stream">Paired connection.</param>
-    /// <param name="session">Reserved driver session.</param>
-    /// <param name="allows">Current approval check.</param>
-    /// <param name="ending">Connection lifetime.</param>
-    /// <param name="idle">Inactivity limit.</param>
-    /// <returns>The command loop.</returns>
-    /// <exception cref="InvalidDataException">The command or reply is invalid.</exception>
-    private static async Task ServeAsync(Stream stream, IDeviceSession session, Func<bool> allows, CancellationTokenSource ending, TimeSpan idle)
-    {
-        var next = McpPipeFrame.ReadAsync(stream, DeviceFrame.MaximumCommand, ending.Token);
-        try
-        {
-            while (true)
-            {
-                var command = await next.ConfigureAwait(false);
-                if (!allows() || !DeviceFrame.Allows(command))
-                {
-                    throw new InvalidDataException("Test-device operation is not permitted.");
-                }
-
-                ending.CancelAfter(idle);
-                next = McpPipeFrame.ReadAsync(stream, DeviceFrame.MaximumCommand, ending.Token);
-                var operation = session.ExecuteAsync(command, ending.Token);
-                await CompleteOperationAsync(operation, next, ending).ConfigureAwait(false);
-                var reply = await operation.ConfigureAwait(false);
-                if (!allows() || (command == "frame" ? !DeviceFrame.IsPng(reply) : reply.Length != 0))
-                {
-                    throw new InvalidDataException("Invalid test-device reply.");
-                }
-
-                await DeviceFrame.WriteAsync(stream, reply, ending.Token).ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            await ending.CancelAsync().ConfigureAwait(false);
-            await ObserveAsync(next).ConfigureAwait(false);
         }
     }
 
