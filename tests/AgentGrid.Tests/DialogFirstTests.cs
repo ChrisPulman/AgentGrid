@@ -15,6 +15,7 @@ using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
+using Avalonia.Styling;
 using ReactiveUI.Primitives.Concurrency;
 
 namespace AgentGrid.Tests;
@@ -39,8 +40,9 @@ internal sealed class DialogFirstTests
         var project = new ProjectInfo(Guid.NewGuid(), "Audit checkout", repository.Remote, [new(node.Settings.Id, repository.Root)]);
         var store = new MasterStore(folder.Path);
         var local = new LocalNode(null, node.Folder, node.Settings.Id, node.Settings.Name, node.Endpoint);
-        await using var main = new MainViewModel(store, new() { Projects = [project], ProjectId = project.Id }, themes, local, AvaloniaScheduler.Instance);
+        await using var main = new MainViewModel(store, new() { Theme = theme, Projects = [project], ProjectId = project.Id }, themes, local, AvaloniaScheduler.Instance);
         await Wait.UntilAsync(() => main.Orchestrators.Count == 1 && main.Orchestrators[0].IsReady && main.Projects.Selected is not null);
+        await Assert.That(Application.Current!.ActualThemeVariant).IsEqualTo(theme == ThemeChoice.Dark ? ThemeVariant.Dark : ThemeVariant.Light);
         var suffix = theme.ToString().ToLowerInvariant();
         await RenderAsync(new AccountWindow(main), $"account-{suffix}");
         var automation = new AutomationCoordinator(folder.Path, main, main, new ManualTime());
