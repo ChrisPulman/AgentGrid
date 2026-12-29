@@ -9,6 +9,9 @@ namespace AgentGrid.Engine.Settings;
 /// <summary>Describes an agent the node's owner added by hand, such as a second account.</summary>
 internal sealed record LocalAgent
 {
+    /// <summary>Gets a value indicating whether this is a managed local account profile.</summary>
+    public bool IsAccountProfile { get; init; }
+
     /// <summary>Gets the agent product.</summary>
     public AgentKind Kind { get; init; }
 

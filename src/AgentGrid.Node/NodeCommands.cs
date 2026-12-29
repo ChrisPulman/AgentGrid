@@ -85,6 +85,9 @@ internal static class NodeCommands
           bundle                    Review and manage owner-approved project skill and MCP bundles.
           agent install [product]   Install an agent that is missing with its maker's own installer, or list the missing ones.
           agent update [name]       Install the newest version of an agent, or list which agents have a newer one.
+          agent profile <codex|claude> <name> [path=<file>]  Create a disabled account profile.
+          agent login <name>        Sign in, check the account, then use agent enable <name>.
+          agent status <name>       Check the account in this profile.
           agent add <product> <name> [home=<folder>] [path=<file>] [args=<arguments>] [cloud=<environment>] [NAME=value]
                                     Add an agent, such as a second account with a settings folder of its own.
                                     Products: claude, codex, copilot, grok, opencode, antigravity, muse, pi, fx, kiro,

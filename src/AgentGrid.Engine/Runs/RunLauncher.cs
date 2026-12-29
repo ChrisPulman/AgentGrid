@@ -65,6 +65,11 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
             var outcome = await SecretTurn.RunAsync(node, driver, agent, request, run).ConfigureAwait(false);
 
             FinishProvider(request, run, outcome);
+            if (outcome.Reason == RunFailure.UsageLimit)
+            {
+                // The orchestrator collects partial edits before handing off. Forget or scheduler cleanup releases the copy.
+                return;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -84,7 +89,7 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
 
         if (run.Log.Phase.IsFinished && run.Log.Phase != RunPhase.Completed)
         {
-            // Nobody asks for the changes of a run that did not finish.
+            // Other failed or cancelled runs have no changes to collect.
             Release(run.Request);
         }
     }

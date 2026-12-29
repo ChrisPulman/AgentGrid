@@ -18,7 +18,7 @@ using ReactiveUI.Primitives.Signals;
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Shows a host, its load and its nodes.</summary>
-internal sealed class HostViewModel : ViewModel, IAsyncDisposable
+internal sealed class HostViewModel : ViewModel, IComputerLimits, IAsyncDisposable
 {
     /// <summary>The bytes in a gigabyte.</summary>
     private const double Gigabyte = 1024 * 1024 * 1024;
@@ -67,6 +67,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
     /// <summary>The access the user has chosen here last, or <see langword="null"/> before that.</summary>
     private PermissionLevel? _requested;
+
+    /// <summary>Last confirmed values for fields left blank.</summary>
+    private NodeLimits? _lastLimits;
 
     /// <summary>Initializes a new instance of the <see cref="HostViewModel"/> class.</summary>
     /// <param name="saved">The host.</param>
@@ -240,6 +243,9 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>Gets or sets the megabytes that stay free.</summary>
     public decimal? ReserveMemory { get; set => Set(ref field, value); }
 
+    /// <inheritdoc/>
+    public decimal? AgentMemory { get; set => Set(ref field, value); }
+
     /// <summary>Gets or sets the most access.</summary>
     public PermissionLevel MaxPermission { get; set => Set(ref field, value); }
 
@@ -254,9 +260,6 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
 
     /// <summary>Gets a value indicating whether the host runs on this machine, also when it is not this computer's own.</summary>
     private bool IsHere => IsLocal || Saved.Address == Loopback;
-
-    /// <summary>Gets or sets the memory set aside for each agent.</summary>
-    private int AgentMemory { get; set; }
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
@@ -273,9 +276,18 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
     /// <summary>Sends the limits to the host, which keeps the stricter of these and its owner's.</summary>
     internal void ApplyLimits()
     {
-        const decimal DefaultLoad = 90;
+        if (_lastLimits is not { } limits)
+        {
+            return;
+        }
+
         _requested = MaxPermission;
-        _link.SetLimits(new((int)(MaxAgents ?? 1), (int)(MaxProcessor ?? DefaultLoad), (int)(ReserveMemory ?? 0), AgentMemory, MaxPermission));
+        _link.SetLimits(new(
+            (int)(MaxAgents ?? limits.MaxAgents),
+            (int)(MaxProcessor ?? limits.MaxCpuPercent),
+            (int)(ReserveMemory ?? limits.ReserveMemoryMegabytes),
+            (int)(AgentMemory ?? limits.AgentMemoryMegabytes),
+            MaxPermission));
     }
 
     /// <summary>Lets the host look for agents again and shows what it finds.</summary>
@@ -459,6 +471,7 @@ internal sealed class HostViewModel : ViewModel, IAsyncDisposable
             return;
         }
 
+        _lastLimits = limits;
         MaxAgents = limits.MaxAgents;
         MaxProcessor = limits.MaxCpuPercent;
         ReserveMemory = limits.ReserveMemoryMegabytes;

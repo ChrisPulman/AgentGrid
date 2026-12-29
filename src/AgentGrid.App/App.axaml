@@ -9,6 +9,7 @@
         <ResourceInclude Source="/Themes/Colors.axaml" />
         <ResourceInclude Source="/Themes/Icons.axaml" />
         <ResourceInclude Source="/Themes/ActionIcons.axaml" />
+        <ResourceInclude Source="/Themes/ComputerLimits.axaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>

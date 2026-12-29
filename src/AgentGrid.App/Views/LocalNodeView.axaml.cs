@@ -7,6 +7,7 @@ using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 
 namespace AgentGrid.App.Views;
 
@@ -14,7 +15,22 @@ namespace AgentGrid.App.Views;
 internal sealed partial class LocalNodeView : UserControl
 {
     /// <summary>Initializes a new instance of the <see cref="LocalNodeView"/> class.</summary>
-    public LocalNodeView() => InitializeComponent();
+    public LocalNodeView()
+    {
+        InitializeComponent();
+        ProfileNotice.SizeChanged += OnProfileSized;
+    }
+
+    /// <summary>Shows the login command after the new account changes the height of the list.</summary>
+    /// <param name="sender">The sign-in notice.</param>
+    /// <param name="args">The previous and current sizes.</param>
+    private void OnProfileSized(object? sender, SizeChangedEventArgs args)
+    {
+        if (args.PreviousSize.Height == 0 && args.NewSize.Height > 0)
+        {
+            Dispatcher.UIThread.Post(ProfileNotice.BringIntoView, DispatcherPriority.Loaded);
+        }
+    }
 
     /// <summary>Lets the user choose a folder of this computer.</summary>
     /// <param name="sender">The button.</param>

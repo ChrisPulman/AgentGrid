@@ -39,23 +39,7 @@ internal static class AgentCommand
             return await UpdateAsync(words.IsEmpty ? string.Empty : words.Span[0], output).ConfigureAwait(false);
         }
 
-        var store = new NodeStore(AgentGridPaths.Node);
-        var settings = store.LoadSettings();
-        var name = words.IsEmpty ? string.Empty : words.Span[0];
-        var changed = await ChangeAsync(settings, action, name, words).ConfigureAwait(false);
-        if (changed is null)
-        {
-            await output.WriteLineAsync($"There is no agent \"{name}\" to {action}. An agent that was found and not added can only be disabled.").ConfigureAwait(false);
-            return 1;
-        }
-
-        if (!ReferenceEquals(changed, settings))
-        {
-            store.SaveSettings(changed);
-        }
-
-        await ListAsync(changed, output).ConfigureAwait(false);
-        return 0;
+        return await ConfigureAsync(action, words, output).ConfigureAwait(false);
     }
 
     /// <summary>Shows the agents.</summary>
@@ -125,6 +109,41 @@ internal static class AgentCommand
         return 0;
     }
 
+    /// <summary>Lists or modifies the accounts of this node.</summary>
+    /// <param name="action">The requested action.</param>
+    /// <param name="words">The supplied options.</param>
+    /// <param name="output">The command output.</param>
+    /// <returns>The command result.</returns>
+    /// <exception cref="InvalidOperationException">The account does not exist.</exception>
+    private static async Task<int> ConfigureAsync(string action, ReadOnlyMemory<string> words, TextWriter output)
+    {
+        var store = new NodeStore(AgentGridPaths.Node);
+        var settings = store.LoadSettings();
+        var name = words.IsEmpty ? string.Empty : words.Span[0];
+        if (action is "login" or "status")
+        {
+            var profile = SettingsEditor.ListAgents(settings).Find(agent => agent.IsAccountProfile
+                && (agent.Id == name || agent.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                ?? throw new InvalidOperationException("Choose an account profile from agent list.");
+            return await AccountProfiles.AuthenticateAsync(profile, action == "login").ConfigureAwait(false);
+        }
+
+        var changed = await ChangeAsync(settings, action, name, words).ConfigureAwait(false);
+        if (changed is null)
+        {
+            await output.WriteLineAsync($"There is no agent \"{name}\" to {action}. An agent that was found and not added can only be disabled.").ConfigureAwait(false);
+            return 1;
+        }
+
+        if (!ReferenceEquals(changed, settings))
+        {
+            store.SaveSettings(changed);
+        }
+
+        await ListAsync(changed, output).ConfigureAwait(false);
+        return 0;
+    }
+
     /// <summary>Changes the agents in the settings.</summary>
     /// <param name="settings">The settings.</param>
     /// <param name="action">What to do.</param>
@@ -137,11 +156,31 @@ internal static class AgentCommand
         {
             "list" or "" => settings,
             "add" => await AddAsync(settings, words).ConfigureAwait(false),
+            "profile" => CreateProfile(settings, words.Span),
             "remove" => SettingsEditor.RemoveAgent(settings, name),
             "enable" => SettingsEditor.EnableAgent(settings, name, isEnabled: true),
             "disable" => SettingsEditor.EnableAgent(settings, name, isEnabled: false),
-            _ => throw new InvalidOperationException("Use agent list, install, update, registry, add, remove, enable or disable."),
+            _ => throw new InvalidOperationException("Use agent list, install, update, registry, add, profile, login, status, remove, enable or disable."),
         };
+
+    /// <summary>Registers an account without activating it before sign-in.</summary>
+    /// <param name="settings">The current node.</param>
+    /// <param name="words">Provider, name and optional executable path.</param>
+    /// <returns>The updated settings.</returns>
+    /// <exception cref="InvalidOperationException">The arguments are incomplete or invalid.</exception>
+    private static NodeSettings CreateProfile(NodeSettings settings, ReadOnlySpan<string> words)
+    {
+        const string prefix = "path=";
+        if (words.Length is < NewAgentWords or > NewAgentWords + 1
+            || !Enum.TryParse<AgentKind>(words[0], ignoreCase: true, out var kind)
+            || (words.Length > NewAgentWords && !words[NewAgentWords].StartsWith(prefix, StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException("Use agent profile <codex|claude> <name> [path=<file>].");
+        }
+
+        var path = words.Length > NewAgentWords ? words[NewAgentWords][prefix.Length..] : null;
+        return AccountProfiles.Create(new(AgentGridPaths.Node), settings, kind, words[1].Trim(), path);
+    }
 
     /// <summary>Installs the newest version of an agent, or shows which agents have a newer one.</summary>
     /// <param name="name">The name of the agent, or an empty string for the list.</param>
@@ -219,6 +258,7 @@ internal static class AgentCommand
     {
         var state = settings.DisabledAgents.Contains(agent.Id) ? "off" : "on ";
         var variables = string.Concat(Array.ConvertAll([.. agent.Environment.Keys], static key => $" {key}"));
-        return $"[{state}] {agent.Name} ({agent.Kind}{(agent.Cloud.Length > 0 ? $" in the cloud, {agent.Cloud}" : string.Empty)}) {agent.Path}{variables}";
+        var profile = agent.IsAccountProfile ? $" · account profile · agentgrid-node agent login {agent.Id}" : string.Empty;
+        return $"[{state}] {agent.Name} ({agent.Kind}{(agent.Cloud.Length > 0 ? $" in the cloud, {agent.Cloud}" : string.Empty)}) {agent.Path}{variables}{profile}";
     }
 }

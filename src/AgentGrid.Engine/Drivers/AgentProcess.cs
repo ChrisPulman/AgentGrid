@@ -143,10 +143,7 @@ internal sealed class AgentProcess : IAsyncDisposable
         _ = info.Environment.Remove("AGENTGRID_TEST_DEVICE");
 
         AvoidPrompts(info);
-        foreach (var (name, value) in agent.Environment)
-        {
-            info.Environment[name] = value;
-        }
+        AgentEnvironment.Apply(info, agent);
 
         foreach (var key in new List<string>(info.Environment.Keys))
         {
@@ -159,6 +156,7 @@ internal sealed class AgentProcess : IAsyncDisposable
         try
         {
             agent.Shield?.Apply(info);
+            AgentEnvironment.SelectAccount(info, agent);
             GitInteraction.Configure(info, agent.IsCatalogCheck);
             if (!agent.IsCatalogCheck)
             {

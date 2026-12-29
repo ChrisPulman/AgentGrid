@@ -461,6 +461,13 @@ internal sealed class SubTaskBoard(
     private void Close(SubTaskState task, SubTaskJob job, PhaseChange end)
     {
         _ = Capture(job.Run, task.Worker!, finished: true);
+        task.IsUsageRetry = end.Failure == RunFailure.UsageLimit;
+        if (task.IsUsageRetry)
+        {
+            hosts.Find(task.Worker!.HostId)?.RecordOutcome(task.Worker.InstallationId, end.Failure);
+            task.RecoveryContext = ConversationContext.LimitHistory($"{task.RecoveryContext}\n{ConversationContext.Progress(job.GetResult())}");
+        }
+
         _ = _active.Remove(task);
         if (end.Phase == RunPhase.Completed)
         {
@@ -654,7 +661,7 @@ internal sealed class SubTaskBoard(
     private PeerHost? FindReady(SubTaskState task, NodeProfile worker)
     {
         var host = hosts.Find(worker.HostId);
-        return host?.DescribeProblem(worker.InstallationId).Length == 0 && !task.Excluded.Exists(worker.IsSameNode) && HasTime(task, worker) ? host : null;
+        return host?.DescribeProblem(worker.InstallationId).Length == 0 && !task.Excluded.Exists(worker.IsSameNode) && HasTime(task, worker) && task.CanRetryOn(worker, state) ? host : null;
     }
 
     /// <summary>Checks whether a node has room.</summary>

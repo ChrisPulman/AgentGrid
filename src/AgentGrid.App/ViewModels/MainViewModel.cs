@@ -371,6 +371,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        _inbox.Close();
         DisposeTeams();
         if (_mobile is not null)
         {

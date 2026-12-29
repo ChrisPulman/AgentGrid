@@ -35,6 +35,12 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
                 return;
             }
 
+            if (!CanCreateProfile)
+            {
+                CreateProfile = false;
+            }
+
+            Raise(nameof(CanCreateProfile));
             Raise(nameof(HasHome));
             Raise(nameof(ProfileHelp));
             Raise(nameof(IsOther));
@@ -44,11 +50,33 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
     } = AgentKind.Claude;
 
     /// <summary>Gets a value indicating whether the provider accepts a profile folder.</summary>
-    public bool HasHome => AgentProducts.GetHomeVariable(Kind).Length > 0;
+    public bool HasHome => !CreateProfile && AgentProducts.GetHomeVariable(Kind).Length > 0;
+
+    /// <summary>Gets a value indicating whether AgentGrid can manage a local account.</summary>
+    public bool CanCreateProfile => Kind is AgentKind.Codex or AgentKind.Claude;
+
+    /// <summary>Gets or sets a value indicating whether to create a dedicated provider home.</summary>
+    public bool CreateProfile
+    {
+        get;
+        set
+        {
+            if (!Set(ref field, value && CanCreateProfile))
+            {
+                return;
+            }
+
+            Raise(nameof(HasHome));
+            Raise(nameof(IsCodex));
+            Raise(nameof(ProfileHelp));
+        }
+    }
 
     /// <summary>Gets the selected provider’s sign-in instructions.</summary>
     public string ProfileHelp => Kind switch
     {
+        _ when CreateProfile => "A new profile starts disabled. Sign in, verify the account and enable it here. "
+            + "Select both profiles to allow handoff at a usage limit. Profiles share this computer’s files and network.",
         AgentKind.Codex => "For another account, use a separate settings folder. Set CODEX_HOME to that folder in a new terminal, then run codex login and codex login status.",
         AgentKind.Claude => "For another account, use a separate settings folder. Set CLAUDE_CONFIG_DIR to that folder in a new terminal, then run claude auth login and claude auth status.",
         _ when HasHome => $"For another account, set {AgentProducts.GetHomeVariable(Kind)} to its settings folder in a new terminal before signing in.",
@@ -59,7 +87,7 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
     public bool IsOther => Kind == AgentKind.Other;
 
     /// <summary>Gets a value indicating whether the new agent can work in an environment of Codex Cloud.</summary>
-    public bool IsCodex => Kind == AgentKind.Codex;
+    public bool IsCodex => !CreateProfile && Kind == AgentKind.Codex;
 
     /// <summary>Gets a value indicating whether the new agent can be the cloud agent of GitHub.</summary>
     public bool IsCopilot => Kind == AgentKind.Copilot;
@@ -82,6 +110,12 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
     /// <summary>Gets or sets the arguments of the new agent.</summary>
     public string? Arguments { get; set => Set(ref field, value); }
 
+    /// <summary>Gets the label of the freshly created account.</summary>
+    public string SetupTitle { get; private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets its local login command until it is enabled or the list changes.</summary>
+    public string SetupCommand { get; private set => Set(ref field, value); } = string.Empty;
+
     /// <summary>Gets why the agent could not be added.</summary>
     public string Message
     {
@@ -94,6 +128,7 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
     internal void Load()
     {
         var settings = store.LoadSettings();
+        SetupCommand = string.Empty;
         Items.Clear();
         foreach (var agent in SettingsEditor.ListAgents(settings))
         {
@@ -105,6 +140,7 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
     /// <summary>Adds the new agent.</summary>
     internal void Add()
     {
+        SetupCommand = string.Empty;
         List<string> options = [];
         if (HasHome && !string.IsNullOrWhiteSpace(Home))
         {
@@ -122,10 +158,21 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
         }
 
         AddCloud(options);
-        if (Save(settings => SettingsEditor.AddAgent(settings, Kind, Name?.Trim() ?? string.Empty, [.. options])))
+        var label = Name?.Trim() ?? string.Empty;
+        if (!Save(settings => CreateProfile
+            ? AccountProfiles.Create(store, settings, Kind, label, Program?.Trim())
+            : SettingsEditor.AddAgent(settings, Kind, label, [.. options])))
         {
-            (Name, Home, Program, Arguments, Cloud, IsCloudAgent) = (string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, false);
+            return;
         }
+
+        if (CreateProfile)
+        {
+            SetupTitle = $"{label} created · Sign in to enable";
+            SetupCommand = Items[^1].SignIn;
+        }
+
+        (Name, Home, Program, Arguments, Cloud, IsCloudAgent) = (string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, false);
     }
 
     /// <summary>Adds an agent of the registry.</summary>
@@ -137,10 +184,13 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
     /// <param name="isEnabled">Whether the grid may use it.</param>
     internal void Enable(string name, bool isEnabled)
     {
-        if (SettingsEditor.EnableAgent(store.LoadSettings(), name, isEnabled) is { } settings)
+        if (SettingsEditor.EnableAgent(store.LoadSettings(), name, isEnabled) is not { } settings)
         {
-            store.SaveSettings(settings);
+            return;
         }
+
+        store.SaveSettings(settings);
+        SetupCommand = string.Empty;
     }
 
     /// <summary>Removes an agent that was added by hand.</summary>
@@ -179,7 +229,7 @@ internal sealed class LocalAgentsViewModel(NodeStore store, Func<CancellationTok
         {
             store.SaveSettings(change(store.LoadSettings()));
         }
-        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or IOException)
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
         {
             Message = exception.Message;
             return false;

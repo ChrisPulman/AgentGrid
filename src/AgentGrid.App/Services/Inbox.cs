@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Text;
 using AgentGrid.Core.Contracts;
 using ReactiveUI.Primitives.Concurrency;
@@ -30,22 +31,16 @@ internal sealed class Inbox(ISequencer sequencer, Action<FeedEvent> handle, Acti
     /// <summary>The events that are being handled.</summary>
     private List<FeedEvent> _handling = [];
 
+    /// <summary>Whether shutdown has taken ownership of the final frame.</summary>
+    private bool _closed;
+
     /// <inheritdoc/>
-    public void Execute()
-    {
-        lock (_gate)
-        {
-            (_waiting, _handling) = (_handling, _waiting);
-        }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Execute() => Drain(close: false);
 
-        foreach (var item in _handling)
-        {
-            handle(item);
-        }
-
-        _handling.Clear();
-        drained?.Invoke();
-    }
+    /// <summary>Flushes the last frame on the UI thread before the profile is closed.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void Close() => Drain(close: true);
 
     /// <summary>Adds an event.</summary>
     /// <param name="item">The event.</param>
@@ -54,6 +49,11 @@ internal sealed class Inbox(ISequencer sequencer, Action<FeedEvent> handle, Acti
         bool isFirst;
         lock (_gate)
         {
+            if (_closed)
+            {
+                return;
+            }
+
             isFirst = _waiting.Count == 0;
             _waiting.Add(item);
         }
@@ -87,6 +87,30 @@ internal sealed class Inbox(ISequencer sequencer, Action<FeedEvent> handle, Acti
         {
             ArrayPool<char>.Shared.Return(rented);
         }
+    }
+
+    /// <summary>Applies queued events at most once, including when a frame was already scheduled at shutdown.</summary>
+    /// <param name="close">Whether future events should be left for the next connection.</param>
+    private void Drain(bool close)
+    {
+        lock (_gate)
+        {
+            if (_closed)
+            {
+                return;
+            }
+
+            _closed = close;
+            (_waiting, _handling) = (_handling, _waiting);
+        }
+
+        foreach (var item in _handling)
+        {
+            handle(item);
+        }
+
+        _handling.Clear();
+        drained?.Invoke();
     }
 
     /// <summary>Appends text to the last event that waits.</summary>

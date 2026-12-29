@@ -119,7 +119,7 @@
           <ScrollViewer>
             <StackPanel Spacing="8" Width="620" HorizontalAlignment="Left" Margin="0,0,0,24">
               <TextBlock Classes="title" Text="Orchestrators" />
-              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="The first one leads every task. When it is lost or out of usage, the next one takes over." />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="The first ready orchestrator leads. Add a second account on the same computer to continue when usage runs out. Use the same project folder and equal or lower access for the backup." />
               <Border Classes="notice" Padding="14,10" Margin="0,4,0,6">
                 <StackPanel Spacing="4">
                   <TextBlock Text="{Binding DutyTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />

@@ -38,7 +38,34 @@ agentgrid-node agent add copilot Work home=/home/me/.copilot-work
 
 Sign in once with that folder. AgentGrid sets the variable the product uses for it, such as `COPILOT_HOME`.
 
-### Add a second Codex or Claude account
+### Lightweight account profiles
+
+Run multiple Codex or Claude accounts on one node. Each has a separate settings directory and usage state. They share the installed provider, operating system user, file permissions, desktop and internet access. AgentGrid starts no additional VM or node service for these accounts. Active agents and their tools still consume resources.
+
+1. Open **Settings → This computer → Agents** on the host that runs the provider.
+2. Under **Add an agent**, choose Codex or Claude, tick **Create a separate local account profile**, give it a distinct name and select **+**. Leave **Program** blank to reuse the detected installation.
+3. Copy the sign-in command and run it in a terminal on that host as the node owner. The provider handles authentication and reports its status. Verify the account before ticking the new profile to enable it. Use the key beside the profile to recover the command later.
+4. In **Settings → Orchestrators**, add the primary and backup profiles in the order they should lead. For a delegated task, enable the accounts as workers and include both in the task’s selection. Configure backups before starting the task. A one-off explicit account choice still pins that submission to one account.
+
+When an account reports a usage limit, AgentGrid looks for another eligible selected node. To continue on this host, give the backup the same project folder and equal or lower access. The replacement starts a fresh provider session with the task and screened public progress. It does not inherit the first account’s private session. AgentGrid collects partial worker edits through the usual project checks. Inspect conflicts before continuing. A refusal to use a credential stops the attempt. AgentGrid does not route around that decision.
+
+Use **Settings → Computers** to limit simultaneous agents and set the CPU threshold, free memory target and per-agent memory estimate. These are scheduling inputs. For example, configure four accounts with two simultaneous agents if the computer also runs your development tools.
+
+On a headless node, run the same setup from a terminal. Repeat with another name for each account.
+
+~~~text
+agentgrid-node agent profile codex Codex-A
+agentgrid-node agent login Codex-A
+agentgrid-node agent status Codex-A
+agentgrid-node agent enable Codex-A
+agentgrid-node agent profile claude Claude-A
+agentgrid-node agent login Claude-A
+agentgrid-node agent enable Claude-A
+~~~
+
+Use the same AgentGrid home for registration, login and operation. Removing a profile unregisters it and leaves its sign-in files on the computer. Sign out using the provider in that settings directory before removing the profile if you want to revoke access. Provider or organization credential policies may still choose a shared sign-in. Always confirm the identity in the provider before enabling a profile.
+
+### Use an existing settings folder
 
 In **Settings → This computer → Agents**, select the product and give the account a distinct name. Browse to a separate settings folder for each account. Leave the program field empty to use the detected executable. Check the profile path under each configured agent before assigning work.
 

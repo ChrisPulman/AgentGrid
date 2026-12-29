@@ -54,6 +54,18 @@ internal sealed partial class TaskRunner(
     /// <summary>Gets the policies bound to this node owner.</summary>
     internal required ProjectPolicies Policies { get; init; }
 
+    /// <summary>Preserves the selected workspace when another account on this computer takes over.</summary>
+    /// <param name="task">The task being continued.</param>
+    /// <param name="candidate">The selected successor.</param>
+    /// <returns>Whether the successor retains the workspace or uses an existing cross-host handoff.</returns>
+    internal static bool CanContinueWorkspace(TaskState task, NodeProfile candidate) =>
+        candidate.HostId != task.Leader.HostId
+        || (candidate.Permission <= task.Leader.Permission
+            && string.Equals(
+                Path.TrimEndingDirectorySeparator(task.FindFolder(candidate)).Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar),
+                Path.TrimEndingDirectorySeparator(task.FindFolder(task.Leader)).Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+
     /// <summary>Works until the task is complete.</summary>
     /// <param name="reason">Gets why the work was stopped.</param>
     /// <param name="cancellationToken">Stops the work.</param>
@@ -320,10 +332,13 @@ internal sealed partial class TaskRunner(
         try
         {
             var end = await WaitAsync(run, host, board, cancellationToken).ConfigureAwait(false);
+            host.RecordOutcome(leader.InstallationId, end.Failure);
+
             _ = TaskUsage.Record(state.Usage, request.RunId, leader, timeProvider.GetUtcNow(), run.ReportedUsage, finished: true);
             host.Forget(request.RunId);
             state.Totals = new(Math.Max(state.Totals.Seconds, run.Totals.Seconds), run.Totals.Usage == default ? state.Totals.Usage : run.Totals.Usage);
             state.Session = run.Session.Length > 0 ? run.Session : state.Session;
+            state.RememberLeaderAnswer(run.GetAnswer());
             state.RememberCheckpointText($"\nTurn answer\n{run.GetAnswer()}");
             save();
             if (end.Phase == RunPhase.Cancelled && run is { HasBegun: true, Session.Length: > 0 })
@@ -559,7 +574,9 @@ internal sealed partial class TaskRunner(
     /// <param name="failure">Why the leader stops.</param>
     /// <returns>Whether it may.</returns>
     private bool MayFollow(int index, RunFailure failure) =>
-        !_failed.Contains(index) && (failure is RunFailure.None or RunFailure.UsageLimit || state.Request.Orchestrators[index].HostId != state.Leader.HostId);
+        !_failed.Contains(index)
+        && (failure is RunFailure.None or RunFailure.UsageLimit || state.Request.Orchestrators[index].HostId != state.Leader.HostId)
+        && (failure != RunFailure.UsageLimit || CanContinueWorkspace(state, state.Request.Orchestrators[index]));
 
     /// <summary>Checks whether no orchestrator can ever go on.</summary>
     /// <param name="failure">Why the leader stops.</param>

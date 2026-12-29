@@ -79,7 +79,7 @@
      </StackPanel>
     </Grid>
     <Grid IsVisible="{Binding RevealTicket}" ColumnDefinitions="Auto,*" ColumnSpacing="12">
-     <Border Background="White" Padding="4" Width="184" Height="184" VerticalAlignment="Top">
+     <Border Background="White" Padding="4" MinWidth="184" MinHeight="184" VerticalAlignment="Top" IsVisible="{Binding TicketQr, Converter={x:Static ObjectConverters.IsNotNull}}">
       <Image Name="MobileQr" Source="{Binding TicketQr}" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapInterpolationMode="None" AutomationProperties.Name="One-time mobile pairing QR code"/>
      </Border>
      <StackPanel Grid.Column="1" Spacing="8">

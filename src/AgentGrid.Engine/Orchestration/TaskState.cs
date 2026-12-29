@@ -83,6 +83,9 @@ internal sealed class TaskState
     /// <summary>Gets or sets the bounded public steering text already read by the current leader.</summary>
     public string SteeringHistory { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets bounded public leader output for a fresh account or provider.</summary>
+    public string LeaderHistory { get; set; } = string.Empty;
+
     /// <summary>Gets or sets recovery context independently of the master's retained original transcript.</summary>
     public string CheckpointConversation { get; set; } = string.Empty;
 
@@ -189,6 +192,16 @@ internal sealed class TaskState
         foreach (var message in messages)
         {
             SteeringHistory = ConversationContext.LimitHistory($"{SteeringHistory}\nUser: {ConversationContext.SafeHistory(message)}");
+        }
+    }
+
+    /// <summary>Retains public output, including partial answers from an exhausted account.</summary>
+    /// <param name="answer">The public answer channel only.</param>
+    internal void RememberLeaderAnswer(string answer)
+    {
+        if (answer.Length > 0)
+        {
+            LeaderHistory = ConversationContext.LimitHistory($"{LeaderHistory}\nLeader: {ConversationContext.Progress(answer)}");
         }
     }
 
