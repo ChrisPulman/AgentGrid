@@ -59,7 +59,13 @@ xcrun simctl bootstatus "$id" -b
 xcrun simctl install "$id" "$app"
 xcrun simctl list devices booted -j | jq -e --arg id "$id" \
   '.devices[][] | select(.udid == $id and .state == "Booted" and .isAvailable) | {name,state,isAvailable}'
-"$appium" --address 127.0.0.1 --port 4723 --log-timestamp --log-level info >"$tools/appium.log" 2>&1 &
+# The hosted runner already booted the device via simctl. Avoid a second GUI boot.
+# Headless mode may close Simulator windows, so leave local and self-hosted sessions alone.
+options=(--address 127.0.0.1 --port 4723)
+if [[ "${RUNNER_ENVIRONMENT:-}" == "github-hosted" ]]; then
+  options+=(--default-capabilities '{"appium:isHeadless":true}')
+fi
+"$appium" "${options[@]}" --log-timestamp --log-level info >"$tools/appium.log" 2>&1 &
 server=$!
 for attempt in {1..30}; do
   if curl -fs --max-time 2 http://127.0.0.1:4723/status | jq -e '.value.ready == true' >/dev/null; then
