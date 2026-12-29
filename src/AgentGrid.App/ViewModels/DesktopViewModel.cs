@@ -13,19 +13,72 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="service">Local desktop adapter.</param>
 /// <param name="nodes">Available paired nodes.</param>
 /// <param name="attach">Stages approved files.</param>
+/// <param name="serviceFactory">Creates an adapter for the locally selected mode and port.</param>
 internal sealed partial class DesktopViewModel(
     IDesktopService service,
     Dictionary<string, NodeEndpoint> nodes,
-    Action<string, IReadOnlyDictionary<string, byte[][]>> attach) : ViewModel, IDisposable
+    Action<string, IReadOnlyDictionary<string, byte[][]>> attach,
+    Func<int, IDesktopService>? serviceFactory = null) : ViewModel, IDisposable
 {
+    /// <summary>Maximum allowed loopback TCP port.</summary>
+    private const int MaximumPort = 65_535;
+
     /// <summary>Window lifetime.</summary>
     private readonly CancellationTokenSource _closing = new();
 
     /// <summary>Display labels mapped to stable identities.</summary>
     private readonly Dictionary<string, DesktopTarget> _targets = [];
 
+    /// <summary>Adapter bound to the currently reviewed source.</summary>
+    private IDesktopService _service = service;
+
     /// <summary>Current local snapshot.</summary>
     private DesktopCapture? _capture;
+
+    /// <summary>Gets whether native desktop mode is available.</summary>
+    public bool DesktopAvailable { get; } = OperatingSystem.IsWindows();
+
+    /// <summary>Gets or sets browser tab mode. Changes discard the local review.</summary>
+    public bool BrowserMode
+    {
+        get;
+        set
+        {
+            if (Busy || value == field || (!value && !DesktopAvailable))
+            {
+                return;
+            }
+
+            Stop();
+            _ = Set(ref field, value);
+            BrowserConsent = false;
+            BrowserPort = string.Empty;
+            ResetSource();
+            Raise(nameof(ApprovalGuidance));
+        }
+    }
+
+    /// <summary>Gets or sets the owner-entered loopback debugging port.</summary>
+    public string BrowserPort
+    {
+        get;
+        set
+        {
+            if (Busy || value == field)
+            {
+                return;
+            }
+
+            Stop();
+            _ = Set(ref field, value);
+            ResetSource();
+        }
+    } = string.Empty;
+
+    /// <summary>Gets mode-specific consent instructions.</summary>
+    public string ApprovalGuidance => BrowserMode
+        ? "Approve once invokes only the reviewed button in this browser tab. No desktop focus switch is required."
+        : "Approve only the intended action. After approval, focus the target window within 10 seconds.";
 
     /// <summary>Gets the available window labels.</summary>
     public string[] Windows => [.. _targets.Keys];
@@ -81,13 +134,52 @@ internal sealed partial class DesktopViewModel(
     /// <summary>Gets whether a local snapshot is ready.</summary>
     public bool HasCapture => _capture is not null;
 
+    /// <summary>Gets buttons from the exact locally reviewed snapshot.</summary>
+    public DesktopButton[] Buttons => _capture?.Buttons ?? [];
+
+    /// <summary>Gets or sets the button explicitly chosen by the owner.</summary>
+    public DesktopButton? SelectedButton { get; set => Set(ref field, value); }
+
     /// <inheritdoc/>
     public void Dispose()
     {
         Stop();
+        CloseOwnedBrowser();
         _closing.Cancel();
         _closing.Dispose();
         ClearCapture();
+    }
+
+    /// <summary>Invokes only the reviewed button after the owner's explicit local click.</summary>
+    /// <returns>The single local action.</returns>
+    internal async Task InvokeLocalAsync()
+    {
+        if (Busy || Active || _capture is not { } capture || SelectedButton is not { } button || !capture.Buttons.Contains(button))
+        {
+            return;
+        }
+
+        Busy = true;
+        try
+        {
+            if (!BrowserMode)
+            {
+                Status = $"Switch to {capture.Target.Name} within 10 seconds. Switching elsewhere ends access.";
+                await VerifyFocusAsync(capture.Target.Handle, _closing.Token);
+            }
+
+            await _service.InvokeAsync(capture, button.Id, _closing.Token);
+            Status = "Button invoked once. Capture again to review the result.";
+        }
+        catch (Exception error) when (Handled(error))
+        {
+            Status = Explanation(error);
+        }
+        finally
+        {
+            ClearCapture();
+            Busy = false;
+        }
     }
 
     /// <summary>Refreshes visible windows without capturing them.</summary>
@@ -99,18 +191,28 @@ internal sealed partial class DesktopViewModel(
             return;
         }
 
+        if (!ValidSource())
+        {
+            ClearCapture();
+            Status = "Open a local test URL or enter a debugging port from 1 to 65535 under Advanced and refresh.";
+            return;
+        }
+
         Selected = null;
+        ClearCapture();
         Busy = true;
         _targets.Clear();
-        Status = "Finding open windows…";
+        Status = BrowserMode ? "Finding local test tabs…" : "Finding open windows…";
         try
         {
-            foreach (var target in await service.ListAsync(_closing.Token))
+            ConfigureSource();
+
+            foreach (var target in await _service.ListAsync(_closing.Token))
             {
                 _targets[$"{target.Name}  ·  {target.Title}  [{target.Handle:X}]"] = target;
             }
 
-            Status = _targets.Count == 0 ? "No eligible windows found." : "Choose a window to review locally.";
+            Status = _targets.Count == 0 ? "No eligible windows or local tabs found." : "Select a target and choose Capture to review it locally.";
         }
         catch (Exception error) when (Handled(error))
         {
@@ -137,7 +239,7 @@ internal sealed partial class DesktopViewModel(
         Status = "Checking window permissions and sensitive controls…";
         try
         {
-            var capture = await service.CaptureAsync(target, _closing.Token);
+            var capture = await _service.CaptureAsync(target, _closing.Token);
             if (_closing.IsCancellationRequested || target != capture.Target)
             {
                 Status = "The window changed. Refresh and try again.";
@@ -149,6 +251,7 @@ internal sealed partial class DesktopViewModel(
             Context = capture.Context;
             _capture = capture;
             Raise(nameof(HasCapture));
+            Raise(nameof(Buttons));
             Status = "Review both attachments for private information. Nothing has been shared.";
         }
         catch (Exception error) when (Handled(error))
@@ -196,10 +299,38 @@ internal sealed partial class DesktopViewModel(
     private static string Explanation(Exception error) =>
         error is InvalidOperationException ? error.Message : "Window unavailable. Check desktop permissions and refresh.";
 
+    /// <summary>Discards all source-bound state before another source can be used.</summary>
+    private void ResetSource()
+    {
+        CloseOwnedBrowser();
+        Selected = null;
+        ClearCapture();
+        _targets.Clear();
+        Raise(nameof(Windows));
+        Status = "Source changed. Refresh, select a target and capture it again.";
+    }
+
+    /// <summary>Checks owner-entered browser configuration before opening an adapter.</summary>
+    /// <returns>Whether the current source can be opened.</returns>
+    private bool ValidSource() => !BrowserMode
+        || (int.TryParse(BrowserPort, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port)
+            && port is >= 1 and <= MaximumPort);
+
+    /// <summary>Creates the adapter only for a validated, locally selected source.</summary>
+    private void ConfigureSource()
+    {
+        if (serviceFactory is not null)
+        {
+            _service = serviceFactory(BrowserMode ? int.Parse(BrowserPort, System.Globalization.CultureInfo.InvariantCulture) : 0);
+        }
+    }
+
     /// <summary>Discards staged local data.</summary>
     private void ClearCapture()
     {
         _capture = null;
+        SelectedButton = null;
+        Raise(nameof(Buttons));
         Preview?.Dispose();
         Preview = null;
         Context = string.Empty;

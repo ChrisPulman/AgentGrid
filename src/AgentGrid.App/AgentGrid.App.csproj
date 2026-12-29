@@ -31,4 +31,5 @@
     <PackageReference Include="ReactiveUI.Primitives.Avalonia" />
     <ProjectReference Include="../AgentGrid.Engine/AgentGrid.Engine.csproj" />
   </ItemGroup>
+  <Import Project="../../build/ComputerRun.targets" />
 </Project>

@@ -197,10 +197,11 @@ internal sealed partial class DesktopViewModel
 
             ClearDecision();
             Busy = true;
-            Status = $"Switch to {capture.Target.Name} within 10 seconds. Switching elsewhere ends access.";
-            await VerifyFocusAsync(capture.Target.Handle, stop.Token);
+            ClearCapture();
+            await PrepareApprovedActionAsync(capture, stop.Token);
+
             stop.Token.ThrowIfCancellationRequested();
-            await service.InvokeAsync(capture, button.Id, stop.Token);
+            await _service.InvokeAsync(capture, button.Id, stop.Token);
             stop.Token.ThrowIfCancellationRequested();
             End("Button invoked. Access ended. Capture again to see the result.");
             return "OK Button invoked.";
@@ -222,6 +223,22 @@ internal sealed partial class DesktopViewModel
                 Busy = false;
             }
         }
+    }
+
+    /// <summary>Applies native focus protections only to native desktop targets.</summary>
+    /// <param name="capture">The reviewed target.</param>
+    /// <param name="token">The approval lifetime.</param>
+    /// <returns>The mode-specific foreground check.</returns>
+    private Task PrepareApprovedActionAsync(DesktopCapture capture, CancellationToken token)
+    {
+        if (BrowserMode)
+        {
+            Status = "Invoking the approved browser button once…";
+            return Task.CompletedTask;
+        }
+
+        Status = $"Switch to {capture.Target.Name} within 10 seconds. Switching elsewhere ends access.";
+        return VerifyFocusAsync(capture.Target.Handle, token);
     }
 
     /// <summary>Requires the owner to foreground the named window directly.</summary>

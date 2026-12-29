@@ -2,6 +2,16 @@
 
 The **ReleaseBuild** workflow builds and tests AgentGrid on every system, signs the Windows files and the list of files for updates with [SafeSign](https://github.com/glennawatson/SafeSign), packs everything, publishes a GitHub release and sends it to WinGet.
 
+## Bundled computer testing server
+
+Desktop RID builds embed a self-contained, single-file CodexComputerRunMCPServer executable in Master, together with its SHA-256 manifest and MIT license. End users need no .NET runtime, package manager, separate server installation or runtime download. The existing signed Master, installer and update manifest cover these embedded bytes; the extracted helper does not have its own Authenticode signature.
+
+`build/computer-run.json` pins the approved upstream repository to a full commit ID. Updating that dependency requires reviewing the upstream commit and changing this pin. Build preparation fetches that exact commit, verifies the clean checkout and publishes it with AgentGrid's SDK from the AgentGrid working directory. Upstream sources are cached outside this repository to keep AgentGrid's parent analyzer configuration from changing upstream compilation. Build machines need Git, network access to the pinned source and NuGet feeds, and the SDK selected by `global.json`.
+
+Both `dotnet run build/publish.cs <rid>` and direct `dotnet publish src/AgentGrid.App -c Release -r <rid>` prepare and embed the bundle. Supported RIDs are `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`. Ordinary builds without a RID stay offline. Master publish requires a build; `--no-build` is rejected because it could retain resources from an older pin. A local checkout can replace fetching with `-p:ComputerRunSourceRoot=/path/to/CodexComputerRunMCPServer`, but it must be clean and at the exact pinned commit.
+
+CI and release builds run `dotnet run build/check-computer-run.cs <rid>` after publishing. The check verifies the compiled Master's three embedded resources against the staged bundle, checks the manifest against the pin and payload hash, launches the self-contained executable with an empty runtime location, initializes MCP, and requires exactly the restricted testing catalog. It never invokes desktop or browser actions. Packaging, installer and update file lists retain the existing layout because the helper is inside Master.
+
 | File | For |
 | --- | --- |
 | `AgentGrid-<version>-x64.msi`, `AgentGrid-<version>-arm64.msi` | The Windows installer with the desktop program and the node |

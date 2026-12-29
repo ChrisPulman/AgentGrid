@@ -88,7 +88,7 @@
       <DockPanel>
         <WrapPanel DockPanel.Dock="Bottom" IsVisible="{Binding #ComposerOptions.IsChecked}" Margin="2,4" ItemSpacing="4" LineSpacing="4">
             <Button Classes="plain"
-                    ContentTemplate="{StaticResource Glyph-remote-desktop}" AutomationProperties.Name="Desktop" Content="Desktop…" Name="DesktopButton" ToolTip.Tip="Review a Windows window before sharing its screenshot and accessibility context" />
+                    ContentTemplate="{StaticResource Glyph-remote-desktop}" AutomationProperties.Name="Computer Use and Browser Use" Content="Computer / Browser…" Name="DesktopButton" ToolTip.Tip="Review a computer window or local test browser tab before sharing or approving one button" />
             <Button Name="DraftsButton" Classes="plain"
                     ContentTemplate="{StaticResource Glyph-note-multiple}" ToolTip.Tip="Drafts" Content="Drafts" AutomationProperties.Name="Saved drafts and prompt links">
               <Button.Flyout>
