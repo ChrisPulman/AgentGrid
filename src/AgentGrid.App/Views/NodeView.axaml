@@ -19,7 +19,11 @@
       <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="Not used" IsVisible="{Binding IsIdle}" VerticalAlignment="Center" Margin="8,0,0,0" />
       <v:NodeStateView />
       <StackPanel>
-        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+        <DockPanel>
+          <TextBlock Text="{Binding ActivityLabel}" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,6,0"
+                     IsVisible="{Binding ActivityLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" ToolTip.Tip="Worker in the selected task" />
+          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
         <TextBlock Classes="quiet" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
       </StackPanel>
     </DockPanel>

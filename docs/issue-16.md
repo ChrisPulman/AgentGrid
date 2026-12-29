@@ -1,6 +1,6 @@
 # Task usage and budgets
 
-AgentGrid can attribute provider-reported input and output tokens to one distributed task. Open **Task usage and estimated cost** above the conversation to see the task total and each agent on its host. Unknown reports remain unavailable. A reported zero is distinct from missing telemetry.
+AgentGrid can attribute provider-reported input and output tokens to one distributed task. Select the calculator button **Task usage and estimated cost** beside the task title to see the task total and each agent on its host. Unknown reports remain unavailable. A reported zero is distinct from missing telemetry.
 
 ![Task usage in the light theme](images/issue-16-usage-Light.png)
 

@@ -69,6 +69,10 @@ internal sealed class RunLog(Guid runId, LifecycleHooks? hooks = null) : IDispos
             _log.WriteString(info.Host);
             _log.WriteString(info.Model);
             _log.WriteString(info.Prompt);
+            _log.WriteString(info.WorkerLabel);
+            _log.WriteString(info.AssignmentId);
+            _log.WriteGuid(info.WorkerHostId);
+            _log.WriteString(info.InstallationId);
             Commit(start);
         }
     }

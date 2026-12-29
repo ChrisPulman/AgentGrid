@@ -24,6 +24,6 @@ Run `agentgrid-node browser` followed by one of these commands on the selected n
 
 ## Limits
 
-Switching tabs, closing the browser, expiration, disconnection or revocation ends the grant. A request times out after 90 seconds. Cancelling a pending request can end the entire connection. Revocation cannot undo an action the website already received.
+Switching tabs, closing the browser, expiration, disconnection or revocation ends the grant. Stopping the Master closes an idle relay too. Pending callers lose their connection and must obtain a fresh grant. A request times out after 90 seconds. Cancelling a pending request can end the entire connection. Revocation cannot undo an action the website already received.
 
 File URLs, cross-origin document redirects and downloads are blocked. The browser rejects detected private and file controls. A screenshot can still show sensitive text that the site has not marked private. A click can submit a form or modify remote data. Review each request in context. The document origin restriction does not sandbox scripts or prevent the page from fetching third-party resources.

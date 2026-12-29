@@ -10,6 +10,16 @@ namespace AgentGrid.Tests;
 /// <summary>Checks shutdown when transport reads or browser dispatch do not observe cancellation.</summary>
 internal sealed class BrowserRelayShutdownTests
 {
+    /// <summary>Stopping an idle grant must close the stream even before the first request.</summary>
+    /// <returns>The bounded idle shutdown check.</returns>
+    [Test]
+    internal async Task OwnerStopClosesIdleRead()
+    {
+        await using var stream = new ClosingReadStream();
+        stream.Position = stream.Length;
+        await VerifyIdleAsync(stream);
+    }
+
     /// <summary>Owner shutdown closes the transport before awaiting a pending read and dispatcher.</summary>
     /// <returns>The bounded relay shutdown.</returns>
     [Test]
@@ -17,6 +27,22 @@ internal sealed class BrowserRelayShutdownTests
     {
         await using var stream = new ClosingReadStream();
         await VerifyShutdownAsync(stream);
+    }
+
+    /// <summary>Checks idle cancellation within the lifetime of the transport.</summary>
+    /// <param name="stream">An idle connection with a non-cancelable read.</param>
+    /// <returns>The shutdown assertions.</returns>
+    private static async Task VerifyIdleAsync(Stream stream)
+    {
+        using var owner = new CancellationTokenSource();
+        var relay = BrowserRelay.ServeRequestsAsync(
+            stream,
+            static (_, _) => throw new InvalidOperationException("An idle grant cannot dispatch."),
+            owner.Token);
+        await Assert.That(relay.IsCompleted).IsFalse();
+        await owner.CancelAsync();
+        await Assert.That(() => relay.WaitAsync(Wait.Patience)).Throws<OperationCanceledException>();
+        await Assert.That(stream.CanRead).IsFalse();
     }
 
     /// <summary>Waits for the complete relay lifetime within the stream lifetime.</summary>

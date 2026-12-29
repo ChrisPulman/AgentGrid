@@ -4,7 +4,7 @@
              x:Class="AgentGrid.App.Views.TaskUsageView"
              x:ClassModifier="internal"
              x:DataType="vm:LaneViewModel">
-  <Expander Name="Details" Header="Task usage and estimated cost" HorizontalAlignment="Stretch">
+  <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled">
     <TextBlock Name="Summary" Text="{Binding TaskUsageSummary}" TextWrapping="Wrap" AutomationProperties.Name="{Binding TaskUsageSummary}" AutomationProperties.LiveSetting="Polite" />
-  </Expander>
+  </ScrollViewer>
 </UserControl>
