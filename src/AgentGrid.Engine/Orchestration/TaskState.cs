@@ -5,6 +5,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Runs;
 
 namespace AgentGrid.Engine.Orchestration;
 
@@ -41,6 +42,9 @@ internal sealed class TaskState
 
     /// <summary>Gets or sets the generation of the last completed ownership change.</summary>
     public int MemoryGeneration { get; set; }
+
+    /// <summary>Gets the last observed provider routes, including after the task releases its peer links.</summary>
+    public MemoryModes MemoryModes { get; init => field = value ?? new(); } = new();
 
     /// <summary>Gets or sets the sealed store sent only to the designated successor.</summary>
     public ReadOnlyMemory<byte>? MemorySnapshot { get; set; }

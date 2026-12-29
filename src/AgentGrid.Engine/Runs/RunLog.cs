@@ -46,6 +46,9 @@ internal sealed class RunLog(Guid runId, LifecycleHooks? hooks = null) : IDispos
     /// <summary>Gets the phase of the run itself.</summary>
     public RunPhase Phase { get; private set; }
 
+    /// <summary>Gets negotiated transport observations for this task.</summary>
+    internal MemoryModes MemoryModes { get; init; } = new();
+
     /// <inheritdoc/>
     public void Dispose()
     {

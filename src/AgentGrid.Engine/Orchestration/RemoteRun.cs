@@ -117,6 +117,9 @@ internal sealed class RemoteRun(
     /// <summary>Gets how long ago the host last reported about the run.</summary>
     public TimeSpan SinceContact => timeProvider.GetElapsedTime(Volatile.Read(ref _contactAt));
 
+    /// <summary>Gets the host identity for task-scoped transport observations.</summary>
+    internal Guid ProviderHost { get; private set; }
+
     /// <summary>Gets the leader's private memory service.</summary>
     internal Func<string, string, CancellationToken, Task<string>>? MemoryCall { get; init; }
 
@@ -127,6 +130,19 @@ internal sealed class RemoteRun(
         {
             _text.Dispose();
         }
+    }
+
+    /// <summary>Remembers the selected route while the peer catalog is connected.</summary>
+    /// <param name="host">Executing peer.</param>
+    internal void SelectProvider(PeerHost host)
+    {
+        if (!request.SharedMemory || host.FindAgent(request.InstallationId) is not { } agent)
+        {
+            return;
+        }
+
+        ProviderHost = host.Member.HostId;
+        log.MemoryModes.Select(ProviderHost, agent);
     }
 
     /// <summary>Decides whether an event is new.</summary>
@@ -219,6 +235,7 @@ internal sealed class RemoteRun(
     internal void OnActivity(RunActivity activity)
     {
         HasBegun = true;
+        log.MemoryModes.Observe(ProviderHost, request, activity);
         log.Activity(lane, activity);
         if (activity.Child is not null)
         {

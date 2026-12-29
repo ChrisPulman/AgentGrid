@@ -166,7 +166,7 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
         }
 
         return operation == "status"
-            ? $"Owner {_selfName} · generation {state.MemoryGeneration} · conversation {state.MemoryId:N} · cloud export {(state.Request.AllowCloudMemory ? "allowed" : "off")}. {response}"
+            ? MemoryProviderStatus.Describe(_selfName, state, _hosts, response)
             : response;
     }
 

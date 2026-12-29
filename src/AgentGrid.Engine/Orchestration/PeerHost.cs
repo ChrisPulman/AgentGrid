@@ -109,6 +109,7 @@ internal sealed class PeerHost : IAsyncDisposable
     /// <returns>Whether the host was reached.</returns>
     internal bool Start(RemoteRun run)
     {
+        run.SelectProvider(this);
         _router.Add(run);
         if (_link.StartRun(run.Request))
         {
@@ -123,6 +124,7 @@ internal sealed class PeerHost : IAsyncDisposable
     /// <param name="run">The run.</param>
     internal void Follow(RemoteRun run)
     {
+        run.SelectProvider(this);
         _router.Add(run);
         _ = _link.AttachRun(run.Request.RunId, 0);
     }

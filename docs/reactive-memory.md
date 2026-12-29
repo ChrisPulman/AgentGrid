@@ -31,6 +31,8 @@ Cloud consent governs the two hosted job drivers. A locally installed CLI may al
 
 ## Use and manage
 
+Refresh task memory in the Master or request status from the node CLI to see the owner, conversation ID, generation and cloud export setting. Each provider line identifies the orchestrator or numbered worker. Local Claude and Codex use MCP and mediation. Pi uses mediation. ACP reports HTTP MCP only after negotiation. Hosted jobs require cloud export permission. If a node is offline, reconnect it and refresh. Finished runs show the last recorded route when available. These labels describe the transport. Check the last successful operation to confirm data access.
+
 The Master and node CLI show the last successful data operation and its UTC time for this conversation and owner generation. Refreshing status and submitting a rejected request leave that entry unchanged. An already stored contribution counts as a successful remember. The node saves only the operation name and time alongside the generation's store. A new generation starts a fresh history. If the Master loses contact, it marks the previous status as outdated until you refresh or change tasks.
 
 In the desktop, select the task and open its memory view. **Refresh status** reports availability and record count; **Search memory** recalls matching records. To add a fact, enter it, approve storage on the selected orchestrator and select **Add approved fact**. Clearing requires a separate confirmation and deletes the selected conversation's current store, including retained journals and derived records. Clear before removing task history. Removing history alone does not securely erase the store. Backups, released generations and provider histories have separate retention policies.
