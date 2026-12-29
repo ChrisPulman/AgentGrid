@@ -12,6 +12,8 @@ Open **Mobile devices → Test devices** in the Master. This window controls an 
 
 **Before sending a task**, open **More options → Test devices** in the prompt. Select a paired host and choose **Discover devices**. Pick a running Android emulator or iOS simulator and choose **Use for next task**, or select **Auto** to let the provider choose a suitable virtual device on that host. Check the selection in the prompt before sending. Include a ready local orchestrator or worker on that host in the task. The choice travels with queued work. An explicit target stays fixed for that run, even if it goes offline. Selecting a device does not grant access.
 
+![Test devices showing a Pixel 7 with Use for next task and Auto beside it](images/task-device-draft.png)
+
 **During a task**, open **Test devices** from the prompt. The title above the host picker identifies the task. **Configure devices** opens tools on the Master. **Android device manager** opens Android Studio or, on Windows, Visual Studio's Android Device Manager. On macOS, **iOS Simulator** opens Simulator. Create or edit a virtual device in the platform tool and boot it. For a remote host, use the tools there. Return to AgentGrid and choose **Discover devices** to refresh the running inventory.
 
 For a task started without a fixed device, select a device yourself or select **Auto** when the host has several devices. Auto sends the task description and numbered platform and model names to the task's orchestrator in a separate read-only request. It may use provider credits. Review or change the suggestion before connecting. If the provider cannot make a choice, the previous selection stays in place.
