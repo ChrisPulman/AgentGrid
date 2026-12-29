@@ -118,6 +118,9 @@ internal sealed class PreviewBrowser : IDisposable
     /// <summary>The selected browser target.</summary>
     private string? _target;
 
+    /// <summary>Gets the loopback port of the explicitly opened disposable browser.</summary>
+    internal int Port => _port;
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -338,7 +341,12 @@ internal sealed class PreviewBrowser : IDisposable
         }
 
         var lines = await File.ReadAllLinesAsync(marker, token);
-        _port = int.Parse(lines[0], System.Globalization.CultureInfo.InvariantCulture);
+        if (lines.Length == 0 || !ushort.TryParse(lines[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port) || port == 0)
+        {
+            throw new InvalidOperationException("The test browser did not publish a valid debugging port.");
+        }
+
+        _port = port;
         while (_target is null)
         {
             _target = await FindTargetAsync(token);

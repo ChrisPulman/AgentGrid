@@ -26,7 +26,15 @@ internal sealed partial class ComposerView : UserControl
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnOptionsKey, RoutingStrategies.Tunnel);
-        DesktopButton.IsVisible = OperatingSystem.IsWindows();
+        DesktopButton.IsVisible = OperatingSystem.IsWindows() || AgentGrid.App.Desktop.ComputerUseService.IsInstalled;
+        if (AgentGrid.App.Desktop.ComputerUseService.IsInstalled)
+        {
+            var label = OperatingSystem.IsWindows() ? "Computer / Browser" : "Browser Use";
+            DesktopButton.Content = label;
+            Avalonia.Automation.AutomationProperties.SetName(DesktopButton, label);
+            ToolTip.SetTip(DesktopButton, $"{label} · Review a capture before sharing or approving one button");
+        }
+
         DesktopButton.Click += OnDesktopClick;
         InitializeDictation();
         PromptBox.AddHandler(KeyDownEvent, OnReferenceKey, RoutingStrategies.Tunnel);
@@ -269,7 +277,7 @@ internal sealed partial class ComposerView : UserControl
     /// <param name="args">The activation event.</param>
     private void OnDesktopClick(object? sender, RoutedEventArgs args)
     {
-        if (!OperatingSystem.IsWindows() || DataContext is not MainViewModel main || TopLevel.GetTopLevel(this) is not Window owner)
+        if (DataContext is not MainViewModel main || TopLevel.GetTopLevel(this) is not Window owner)
         {
             return;
         }
@@ -280,7 +288,11 @@ internal sealed partial class ComposerView : UserControl
             return;
         }
 
-        var model = new DesktopViewModel(new AgentGrid.App.Desktop.WindowsDesktopService(), main.OnlineNodes(), main.Composer.AddPreview);
+        static AgentGrid.App.Desktop.IDesktopService CreateService(int port) =>
+            port == 0 && !AgentGrid.App.Desktop.ComputerUseService.IsInstalled
+                ? new AgentGrid.App.Desktop.WindowsDesktopService()
+                : new AgentGrid.App.Desktop.ComputerUseService(port);
+        var model = new DesktopViewModel(CreateService(0), main.OnlineNodes(), main.Composer.AddPreview, CreateService) { BrowserMode = !OperatingSystem.IsWindows() };
         _desktop = new(model);
         _desktop.Closed += (_, _) => _desktop = null;
         _desktop.Show(owner);

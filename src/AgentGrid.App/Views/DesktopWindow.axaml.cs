@@ -27,8 +27,10 @@ internal sealed partial class DesktopWindow : Window
         DataContext = model;
         Opened += OnOpened;
         RefreshButton.Click += OnRefresh;
+        OpenLocalBrowserButton.Click += async (_, _) => await model.OpenLocalBrowserAsync();
         CaptureButton.Click += OnCapture;
         AttachButton.Click += OnAttach;
+        InvokeLocalButton.Click += async (_, _) => await model.InvokeLocalAsync();
         GrantButton.Click += OnGrant;
         StopButton.Click += OnStop;
         ApproveButton.Click += OnApprove;
@@ -47,7 +49,7 @@ internal sealed partial class DesktopWindow : Window
     /// <param name="args">The event details.</param>
     private async void OnOpened(object? sender, EventArgs args)
     {
-        _model.OwnerHandle = TryGetPlatformHandle()!.Handle.ToInt64();
+        _model.OwnerHandle = TryGetPlatformHandle()?.Handle.ToInt64() ?? 0;
         await _model.RefreshAsync();
         _ = WindowChoice.Focus();
     }
@@ -62,8 +64,10 @@ internal sealed partial class DesktopWindow : Window
             return;
         }
 
+        AgentControl.IsExpanded = true;
         Activate();
         _ = DenyAction.Focus();
+        DenyAction.BringIntoView();
     }
 
     /// <summary>Refreshes available windows.</summary>
@@ -88,7 +92,8 @@ internal sealed partial class DesktopWindow : Window
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnGrant(object? sender, RoutedEventArgs args)
     {
-        CopyHint.Text = "Set AGENTGRID_DESKTOP on the selected node using the copied key. Keep the key out of prompts.";
+        CopyHint.Text = "Set AGENTGRID_DESKTOP privately on the chosen node. Run agentgrid-node desktop status or desktop invoke <button-id>. "
+            + "Review the request here. Never put the key in a prompt.";
         _model.Grant();
     }
 

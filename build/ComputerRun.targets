@@ -1,0 +1,27 @@
+<Project>
+  <PropertyGroup>
+    <_ComputerRunRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</_ComputerRunRoot>
+    <_ComputerRunBundle>$(_ComputerRunRoot)/artifacts/computer-run/$(RuntimeIdentifier)</_ComputerRunBundle>
+    <_ComputerRunDotNetHost Condition="'$(DotNetHostPath)' != ''">$(DotNetHostPath)</_ComputerRunDotNetHost>
+    <_ComputerRunDotNetHost Condition="'$(_ComputerRunDotNetHost)' == ''">dotnet</_ComputerRunDotNetHost>
+  </PropertyGroup>
+
+  <!-- RID builds include the bundle before resource names are assigned. Ordinary IDE builds stay offline.
+       This applies to direct dotnet publish as well as build/publish.cs and the release workflows. -->
+  <Target Name="PrepareComputerRunBundle" BeforeTargets="AssignTargetPaths"
+          Condition="'$(RuntimeIdentifier)' != '' and '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(NoBuild)' == 'true'" Text="The computer-run bundle requires a build. Publish without --no-build so the pinned resources are compiled into the master." />
+    <Exec Command="&quot;$(_ComputerRunDotNetHost)&quot; run --file &quot;$(_ComputerRunRoot)/build/prepare-computer-run.cs&quot; -- &quot;$(RuntimeIdentifier)&quot; &quot;$(_ComputerRunBundle)&quot; &quot;$(ComputerRunSourceRoot)&quot;"
+          WorkingDirectory="$(_ComputerRunRoot)" EnvironmentVariables="DOTNET_HOST_PATH=$(_ComputerRunDotNetHost)" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(_ComputerRunBundle)/payload" LogicalName="AgentGrid.ComputerRun.executable" />
+      <EmbeddedResource Include="$(_ComputerRunBundle)/manifest.json" LogicalName="AgentGrid.ComputerRun.manifest.json" />
+      <EmbeddedResource Include="$(_ComputerRunBundle)/LICENSE" LogicalName="AgentGrid.ComputerRun.LICENSE" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Publishing a stale RID build could omit or retain an older pin. Rebuild instead of bypassing preparation. -->
+  <Target Name="RequireComputerRunBuild" BeforeTargets="Publish" Condition="'$(NoBuild)' == 'true'">
+    <Error Text="AgentGrid Master publish requires a build to embed the pinned computer-run bundle; omit --no-build." />
+  </Target>
+</Project>

@@ -1,18 +1,36 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:AgentGrid.App.ViewModels"
+        xmlns:desktop="using:AgentGrid.App.Desktop"
         x:Class="AgentGrid.App.Views.DesktopWindow" x:ClassModifier="internal"
         x:DataType="vm:DesktopViewModel"
-        Title="Desktop · Review and share" Width="1040" Height="820" MinWidth="720" MinHeight="620"
+        Title="Computer / Browser · Review and approve" Width="1040" Height="820" MinWidth="720" MinHeight="620"
         Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
-  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="16">
-    <StackPanel Spacing="5">
-      <TextBlock Classes="title" Text="Share a window, with context" />
-      <TextBlock Classes="quiet" Text="Choose a window, review its contents, then attach it to your unsent draft." TextWrapping="Wrap" />
+  <Grid Margin="16" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="8">
+    <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto"><StackPanel Spacing="5">
+      <TextBlock Classes="title" Text="Computer Use / Browser Use" />
+      <TextBlock Classes="quiet" Text="Review a target locally, attach its screenshot and context to your unsent draft, or grant one approved button invocation." TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" Spacing="12" IsEnabled="{Binding !Busy}">
+        <CheckBox Content="Browser Use · local test tabs" IsChecked="{Binding BrowserMode}" IsEnabled="{Binding DesktopAvailable}" AutomationProperties.Name="Use local browser tabs instead of computer windows" />
+      </StackPanel>
+      <StackPanel IsVisible="{Binding BrowserMode}" IsEnabled="{Binding !Busy}" Spacing="5">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsEnabled="{Binding !Active}">
+          <TextBox Text="{Binding LocalAddress}" PlaceholderText="http://localhost:3000" AutomationProperties.Name="Local test page URL" />
+          <Button Grid.Column="1" Name="OpenLocalBrowserButton" Content="Open test browser" ToolTip.Tip="Start a disposable browser for the approved URL" />
+        </Grid>
+        <CheckBox IsChecked="{Binding BrowserConsent}" Content="I approve opening and inspecting this local test page in a disposable browser." />
+        <Expander Header="Advanced: existing loopback debugging port">
+          <StackPanel Spacing="4">
+            <TextBlock Text="Use your own isolated browser with debugging restricted to loopback. Never use a port supplied by an agent. Close private tabs before refreshing." TextWrapping="Wrap" />
+            <TextBox Text="{Binding BrowserPort}" MaxLength="5" PlaceholderText="Enter port, then Refresh" AutomationProperties.Name="Local browser debugging port" IsEnabled="{Binding !Active}" />
+          </StackPanel>
+        </Expander>
+      </StackPanel>
+      <TextBlock IsVisible="{Binding !BrowserMode}" Classes="quiet" Text="Computer Use reviews one Windows application. Every button invocation requires your explicit approval." TextWrapping="Wrap" />
       <TextBlock Text="Check the screenshot and accessibility text for passwords, personal details and other secrets before sharing. Agents may send attachments to cloud providers." TextWrapping="Wrap" />
-    </StackPanel>
+    </StackPanel></ScrollViewer>
     <Grid Grid.Row="1" IsEnabled="{Binding !Active}" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-      <ComboBox Name="WindowChoice" ItemsSource="{Binding Windows}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" IsEnabled="{Binding !Busy}" PlaceholderText="Choose a window" AutomationProperties.Name="Window to capture" />
+      <ComboBox Name="WindowChoice" ItemsSource="{Binding Windows}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" IsEnabled="{Binding !Busy}" PlaceholderText="Choose a window or local tab" AutomationProperties.Name="Window to capture" />
       <Button Grid.Column="1"
               ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" Content="Refresh" Name="RefreshButton" IsEnabled="{Binding !Busy}" AutomationProperties.Name="Refresh available windows" />
       <Button Grid.Column="2" Classes="primary"
@@ -27,22 +45,37 @@
           </ScrollViewer>
         </Grid>
       </Border>
-      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="10">
+      <Grid Grid.Column="1" RowDefinitions="Auto,*,*" RowSpacing="6">
         <TextBlock Text="Accessibility context" FontWeight="SemiBold" />
         <Border Grid.Row="1" Classes="box" Padding="10">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <SelectableTextBlock Text="{Binding Context, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.Name="Selectable captured accessibility context" />
           </ScrollViewer>
         </Border>
-        <StackPanel Grid.Row="2" IsEnabled="{Binding !Busy}">
+        <ScrollViewer Grid.Row="2" MaxHeight="135" IsVisible="{Binding HasCapture}">
+        <StackPanel Spacing="5" IsEnabled="{Binding !Busy}">
           <Button
                   ContentTemplate="{StaticResource Caption-camera-plus}" ToolTip.Tip="Attach reviewed capture" Content="Attach reviewed capture" Classes="primary" Name="AttachButton" IsVisible="{Binding !Attached}" IsEnabled="{Binding HasCapture}" HorizontalAlignment="Stretch" AutomationProperties.Name="Attach reviewed screenshot and context to draft" />
           <TextBlock Classes="quiet" Text="Added to your draft" IsVisible="{Binding Attached}" Margin="0,5,0,0" />
+          <ComboBox ItemsSource="{Binding Buttons}" SelectedItem="{Binding SelectedButton}" PlaceholderText="Choose a reviewed button" HorizontalAlignment="Stretch" IsEnabled="{Binding !Active}" AutomationProperties.Name="Reviewed button for local invocation">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="desktop:DesktopButton">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding Id}" />
+                  <TextBlock Text="{Binding Name}" />
+                </StackPanel>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Name="InvokeLocalButton" Content="Invoke once" ToolTip.Tip="Confirm and run the selected button now" IsEnabled="{Binding !Active}" AutomationProperties.Name="Confirm one local invocation of the selected reviewed button" />
+          <TextBlock Classes="quiet" Text="This confirmation performs the selected action immediately. Capture again before another action." TextWrapping="Wrap" />
+          <TextBlock Classes="quiet" Text="{Binding ApprovalGuidance}" TextWrapping="Wrap" />
         </StackPanel>
+        </ScrollViewer>
       </Grid>
     </Grid>
-    <Border Grid.Row="3" Classes="box" Padding="14">
-      <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto">
+    <Expander Grid.Row="3" Name="AgentControl" Header="Allow a paired node to request one action" HorizontalAlignment="Stretch">
+      <ScrollViewer MaxHeight="148" VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="10">
         <DockPanel>
           <StackPanel Spacing="4">
@@ -59,12 +92,12 @@
           <Button Grid.Column="2"
                   ContentTemplate="{StaticResource Glyph-key-chain}" AutomationProperties.Name="Copy node key" Content="Copy node key" Name="CopyKeyButton" IsEnabled="{Binding Ready}" ToolTip.Tip="Explicitly copy the secret key. Set AGENTGRID_DESKTOP on the chosen node; keep it out of prompts." />
         </Grid>
-        <TextBlock Classes="quiet" Name="CopyHint" Text="Set AGENTGRID_DESKTOP on the selected node using the copied key. Keep the key out of prompts." TextWrapping="Wrap" />
+        <TextBlock Classes="quiet" Name="CopyHint" Text="Copy the key only to the chosen node’s private AGENTGRID_DESKTOP environment variable. Use agentgrid-node desktop status, then agentgrid-node desktop invoke &lt;button-id&gt; on that node. Review the exact request here; the key expires after one approved action or ten minutes. Never paste it into prompts." TextWrapping="Wrap" />
         <Border IsVisible="{Binding Pending}" BorderBrush="{DynamicResource BadBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
           <StackPanel Spacing="8">
             <TextBlock Text="Review requested button invocation" FontWeight="SemiBold" />
             <SelectableTextBlock Text="{Binding Request}" TextWrapping="Wrap" AutomationProperties.Name="Requested desktop action" />
-            <TextBlock Text="Approve only the intended action. After approval, focus the target window within 10 seconds." TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ApprovalGuidance}" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Name="DenyAction"
                       ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Deny" AutomationProperties.Name="Deny" Content="Deny" />
@@ -75,7 +108,7 @@
         </Border>
       </StackPanel>
       </ScrollViewer>
-    </Border>
+    </Expander>
     <DockPanel Grid.Row="4">
       <Button DockPanel.Dock="Right"
               ContentTemplate="{StaticResource Glyph-stop-circle}" ToolTip.Tip="Stop control" Content="Stop control" Name="StopButton" IsEnabled="{Binding Active}" Margin="12,0,0,0" AutomationProperties.Name="Stop desktop control immediately" />
