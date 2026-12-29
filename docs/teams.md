@@ -6,7 +6,9 @@ The Teams bot sends authorized commands to a running AgentGrid Master through a 
 
 Open **Microsoft Teams** from the Master footer or Settings. Nothing is deployed, installed or granted automatically.
 
-**If your organisation already has a relay**, enter the trusted HTTPS root URL and relay credential. Select **Check relay**. This authenticates to `POST /master/setup` and fills the tenant and application IDs without acquiring a session or checking the bot's access to Microsoft. Select **Use my Azure account** to read your tenant and user object IDs from an existing Azure CLI sign-in. A mismatched tenant is rejected. If the CLI is unavailable, enter the IDs manually. Review project permissions, add your grant and select **Connect**.
+**If your organisation already has a relay**, enter the trusted HTTPS root URL and relay credential. Select **Check relay**. This authenticates to `POST /master/setup` and fills the tenant and application IDs without acquiring a session or checking the bot's access to Microsoft. Select **Use my Azure account** to read your tenant and user object IDs from an existing Azure CLI sign-in. A mismatched tenant is rejected. If the CLI is unavailable, enter the IDs manually. Review project permissions and select **Add or update access**. Check the project, user ID and permissions in the list before selecting **Connect**.
+
+To change access, disconnect first. Enter the same project and user ID and select the full set of permissions you want to keep. **Add or update access** replaces that entry in place. **Remove project grant** deletes one entry. The status below the list confirms the change and tells you when no grants remain. Editing the list alone does not start a connection.
 
 **For the first installation**, expand **Set up a bot or create the Teams app**.
 

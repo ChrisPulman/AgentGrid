@@ -7,6 +7,8 @@ using AgentGrid.App.Services.Teams;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
 using AgentGrid.Tests.Fakes;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
 
 namespace AgentGrid.Tests;
 
@@ -50,7 +52,14 @@ internal sealed class TeamsUiTests
         model.AddGrant();
         const int both = 2;
         await Assert.That(model.Grants.Count).IsEqualTo(both);
+        var other = model.Grants[1];
+        model.User = model.Grants[0].Grant.User.ToString();
+        model.Results = false;
+        model.AddGrant();
+        await Assert.That(model.Grants[0].Grant.Results).IsFalse();
+        await Assert.That(model.Grants[1]).IsEqualTo(other);
         model.RemoveGrant(model.Grants[0]);
+        await Assert.That(model.Status).Contains("Grant removed");
         await Assert.That(model.Grants.Count).IsEqualTo(1);
     }
 
@@ -119,6 +128,61 @@ internal sealed class TeamsUiTests
             window.Close();
         }
     });
+
+    /// <summary>Checks the live access list and feedback at minimum window size.</summary>
+    /// <returns>The dialog test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task EditsAccessInSetup() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var model = new TeamsViewModel(new Host());
+        model.User = Guid.NewGuid().ToString();
+        model.Project = model.Projects[0];
+        model.Start = true;
+        var window = new TeamsWindow(model);
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        window.Show();
+        try
+        {
+            window.AddAccess.RaiseEvent(new(Button.ClickEvent));
+            await Assert.That(model.Status).Contains("Grant added");
+            model.Results = true;
+            window.AddAccess.RaiseEvent(new(Button.ClickEvent));
+            await Assert.That(model.Status).Contains("Grant updated");
+            await Assert.That(model.Grants.Count).IsEqualTo(1);
+            window.UpdateLayout();
+            window.SetupScroll.ScrollToEnd();
+            await Pictures.SaveAsync(window, "teams-review-access");
+            RemoveAccess(window);
+            await Assert.That(model.Grants.Count).IsEqualTo(0);
+            await Assert.That(model.Status).Contains("No grants remaining");
+            await Assert.That(model.Connected).IsFalse();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>Activates the remove action in the grant template.</summary>
+    /// <param name="window">Setup dialog.</param>
+    /// <exception cref="InvalidOperationException">The grant has no removal action.</exception>
+    private static void RemoveAccess(TeamsWindow window)
+    {
+        foreach (var control in window.GetVisualDescendants())
+        {
+            if (control is not Button { Name: "RemoveAccess" } button)
+            {
+                continue;
+            }
+
+            button.RaiseEvent(new(Button.ClickEvent));
+            return;
+        }
+
+        throw new InvalidOperationException("Missing grant removal action.");
+    }
 
     /// <summary>Isolates grant editing from remote operations.</summary>
     private sealed class Host : ITeamsHost

@@ -89,19 +89,33 @@ internal sealed partial class TeamsViewModel(ITeamsHost host) : ViewModel, IDisp
         }
 
         var grant = new TeamsGrant(user, project.Id, Start, Steer, Approve, Results, Memory, Channels);
-        ReplaceGrant(user, project.Id);
+        var row = new TeamsGrantRow(grant, project.Name);
+        for (var index = 0; index < Grants.Count; index++)
+        {
+            var current = Grants[index].Grant;
+            if (current.User != user || current.Project != project.Id)
+            {
+                continue;
+            }
 
-        Grants.Add(new(grant, project.Name));
-        Status = "Grant added. Connect when every authorized user and project is listed.";
+            Grants[index] = row;
+            Status = "Grant updated. Review the permissions before connecting.";
+            return;
+        }
+
+        Grants.Add(row);
+        Status = "Grant added. Review the list before connecting.";
     }
 
     /// <summary>Revokes a draft grant before connecting.</summary>
     /// <param name="row">Grant to remove.</param>
     internal void RemoveGrant(TeamsGrantRow row)
     {
-        if (!Connected)
+        if (!Connected && Grants.Remove(row))
         {
-            _ = Grants.Remove(row);
+            Status = Grants.Count == 0
+                ? "No grants remaining. Add project access before connecting."
+                : "Grant removed. Review the remaining grants before connecting.";
         }
     }
 
@@ -154,22 +168,4 @@ internal sealed partial class TeamsViewModel(ITeamsHost host) : ViewModel, IDisp
     /// <returns>Whether an action is selected.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool HasPermission() => Start || Steer || Approve || Results || Memory;
-
-    /// <summary>Replaces a draft for the same user and project.</summary>
-    /// <param name="user">Authorized identity.</param>
-    /// <param name="project">Project identity.</param>
-    private void ReplaceGrant(Guid user, Guid project)
-    {
-        for (var index = 0; index < Grants.Count; index++)
-        {
-            var grant = Grants[index].Grant;
-            if (grant.User != user || grant.Project != project)
-            {
-                continue;
-            }
-
-            Grants.RemoveAt(index);
-            return;
-        }
-    }
 }
