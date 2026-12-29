@@ -38,6 +38,23 @@ internal sealed class FeedbackTests
     /// <summary>The time between two searches.</summary>
     private static readonly TimeSpan _pause = TimeSpan.FromMilliseconds(100);
 
+    /// <summary>Closing a profile drains pending host events exactly once before a delayed UI frame.</summary>
+    /// <returns>The shutdown assertions.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task DrainsBeforeProfileCloses() => HeadlessApp.RunAsync(static async () =>
+    {
+        var handled = 0;
+        var saved = 0;
+        var inbox = new Inbox(AvaloniaScheduler.Instance, _ => handled++, () => saved++);
+        inbox.Add(default);
+        inbox.Close();
+        inbox.Add(default);
+        inbox.Execute();
+        inbox.Close();
+        await Assert.That((handled, saved)).IsEqualTo((1, 1));
+    });
+
     /// <summary>The user hears that a computer looks for agents, and what it found.</summary>
     /// <returns>The test.</returns>
     [Test]
