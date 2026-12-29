@@ -4,10 +4,15 @@ set -euo pipefail
 tools=$(mktemp -d "${RUNNER_TEMP:?}/agentgrid-ios.XXXXXXXX")
 id=""
 server=""
+wda=""
 cleanup() {
   if [[ -n "$server" ]]; then
     kill "$server" || true
     wait "$server" || true
+  fi
+  if [[ -n "$wda" ]]; then
+    kill "$wda" || true
+    wait "$wda" || true
   fi
   if [[ -n "$id" ]]; then
     xcrun simctl shutdown "$id" || true
@@ -63,7 +68,28 @@ xcrun simctl list devices booted -j | jq -e --arg id "$id" \
 # Headless mode may close Simulator windows, so leave local and self-hosted sessions alone.
 options=(--address 127.0.0.1 --port 4723)
 if [[ "${RUNNER_ENVIRONMENT:-}" == "github-hosted" ]]; then
-  options+=(--default-capabilities '{"appium:isHeadless":true}')
+  # Boot WebDriverAgent separately so Xcode failures are visible before the
+  # Master starts a session. Use the driver installation's own WDA revision.
+  project=$(find "$APPIUM_HOME" -name WebDriverAgent.xcodeproj -type d -print -quit)
+  test -n "$project"
+  xcodebuild -version
+  echo "Preparing WebDriverAgent for $runtime on $type"
+  args=(-project "$project" -scheme WebDriverAgentRunner -destination "platform=iOS Simulator,id=$id"
+        -derivedDataPath "$tools/derived" -parallel-testing-enabled NO)
+  xcodebuild "${args[@]}" -quiet build-for-testing
+  xcodebuild "${args[@]}" test-without-building >"$tools/wda.log" 2>&1 &
+  wda=$!
+  for attempt in {1..180}; do
+    if curl -fs --max-time 2 http://127.0.0.1:8100/status | jq -e '.value.ready == true' >/dev/null; then
+      break
+    fi
+    if [[ "$attempt" == 180 ]] || ! kill -0 "$wda"; then
+      tail -100 "$tools/wda.log"
+      exit 1
+    fi
+    sleep 1
+  done
+  options+=(--default-capabilities '{"appium:isHeadless":true,"appium:webDriverAgentUrl":"http://127.0.0.1:8100"}')
 fi
 "$appium" "${options[@]}" --log-timestamp --log-level info >"$tools/appium.log" 2>&1 &
 server=$!
@@ -80,7 +106,8 @@ done
 export AGENTGRID_TEST_SIMULATOR="$id"
 if ! dotnet test --project tests/AgentGrid.Tests -c Release --no-build \
     --treenode-filter '/*/*/LiveIosWorkspaceTests/SimulatorWorkspace' --output Detailed; then
-  tail -100 "$tools/appium.log"
+  grep -v ECONNREFUSED "$tools/appium.log" | tail -100 || true
+  if [[ -n "$wda" ]]; then tail -50 "$tools/wda.log"; fi
   exit 1
 fi
 test -s "$AGENTGRID_PICTURES/ios-portrait.png"
