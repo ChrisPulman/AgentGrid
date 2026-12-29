@@ -281,6 +281,13 @@ internal sealed class TaskKeeperTests
         var none = main.Projects.Selected;
         await Assert.That(Describe(line.List(none))).IsEqualTo(InOrder);
 
+        first.HasAvailability = true;
+        var later = TimeProvider.System.GetLocalNow().AddHours(1);
+        first.AvailabilityFrom = later.TimeOfDay;
+        first.AvailabilityTo = later.AddHours(1).TimeOfDay;
+        await Assert.That(line.List(none)[0].InstallationId).IsEqualTo(Second);
+        first.HasAvailability = false;
+
         // An agent that is away for another reason does not hand over to its neighbour.
         first.Update(first.Agent with { Problem = AgentInstallation.Checking });
         await Assert.That(line.List(none)[0].InstallationId).IsEqualTo(Third);

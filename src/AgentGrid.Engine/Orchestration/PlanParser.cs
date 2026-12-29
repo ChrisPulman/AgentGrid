@@ -128,7 +128,16 @@ internal static class PlanParser
     {
         var id = string.IsNullOrWhiteSpace(item.Id) ? number.ToString(CultureInfo.InvariantCulture) : item.Id;
         var title = string.IsNullOrWhiteSpace(item.Title) ? id : item.Title;
-        return new() { Id = id, Title = title, Prompt = item.Prompt!, Preferred = FindNode(item.Node, state), After = item.After ?? [], Tools = item.Tools ?? [] };
+        return new()
+        {
+            Id = id,
+            Title = title,
+            Prompt = item.Prompt!,
+            Preferred = FindNode(item.Node, state),
+            After = item.After ?? [],
+            Tools = item.Tools ?? [],
+            EstimatedMinutes = item.EstimatedMinutes,
+        };
     }
 
     /// <summary>Finds the node with a label.</summary>

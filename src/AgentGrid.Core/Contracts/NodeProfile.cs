@@ -29,6 +29,9 @@ internal sealed record NodeProfile(
     /// <summary>Gets the expected Copilot cloud runner operating system, or empty for its default.</summary>
     public string CloudPlatform { get; init; } = string.Empty;
 
+    /// <summary>Gets the weekly availability window, or null for unrestricted availability.</summary>
+    public NodeAvailability? Availability { get; init; }
+
     /// <summary>Checks whether two profiles use the same node.</summary>
     /// <param name="other">The other profile.</param>
     /// <returns>Whether they do.</returns>

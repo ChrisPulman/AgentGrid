@@ -2,6 +2,16 @@
 
 Open **Settings → General → Connections → Remote nodes** to add an existing WSL distribution or an SSH host. Each approval creates a separate AgentGrid profile under the target user's account. Remote paths, agents, Git and terminal processes belong to that computer. Use native absolute project paths such as `/home/dev/src/project`.
 
+## Set weekly availability
+
+Open **Settings → Nodes**, select the agent, expand **Weekly availability** and enable **Only use this agent during weekly hours**. Choose the weekdays and set **From** and **To** using the displayed Master time zone. Existing Nodes are unrestricted by default. Configure each agent that shares a computer you want to keep idle. The schedule also applies to hosted providers.
+
+For example, select Monday through Friday and set 18:00 to 07:00 for overnight work. Friday's window ends on Saturday at 07:00. Equal times allow a full day starting at the selected time. Adjacent full days run continuously. The Grid shows whether a scheduled agent is within its hours. Hover over the clock icon for details.
+
+The Master includes these settings in each new task. Update both the orchestrator and worker Nodes so they can enforce start deadlines even after a queue delay. A task already in progress retains its original schedule. The orchestrator sees the weekly hours, the remaining minutes and the closing time in UTC, or the next opening. It estimates each step including setup, tests and cleanup. AgentGrid reserves one extra minute for handoff, allows 15 minutes when the estimate is missing, and checks again before launching queued work. A 20-minute step at 06:45 needs a different Node if the window closes at 07:00. If no selected Node has enough time, the orchestrator gets a request to split or reconsider that step.
+
+An orchestrator needs at least one minute left to start a turn. If its hours end, another eligible orchestrator can take over. When all are outside their hours, the task waits. Estimates cannot guarantee a finish time. AgentGrid lets an action already in progress finish to preserve work.
+
 ## Choose a Node for unpublished work
 
 Hosted jobs can only see project files on GitHub. A new job needs a clean project matching the tip of a pushed branch. The orchestrator sees this restriction alongside the Node list and is instructed to use an eligible connected computer for local edits, untracked files, unpushed commits and changes from earlier sub-tasks. This also applies when the hosted provider is registered on the Master.

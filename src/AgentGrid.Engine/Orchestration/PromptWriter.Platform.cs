@@ -49,6 +49,15 @@ internal sealed partial class PromptWriter
         }
 
         _ = text.AppendLine(".");
+        if (node.Availability is { } schedule)
+        {
+            _ = text.Append("  Weekly availability: ").AppendLine(schedule.Describe(hosts.UtcNow));
+            if (includeGuidance)
+            {
+                _ = text.AppendLine("Finish and report before the window closes. If time runs short, preserve progress and report remaining work.");
+            }
+        }
+
         if (includeGuidance)
         {
             _ = text.AppendLine("Use commands and paths for your execution OS. Verify required tools and report missing prerequisites.");

@@ -9,6 +9,9 @@
           Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Settings.Show}" CommandParameter="{Binding}"
           AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Summary}">
     <DockPanel>
+      <Border DockPanel.Dock="Right" Background="Transparent" IsVisible="{Binding HasAvailability}" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip.Tip="{Binding AvailabilityDescription}">
+        <PathIcon Data="{StaticResource ClockIcon}" Width="14" Height="14" AutomationProperties.Name="{Binding AvailabilityLabel}" />
+      </Border>
       <v:UsageRing DockPanel.Dock="Right" DataContext="{Binding Usage}" VerticalAlignment="Center" Margin="10,0,0,0" />
       <Border DockPanel.Dock="Right" Classes="rank" IsVisible="{Binding IsOrchestrator}" Margin="8,0,0,0" ToolTip.Tip="Orchestrator order">
         <TextBlock Text="{Binding RankText}" />

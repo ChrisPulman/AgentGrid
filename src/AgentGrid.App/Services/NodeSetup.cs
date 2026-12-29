@@ -27,6 +27,9 @@ internal sealed record NodeSetup(
     bool IsWorker,
     int Rank)
 {
+    /// <summary>Gets the optional weekly availability window.</summary>
+    public NodeAvailability? Availability { get; init; }
+
     /// <summary>Gets a value indicating whether the agent plans and runs a whole workflow of agents for a big task.</summary>
     public bool IsUltracode { get; init; }
 

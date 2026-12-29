@@ -45,6 +45,7 @@ internal sealed partial class NodeViewModel : ViewModel
         _onChanged = onChanged;
         _agent = agent;
         setup ??= new(hostId, agent.Id, string.Empty, string.Empty, PermissionLevel.Supervised, string.Empty, string.Empty, IsWorker: true, 0);
+        _availability = setup.Availability;
         Permission = setup.Permission;
         CloudPlatform = setup.CloudPlatform;
         WorkingDirectory = setup.WorkingDirectory;
@@ -344,11 +345,13 @@ internal sealed partial class NodeViewModel : ViewModel
             { IsUsable: false, Problem: AgentInstallation.Checking } => ("Checking…", Tone.Idle),
             { IsUsable: false, Problem: AgentInstallation.Updating } => ("Updating…", Tone.Idle),
             { IsUsable: false } => (_agent.Problem, Tone.Bad),
+            _ when _availability is not null && _availability.AvailableUntil(now) is null => ("Outside available hours", Tone.Idle),
             _ when _agent.IsAvailable(now) => (DescribeChoice(), Tone.Good),
             { Account: AccountState.NoCredits } => ("Out of credits", Tone.Bad),
             { Account: AccountState.UsedUpForNow } => ($"No usage left, next try {until}", Tone.Warning),
             _ => ($"No usage left until {until}", Tone.Warning),
         };
+        RefreshAvailability();
         Usage.Update(_agent, isOnline, now);
         News.Show(_agent, isOnline);
         IsUsedUp = isOnline && _agent.IsUsable && !_agent.IsAvailable(now);
@@ -376,7 +379,8 @@ internal sealed partial class NodeViewModel : ViewModel
         var model = NodeChoices.Find(_agent.Models, _model);
         var effort = model is null || model.Efforts.Contains(_effort) ? _effort : string.Empty;
         var permission = Permission > MaxPermission ? MaxPermission : Permission;
-        return new(HostId, _agent.Id, _agent.Name, _model, effort, permission, WorkingDirectory, Instructions) { IsUltracode = IsUltracode && HasUltracode, CloudPlatform = CloudPlatform };
+        return new(HostId, _agent.Id, _agent.Name, _model, effort, permission, WorkingDirectory, Instructions)
+        { IsUltracode = IsUltracode && HasUltracode, CloudPlatform = CloudPlatform, Availability = _availability };
     }
 
     /// <summary>Creates the profile for a short question. The agent only reads, and does not think longer than it has to.</summary>
@@ -386,13 +390,14 @@ internal sealed partial class NodeViewModel : ViewModel
     {
         const string Quick = "low";
         var model = NodeChoices.Find(_agent.Models, _model);
-        return new(HostId, _agent.Id, _agent.Name, _model, model?.Efforts.Contains(Quick) == true ? Quick : string.Empty, PermissionLevel.ReadOnly, folder, string.Empty);
+        return new(HostId, _agent.Id, _agent.Name, _model, model?.Efforts.Contains(Quick) == true ? Quick : string.Empty, PermissionLevel.ReadOnly, folder, string.Empty)
+        { Availability = _availability };
     }
 
     /// <summary>Creates what the master remembers.</summary>
     /// <returns>How the grid uses the node.</returns>
     internal NodeSetup ToSetup() =>
-        new(HostId, _agent.Id, _model, _effort, Permission, WorkingDirectory, Instructions, IsWorker, Rank) { IsUltracode = IsUltracode, CloudPlatform = CloudPlatform };
+        new(HostId, _agent.Id, _model, _effort, Permission, WorkingDirectory, Instructions, IsWorker, Rank) { IsUltracode = IsUltracode, CloudPlatform = CloudPlatform, Availability = _availability };
 
     /// <summary>Describes what the user has chosen.</summary>
     /// <returns>The words.</returns>

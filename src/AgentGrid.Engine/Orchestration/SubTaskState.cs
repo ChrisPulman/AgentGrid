@@ -10,6 +10,9 @@ namespace AgentGrid.Engine.Orchestration;
 /// <summary>Holds one sub-task of a plan.</summary>
 internal sealed class SubTaskState
 {
+    /// <summary>Gets the planner's estimate in minutes, or zero for an older plan.</summary>
+    public int EstimatedMinutes { get; init; }
+
     /// <summary>Gets the orchestrator's name for the sub-task.</summary>
     public string Id { get; init; } = string.Empty;
 
@@ -59,4 +62,22 @@ internal sealed class SubTaskState
     /// <summary>Gets a value indicating whether nothing more will happen to it.</summary>
     [JsonIgnore]
     public bool IsClosed => Phase is SubTaskPhase.Done or SubTaskPhase.Failed;
+
+    /// <summary>Gets the latest safe start, reserving a minute for handoff and allowing 15 minutes for an unspecified duration.</summary>
+    /// <param name="worker">The actual candidate.</param>
+    /// <param name="now">The scheduling instant.</param>
+    /// <returns>No deadline for an unrestricted node, or a past deadline when the window is closed.</returns>
+    internal DateTimeOffset? StartBy(NodeProfile worker, DateTimeOffset now)
+    {
+        if (worker.Availability is not { } schedule)
+        {
+            return null;
+        }
+
+        const int DefaultMinutes = 15;
+        var minutes = EstimatedMinutes > 0 ? EstimatedMinutes : DefaultMinutes;
+        return schedule.AvailableUntil(now) is { } end && (end - now).TotalMinutes >= minutes + 1D
+            ? end.AddMinutes(-1D - minutes)
+            : DateTimeOffset.MinValue;
+    }
 }

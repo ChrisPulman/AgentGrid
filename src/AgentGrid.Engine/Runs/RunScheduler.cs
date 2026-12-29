@@ -563,6 +563,13 @@ internal sealed class RunScheduler(
     /// <param name="run">The run.</param>
     private void Start(RunExecution run)
     {
+        if (run.Request.StartByUtc is { } deadline && timeProvider.GetUtcNow() > deadline)
+        {
+            run.Stop(new(RunPhase.Failed, RunFailure.HostCapacity, "The node no longer has enough scheduled time for this assignment."));
+            run.Log.SetPhase(0, run.StopReason);
+            return;
+        }
+
         var lease = Leases.TryAcquire(run.SessionId);
         if (lease is null)
         {

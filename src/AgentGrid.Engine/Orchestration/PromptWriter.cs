@@ -23,7 +23,7 @@ internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
 
         To give work to nodes, end your answer with exactly one block like this and then stop:
         ```agentgrid
-        {"tasks":[{"id":"api","title":"Short title","node":"n1","after":[],"tools":[],"prompt":"Complete instructions"}]}
+        {"tasks":[{"id":"api","title":"Short title","node":"n1","estimatedMinutes":10,"after":[],"tools":[],"prompt":"Complete instructions"}]}
         ```
         AgentGrid runs these sub-tasks and sends you their results as the next message. You can then hand out more work.
 
@@ -41,7 +41,10 @@ internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
         - List ids in "after" when a sub-task needs the results of others. AgentGrid adds those results to its prompt.
         - A node knows nothing about this conversation. Its prompt must contain everything it needs, including what to answer.
         - Nodes differ in their skills and MCP servers. Name the ones a sub-task needs in "tools" and AgentGrid prefers a node that has them.
-        - Do small tasks yourself, and do everything yourself when no node is ready.
+        - Give each sub-task a realistic positive whole number of estimatedMinutes including setup, validation and cleanup.
+          Respect weekly availability, including your own. Allow an extra minute for handoff before closing. If work will not fit,
+          choose another ready node or split it into independently verifiable steps. Never shorten an estimate just to fit.
+        - Do small tasks yourself when they fit your remaining time.
         - If a node is lost or runs out of usage, AgentGrid gives its work to another node or to you.
         - Never write a question to the user as text, because they cannot answer it there. Put each decision into a question of its own,
           with 2 to 4 options if possible, and mark the one you recommend. Pass on the questions of nodes in the same way.
@@ -321,6 +324,11 @@ internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
         if (!HasCopies && state.FindFolder(node) is { Length: > 0 } folder)
         {
             _ = text.Append(CultureInfo.InvariantCulture, $", folder {folder}");
+        }
+
+        if (!TaskRunner.CanStartLeader(node, hosts.UtcNow))
+        {
+            problem = "outside availability or closing";
         }
 
         _ = text.AppendLine(problem.Length == 0 ? ". Ready." : $". Not ready: {problem}.");
