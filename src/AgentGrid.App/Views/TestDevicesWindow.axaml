@@ -113,6 +113,11 @@
      <TextBlock Foreground="#ADC0D0" Text="Connect a device to tap, swipe and capture its screen." TextAlignment="Center" TextWrapping="Wrap"/>
     </StackPanel>
     <Image Name="DeviceFrame" Source="{Binding Frame}" Stretch="Uniform" PointerPressed="OnFramePressed" PointerReleased="OnFrameReleased" PointerCaptureLost="OnFrameCaptureLost" AutomationProperties.Name="Live test device screen; click to tap, drag to swipe"/>
+    <Border Name="RotationHint" Background="#F01D2935" CornerRadius="8" Padding="14,10" Margin="12" MaxWidth="440"
+            IsVisible="{Binding RotationNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+            HorizontalAlignment="Center" VerticalAlignment="Bottom" IsHitTestVisible="False">
+     <TextBlock Text="{Binding RotationNotice}" Foreground="#F2F6FB" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+    </Border>
    </Grid>
   </Border>
  </DockPanel>

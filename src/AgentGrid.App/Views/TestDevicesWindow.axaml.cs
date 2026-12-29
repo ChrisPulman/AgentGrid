@@ -43,7 +43,11 @@ internal sealed partial class TestDevicesWindow : Window
         model.PropertyChanged += OnSessionChanged;
         Workspace.SizeChanged += (_, _) => FitTools();
         Approval.SizeChanged += (_, _) => FitTools();
-        Viewport.SizeChanged += (_, _) => _start = null;
+        Viewport.SizeChanged += (_, _) =>
+        {
+            _start = null;
+            PlaceNotice();
+        };
         Closed += OnClosed;
     }
 
@@ -307,6 +311,7 @@ internal sealed partial class TestDevicesWindow : Window
         {
             _pixels = Model.Frame?.PixelSize ?? default;
             FitTools();
+            PlaceNotice();
         }
 
         if (property is nameof(Model.Connected) or nameof(Model.Pending))
@@ -325,6 +330,22 @@ internal sealed partial class TestDevicesWindow : Window
         var side = UseSideRail(new(Math.Max(0, width), Math.Max(0, height)), _pixels, rail);
         DockPanel.SetDock(ToolRail, side ? Dock.Left : Dock.Top);
         Tools.Orientation = side ? Orientation.Vertical : Orientation.Horizontal;
+    }
+
+    /// <summary>Uses spare space beside the device for rotation feedback when available.</summary>
+    private void PlaceNotice()
+    {
+        const int minimum = 210;
+        const int maximum = 440;
+        const int margins = 24;
+        const int sides = 2;
+        var size = Viewport.Bounds.Size;
+        var width = _pixels.Height > 0 ? size.Height * _pixels.Width / _pixels.Height : size.Width;
+        var gap = ((size.Width - width) / sides) - margins;
+        var beside = gap >= minimum;
+        RotationHint.MaxWidth = beside ? Math.Min(maximum, gap) : maximum;
+        RotationHint.HorizontalAlignment = beside ? HorizontalAlignment.Right : HorizontalAlignment.Center;
+        RotationHint.VerticalAlignment = beside ? VerticalAlignment.Center : VerticalAlignment.Bottom;
     }
 
     /// <summary>Restores the previous size or maximizes available space.</summary>

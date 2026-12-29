@@ -33,6 +33,25 @@ internal sealed partial class WorkspaceStack : UserControl
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void FocusTabs() => _ = Selector.Focus();
 
+    /// <summary>Offers access to the hidden empty group.</summary>
+    /// <param name="visible">Whether the other group is hidden.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void ShowOther(bool visible) => OtherGroup.IsVisible = visible;
+
+    /// <summary>Reveals and selects the other workspace group.</summary>
+    /// <param name="sender">The button.</param>
+    /// <param name="args">The click.</param>
+    internal void OnOtherGroup(object? sender, RoutedEventArgs args)
+    {
+        if (Board is not { } board)
+        {
+            return;
+        }
+
+        board.Activate(board.Active == board.Left ? board.Right : board.Left);
+        this.FindAncestorOfType<WorkspaceDock>()?.FocusActive();
+    }
+
     /// <summary>Activates the group before a control is used.</summary>
     /// <param name="sender">The control.</param>
     /// <param name="args">The routed event.</param>

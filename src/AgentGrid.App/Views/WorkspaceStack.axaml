@@ -9,7 +9,7 @@
   </UserControl.Styles>
   <Border Name="Frame" Classes="box" Padding="6" BorderThickness="1">
     <Grid RowDefinitions="Auto,*">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
         <ComboBox Name="Selector" ItemsSource="{Binding Pages}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                   HorizontalAlignment="Stretch" PlaceholderText="Choose a tab" AutomationProperties.Name="Workspace tabs">
           <ComboBox.ItemTemplate>
@@ -28,6 +28,10 @@
           <Button Classes="small"
                   ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" Content="×" Click="OnClosePage" AutomationProperties.Name="Close workspace tab" />
         </StackPanel>
+        <Button Name="OtherGroup" Grid.Column="2" Classes="small" IsVisible="False"
+                ContentTemplate="{StaticResource Glyph-view-split-vertical}" Content="Open other group"
+                AutomationProperties.Name="Open other workspace group" ToolTip.Tip="Open and select the other workspace group"
+                Click="OnOtherGroup" />
       </Grid>
       <TextBlock Grid.Row="1" Classes="quiet" Text="Select this group, then use quick open or add a terminal."
                  TextWrapping="Wrap" Margin="18" HorizontalAlignment="Center" VerticalAlignment="Center"

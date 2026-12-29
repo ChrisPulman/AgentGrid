@@ -226,7 +226,7 @@ internal sealed partial class TestDevicesViewModel
             }
 
             _ = await client.ExecuteAsync(command, stop.Token);
-            return "OK Action completed.";
+            return TrackRotation(client, command);
         }
         catch (Exception error) when (Handled(error))
         {

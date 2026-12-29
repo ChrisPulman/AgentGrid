@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Collections.Specialized;
 using System.ComponentModel;
 using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
@@ -86,6 +87,8 @@ internal sealed partial class MainWindow
         if (_board is not null)
         {
             _board.PropertyChanged -= OnBoardChanged;
+            _board.Left.Pages.CollectionChanged -= OnBoardPagesChanged;
+            _board.Right.Pages.CollectionChanged -= OnBoardPagesChanged;
             _board.StopSearch();
         }
 
@@ -97,6 +100,8 @@ internal sealed partial class MainWindow
 
         QuickOpen.Clear();
         board.PropertyChanged += OnBoardChanged;
+        board.Left.Pages.CollectionChanged += OnBoardPagesChanged;
+        board.Right.Pages.CollectionChanged += OnBoardPagesChanged;
         Dock.Restore(board);
         FitBoard();
         if (board.Open)
@@ -130,7 +135,18 @@ internal sealed partial class MainWindow
         }
         else if (args.PropertyName == nameof(WorkspaceBoard.Active) && _board is not null)
         {
-            Dock.Highlight(_board);
+            Dock.Restore(_board);
+        }
+    }
+
+    /// <summary>Reclaims the width of an unused group after pages change.</summary>
+    /// <param name="sender">The current group's pages.</param>
+    /// <param name="args">The collection change.</param>
+    private void OnBoardPagesChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        if (_board is { } board)
+        {
+            Dock.Restore(board);
         }
     }
 

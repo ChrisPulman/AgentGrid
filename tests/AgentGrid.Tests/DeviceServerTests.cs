@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
 using AgentGrid.Core.Client;
@@ -20,6 +21,48 @@ internal sealed class DeviceServerTests
 
     /// <summary>Client without an endpoint for local rejection checks.</summary>
     private static readonly HttpClient _unusedClient = new();
+
+    /// <summary>Reads split length prefixes, full screenshots and empty acknowledgements on a single asynchronous stream.</summary>
+    /// <returns>The frame round trips.</returns>
+    [Test]
+    internal async Task FragmentedDeviceReplies()
+    {
+        const int frameSize = 190_160;
+        const int iterations = 8;
+        using var deadline = new CancellationTokenSource(Wait.Patience);
+        var pipe = new Pipe();
+        await using var input = pipe.Reader.AsStream();
+        await using var output = pipe.Writer.AsStream();
+        var payload = new byte[frameSize];
+        payload[^1] = byte.MaxValue;
+        await Task.WhenAll(ReceiveAsync(), SendAsync());
+
+        async Task ReceiveAsync()
+        {
+            for (var index = 0; index < iterations; index++)
+            {
+                var received = await DeviceFrame.ReadAsync(input, deadline.Token);
+                await Assert.That(received.AsSpan().SequenceEqual(payload)).IsTrue();
+                await Assert.That(await DeviceFrame.ReadAsync(input, deadline.Token)).IsEmpty();
+            }
+        }
+
+        async Task SendAsync()
+        {
+            var header = new byte[sizeof(int)];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(header, payload.Length);
+            for (var index = 0; index < iterations; index++)
+            {
+                foreach (var part in header)
+                {
+                    await output.WriteAsync(new byte[] { part }, deadline.Token);
+                }
+
+                await output.WriteAsync(payload, deadline.Token);
+                await DeviceFrame.WriteAsync(output, [], deadline.Token);
+            }
+        }
+    }
 
     /// <summary>Unpaired credentials cannot discover device details.</summary>
     /// <returns>The rejected handshake.</returns>
