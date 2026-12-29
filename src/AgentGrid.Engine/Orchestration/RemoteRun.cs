@@ -142,7 +142,7 @@ internal sealed class RemoteRun(
         }
 
         ProviderHost = host.Member.HostId;
-        log.MemoryModes.Select(ProviderHost, agent);
+        log.MemoryModes.Select(ProviderHost, agent, host.Member.Name);
     }
 
     /// <summary>Decides whether an event is new.</summary>

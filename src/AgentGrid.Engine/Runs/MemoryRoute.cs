@@ -12,4 +12,5 @@ namespace AgentGrid.Engine.Runs;
 /// <param name="Kind">Agent product.</param>
 /// <param name="Hosted">Whether execution is in the cloud.</param>
 /// <param name="Native">Negotiated ACP native access, if known.</param>
-internal sealed record MemoryRoute(Guid Host, string Installation, AgentKind Kind, bool Hosted, bool? Native);
+/// <param name="HostName">Display name of the executing node when selected.</param>
+internal sealed record MemoryRoute(Guid Host, string Installation, AgentKind Kind, bool Hosted, bool? Native, string? HostName);

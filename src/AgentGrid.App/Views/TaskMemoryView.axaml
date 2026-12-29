@@ -13,7 +13,7 @@
       <Button Grid.Column="1" ContentTemplate="{StaticResource Glyph-magnify}" ToolTip.Tip="Search" Content="Search" Command="{Binding SearchAsync}" AutomationProperties.Name="Search memory" />
     </Grid>
   <ScrollViewer x:Name="MemoryDetails" Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Spacing="12">
+    <StackPanel Spacing="12" Margin="0,0,12,0">
       <TextBlock Text="Select a task to inspect its memory. Use Memory in the composer to enable sharing for a new task."
                  Classes="quiet" TextWrapping="Wrap" IsVisible="{Binding !HasTask}" />
       <StackPanel Spacing="10" IsVisible="{Binding HasTask}">

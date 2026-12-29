@@ -26,7 +26,8 @@ internal sealed class MemoryStatusViewTests
         const int width = 320;
         const int height = 390;
         const int lines = 3;
-        const string status = "Owner leader, conversation scope, generation 1\nOrchestrator · Claude · MCP + mediation\nWorker 1 · Codex · cloud mediation";
+        const string status = "Owner leader · generation 1 · cloud export allowed\nconversation 0123456789abcdef0123456789abcdef\n"
+            + "Orchestrator · Claude · MCP + mediation · Studio (01234567) · read and write\nWorker 1 · Codex · cloud mediation · Studio (89abcdef) · read only";
         var thread = new ThreadViewModel(new(Guid.NewGuid(), IsTask: true, Guid.NewGuid(), 0, RunPhase.Running, "Task"), Guid.NewGuid(), static (_, _) => { }, new NoQueues());
         var memory = new TaskMemoryViewModel(() => thread, static (_, _, _) => Task.FromResult(status));
         await memory.RefreshAsync();

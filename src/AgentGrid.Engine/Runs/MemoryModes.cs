@@ -39,11 +39,12 @@ internal sealed class MemoryModes
     /// <summary>Records the selected installation before provider output can arrive.</summary>
     /// <param name="host">Executing host.</param>
     /// <param name="agent">Current catalog entry.</param>
-    internal void Select(Guid host, AgentInstallation agent)
+    /// <param name="hostName">Display name at selection.</param>
+    internal void Select(Guid host, AgentInstallation agent, string hostName)
     {
         lock (_gate)
         {
-            _routes[(host, agent.Id)] = new(host, agent.Id, agent.Kind, agent.IsHosted, null);
+            _routes[(host, agent.Id)] = new(host, agent.Id, agent.Kind, agent.IsHosted, null, hostName);
         }
     }
 

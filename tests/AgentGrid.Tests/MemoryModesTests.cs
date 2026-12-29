@@ -24,7 +24,7 @@ internal sealed class MemoryModesTests
         request = request with { SharedMemory = true };
         var agent = new AgentInstallation(installation, AgentKind.Other, profile.Name, string.Empty, string.Empty, [], default);
         var modes = new MemoryModes();
-        modes.Select(host, agent);
+        modes.Select(host, agent, "Dev PC");
         await Assert.That(MemoryProviderStatus.Mode(agent.Kind, false, false, modes.Find(profile)?.Native)).Contains("unconfirmed");
         modes.Observe(host, request, new(MemoryServer.Transport, MemoryServer.Native));
         await Assert.That(MemoryProviderStatus.Mode(agent.Kind, false, false, modes.Find(profile)?.Native)).Contains("HTTP MCP + mediation");

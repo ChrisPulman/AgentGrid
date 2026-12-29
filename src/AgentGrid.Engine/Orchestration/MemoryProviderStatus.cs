@@ -36,31 +36,34 @@ internal static class MemoryProviderStatus
         {
             var host = hosts.Find(profile.HostId);
             var last = state.MemoryModes.Find(profile);
-            if (last is not null && (state.IsFinished || host is not { IsOnline: true }))
+            if (state.IsFinished || host is not { IsOnline: true })
             {
+                if (last is null)
+                {
+                    return state.IsFinished ? "No recorded route" : "Offline · reconnect the node and refresh";
+                }
+
                 var label = state.IsFinished ? "last used" : "offline · reconnect and refresh";
-                return $"{last.Kind} · {Mode(last.Kind, last.Hosted, task.AllowCloudMemory, last.Native)} · {profile.Name} · {label}";
+                return $"{DescribeRoute(profile, last.Kind, last.Hosted, last.Native, last.HostName)} · {label}";
             }
 
-            if (host is not { IsOnline: true })
-            {
-                return state.IsFinished ? "No recorded route" : "Offline · reconnect the node and refresh";
-            }
-
-            return Connected(host, profile, last);
-        }
-
-        string Connected(PeerHost host, NodeProfile profile, MemoryRoute? last)
-        {
             var agent = host.FindAgent(profile.InstallationId);
             if (agent is null || !agent.IsUsable)
             {
                 return host.IsChecking(profile.InstallationId) ? "Checking provider · refresh shortly" : "Unavailable · check the node’s provider setup";
             }
 
+            return DescribeRoute(profile, agent.Kind, agent.IsHosted, last?.Native, host.Member.Name);
+        }
+
+        string DescribeRoute(NodeProfile profile, AgentKind kind, bool hosted, bool? native, string? name)
+        {
+            const int shortId = 8;
+            var hostId = profile.HostId.ToString("N")[..shortId];
+            var identity = string.IsNullOrWhiteSpace(name) ? hostId : $"{name} ({hostId})";
             var access = profile.Permission == PermissionLevel.ReadOnly ? "read only" : "read and write";
-            var mode = Mode(agent.Kind, agent.IsHosted, task.AllowCloudMemory, last?.Native);
-            return $"{agent.Kind} · {mode} · {host.Member.Name}" + (agent.IsHosted && !task.AllowCloudMemory ? string.Empty : $" · {access}");
+            var mode = Mode(kind, hosted, task.AllowCloudMemory, native);
+            return $"{kind} · {mode} · {identity}" + (hosted && !task.AllowCloudMemory ? string.Empty : $" · {access}");
         }
     }
 
