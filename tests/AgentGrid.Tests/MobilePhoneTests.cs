@@ -19,6 +19,9 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class MobilePhoneTests
 {
+    /// <summary>Test pairing code.</summary>
+    private const string Ticket = "ticket";
+
     /// <summary>A compact phone viewport.</summary>
     private const int Width = 390;
 
@@ -50,7 +53,7 @@ internal sealed class MobilePhoneTests
             []);
         MobileRequest? submitted = null;
         using var session = Session(folder, task, detail, request => submitted = request);
-        await session.PairAsync("ticket", "Phone", CancellationToken.None);
+        await session.PairAsync(Ticket, "Phone", CancellationToken.None);
         using var view = new PhoneView(session);
         var window = new Window { Width = Width, Height = Height, Content = view };
         try
@@ -91,6 +94,119 @@ internal sealed class MobilePhoneTests
         }
     });
 
+    /// <summary>Notification navigation cannot send a draft to another task.</summary>
+    /// <returns>The two-task editor checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task DraftsBelongToTheirTask() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        var first = new MobileTask(Guid.NewGuid(), "First", "Ready", true, false);
+        var second = first with { TaskId = Guid.NewGuid(), Title = "Second" };
+        using var session = new MobileSession(
+            folder.Path,
+            new byte[KeySize],
+            static (_, _, _) => TestEndpointAsync(),
+            (_, request, _) => Task.FromResult(new MobileReply { Tasks = [first, second], Detail = new(request.TaskId == first.TaskId ? first : second, string.Empty, "same", [], []) }));
+        await session.PairAsync(Ticket, "Phone", default);
+        using var view = new PhoneView(session);
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            view.OpenTask(first.TaskId);
+            window.Show();
+            window.UpdateLayout();
+            TextBox? editor = null;
+            foreach (var control in view.GetVisualDescendants())
+            {
+                if (control is not TextBox input)
+                {
+                    continue;
+                }
+
+                editor = input;
+                break;
+            }
+
+            await Assert.That(editor).IsNotNull();
+            const string Draft = "Only for the first task";
+            editor!.Text = Draft;
+            view.OpenTask(second.TaskId);
+            window.UpdateLayout();
+            await Assert.That(editor.Text).IsEqualTo(string.Empty);
+            Click(view, "All tasks");
+            view.OpenTask(first.TaskId);
+            window.UpdateLayout();
+            await Assert.That(editor.Text).IsEqualTo(Draft);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>A rejected background push registration removes the visible task, draft and confirmation state.</summary>
+    /// <param name="blockDelete">Whether the operating system refuses cache deletion.</param>
+    /// <returns>The loss of access and clean re-pairing checks.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task PushRevocationClearsVisibleState(bool blockDelete) => HeadlessApp.RunAsync(async () =>
+    {
+        using var folder = new TestFolder();
+        var task = new MobileTask(Guid.NewGuid(), "Private task", "Working", true, false);
+        var detail = new MobileDetail(task, "Private answer", "revision", [], []);
+        using var session = new MobileSession(
+            folder.Path,
+            new byte[KeySize],
+            static (_, _, _) => TestEndpointAsync(),
+            (_, request, _) => request.Action == "push"
+                ? throw new System.Security.Authentication.AuthenticationException("Revoked")
+                : Task.FromResult(new MobileReply { Tasks = [task], Detail = detail }));
+        await session.PairAsync(Ticket, "Test device", default);
+        using var view = new PhoneView(session);
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            view.OpenTask(task.TaskId);
+            window.Show();
+            window.UpdateLayout();
+            foreach (var control in view.GetVisualDescendants())
+            {
+                if (control is TextBox editor)
+                {
+                    editor.Text = "Private draft";
+                }
+            }
+
+            Click(view, "Forget this desktop");
+            var path = Path.Combine(folder.Path, "session.bin");
+            if (blockDelete)
+            {
+                File.Delete(path);
+                _ = Directory.CreateDirectory(path);
+            }
+
+            await Assert.That(async () => await session.SendAsync(new("push"), default)).Throws<System.Security.Authentication.AuthenticationException>();
+            view.AlertStatus("Reconnect to register again.");
+            window.UpdateLayout();
+            await Assert.That(session.Paired).IsFalse();
+            await Assert.That(session.Detail).IsNull();
+            await Assert.That(session.Status).Contains(blockDelete ? "could not be removed" : "were cleared");
+            await Assert.That(FindAction(view, "Pair this device").IsVisible).IsTrue();
+            await CheckRevokedControlsAsync(view);
+            if (!blockDelete)
+            {
+                await CheckNewPairingAsync(session, view, window, task.TaskId);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Captures the pairing and task review screens at phone dimensions.</summary>
     /// <param name="paired">Whether to display a paired device.</param>
     /// <returns>The headless interaction.</returns>
@@ -111,7 +227,7 @@ internal sealed class MobilePhoneTests
         using var session = Session(folder, task, detail, static _ => { });
         if (paired)
         {
-            await session.PairAsync("ticket", "My phone", CancellationToken.None);
+            await session.PairAsync(Ticket, "My phone", CancellationToken.None);
             await session.RefreshAsync(Guid.Empty, CancellationToken.None);
         }
 
@@ -150,6 +266,39 @@ internal sealed class MobilePhoneTests
             Directory.Delete(folder, true);
         }
     });
+
+    /// <summary>Ensures old content is no longer attached to the visual tree.</summary>
+    /// <param name="view">The unpaired phone screen.</param>
+    /// <returns>The rendered text checks.</returns>
+    private static async Task CheckRevokedControlsAsync(PhoneView view)
+    {
+        foreach (var control in view.GetVisualDescendants())
+        {
+            var text = control switch { TextBox input => input.Text, TextBlock label => label.Text, _ => null };
+            await Assert.That(text?.Contains("Private", StringComparison.Ordinal) == true).IsFalse();
+        }
+    }
+
+    /// <summary>Checks that the next device starts with a new confirmation and draft.</summary>
+    /// <param name="session">The cleared session.</param>
+    /// <param name="view">The phone view.</param>
+    /// <param name="window">The test window.</param>
+    /// <param name="id">Task to reopen.</param>
+    /// <returns>The re-pairing checks.</returns>
+    private static async Task CheckNewPairingAsync(MobileSession session, PhoneView view, Window window, Guid id)
+    {
+        await session.PairAsync(Ticket, "New device", default);
+        view.OpenTask(id);
+        window.UpdateLayout();
+        await Assert.That(FindAction(view, "Forget this desktop").IsVisible).IsTrue();
+        foreach (var control in view.GetVisualDescendants())
+        {
+            if (control is TextBox input)
+            {
+                await Assert.That(string.IsNullOrEmpty(input.Text)).IsTrue();
+            }
+        }
+    }
 
     /// <summary>Invokes the explicitly named touch action through its routed event.</summary>
     /// <param name="view">The phone screen.</param>
@@ -205,6 +354,11 @@ internal sealed class MobilePhoneTests
         await Assert.That(count).IsGreaterThan(0);
     }
 
+    /// <summary>Creates an isolated endpoint for a simulated ticket exchange.</summary>
+    /// <returns>The paired phone credentials.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Task<MobileEndpoint> TestEndpointAsync() => Task.FromResult(new MobileEndpoint("localhost", 1, "pin", Convert.ToHexString(RandomNumberGenerator.GetBytes(KeySize)), "phone"));
+
     /// <summary>Creates a private phone session with a deterministic desktop response.</summary>
     /// <param name="folder">The temporary encrypted storage directory.</param>
     /// <param name="task">The paired task.</param>
@@ -214,7 +368,7 @@ internal sealed class MobilePhoneTests
     private static MobileSession Session(string folder, MobileTask task, MobileDetail detail, Action<MobileRequest> answer) => new(
         folder,
         new byte[KeySize],
-        static (_, _, _) => Task.FromResult(new MobileEndpoint("localhost", 1, "pin", Convert.ToHexString(RandomNumberGenerator.GetBytes(KeySize)), "phone")),
+        static (_, _, _) => TestEndpointAsync(),
         (_, request, _) =>
         {
             if (request.Action == "answer")

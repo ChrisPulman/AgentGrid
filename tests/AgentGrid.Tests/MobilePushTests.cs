@@ -10,6 +10,8 @@ using System.Text.Json.Nodes;
 using AgentGrid.App.Services.Mobile;
 using AgentGrid.App.Services.Mobile.Push;
 using AgentGrid.Core.Mobile;
+using AgentGrid.Core.Security;
+using AgentGrid.Mobile;
 using AgentGrid.Tests.Fakes;
 
 namespace AgentGrid.Tests;
@@ -150,7 +152,8 @@ internal sealed class MobilePushTests
             var handler = new PushHandler(HttpStatusCode.OK);
             using var sender = new MobilePushSender(new MobilePushSettings { GoogleKeyPath = path }, handler);
             var taskId = Guid.NewGuid();
-            await Assert.That(await sender.SendAsync(platform, "registration-token", "device-two", taskId, CancellationToken.None)).IsTrue();
+            var deviceId = Secrets.DeviceId(Secrets.Hash(Secrets.CreateToken()));
+            await Assert.That(await sender.SendAsync(platform, "registration-token", deviceId, taskId, CancellationToken.None)).IsTrue();
             await Assert.That(handler.OAuthAddress).IsEqualTo("https://oauth2.googleapis.com/token");
             await Assert.That(handler.Address).IsEqualTo("https://fcm.googleapis.com/v1/projects/test-project/messages:send");
             using var payload = JsonDocument.Parse(handler.Body);
@@ -160,12 +163,31 @@ internal sealed class MobilePushTests
             await Assert.That(message.TryGetProperty("notification", out _)).IsFalse();
             await Assert.That(message.GetProperty("android").GetProperty("priority").GetString()).IsEqualTo("HIGH");
             await Assert.That(message.GetProperty("data").GetProperty(nameof(taskId)).GetString()).IsEqualTo(taskId.ToString("D"));
-            await Assert.That(message.GetProperty("data").GetProperty("deviceId").GetString()).IsEqualTo("device-two");
+            var data = message.GetProperty("data");
+            await Assert.That(data.GetProperty(nameof(deviceId)).GetString()).IsEqualTo(deviceId);
+            await Assert.That(PhoneRuntime.TryReadAlert(data.GetProperty(nameof(deviceId)).GetString(), data.GetProperty(nameof(taskId)).GetString(), out var parsed)).IsTrue();
+            await Assert.That(parsed).IsEqualTo(taskId);
         }
         finally
         {
             File.Delete(path);
         }
+    }
+
+    /// <summary>Malformed or swapped notification fields never become task destinations.</summary>
+    /// <returns>The rejected notification cases.</returns>
+    [Test]
+    internal async Task RejectsInvalidDestinations()
+    {
+        var device = Secrets.DeviceId(Secrets.Hash(Secrets.CreateToken()));
+        var task = Guid.NewGuid().ToString("D");
+        await Assert.That(PhoneRuntime.TryReadAlert(task, device, out _)).IsFalse();
+        await Assert.That(PhoneRuntime.TryReadAlert(task, task, out _)).IsFalse();
+        await Assert.That(PhoneRuntime.TryReadAlert(null, task, out _)).IsFalse();
+        await Assert.That(PhoneRuntime.TryReadAlert(device[..^1], task, out _)).IsFalse();
+        await Assert.That(PhoneRuntime.TryReadAlert($"{device[..^1]}Z", task, out _)).IsFalse();
+        await Assert.That(PhoneRuntime.TryReadAlert(device, Guid.Empty.ToString("D"), out _)).IsFalse();
+        await Assert.That(PhoneRuntime.TryReadAlert(device, null, out _)).IsFalse();
     }
 
     /// <summary>Provider exception messages remain contained and invalid tokens never enter the transport.</summary>

@@ -9,6 +9,7 @@ using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Managed;
 using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.SharedTools;
+using AgentGrid.Engine.TestDevices;
 
 namespace AgentGrid.Engine.Runs;
 
@@ -59,6 +60,7 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
                 request = tools.Prepare(request, installed, driver.IsCloud);
             }
 
+            request = await EmulatorAwareness.AddAsync(request, run.HostId, driver.IsCloud, node, run.ToolOwner, run.Stopping).ConfigureAwait(false);
             var outcome = await SecretTurn.RunAsync(node, driver, agent, request, run).ConfigureAwait(false);
 
             FinishProvider(request, run, outcome);

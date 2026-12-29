@@ -5,6 +5,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Security;
@@ -52,6 +53,9 @@ internal sealed class PreviewGrantTests
         await Assert.That(PreviewGrants.Allows(node, first, hash, port)).IsFalse();
         PreviewGrants.Set(node, first, string.Empty, port, true);
         listener.Stop();
+
+        // macOS can still report the stopped socket in its first listener snapshot.
+        await Wait.UntilAsync(() => !Array.Exists(IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners(), endpoint => endpoint.Port == port));
         await Assert.That(PreviewGrants.List(node, first, hash)).IsEmpty();
     }
 

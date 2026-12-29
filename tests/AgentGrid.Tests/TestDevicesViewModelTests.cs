@@ -4,8 +4,12 @@
 
 using System.Runtime.CompilerServices;
 using AgentGrid.App.ViewModels;
+using AgentGrid.App.Views;
 using AgentGrid.Core.Client;
+using AgentGrid.Engine.TestDevices;
 using AgentGrid.Tests.Fakes;
+using Avalonia;
+using Avalonia.Controls;
 using SkiaSharp;
 
 namespace AgentGrid.Tests;
@@ -59,6 +63,119 @@ internal sealed class TestDevicesViewModelTests
         await Assert.That(model.Targets).IsEmpty();
         await Assert.That(model.Target).IsNull();
         await Assert.That(model.Locked).IsFalse();
+    });
+
+    /// <summary>Exercises a specifically selected disposable Android emulator through a paired node.</summary>
+    /// <returns>Rotation, control and screenshot checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task LiveAndroidWorkspace() => HeadlessApp.RunAsync(static async () =>
+    {
+        var serial = Environment.GetEnvironmentVariable("AGENTGRID_ROTATION_EMULATOR");
+        if (serial is null || !serial.StartsWith("emulator-", StringComparison.Ordinal))
+        {
+            Skip.Test("Requires an explicitly selected disposable emulator.");
+            return;
+        }
+
+        await using var node = new TestNode();
+        DeviceGrants.Set(node.Folder, string.Empty, true);
+        var model = new TestDevicesViewModel(new() { [Node] = node.Endpoint }, static (_, _) => { }) { Host = Node };
+        var window = new TestDevicesWindow(model);
+        window.Show();
+        try
+        {
+            await model.DiscoverAsync();
+            model.Target = Array.Find(model.Targets, target => target.EndsWith($"android:{serial}", StringComparison.Ordinal));
+            await Assert.That(model.Android).IsTrue();
+            await model.ConnectAsync();
+            await Wait.UntilAsync(() => model.Ready || !model.Connected);
+            await Assert.That(model.Ready).IsTrue();
+            await model.InputAsync("portrait");
+            await Wait.UntilAsync(() => model.Frame is { } frame && frame.PixelSize.Height > frame.PixelSize.Width);
+            await Pictures.SaveAsync(window, "android-portrait");
+            var viewport = window.FindControl<Border>("Viewport")!;
+            await Assert.That(viewport.Bounds.Height).IsEqualTo(window.ClientSize.Height);
+            await model.InputAsync("landscape");
+            await Wait.UntilAsync(() => model.Frame is { } frame && frame.PixelSize.Width > frame.PixelSize.Height);
+            var rotated = model.Frame;
+            await Wait.UntilAsync(() => model.Ready && model.Frame != rotated);
+            await Pictures.SaveAsync(window, "android-landscape");
+            await Assert.That(viewport.Bounds.Width).IsEqualTo(window.ClientSize.Width);
+            await model.InputAsync("recents");
+            await model.InputAsync("back");
+            await model.InputAsync("home");
+            await Assert.That(model.Connected).IsTrue();
+        }
+        finally
+        {
+            await model.DisconnectAsync();
+            window.Close();
+            DeviceGrants.Set(node.Folder, string.Empty, false);
+        }
+    });
+
+    /// <summary>Checks the edge choice and coordinate transform at both rotations.</summary>
+    /// <param name="wide">Whether the live frame is landscape.</param>
+    /// <returns>The calculated frame checks.</returns>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    internal async Task FitsLivePixels(bool wide)
+    {
+        const int shortEdge = 1080;
+        const int longEdge = 2400;
+        const int rail = 44;
+        const int width = 1000;
+        const int height = 800;
+        var pixels = wide ? new PixelSize(longEdge, shortEdge) : new PixelSize(shortEdge, longEdge);
+        var bounds = new Size(width, height);
+        await Assert.That(TestDevicesWindow.UseSideRail(bounds, pixels, rail)).IsEqualTo(!wide);
+        const int halves = 2;
+        var middle = TestDevicesWindow.MapPixel(new((double)width / halves, (double)height / halves), bounds, pixels);
+        await Assert.That(middle).IsEqualTo(new PixelPoint(pixels.Width / halves, pixels.Height / halves));
+        await Assert.That(TestDevicesWindow.MapPixel(default, bounds, pixels)).IsNull();
+        await Assert.That(TestDevicesWindow.MapPixel(new(width, height), bounds, pixels)).IsNull();
+    }
+
+    /// <summary>Connecting releases the setup width and disconnecting restores device selection.</summary>
+    /// <param name="width">Test window width.</param>
+    /// <param name="height">Test window height.</param>
+    /// <returns>The rendered workspace assertions.</returns>
+    [Test]
+    [Arguments(500, 480)]
+    [Arguments(1120, 820)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task AdaptiveWorkspace(int width, int height) => HeadlessApp.RunAsync(async () =>
+    {
+        await using var node = new TestNode();
+        var model = Create(new(), node.Endpoint, static (_, _) => { });
+        var window = new TestDevicesWindow(model) { Width = width, Height = height };
+        window.Show();
+        try
+        {
+            var setup = window.FindControl<ScrollViewer>("Setup")!;
+            await Assert.That(setup.IsVisible).IsTrue();
+            await ConnectAsync(model);
+            window.UpdateLayout();
+            await Assert.That(setup.IsVisible).IsFalse();
+            await Assert.That(window.FindControl<Button>("DeviceHome")!.IsEffectivelyVisible).IsTrue();
+            var viewport = window.FindControl<Border>("Viewport")!;
+            var rail = window.FindControl<Border>("ToolRail")!;
+            await Assert.That(viewport.Bounds.Intersects(rail.Bounds)).IsFalse();
+            await Assert.That(viewport.Bounds.Right).IsEqualTo(window.ClientSize.Width);
+            await Assert.That(viewport.Bounds.Bottom).IsEqualTo(window.ClientSize.Height);
+            window.OnFullScreen(window, new());
+            await Assert.That(window.WindowState).IsEqualTo(WindowState.FullScreen);
+            window.OnFullScreen(window, new());
+            await Assert.That(window.WindowState).IsEqualTo(WindowState.Normal);
+            await model.DisconnectAsync();
+            await Assert.That(setup.IsVisible).IsTrue();
+        }
+        finally
+        {
+            window.Close();
+        }
     });
 
     /// <summary>The local frame is staged only on request and connected selection is fixed.</summary>

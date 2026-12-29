@@ -68,12 +68,12 @@ internal sealed partial class MobileSession
         }
     }
 
-    /// <summary>Persists a stable follow-up identifier before attempting delivery.</summary>
+    /// <summary>Persists a stable follow-up identifier for delivery on the next refresh.</summary>
     /// <param name="taskId">The target task.</param>
     /// <param name="text">The follow-up text.</param>
     /// <param name="token">Cancellation token.</param>
     /// <returns>The enqueue operation.</returns>
-    internal async Task QueueAsync(Guid taskId, string text, CancellationToken token)
+    internal async Task SaveFollowUpAsync(Guid taskId, string text, CancellationToken token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         await _operations.WaitAsync(token).ConfigureAwait(false);
@@ -84,12 +84,6 @@ internal sealed partial class MobileSession
                 _ = RequireEndpoint();
                 Commit(_state with { Outbox = [.. _state.Outbox, new("queue") { TaskId = taskId, OrderId = Guid.NewGuid(), Text = text }] });
             }
-
-            await DrainAsync(token).ConfigureAwait(false);
-        }
-        catch (IOException)
-        {
-            Offline();
         }
         finally
         {
@@ -207,11 +201,7 @@ internal sealed partial class MobileSession
             lock (_sync)
             {
                 Check(generation);
-                _store.Clear();
-                _state = new();
-                _generation++;
-                Online = false;
-                Status = "Device access was revoked. Cached data and credentials were cleared. Pair again.";
+                Revoke();
             }
 
             throw;
@@ -225,6 +215,23 @@ internal sealed partial class MobileSession
             }
 
             throw;
+        }
+    }
+
+    /// <summary>Drops active access even if local storage cannot remove the encrypted snapshot.</summary>
+    private void Revoke()
+    {
+        _state = new();
+        _generation++;
+        Online = false;
+        try
+        {
+            _store.Clear();
+            Status = "Device access was revoked. Cached data and credentials were cleared. Pair again.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Status = "Device access was revoked. Clear this app's local data before reopening it. The encrypted cache could not be removed.";
         }
     }
 }

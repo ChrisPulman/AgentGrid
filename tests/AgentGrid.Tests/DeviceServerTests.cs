@@ -18,6 +18,9 @@ internal sealed class DeviceServerTests
     /// <summary>Authenticated test identity.</summary>
     private const string PairedIdentity = "paired";
 
+    /// <summary>Client without an endpoint for local rejection checks.</summary>
+    private static readonly HttpClient _unusedClient = new();
+
     /// <summary>Unpaired credentials cannot discover device details.</summary>
     /// <returns>The rejected handshake.</returns>
     [Test]
@@ -120,6 +123,12 @@ internal sealed class DeviceServerTests
         await Assert.That(DeviceFrame.IsPng(await DeviceFrame.ReadAsync(client, deadline.Token))).IsTrue();
         await McpPipeFrame.WriteAsync(client, "tap 20 30", DeviceFrame.MaximumCommand, deadline.Token);
         await Assert.That((await DeviceFrame.ReadAsync(client, deadline.Token)).Length).IsEqualTo(0);
+        foreach (var command in new[] { "back", "home", "recents", "hold 12 34" })
+        {
+            await McpPipeFrame.WriteAsync(client, command, DeviceFrame.MaximumCommand, deadline.Token);
+            await Assert.That((await DeviceFrame.ReadAsync(client, deadline.Token)).Length).IsEqualTo(0);
+        }
+
         pair.Client.Dispose();
         await serving;
         await Assert.That(driver.Disposed).IsEqualTo(1);
@@ -146,11 +155,35 @@ internal sealed class DeviceServerTests
     [Arguments("swipe 1 2 3 4", true)]
     [Arguments("portrait", true)]
     [Arguments("landscape", true)]
+    [Arguments("back", true)]
+    [Arguments("home", true)]
+    [Arguments("recents", true)]
+    [Arguments("hold 12 34", true)]
+    [Arguments("hold 1 2 1000", false)]
+    [Arguments("hold -1 2", false)]
+    [Arguments("hold 1 2;reboot", false)]
+    [Arguments("back;reboot", false)]
+    [Arguments("home KEYCODE_POWER", false)]
+    [Arguments("keyevent KEYCODE_POWER", false)]
     [Arguments("shell rm -rf /", false)]
     [Arguments("tap -1 2", false)]
     [Arguments("tap 1 2 extra", false)]
     [Arguments("tap 1 2;reboot", false)]
     internal async Task RestrictsCommandVocabulary(string command, bool allowed) => await Assert.That(DeviceFrame.Allows(command)).IsEqualTo(allowed);
+
+    /// <summary>Android-only operations are rejected before iOS sends an Appium request.</summary>
+    /// <param name="command">The Android operation.</param>
+    /// <returns>The rejection assertion.</returns>
+    [Test]
+    [Arguments("back")]
+    [Arguments("home")]
+    [Arguments("recents")]
+    [Arguments("hold 12 34")]
+    internal async Task IosRejectsAndroidOperations(string command)
+    {
+        var session = new IosSession(_unusedClient, "selected");
+        await Assert.That(async () => await session.ExecuteAsync(command, CancellationToken.None)).Throws<ArgumentException>();
+    }
 
     /// <summary>Encodes the initial target selector.</summary>
     /// <param name="id">Opaque target identifier.</param>

@@ -61,12 +61,15 @@ internal sealed partial class TestDevicesViewModel(
         get;
         set
         {
-            if (!Locked)
+            if (!Locked && Set(ref field, value))
             {
-                _ = Set(ref field, value);
+                Raise(nameof(Android));
             }
         }
     }
+
+    /// <summary>Gets whether the selected device supports Android navigation keys.</summary>
+    public bool Android => Target is not null && _targets.TryGetValue(Target, out var id) && id.StartsWith("android:", StringComparison.Ordinal);
 
     /// <summary>Gets whether discovery or a control operation is in progress.</summary>
     public bool Busy
@@ -225,7 +228,7 @@ internal sealed partial class TestDevicesViewModel(
     /// <returns>Input completion.</returns>
     internal async Task InputAsync(string command)
     {
-        if (Pending || Busy || _client is not { } client || _session is null || command == FrameCommand || !DeviceFrame.Allows(command))
+        if (Pending || Busy || _client is not { } client || _session is null || command == FrameCommand || !AllowsInput(command))
         {
             return;
         }
@@ -363,4 +366,10 @@ internal sealed partial class TestDevicesViewModel(
         await DisconnectAsync();
         Status = "Device connection lost. Check permissions and rediscover the device.";
     }
+
+    /// <summary>Restricts Android navigation and long presses to Android sessions.</summary>
+    /// <param name="command">The requested action.</param>
+    /// <returns>Whether the target supports the action.</returns>
+    private bool AllowsInput(string command) =>
+        DeviceFrame.Allows(command) && (Android || !DeviceFrame.IsAndroidAction(command));
 }

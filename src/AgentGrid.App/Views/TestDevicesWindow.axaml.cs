@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 
 namespace AgentGrid.App.Views;
 
@@ -22,17 +23,91 @@ internal sealed partial class TestDevicesWindow : Window
     /// <summary>The starting screen coordinate used to distinguish a tap from a swipe.</summary>
     private Point _pressed;
 
+    /// <summary>Screen orientation at the start of an interaction.</summary>
+    private PixelSize _pixels;
+
+    /// <summary>Monotonic pointer-down timestamp in milliseconds.</summary>
+    private ulong _pressedAt;
+
+    /// <summary>Window state to restore after leaving full screen.</summary>
+    private WindowState _previousState;
+
     /// <summary>Initializes a new instance of the <see cref="TestDevicesWindow"/> class.</summary>
     /// <param name="model">The owned device session.</param>
     internal TestDevicesWindow(TestDevicesViewModel model)
     {
         InitializeComponent();
         DataContext = model;
+        Setup.IsVisible = !model.Connected;
+        _pixels = model.Frame?.PixelSize ?? default;
+        model.PropertyChanged += OnSessionChanged;
+        Workspace.SizeChanged += (_, _) => FitTools();
+        Approval.SizeChanged += (_, _) => FitTools();
+        Viewport.SizeChanged += (_, _) => _start = null;
         Closed += OnClosed;
     }
 
     /// <summary>Gets the owned device session.</summary>
     private TestDevicesViewModel Model => (TestDevicesViewModel)DataContext!;
+
+    /// <summary>Compares the two possible uniform scales, including the space taken by the controls.</summary>
+    /// <param name="available">Available workspace.</param>
+    /// <param name="pixels">Actual frame dimensions.</param>
+    /// <param name="rail">Toolbar thickness.</param>
+    /// <returns>Whether the left edge provides at least as much room as the top.</returns>
+    internal static bool UseSideRail(Size available, PixelSize pixels, double rail) =>
+        pixels.Width > 0 && pixels.Height > 0
+        && Math.Min((available.Width - rail) / pixels.Width, available.Height / pixels.Height)
+        >= Math.Min(available.Width / pixels.Width, (available.Height - rail) / pixels.Height);
+
+    /// <summary>Converts a displayed point into a physical device coordinate.</summary>
+    /// <param name="point">Position in the control.</param>
+    /// <param name="bounds">Actual image control size.</param>
+    /// <param name="size">Physical dimensions of the current frame.</param>
+    /// <returns>A point inside the device or null in unused margins.</returns>
+    internal static PixelPoint? MapPixel(Point point, Size bounds, PixelSize size)
+    {
+        var scale = Math.Min(bounds.Width / size.Width, bounds.Height / size.Height);
+        if (scale <= 0)
+        {
+            return null;
+        }
+
+        const int halves = 2;
+        var x = (point.X - ((bounds.Width - (size.Width * scale)) / halves)) / scale;
+        var y = (point.Y - ((bounds.Height - (size.Height * scale)) / halves)) / scale;
+        return x < 0 || y < 0 || x >= size.Width || y >= size.Height ? null : new PixelPoint((int)x, (int)y);
+    }
+
+    /// <summary>Shows or hides the connection and approval settings.</summary>
+    /// <param name="sender">Action control.</param>
+    /// <param name="args">Click event.</param>
+    internal void OnSettings(object? sender, RoutedEventArgs args)
+    {
+        Setup.IsVisible = !Setup.IsVisible;
+        FitTools();
+    }
+
+    /// <summary>Toggles full screen without changing the emulator orientation.</summary>
+    /// <param name="sender">Action control.</param>
+    /// <param name="args">Click event.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void OnFullScreen(object? sender, RoutedEventArgs args) => ToggleFullScreen();
+
+    /// <summary>Sends the Android Back action.</summary>
+    /// <param name="sender">Action control.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnBack(object? sender, RoutedEventArgs args) => await Model.InputAsync("back");
+
+    /// <summary>Sends the Android Home action.</summary>
+    /// <param name="sender">Action control.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnHome(object? sender, RoutedEventArgs args) => await Model.InputAsync("home");
+
+    /// <summary>Sends the Android Recents action.</summary>
+    /// <param name="sender">Action control.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnRecents(object? sender, RoutedEventArgs args) => await Model.InputAsync("recents");
 
     /// <summary>Discovers targets on the chosen host.</summary>
     /// <param name="sender">Event source.</param>
@@ -125,6 +200,7 @@ internal sealed partial class TestDevicesWindow : Window
             return;
         }
 
+        _pressedAt = args.Timestamp;
         _pressed = args.GetPosition(DeviceFrame);
         _start = position;
         args.Pointer.Capture(DeviceFrame);
@@ -146,8 +222,10 @@ internal sealed partial class TestDevicesWindow : Window
 
         var distance = args.GetPosition(DeviceFrame) - _pressed;
         const int tapThreshold = 6;
+        const int holdMilliseconds = 500;
+        var gesture = Model.Android && args.Timestamp >= _pressedAt + holdMilliseconds ? "hold" : "tap";
         var command = Math.Sqrt((distance.X * distance.X) + (distance.Y * distance.Y)) < tapThreshold
-            ? string.Create(CultureInfo.InvariantCulture, $"tap {first.X} {first.Y}")
+            ? string.Create(CultureInfo.InvariantCulture, $"{gesture} {first.X} {first.Y}")
             : string.Create(CultureInfo.InvariantCulture, $"swipe {first.X} {first.Y} {last.X} {last.Y}");
         args.Handled = true;
         await Model.InputAsync(command);
@@ -159,28 +237,90 @@ internal sealed partial class TestDevicesWindow : Window
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void OnFrameCaptureLost(object? sender, PointerCaptureLostEventArgs args) => _start = null;
 
+    /// <inheritdoc/>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (Model.Connected && (e.Key == Key.F11 || (e.Key == Key.Escape && WindowState == WindowState.FullScreen)))
+        {
+            ToggleFullScreen();
+            e.Handled = true;
+            return;
+        }
+
+        base.OnKeyDown(e);
+    }
+
+    /// <summary>Shows the setup panel when disconnected and fits controls around the live pixels.</summary>
+    /// <param name="sender">Device session.</param>
+    /// <param name="args">Changed property.</param>
+    private void OnSessionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(Model.Connected))
+        {
+            Setup.IsVisible = !Model.Connected;
+            if (!Model.Connected && WindowState == WindowState.FullScreen)
+            {
+                ToggleFullScreen();
+            }
+        }
+
+        if (args.PropertyName is nameof(Model.Status) or nameof(Model.Connected))
+        {
+            Title = Model.Connected ? $"{Model.Target} · {Model.Status}" : "Test devices";
+        }
+
+        UpdateLayoutFor(args.PropertyName);
+    }
+
+    /// <summary>Updates placement on orientation and session changes only.</summary>
+    /// <param name="property">Changed property.</param>
+    private void UpdateLayoutFor(string? property)
+    {
+        if (property == nameof(Model.Frame) && _pixels != Model.Frame?.PixelSize)
+        {
+            _pixels = Model.Frame?.PixelSize ?? default;
+            FitTools();
+        }
+
+        if (property is nameof(Model.Connected) or nameof(Model.Pending))
+        {
+            FitTools();
+        }
+    }
+
+    /// <summary>Places controls along the edge that preserves the most live pixels.</summary>
+    private void FitTools()
+    {
+        _start = null;
+        const int rail = 44;
+        var width = Workspace.Bounds.Width - (Setup.IsVisible ? Setup.Width : 0);
+        var height = Workspace.Bounds.Height - (Model.Pending ? Approval.Bounds.Height : 0);
+        var side = UseSideRail(new(Math.Max(0, width), Math.Max(0, height)), _pixels, rail);
+        DockPanel.SetDock(ToolRail, side ? Dock.Left : Dock.Top);
+        Tools.Orientation = side ? Orientation.Vertical : Orientation.Horizontal;
+    }
+
+    /// <summary>Restores the previous size or maximizes available space.</summary>
+    private void ToggleFullScreen()
+    {
+        if (WindowState == WindowState.FullScreen)
+        {
+            WindowState = _previousState;
+            return;
+        }
+
+        _previousState = WindowState;
+        Setup.IsVisible = false;
+        WindowState = WindowState.FullScreen;
+    }
+
     /// <summary>Maps a point through the uniform image letterboxing.</summary>
     /// <param name="point">The point relative to the image control.</param>
     /// <returns>The intrinsic pixel coordinate, or null for the margins.</returns>
-    private PixelPoint? Map(Point point)
-    {
-        if (Model.Frame is not { } frame || frame.PixelSize.Width <= 0 || frame.PixelSize.Height <= 0)
-        {
-            return null;
-        }
-
-        var size = frame.PixelSize;
-        var scale = Math.Min(DeviceFrame.Bounds.Width / size.Width, DeviceFrame.Bounds.Height / size.Height);
-        if (scale <= 0)
-        {
-            return null;
-        }
-
-        const int halves = 2;
-        var x = (point.X - ((DeviceFrame.Bounds.Width - (size.Width * scale)) / halves)) / scale;
-        var y = (point.Y - ((DeviceFrame.Bounds.Height - (size.Height * scale)) / halves)) / scale;
-        return x < 0 || y < 0 || x >= size.Width || y >= size.Height ? null : new PixelPoint((int)x, (int)y);
-    }
+    private PixelPoint? Map(Point point) =>
+        Model.Frame is { } frame && frame.PixelSize.Width > 0 && frame.PixelSize.Height > 0
+            ? MapPixel(point, DeviceFrame.Bounds.Size, frame.PixelSize)
+            : null;
 
     /// <summary>Disposes the owned session when its workspace closes.</summary>
     /// <param name="sender">Event source.</param>
@@ -188,6 +328,7 @@ internal sealed partial class TestDevicesWindow : Window
     private async void OnClosed(object? sender, EventArgs args)
     {
         _start = null;
+        Model.PropertyChanged -= OnSessionChanged;
         await Model.DisposeAsync();
     }
 }

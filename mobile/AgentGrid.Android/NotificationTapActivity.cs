@@ -20,9 +20,9 @@ public sealed class NotificationTapActivity : Activity
         var deviceId = Intent?.GetStringExtra("deviceId");
         var taskId = Intent?.GetStringExtra("taskId");
         if (Intent?.Data?.Scheme == "agentgrid-internal"
-            && AlertMessagingService.ValidIdentifier(deviceId) && AlertMessagingService.ValidIdentifier(taskId))
+            && deviceId is not null && taskId is not null)
         {
-            PhoneRuntime.OpenTask(deviceId!, taskId!);
+            PhoneRuntime.OpenTask(deviceId, taskId);
         }
 
         using var main = new Intent(this, typeof(MainActivity));
