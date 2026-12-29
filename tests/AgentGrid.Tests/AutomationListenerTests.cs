@@ -10,6 +10,8 @@ using AgentGrid.App.Services.Automation;
 namespace AgentGrid.Tests;
 
 /// <summary>Exercises the real loopback webhook transport without external services.</summary>
+/// <remarks>The shared key covers HTTP prefix registration and the shutdown test's same-port rebind.</remarks>
+[NotInParallel(nameof(AutomationListener))]
 internal sealed class AutomationListenerTests
 {
     /// <summary>The protocol route.</summary>
@@ -222,7 +224,7 @@ internal sealed class AutomationListenerTests
     /// <returns>The client.</returns>
     private static HttpClient Client() => new(new HttpClientHandler { UseProxy = false, CheckCertificateRevocationList = true }) { Timeout = _timeout };
 
-    /// <summary>Reserves an available loopback port for the next listener.</summary>
+    /// <summary>Finds a candidate loopback port. Disposing the probe releases it before HTTP registration.</summary>
     /// <returns>The ephemeral port.</returns>
     private static int FreePort()
     {
