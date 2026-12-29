@@ -132,9 +132,7 @@ internal sealed class TaskMemory : IAsyncDisposable
             _core ??= new(await MemoryInstaller.EnsureAsync(token).ConfigureAwait(false), _directory) { OnSuccess = RecordSuccess };
             var result = await _core.ExecuteAsync(operation, text, source, canWrite: true, token).ConfigureAwait(false);
             return operation == "status"
-                ? $"{result} Last successful operation: {ReadSuccess()}. "
-                    + "Master via authenticated link. Claude Code, Codex and compatible ACP use MCP plus mediation. Pi and other ACP use mediation. "
-                    + "Codex Cloud and Copilot cloud require export consent. Refresh to retry setup on this orchestrator."
+                ? $"{result} Last successful operation: {ReadSuccess()}. Refresh to retry setup on this orchestrator."
                 : result;
         }
         finally

@@ -12,6 +12,15 @@ internal static class MemoryServer
     /// <summary>The reserved name of the scoped memory server.</summary>
     internal const string Name = "agentgrid_memory";
 
+    /// <summary>Activity reporting a negotiated ACP transport.</summary>
+    internal const string Transport = "Shared memory";
+
+    /// <summary>Native ACP transport was accepted.</summary>
+    internal const string Native = "Session uses the scoped HTTP bridge with mediated fallback.";
+
+    /// <summary>ACP fell back to turn mediation.</summary>
+    internal const string Mediated = "Session uses policy-controlled mediated memory; native HTTP MCP is unavailable.";
+
     /// <summary>Collects per-run endpoints while keeping the reserved memory name unique.</summary>
     /// <param name="endpoint">The memory endpoint.</param>
     /// <param name="additional">The shared endpoints.</param>
