@@ -69,6 +69,61 @@ internal static class PromptMarkdown
         return styles;
     }
 
+    /// <summary>Checks the editing context independently of the live layout's document size limit.</summary>
+    /// <param name="before">Source before the replacement.</param>
+    /// <param name="after">Source after the replacement.</param>
+    /// <returns>Whether to preserve the input verbatim.</returns>
+    internal static bool IsLiteral(ReadOnlySpan<char> before, ReadOnlySpan<char> after)
+    {
+        var lineStart = before.LastIndexOf('\n') + 1;
+        if (InsideFence(before[..lineStart]))
+        {
+            return true;
+        }
+
+        var next = after.IndexOf('\n');
+        var left = before[lineStart..];
+        var right = next < 0 ? after : after[..next];
+        if (left.Length + right.Length >= MaxInlineLength)
+        {
+            // The live editor leaves very long lines unparsed. Preserve their source too.
+            return true;
+        }
+
+        var formats = Read(string.Concat(left, "x", right));
+        return (formats[left.Length] & (PromptFormat.Code | PromptFormat.Muted | PromptFormat.Link)) != 0;
+    }
+
+    /// <summary>Scans only block delimiters, without allocating a style map for the entire draft.</summary>
+    /// <param name="before">Complete lines preceding the edit.</param>
+    /// <returns>Whether the last opening fence is still active.</returns>
+    private static bool InsideFence(ReadOnlySpan<char> before)
+    {
+        var sign = '\0';
+        var length = 0;
+        foreach (var line in before.EnumerateLines())
+        {
+            var content = line.TrimStart(' ');
+            var run = FenceRun(content, line.Length - content.Length);
+            if (run < FenceSize)
+            {
+                continue;
+            }
+
+            if (length == 0 && OpensFence(content, run))
+            {
+                sign = content[0];
+                length = run;
+            }
+            else if (length > 0 && ClosesFence(content, run, sign, length))
+            {
+                length = 0;
+            }
+        }
+
+        return length > 0;
+    }
+
     /// <summary>Counts a possible code fence after its indentation.</summary>
     /// <param name="content">The nonindented line.</param>
     /// <param name="indent">The indentation width.</param>

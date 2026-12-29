@@ -65,8 +65,6 @@ internal sealed partial class ComposerView
             return true;
         }
 
-        var probe = string.Concat(before, "x", source.AsSpan(end));
-        var formats = PromptMarkdown.Read(probe);
-        return start < formats.Length && (formats[start] & (PromptFormat.Code | PromptFormat.Muted | PromptFormat.Link)) != 0;
+        return PromptMarkdown.IsLiteral(before, source.AsSpan(end));
     }
 }

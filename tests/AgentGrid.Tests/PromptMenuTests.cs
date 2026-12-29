@@ -116,6 +116,40 @@ internal sealed class PromptMenuTests
         await Assert.That(main.Composer.Attachments.Count).IsEqualTo(0);
     });
 
+    /// <summary>Escaped brackets in selected link text survive both insertion and rendering.</summary>
+    /// <returns>The interaction.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task LinkLabel() => RunAsync(static async (main, window, view) =>
+    {
+        const string Label = "a](b";
+        main.Composer.Prompt = Label;
+        view.FindControl<TextBox>(Editor)!.SelectAll();
+        await window.Clipboard!.SetTextAsync(Address);
+        await view.PasteAsync();
+        await Assert.That(main.Composer.Prompt).IsEqualTo($"[a\\](b]({Address})");
+        var label = new System.Text.StringBuilder();
+        foreach (var span in MarkdownInlines.Read(main.Composer.Prompt))
+        {
+            await Assert.That(span.Link).IsEqualTo(Address);
+            _ = label.Append(span.Text);
+        }
+
+        await Assert.That(label.ToString()).IsEqualTo(Label);
+    });
+
+    /// <summary>Large drafts preserve literal URL pastes in code and format subsequent prose.</summary>
+    /// <returns>The insertion checks.</returns>
+    [Test]
+    internal async Task LongCodeContext()
+    {
+        const int LargeDraft = 200_001;
+        var code = $"~~~text\n{new string('x', LargeDraft)}\n";
+        await Assert.That(PromptMarkdown.IsLiteral(code, "\n~~~")).IsTrue();
+        await Assert.That(PromptMarkdown.IsLiteral($"{code}~~~\nSee ", string.Empty)).IsFalse();
+        await Assert.That(PromptMarkdown.IsLiteral("Inline `", "`")).IsTrue();
+    }
+
     /// <summary>Exercises live styling and the transcript after sending to a private test node.</summary>
     /// <returns>The interaction.</returns>
     [Test]
