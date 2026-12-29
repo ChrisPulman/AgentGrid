@@ -113,14 +113,27 @@ internal sealed class ProviderMemoryMatrixTests
         var turn = Array.Find(writer.Requests.ToArray(), run => run.TaskId == next.TaskId)!;
         await Assert.That(turn.Instructions).Contains(additional);
         await Assert.That(turn.MemoryBinding).IsEqualTo(binding with { Owner = grid.Nodes[0].Settings.Id, Generation = 1 });
+        await Assert.That(() => HostCalls.MemoryAsync(original.Link, previous.TaskId, "remember", DeniedFact, deadline.Token)).Throws<InvalidOperationException>();
         _ = successor.Link.AttachRun(next.TaskId, 0);
         successor.Link.CancelRun(next.TaskId);
         await successor.ReachAsync(next.TaskId, RunPhase.Cancelled);
+        await Wait.UntilAsync(() => Array.IndexOf(writer.CancelledTurns.ToArray(), next.TaskId) >= 0);
+        writer.IsStuck = false;
         await grid.Nodes[0].RestartAsync();
         await using var reconnected = new TestMaster(grid.Nodes[0].Endpoint);
         await reconnected.ReadyAsync();
         var facts = await HostCalls.MemoryAsync(reconnected.Link, next.TaskId, Recall, Panels, deadline.Token);
         await Assert.That(facts).Contains(Fact).And.Contains(additional);
+        await Assert.That(facts).DoesNotContain(DeniedFact);
+        var resumed = next with { TaskId = Guid.NewGuid(), PreviousId = next.TaskId, Orchestrators = [next.Orchestrators[1]] };
+        writer.Respond = static _ => "Inspection complete.";
+        _ = reconnected.Link.StartTask(resumed);
+        await reconnected.ReachAsync(resumed.TaskId, RunPhase.Completed);
+        var afterRestart = Array.Find(writer.Requests.ToArray(), run => run.TaskId == resumed.TaskId);
+        await Assert.That(afterRestart).IsNotNull();
+        await Assert.That(afterRestart!.MemoryBinding).IsEqualTo(turn.MemoryBinding);
+        await Assert.That(afterRestart.Instructions).Contains(Fact).And.Contains(additional);
+        await Assert.That(afterRestart.Instructions).DoesNotContain(DeniedFact);
     }
 
     /// <summary>Pairs the hosts after each selected provider has been discovered.</summary>
