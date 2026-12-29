@@ -1,6 +1,6 @@
 # Task machines
 
-Open **Remote nodes** in the Master and choose **Task machines**. Each approved lease runs one supervised task on its own host. The machine stays outside your permanent grid. Other computers never receive its connection credentials.
+Open **Settings → General → Connections → Remote nodes** and choose **Task machines**. Each approved lease runs one supervised task on its own host. The machine stays outside your permanent grid. Other computers never receive its connection credentials.
 
 ## Set up the provider
 

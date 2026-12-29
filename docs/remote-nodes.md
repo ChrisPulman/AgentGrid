@@ -1,6 +1,6 @@
 # Remote nodes
 
-Open **Remote nodes** in the Master sidebar to add an existing WSL distribution or an SSH host. Each approval creates a separate AgentGrid profile under the target user's account. Remote paths, agents, Git and terminal processes belong to that computer. Use native absolute project paths such as `/home/dev/src/project`.
+Open **Settings → General → Connections → Remote nodes** to add an existing WSL distribution or an SSH host. Each approval creates a separate AgentGrid profile under the target user's account. Remote paths, agents, Git and terminal processes belong to that computer. Use native absolute project paths such as `/home/dev/src/project`.
 
 ## Before connecting
 

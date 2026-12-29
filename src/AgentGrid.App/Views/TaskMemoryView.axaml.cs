@@ -2,7 +2,9 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Input;
 
 namespace AgentGrid.App.Views;
 
@@ -11,4 +13,19 @@ internal sealed partial class TaskMemoryView : UserControl
 {
     /// <summary>Initializes a new instance of the <see cref="TaskMemoryView"/> class.</summary>
     public TaskMemoryView() => InitializeComponent();
+
+    /// <summary>Searches without moving keyboard focus away from the query.</summary>
+    /// <param name="sender">The query field.</param>
+    /// <param name="args">The pressed key.</param>
+    internal async void OnSearchKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None
+            || DataContext is not TaskMemoryViewModel { HasTask: true, IsBusy: false } memory)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        await memory.SearchAsync();
+    }
 }

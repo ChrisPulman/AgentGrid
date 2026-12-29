@@ -14,9 +14,14 @@ If the host goes offline, the model disappears or the workspace changes, reopen 
 
 ## Review a suggestion
 
+**Suggest a task title** immediately asks that task's existing orchestrator for a title. Edit the suggestion, then choose **Use title**, or choose **Leave unchanged**. Closing the window or pressing Escape cancels the pending request and discards late responses. There is no provider setup or second send step.
+
+Only the task's prompt (limited to 12,000 characters, with recognizable credentials redacted) is included. It uses the task's existing host, installation, model and effort in a separate read-only request; worker lanes, tool output, reasoning, shared memory and conversation sessions are excluded. The provider may charge for this request. The task's routing, permissions and saved drafting defaults remain unchanged. If the orchestrator is unavailable or returns no title, the original title remains. Reconnect it and invoke the action again to retry. A changed task or orchestrator cannot receive a stale suggestion.
+
+The following drafting tools retain their provider review workflow:
+
 | Action | Effect of **Use draft** |
 | --- | --- |
-| Suggest title | Renames the current conversation |
 | Suggest branch | Fills the branch field for review before creating a worktree |
 | Draft with model | Updates the publication preview after generating details. Use a Conventional Commit title on line one and a body underneath |
 | Clean up text | Places an edited copy in the composer without sending or rewriting the conversation |

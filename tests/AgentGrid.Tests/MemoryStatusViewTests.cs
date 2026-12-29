@@ -9,6 +9,8 @@ using AgentGrid.Core.Contracts;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Media;
 
 namespace AgentGrid.Tests;
@@ -17,6 +19,41 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class MemoryStatusViewTests
 {
+    /// <summary>Enter submits a memory query while keeping focus in its field.</summary>
+    /// <returns>The keyboard test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task EnterSearchesFacts() => HeadlessApp.RunAsync(static async () =>
+    {
+        var calls = new List<string>();
+        var thread = new ThreadViewModel(new(Guid.NewGuid(), IsTask: true, Guid.NewGuid(), 0, RunPhase.Running, "Task"), Guid.NewGuid(), static (_, _) => { }, new NoQueues());
+        var memory = new TaskMemoryViewModel(() => thread, (_, operation, _) =>
+        {
+            calls.Add(operation);
+            return Task.FromResult("Result");
+        });
+        await memory.RefreshAsync();
+        calls.Clear();
+        var view = new TaskMemoryView { DataContext = memory };
+        const int PanelWidth = 330;
+        const int PanelHeight = 500;
+        var window = new Window { Width = PanelWidth, Height = PanelHeight, Content = view };
+        window.Show();
+        try
+        {
+            var search = view.FindControl<TextBox>("MemorySearch")!;
+            search.Text = "design";
+            _ = search.Focus();
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            await Assert.That(calls.Contains("recall")).IsTrue();
+            await Assert.That(search.IsFocused).IsTrue();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Multiline status wraps while refresh and search stay available above scrolling details.</summary>
     /// <returns>The rendering test.</returns>
     [Test]

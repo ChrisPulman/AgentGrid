@@ -59,6 +59,104 @@ internal sealed class UiTests
     /// <summary>The task the tests use.</summary>
     private const string Task = $"Add a health check to the service\n{FakeDriver.PlanMark}{{\"tasks\":[{Api},{Docs}]}}\n";
 
+    /// <summary>The task tools menu opens from the keyboard and the title request reuses the task leader.</summary>
+    /// <returns>The navigation and routing checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task TaskToolsAndTitle() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new TestNode(Studio);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, CreateLocal(node, node.Endpoint), AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        try
+        {
+            await Wait.UntilAsync(() => main.FindSetupReader() is not null);
+            main.Panel.IsPinned = true;
+            window.UpdateLayout();
+            var button = window.Wide.TaskTools;
+            _ = button.Focus();
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            var menu = (MenuFlyout)button.Flyout!;
+            await Assert.That(menu.IsOpen).IsTrue();
+            var schedule = (MenuItem)menu.Items[^1]!;
+            await Assert.That(schedule.Command).IsNotNull();
+            menu.Hide();
+            main.Composer.Prompt = "Review workspace search";
+            await main.SendAsync();
+            var thread = main.Threads[0];
+            await Wait.UntilAsync(() => !thread.IsActive && !main.IsSending);
+            var original = thread.Title;
+            node.Driver.Answers.Enqueue("Search the workspace");
+            var model = main.CreateTitleSuggestion(thread);
+            var dialog = new TitleSuggestionWindow(model);
+            dialog.Show(window);
+            await Wait.UntilAsync(() => !model.Busy);
+            await Assert.That(model.Output).IsEqualTo("Search the workspace");
+            await Pictures.SaveAsync(dialog, "title-review");
+            var request = node.Driver.Requests.ToArray()[^1];
+            await Assert.That(request.InstallationId).IsEqualTo(thread.Leader!.InstallationId);
+            await Assert.That(request.Permission).IsEqualTo(PermissionLevel.ReadOnly);
+            await Assert.That(request.SessionId).IsEmpty();
+            dialog.Close();
+            await Assert.That(thread.Title).IsEqualTo(original);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>Setup help is local until the user asks for a read-only explanation.</summary>
+    /// <returns>The request and keyboard checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SetupAdvice() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new TestNode(Studio);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, CreateLocal(node, node.Endpoint), AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        try
+        {
+            await Wait.UntilAsync(() => main.FindSetupReader() is not null);
+            main.Settings.Open();
+            await Wait.UntilAsync(() => window.Settings.DoneSettings.IsFocused);
+            await Pictures.SaveAsync(window, "settings-connections");
+            var help = window.Settings.SetupHelp;
+            _ = help.Focus();
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            await Wait.UntilAsync(() => help.Flyout!.IsOpen && window.Settings.Explain.IsVisible);
+            await Assert.That(node.Driver.Requests.IsEmpty).IsTrue();
+            var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Settings.Explain.PropertyChanged += (_, change) =>
+            {
+                if (change.Property == Button.IsEnabledProperty && change.NewValue is true)
+                {
+                    _ = answered.TrySetResult();
+                }
+            };
+            window.Settings.Explain.RaiseEvent(new(Button.ClickEvent));
+            await Wait.UntilAsync(() => answered.Task.IsCompleted);
+            var request = node.Driver.Requests.ToArray()[0];
+            await Assert.That(request.Permission).IsEqualTo(PermissionLevel.ReadOnly);
+            await Assert.That(request.Prompt).Contains("Keyboard and accessibility");
+            await Assert.That(request.Prompt.Contains(node.Endpoint.Token, StringComparison.Ordinal)).IsFalse();
+            await Assert.That(request.TaskId).IsEqualTo(Guid.Empty);
+            help.Flyout!.Hide();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>The selected worker scopes Enter and the queue shortcut to immediate steering.</summary>
     /// <param name="shortcut">Whether to use the explicit queue shortcut.</param>
     /// <returns>The two-node check.</returns>

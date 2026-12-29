@@ -69,10 +69,6 @@
       </StackPanel>
     </Border>
     <DockPanel Margin="0,0,0,2">
-      <Button DockPanel.Dock="Right" Classes="small"
-              ContentTemplate="{StaticResource Glyph-text-box-edit}" AutomationProperties.Name="Clean up text" Content="Clean up text" Click="OnCleanup" ToolTip.Tip="Review an edited copy of the draft or selected transcript" />
-      <Button DockPanel.Dock="Right" Classes="small"
-              ContentTemplate="{StaticResource Glyph-waveform}" AutomationProperties.Name="Audio" Content="Audio" Margin="0,0,6,0" Click="OnVoice" ToolTip.Tip="Record, review, transcribe or attach audio" />
       <Button DockPanel.Dock="Left" Classes="small" Name="AccountButton"
               ContentTemplate="{StaticResource Caption-account-switch}" AutomationProperties.Name="{Binding AccountRoute}" Content="{Binding AccountRoute}" Click="OnAccounts" MaxWidth="240"
               IsEnabled="{Binding !IsSending}" ToolTip.Tip="Choose an installed account and model for one send" />
@@ -90,44 +86,7 @@
     </DockPanel>
     <Border Name="Box" Classes="box" Padding="6">
       <DockPanel>
-        <DockPanel DockPanel.Dock="Bottom" Margin="2,2,2,2">
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
-            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding Selected.IsActive, FallbackValue=False}">
-              <Button Classes="icon" Command="{Binding Stop}" AutomationProperties.Name="Stop" ToolTip.Tip="Stop this task">
-                <PathIcon Data="{StaticResource StopActionIcon}" />
-              </Button>
-              <Button Classes="icon" Command="{Binding Pause}" IsEnabled="{Binding Selected.CanPause, FallbackValue=False}"
-                      IsVisible="{Binding !Selected.CanResume, FallbackValue=True}" AutomationProperties.Name="Pause" ToolTip.Tip="Pause this task">
-                <PathIcon Data="{StaticResource PauseActionIcon}" />
-              </Button>
-              <Button Classes="icon" Command="{Binding Resume}" IsVisible="{Binding Selected.CanResume, FallbackValue=False}"
-                      IsEnabled="{Binding Selected.CanResume, FallbackValue=False}" AutomationProperties.Name="Resume" ToolTip.Tip="Resume this task">
-                <PathIcon Data="{StaticResource StartActionIcon}" />
-              </Button>
-              <Button Name="QueuePrompt" Classes="icon" Classes.primary="{Binding QueuesByDefault}" Command="{Binding QueueAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding !Selected.HasWorkerContext}"
-                      AutomationProperties.Name="Queue" ToolTip.Tip="Ctrl+Shift+Enter. Start this as the next task when the running one is done.">
-                <PathIcon Data="{StaticResource QueueActionIcon}" />
-              </Button>
-              <Button Classes="icon" Classes.primary="{Binding !QueuesByDefault}" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding !Selected.HasWorkerContext}"
-                      AutomationProperties.Name="Steer" ToolTip.Tip="Ctrl+Enter. Give this to the running task now.">
-                <PathIcon Data="{StaticResource SteerActionIcon}" />
-              </Button>
-            </StackPanel>
-            <Panel IsEnabled="{Binding !IsSending}">
-              <Button Name="SteerWorker" Classes="icon primary" Command="{Binding SendAsync}" IsEnabled="{Binding Selected.CanSteerWorker, FallbackValue=False}"
-                      IsVisible="{Binding Selected.HasWorkerContext, FallbackValue=False}" AutomationProperties.Name="Steer orchestrator about selected worker"
-                      ToolTip.Tip="{Binding Selected.PromptHint}">
-                <PathIcon Data="{StaticResource SteerActionIcon}" />
-              </Button>
-            </Panel>
-            <Button Classes="icon primary" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding Selected.ShowStart, FallbackValue=True}"
-                    AutomationProperties.Name="Start" ToolTip.Tip="Start task (Enter)">
-              <PathIcon Data="{StaticResource StartActionIcon}" />
-            </Button>
-          </StackPanel>
-          <WrapPanel DockPanel.Dock="Left" ItemSpacing="2" LineSpacing="4" Margin="0,0,10,0">
-            <Button Classes="plain"
-                    ContentTemplate="{StaticResource Glyph-paperclip}" AutomationProperties.Name="Attach" Content="Attach" Name="AttachButton" ToolTip.Tip="You can also paste or drop files and images" />
+        <WrapPanel DockPanel.Dock="Bottom" IsVisible="{Binding #ComposerOptions.IsChecked}" Margin="2,4" ItemSpacing="4" LineSpacing="4">
             <Button Classes="plain"
                     ContentTemplate="{StaticResource Glyph-remote-desktop}" AutomationProperties.Name="Desktop" Content="Desktop…" Name="DesktopButton" ToolTip.Tip="Review a Windows window before sharing its screenshot and accessibility context" />
             <Button Name="DraftsButton" Classes="plain"
@@ -167,10 +126,7 @@
                 </Flyout>
               </Button.Flyout>
             </Button>
-            <Button Classes="icon" Name="ReferenceButton" Click="OnReferenceClick" IsEnabled="{Binding !IsSending}"
-                    AutomationProperties.Name="Reference project file" ToolTip.Tip="Reference a project file or lines (Ctrl+Shift+F or ⌘+Shift+F)">
-              <PathIcon Data="M8 4 0 12l8 8 1.5-1.5L3 12l6.5-6.5ZM16 4l-1.5 1.5L21 12l-6.5 6.5L16 20l8-8Z" />
-            </Button>
+
             <Button Classes="plain"
                     ContentTemplate="{StaticResource Glyph-puzzle}" ToolTip.Tip="Skills and MCP" AutomationProperties.Name="Skills and MCP" Content="Skills and MCP" Command="{Binding ShowTools}">
               <Button.Flyout>
@@ -232,6 +188,58 @@
             <ToggleButton Classes="plain"
                     ContentTemplate="{StaticResource Glyph-target}" AutomationProperties.Name="Goal" Content="Goal" IsChecked="{Binding Composer.IsGoal}"
                           ToolTip.Tip="The grid works until the goal is reached and checked. It asks you only for what it cannot decide." />
+
+      <Button Classes="small"
+              ContentTemplate="{StaticResource Glyph-text-box-edit}" AutomationProperties.Name="Clean up text" Content="Clean up text" Click="OnCleanup" ToolTip.Tip="Review an edited copy of the draft or selected transcript" />
+      <Button Classes="small"
+              ContentTemplate="{StaticResource Glyph-waveform}" AutomationProperties.Name="Audio" Content="Audio" Margin="0,0,6,0" Click="OnVoice" ToolTip.Tip="Record, review, transcribe or attach audio" />
+
+          </WrapPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="2,2,2,2">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding Selected.IsActive, FallbackValue=False}">
+              <Button Classes="icon" Command="{Binding Stop}" AutomationProperties.Name="Stop" ToolTip.Tip="Stop this task">
+                <PathIcon Data="{StaticResource StopActionIcon}" />
+              </Button>
+              <Button Classes="icon" Command="{Binding Pause}" IsEnabled="{Binding Selected.CanPause, FallbackValue=False}"
+                      IsVisible="{Binding !Selected.CanResume, FallbackValue=True}" AutomationProperties.Name="Pause" ToolTip.Tip="Pause this task">
+                <PathIcon Data="{StaticResource PauseActionIcon}" />
+              </Button>
+              <Button Classes="icon" Command="{Binding Resume}" IsVisible="{Binding Selected.CanResume, FallbackValue=False}"
+                      IsEnabled="{Binding Selected.CanResume, FallbackValue=False}" AutomationProperties.Name="Resume" ToolTip.Tip="Resume this task">
+                <PathIcon Data="{StaticResource StartActionIcon}" />
+              </Button>
+              <Button Name="QueuePrompt" Classes="icon" Classes.primary="{Binding QueuesByDefault}" Command="{Binding QueueAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding !Selected.HasWorkerContext}"
+                      AutomationProperties.Name="Queue" ToolTip.Tip="Ctrl+Shift+Enter. Start this as the next task when the running one is done.">
+                <PathIcon Data="{StaticResource QueueActionIcon}" />
+              </Button>
+              <Button Classes="icon" Classes.primary="{Binding !QueuesByDefault}" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding !Selected.HasWorkerContext}"
+                      AutomationProperties.Name="Steer" ToolTip.Tip="Ctrl+Enter. Give this to the running task now.">
+                <PathIcon Data="{StaticResource SteerActionIcon}" />
+              </Button>
+            </StackPanel>
+            <Panel IsEnabled="{Binding !IsSending}">
+              <Button Name="SteerWorker" Classes="icon primary" Command="{Binding SendAsync}" IsEnabled="{Binding Selected.CanSteerWorker, FallbackValue=False}"
+                      IsVisible="{Binding Selected.HasWorkerContext, FallbackValue=False}" AutomationProperties.Name="Steer orchestrator about selected worker"
+                      ToolTip.Tip="{Binding Selected.PromptHint}">
+                <PathIcon Data="{StaticResource SteerActionIcon}" />
+              </Button>
+            </Panel>
+            <Button Classes="icon primary" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding Selected.ShowStart, FallbackValue=True}"
+                    AutomationProperties.Name="Start" ToolTip.Tip="Start task (Enter)">
+              <PathIcon Data="{StaticResource StartActionIcon}" />
+            </Button>
+          </StackPanel>
+          <WrapPanel DockPanel.Dock="Left" ItemSpacing="2" LineSpacing="4" Margin="0,0,10,0">
+            <Button Classes="plain"
+                    ContentTemplate="{StaticResource Glyph-paperclip}" AutomationProperties.Name="Attach" Content="Attach" Name="AttachButton" ToolTip.Tip="You can also paste or drop files and images" />
+            <Button Classes="icon" Name="ReferenceButton" Click="OnReferenceClick" IsEnabled="{Binding !IsSending}"
+                    AutomationProperties.Name="Reference project file" ToolTip.Tip="Reference a project file or lines (Ctrl+Shift+F or ⌘+Shift+F)">
+              <PathIcon Data="M8 4 0 12l8 8 1.5-1.5L3 12l6.5-6.5ZM16 4l-1.5 1.5L21 12l-6.5 6.5L16 20l8-8Z" />
+            </Button>
+            <ToggleButton Name="ComposerOptions" IsChecked="False" Content="More options" Classes="small"
+                          AutomationProperties.Name="More composer options"
+                          ToolTip.Tip="Desktop, drafts, skills, memory, budget, goal and audio (Ctrl+Shift+O or ⌘+Shift+O)" />
           </WrapPanel>
           <TextBlock Classes="quiet" Text="{Binding Team}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" ToolTip.Tip="{Binding Team}" />
         </DockPanel>
@@ -319,7 +327,7 @@
                 ToolTip.Tip="Dictate (Ctrl+Shift+D or ⌘+Shift+D)">
           <PathIcon Width="17" Height="17" Data="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM5 11h2v1a5 5 0 0 0 10 0v-1h2v1a7 7 0 0 1-6 6.93V21h3v2H8v-2h3v-2.07A7 7 0 0 1 5 12Z" />
         </Button>
-        <TextBox Name="PromptBox" Classes="bare" Text="{Binding Composer.Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="220"
+        <TextBox Name="PromptBox" Classes="bare" Text="{Binding Composer.Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88" MaxHeight="220"
                  PlaceholderText="{Binding Selected.PromptHint, FallbackValue='Describe the task. Paste or drop images and files here.'}" AutomationProperties.Name="Task" />
       </DockPanel>
     </Border>

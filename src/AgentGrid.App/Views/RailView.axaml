@@ -44,7 +44,6 @@
       <Button Classes="icon" Command="{Binding Settings.Open}" ToolTip.Tip="{Binding SettingsHint}" AutomationProperties.Name="Settings">
         <PathIcon Data="{StaticResource SettingsIcon}" />
       </Button>
-      <v:ThemePicker Orientation="Vertical" HorizontalAlignment="Center" />
     </StackPanel>
     <ScrollViewer Name="TaskIcons" Margin="0,10" VerticalScrollBarVisibility="Hidden">
       <ItemsControl ItemsSource="{Binding Tasks.Groups}">

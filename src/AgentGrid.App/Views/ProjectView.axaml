@@ -11,25 +11,27 @@
     <ScrollViewer IsVisible="{Binding !IsNone}">
       <StackPanel Spacing="10" Margin="0,0,0,12" IsEnabled="{Binding !IsBusy}">
 
-        <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <WrapPanel Name="ProjectQuickActions" ItemSpacing="6" LineSpacing="6">
           <Button Name="PreviewPage"
-                  ContentTemplate="{StaticResource Glyph-web-box}" ToolTip.Tip="Preview local web page" Content="Preview local web page" AutomationProperties.Name="Preview local web page" />
+                  ToolTip.Tip="Preview local web page" Content="Preview" AutomationProperties.Name="Preview local web page" />
           <Button
-                  ContentTemplate="{StaticResource Glyph-server-network}" ToolTip.Tip="Workspace services" Content="Workspace services" Click="OnServices" AutomationProperties.Name="Discover and forward workspace services" />
+                  ToolTip.Tip="Workspace services" Content="Services" Click="OnServices" AutomationProperties.Name="Discover and forward workspace services" />
+          <Button Content="Terminal" Click="OnTerminal" ToolTip.Tip="Open project terminal" AutomationProperties.Name="Open terminal in selected project folder" />
         </WrapPanel>
-        <Button
-                ContentTemplate="{StaticResource Glyph-cog-outline}" ToolTip.Tip="Effective settings" Content="Effective settings" Click="OnManaged" AutomationProperties.Name="Inspect effective managed settings and winning sources" />
-        <Button
-                ContentTemplate="{StaticResource Glyph-folder-multiple}" ToolTip.Tip="Project groups" Content="Project groups" Click="OnGroups" AutomationProperties.Name="Group projects and align task branches" />
-        <Button
-                ContentTemplate="{StaticResource Glyph-clipboard-list}" ToolTip.Tip="Project planning" Content="Project planning" Click="OnPlanning" AutomationProperties.Name="Browse GitHub Projects, Linear and Jira issues" />
-        <Button
-                ContentTemplate="{StaticResource Glyph-file-tree}" ToolTip.Tip="Task worktrees" Content="Task worktrees" Click="OnWorktrees" AutomationProperties.Name="Manage local task worktrees" />
-        <Button
-                ContentTemplate="{StaticResource Glyph-console-network}" ToolTip.Tip="CLI profiles" Content="CLI profiles" Click="OnCli" AutomationProperties.Name="Discover and launch terminal programs" />
-        <Button
-                ContentTemplate="{StaticResource Glyph-console}" ToolTip.Tip="Open project terminal" Content="Open project terminal" Click="OnTerminal" AutomationProperties.Name="Open terminal in selected project folder" />
-
+        <Expander Name="ProjectTools" Header="Project tools" HorizontalAlignment="Stretch" ToolTip.Tip="Planning, worktrees, groups and project settings">
+          <WrapPanel ItemSpacing="6" LineSpacing="6">
+            <Button
+                    ToolTip.Tip="Effective settings" Content="Settings" Click="OnManaged" AutomationProperties.Name="Inspect effective managed settings and winning sources" />
+            <Button
+                    ToolTip.Tip="Project groups" Content="Groups" Click="OnGroups" AutomationProperties.Name="Group projects and align task branches" />
+            <Button
+                    ToolTip.Tip="Project planning" Content="Planning" Click="OnPlanning" AutomationProperties.Name="Browse GitHub Projects, Linear and Jira issues" />
+            <Button
+                    ToolTip.Tip="Task worktrees" Content="Worktrees" Click="OnWorktrees" AutomationProperties.Name="Manage local task worktrees" />
+            <Button
+                    ToolTip.Tip="CLI profiles" Content="CLI profiles" Click="OnCli" AutomationProperties.Name="Discover and launch terminal programs" />
+          </WrapPanel>
+        </Expander>
         <ComboBox ItemsSource="{Binding Places}" SelectedItem="{Binding Place}" HorizontalAlignment="Stretch" AutomationProperties.Name="Folder of the project">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="vm:PlaceViewModel">
@@ -48,23 +50,23 @@
 
         <StackPanel IsVisible="{Binding IsRepository}" Spacing="10">
           <Button
-                  ContentTemplate="{StaticResource Glyph-history}" ToolTip.Tip="Git review" Content="Git review" Click="OnGitReview" AutomationProperties.Name="Review local Git history, compare revisions and stage hunks" />
+                  ToolTip.Tip="Git review" Content="Git review" Click="OnGitReview" AutomationProperties.Name="Review local Git history, compare revisions and stage hunks" />
           <DockPanel>
             <Button DockPanel.Dock="Right"
-                    ContentTemplate="{StaticResource Glyph-plus}" AutomationProperties.Name="New" Content="New" Margin="6,0,0,0" ToolTip.Tip="New branch or merge">
+                    AutomationProperties.Name="New" Content="New" Margin="6,0,0,0" ToolTip.Tip="New branch or merge">
               <Button.Flyout>
                 <Flyout Placement="BottomEdgeAlignedRight">
                   <StackPanel Width="300" Spacing="8">
                     <TextBlock Classes="section" Text="New branch" />
                     <DockPanel>
                       <Button DockPanel.Dock="Right"
-                              ContentTemplate="{StaticResource Glyph-plus-box}" ToolTip.Tip="Create" AutomationProperties.Name="Create" Content="Create" Command="{Binding CreateBranchAsync}" Margin="6,0,0,0" />
+                              ToolTip.Tip="Create" AutomationProperties.Name="Create" Content="Create" Command="{Binding CreateBranchAsync}" Margin="6,0,0,0" />
                       <TextBox Text="{Binding NewBranch}" PlaceholderText="Name" AutomationProperties.Name="Name of the new branch" />
                     </DockPanel>
                     <TextBlock Classes="section" Text="Merge into the current branch" Margin="0,6,0,0" />
                     <DockPanel>
                       <Button DockPanel.Dock="Right"
-                              ContentTemplate="{StaticResource Glyph-source-merge}" ToolTip.Tip="Merge" AutomationProperties.Name="Merge" Content="Merge" Command="{Binding MergeAsync}" Margin="6,0,0,0" />
+                              ToolTip.Tip="Merge" AutomationProperties.Name="Merge" Content="Merge" Command="{Binding MergeAsync}" Margin="6,0,0,0" />
                       <ComboBox ItemsSource="{Binding Branches}" SelectedItem="{Binding MergeSource}" HorizontalAlignment="Stretch"
                                 PlaceholderText="Branch" AutomationProperties.Name="Branch to merge" />
                     </DockPanel>
@@ -88,7 +90,7 @@
             <StackPanel Spacing="8">
               <TextBlock Text="{Binding MergeText}" TextWrapping="Wrap" />
               <Button Classes="primary"
-                      ContentTemplate="{StaticResource Glyph-robot}" ToolTip.Tip="Let the grid solve it" AutomationProperties.Name="Let the grid solve it" Content="Let the grid solve it" Command="{Binding SolveWithGrid}" IsVisible="{Binding HasConflicts}" />
+                      ToolTip.Tip="Let the grid solve it" AutomationProperties.Name="Let the grid solve it" Content="Let the grid solve it" Command="{Binding SolveWithGrid}" IsVisible="{Binding HasConflicts}" />
               <WrapPanel ItemSpacing="6" LineSpacing="6">
                 <Button Name="FinishMergeButton" Classes="primary"
                         ContentTemplate="{StaticResource Caption-source-branch-check}" ToolTip.Tip="Finish merge" AutomationProperties.Name="Finish merge" Content="Finish merge" Command="{Binding FinishMergeAsync}" IsVisible="{Binding !HasConflicts}" />
@@ -100,7 +102,7 @@
 
           <DockPanel>
             <Button DockPanel.Dock="Right" Classes="plain"
-                    ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh" Content="Refresh" Command="{Binding RefreshAsync}" />
+                    ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh" Content="Refresh" Command="{Binding RefreshAsync}" />
             <TextBlock Classes="section" Text="{Binding ChangesTitle}" VerticalAlignment="Center" />
           </DockPanel>
           <ListBox Classes="files" ItemsSource="{Binding Changes}" SelectedItem="{Binding Change}" MaxHeight="280" IsVisible="{Binding HasChanges}" AutomationProperties.Name="Changed files">
@@ -129,9 +131,9 @@
             </Button>
             <StackPanel Orientation="Horizontal" Spacing="6">
               <Button Classes="primary"
-                      ContentTemplate="{StaticResource Glyph-source-commit}" AutomationProperties.Name="Commit" Content="Commit" Command="{Binding CommitAsync}" ToolTip.Tip="Commit whole checked files. Use Git review to commit only staged hunks." />
+                      AutomationProperties.Name="Commit" Content="Commit" Command="{Binding CommitAsync}" ToolTip.Tip="Commit whole checked files. Use Git review to commit only staged hunks." />
               <Button
-                      ContentTemplate="{StaticResource Glyph-content-save-move}" ToolTip.Tip="Commit and push" AutomationProperties.Name="Commit and push" Content="Commit and push" Command="{Binding CommitAndPushAsync}" IsVisible="{Binding HasRemote}" />
+                      ToolTip.Tip="Commit and push" AutomationProperties.Name="Commit and push" Content="Commit and push" Command="{Binding CommitAndPushAsync}" IsVisible="{Binding HasRemote}" />
               <Button
                       ContentTemplate="{StaticResource Caption-delete-outline}" ToolTip.Tip="Discard" AutomationProperties.Name="Discard" Content="Discard">
                 <Button.Flyout>

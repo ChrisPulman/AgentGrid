@@ -2,7 +2,6 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using AgentGrid.App.Services.Generation;
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -22,9 +21,12 @@ internal sealed partial class ThreadView
             return;
         }
 
-        var model = main.CreateGeneration(GenerationPurpose.Title, thread.Prompt);
-        var result = await new GenerationWindow(model).ShowDialog<string?>(owner);
-        if (result is not null)
+        var taskId = thread.TaskId;
+        var hostId = thread.HostId;
+        var leader = thread.Leader;
+        var model = main.CreateTitleSuggestion(thread);
+        var result = await new TitleSuggestionWindow(model).ShowDialog<string?>(owner);
+        if (result is not null && thread.TaskId == taskId && thread.HostId == hostId && thread.Leader == leader)
         {
             main.UseTitle(thread, result);
         }
