@@ -163,17 +163,20 @@ internal sealed class TaskMemoryTests
     internal async Task CancellationShowsRecoveryWithoutLeakingDiagnostics()
     {
         var thread = CreateThread();
+        const string generation = "generation 1";
         var cancel = false;
         var memory = new TaskMemoryViewModel(() => thread, (_, _, _) => cancel
             ? throw new OperationCanceledException("private-token")
             : Task.FromResult("Owner leader, generation 1, conversation scope"));
         await memory.RefreshAsync();
-        await Assert.That(memory.Health).Contains("generation 1");
+        await Assert.That(memory.Health).Contains(generation);
         cancel = true;
         await memory.SearchAsync();
         await Assert.That(memory.Status).Contains("cancelled or timed out");
         await Assert.That(memory.Status.Contains("private-token", StringComparison.Ordinal)).IsFalse();
-        await Assert.That(memory.Health).Contains("degraded");
+        await Assert.That(memory.Health).Contains("degraded").And.Contains("Last known status").And.Contains(generation);
+        memory.SelectionChanged();
+        await Assert.That(memory.Health).DoesNotContain(generation);
         await Assert.That(memory.IsBusy).IsFalse();
     }
 

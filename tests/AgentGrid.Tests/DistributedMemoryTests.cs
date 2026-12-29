@@ -13,6 +13,9 @@ namespace AgentGrid.Tests;
 /// <summary>Exercises conversation memory through authenticated connections to real hosts.</summary>
 internal sealed class DistributedMemoryTests
 {
+    /// <summary>Health label for a successful query.</summary>
+    private const string LastRecall = "Last successful operation: recall at";
+
     /// <summary>Stores reviewed information.</summary>
     private const string Remember = "remember";
 
@@ -75,6 +78,8 @@ internal sealed class DistributedMemoryTests
         await node.RestartAsync();
         await using var reconnected = new TestMaster(node.Endpoint);
         await reconnected.ReadyAsync();
+        var restored = await HostCalls.MemoryAsync(reconnected.Link, first.TaskId, StatusValue, string.Empty, timeout.Token);
+        await Assert.That(restored).Contains(LastRecall).And.DoesNotContain(PanelFact);
         await Assert.That(await HostCalls.MemoryAsync(reconnected.Link, first.TaskId, RecallValue, Panels, timeout.Token)).Contains(PanelFact);
         await using var otherAgain = new TestMaster(node.Endpoint with { Token = token });
         await otherAgain.ReadyAsync();
@@ -123,18 +128,25 @@ internal sealed class DistributedMemoryTests
         await Assert.That(await HostCalls.MemoryAsync(owner.Link, first.TaskId, Remember, Fact, timeout.Token)).Contains("stored");
         await Assert.That(await HostCalls.MemoryAsync(owner.Link, second.TaskId, Remember, OtherFact, timeout.Token)).Contains("stored");
         await Assert.That(await HostCalls.MemoryAsync(owner.Link, first.TaskId, StatusValue, string.Empty, timeout.Token)).Contains("Stored records: 1");
+        var refreshed = await HostCalls.MemoryAsync(owner.Link, first.TaskId, StatusValue, string.Empty, timeout.Token);
+        await Assert.That(refreshed).Contains("Last successful operation: remember at").And.DoesNotContain(Fact);
         var recalled = await HostCalls.MemoryAsync(owner.Link, first.TaskId, RecallValue, "project enclosure panels", timeout.Token);
         await Assert.That(recalled).Contains(CobaltCeramic);
         await Assert.That(recalled).DoesNotContain("amber glass");
 
+        var rejected = await HostCalls.MemoryAsync(owner.Link, first.TaskId, Remember, "password=synthetic", timeout.Token);
+        await Assert.That(rejected).Contains("sensitive");
         await grid.Nodes[1].RestartAsync();
         await using var reconnected = new TestMaster(grid.Nodes[1].Endpoint);
         await reconnected.ReadyAsync();
+        var prior = await HostCalls.MemoryAsync(reconnected.Link, first.TaskId, StatusValue, string.Empty, timeout.Token);
+        await Assert.That(prior).Contains(LastRecall).And.DoesNotContain("synthetic");
         await Assert.That(await HostCalls.MemoryAsync(reconnected.Link, first.TaskId, RecallValue, Panels, timeout.Token)).Contains(CobaltCeramic);
         await Assert.That(() => HostCalls.MemoryAsync(reconnected.Link, first.TaskId, ClearValue, string.Empty, timeout.Token)).Throws<InvalidOperationException>();
         await Assert.That(await HostCalls.MemoryAsync(reconnected.Link, first.TaskId, RecallValue, Panels, timeout.Token)).Contains(CobaltCeramic);
         await Assert.That(await HostCalls.MemoryAsync(reconnected.Link, first.TaskId, ClearValue, ClearValue, timeout.Token)).Contains("verified empty");
-        await Assert.That(await HostCalls.MemoryAsync(reconnected.Link, first.TaskId, StatusValue, string.Empty, timeout.Token)).Contains(EmptyStore);
+        var cleared = await HostCalls.MemoryAsync(reconnected.Link, first.TaskId, StatusValue, string.Empty, timeout.Token);
+        await Assert.That(cleared).Contains(EmptyStore).And.Contains("Last successful operation: clear at");
         await Assert.That(await HostCalls.MemoryAsync(reconnected.Link, second.TaskId, RecallValue, "greenhouse panels", timeout.Token)).Contains("amber glass");
     }
 
@@ -154,7 +166,7 @@ internal sealed class DistributedMemoryTests
         _ = master.Link.AttachRun(id, 0);
         await master.ReachAsync(id, RunPhase.Completed);
         await Assert.That(await MemoryCommand.RunAsync(node.Endpoint, id, StatusValue, string.Empty, output, deadline.Token)).IsEqualTo(0);
-        await Assert.That(output.ToString()).Contains("generation 0");
+        await Assert.That(output.ToString()).Contains("generation 0").And.Contains(LastRecall);
         await Assert.That(node.Driver.Requests.ToArray()[0].Instructions).Contains("Memory is read-only");
     }
 
