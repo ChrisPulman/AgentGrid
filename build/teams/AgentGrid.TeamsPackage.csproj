@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/AgentGrid.App/Services/Teams/TeamsPackage.cs" Link="TeamsPackage.cs" />
+    <EmbeddedResource Include="color.png" LogicalName="AgentGrid.Teams.color.png" />
+    <EmbeddedResource Include="outline.png" LogicalName="AgentGrid.Teams.outline.png" />
+  </ItemGroup>
+</Project>

@@ -10,6 +10,13 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../AgentGrid.TeamsRelay/*.cs;../AgentGrid.Core/Teams/*.cs" LogicalName="TeamsKit.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Directory.Packages.props" LogicalName="TeamsKit.Directory.Packages.props" />
+    <EmbeddedResource Include="../../LICENSE" LogicalName="TeamsKit.LICENSE" />
+    <EmbeddedResource Include="../../build/teams/relay.project" LogicalName="TeamsKit.AgentGrid.TeamsRelay.csproj" />
+    <EmbeddedResource Include="../../build/teams/Dockerfile" LogicalName="TeamsKit.Dockerfile" />
+    <EmbeddedResource Include="../../build/teams/color.png" LogicalName="AgentGrid.Teams.color.png" />
+    <EmbeddedResource Include="../../build/teams/outline.png" LogicalName="AgentGrid.Teams.outline.png" />
     <EmbeddedResource Include="Desktop/WindowsDesktopHelper.ps1" LogicalName="AgentGrid.Desktop.WindowsDesktopHelper.ps1" />
     <AvaloniaResource Include="Assets/AgentGrid.ico" />
     <AvaloniaResource Include="Assets/AgentGrid.Light.ico" />

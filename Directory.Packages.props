@@ -6,6 +6,9 @@
     <AvaloniaVersion>12.2.2</AvaloniaVersion>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.26.0" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.26.0" />
+    <PackageVersion Include="Microsoft.Identity.Client" Version="4.94.0" />
     <PackageVersion Include="Porta.Pty" Version="2.2.7" />
     <PackageVersion Include="ReactiveUI.Primitives" Version="$(PrimitivesVersion)" />
     <PackageVersion Include="ReactiveUI.Primitives.Async" Version="$(PrimitivesVersion)" />

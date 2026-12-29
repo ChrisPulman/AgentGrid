@@ -38,6 +38,8 @@ You need one computer and a [supported coding agent](https://github.com/ChrisPul
 
 Open the files the agent cites and compare them with its explanation. For a first edit, switch to [Supervised access](https://github.com/ChrisPulman/AgentGrid/wiki/Settings#access) if your agent supports it and the computer allows it. Ask for a small change, then inspect the diff in **Project**.
 
+Control approved projects from Microsoft Teams with the [Teams setup guide](docs/teams.md).
+
 ## From prompt to code review
 
 - **Give the agent context.** Press **Ctrl+Shift+D** to [dictate](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#dictate) or **Ctrl+Shift+F** to [include specific lines from a project file](https://github.com/ChrisPulman/AgentGrid/wiki/Project-references). You can also send a selection from [VS Code or JetBrains](https://github.com/ChrisPulman/AgentGrid/wiki/Editor-integrations).

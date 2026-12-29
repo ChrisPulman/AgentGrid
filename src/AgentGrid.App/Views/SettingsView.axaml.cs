@@ -54,9 +54,20 @@ internal sealed partial class SettingsView : UserControl
         }
     }
 
-    /// <summary>Reviews historical token use and pooled capacity.</summary>
+    /// <summary>Opens Microsoft Teams setup.</summary>
     /// <param name="sender">The reporting button.</param>
     /// <param name="args">The click event.</param>
+    internal async void OnTeams(object? sender, RoutedEventArgs args)
+    {
+        if (TopLevel.GetTopLevel(this) is Window owner && DataContext is MainViewModel main)
+        {
+            await new TeamsWindow(main.Teams).ShowDialog(owner);
+        }
+    }
+
+    /// <summary>Reviews historical token use and pooled capacity.</summary>
+    /// <param name="sender">Reporting button.</param>
+    /// <param name="args">Click details.</param>
     internal async void OnFleet(object? sender, RoutedEventArgs args)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner || DataContext is not MainViewModel main)

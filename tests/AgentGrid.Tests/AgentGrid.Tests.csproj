@@ -12,5 +12,6 @@
     <ProjectReference Include="../../src/AgentGrid.Mobile/AgentGrid.Mobile.csproj" />
     <ProjectReference Include="../../src/AgentGrid.Node/AgentGrid.Node.csproj" />
     <ProjectReference Include="../../tools/AgentGrid.Review/AgentGrid.Review.csproj" />
+    <ProjectReference Include="../../src/AgentGrid.TeamsRelay/AgentGrid.TeamsRelay.csproj" />
   </ItemGroup>
 </Project>

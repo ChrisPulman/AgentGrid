@@ -102,6 +102,12 @@
       </Grid>
       <Border Grid.Row="1" Classes="panel" Padding="10,4" BorderThickness="0,1,0,0">
         <DockPanel LastChildFill="True">
+          <Button DockPanel.Dock="Left" Click="OnTeams" AutomationProperties.Name="Microsoft Teams setup" ToolTip.Tip="Connect Microsoft Teams and manage project permissions" Margin="0,0,8,0">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Path Width="18" Height="18" Stretch="Uniform" Fill="#6264A7" Data="M8 2a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM18 4a2 2 0 1 0 0 4a2 2 0 0 0 0-4zM2 10h12v7a6 6 0 0 1-12 0zM16 10h6v6a4 4 0 0 1-6 3z" />
+              <TextBlock Text="Teams" />
+            </StackPanel>
+          </Button>
           <Button Name="ToggleBoard" DockPanel.Dock="Left" Classes="small"
                   ContentTemplate="{StaticResource Glyph-view-dashboard}" AutomationProperties.Name="Workspace" Content="Workspace" Click="OnToggleBoard"
                   ToolTip.Tip="Show or hide workspace panes" Margin="0,0,8,0" />
