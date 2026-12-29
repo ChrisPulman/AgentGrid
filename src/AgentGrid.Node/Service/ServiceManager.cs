@@ -92,11 +92,34 @@ internal static class ServiceManager
         }
     }
 
+    /// <summary>Shows or changes whether the installed Windows node stays outside interactive sessions.</summary>
+    /// <param name="choice">On, off, or empty for status.</param>
+    /// <param name="userSid">The owner or empty for the current user.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success, or when headless mode is enabled.</returns>
+    internal static async Task<int> SetHeadlessAsync(string choice, string userSid, TextWriter output)
+    {
+        if (choice is not ("" or "on" or "off"))
+        {
+            await output.WriteLineAsync("Choose on or off.").ConfigureAwait(false);
+            return 1;
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            await output.WriteLineAsync("Headless service mode is only available on Windows.").ConfigureAwait(false);
+            return 1;
+        }
+
+        return await WindowsServiceInstaller.SetHeadlessAsync(choice, userSid, output).ConfigureAwait(false);
+    }
+
     /// <summary>Serves the Windows service manager. Only that manager calls this.</summary>
     /// <param name="userSid">The user whose agents the service runs.</param>
     /// <param name="rights">The rights of the agents, or an empty string for the usual ones.</param>
     /// <returns>Zero on success.</returns>
     /// <exception cref="PlatformNotSupportedException">The operating system is not Windows.</exception>
+    /// <exception cref="InvalidOperationException">The service command is invalid.</exception>
     internal static Task<int> RunServiceAsync(string userSid, string rights)
     {
         if (!OperatingSystem.IsWindows())
@@ -104,7 +127,9 @@ internal static class ServiceManager
             throw new PlatformNotSupportedException();
         }
 
-        System.ServiceProcess.ServiceBase.Run(new WindowsNodeService(userSid, rights == WindowsServiceInstaller.Administrator));
+        var options = ServiceConfiguration.Read($"node.exe service {userSid} {rights}", userSid)
+            ?? throw new InvalidOperationException("The service command is invalid.");
+        System.ServiceProcess.ServiceBase.Run(new WindowsNodeService(userSid, options.IsAdministrator, options.IsHeadless));
         return Task.FromResult(0);
     }
 }

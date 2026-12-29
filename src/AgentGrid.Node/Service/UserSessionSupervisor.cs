@@ -10,9 +10,10 @@ namespace AgentGrid.Node.Service;
 
 /// <summary>Keeps the node running inside one user's Windows session.</summary>
 /// <param name="userSid">The user.</param>
-/// <param name="isAdministrator">Whether the node gets all rights of the user, so that Windows never asks for them.</param>
+/// <param name="isAdministrator">Whether the node gets the administrator rights of its owner.</param>
+/// <param name="isHeadless">Whether the node stays outside interactive sessions.</param>
 [SupportedOSPlatform("windows")]
-internal sealed class UserSessionSupervisor(string userSid, bool isAdministrator)
+internal sealed class UserSessionSupervisor(string userSid, bool isAdministrator, bool isHeadless = false)
 {
     /// <summary>How many looks to skip after Windows refused to act for a user who is not signed in.</summary>
     private const int Patience = 12;
@@ -22,6 +23,9 @@ internal sealed class UserSessionSupervisor(string userSid, bool isAdministrator
 
     /// <summary>Installs new versions.</summary>
     private readonly ServiceUpdate _update = new(userSid);
+
+    /// <summary>The owner and independent launch options.</summary>
+    private readonly ServiceConfiguration _configuration = new(userSid, isAdministrator, isHeadless);
 
     /// <summary>When the node was started, as a timestamp.</summary>
     private long _startedAt;
@@ -48,7 +52,7 @@ internal sealed class UserSessionSupervisor(string userSid, bool isAdministrator
             {
                 if (node is { HasExited: false })
                 {
-                    if (node.IsAway && UserProcess.IsSignedIn(userSid))
+                    if (_configuration.ShouldSwitch(node.IsAway, !isHeadless && node.IsAway && UserProcess.IsSignedIn(userSid)))
                     {
                         // Some sign-ins of agents and Git only work in the user's session, so the node moves there when it is idle.
                         _ = signal.Set();
@@ -107,7 +111,7 @@ internal sealed class UserSessionSupervisor(string userSid, bool isAdministrator
         var command = $"\"{Environment.ProcessPath}\" run ";
         try
         {
-            if (UserProcess.TryStart(userSid, command + NodeRunner.Wait, isAdministrator) is { } node)
+            if (_configuration.UseInteractiveSession && UserProcess.TryStart(userSid, command + NodeRunner.Wait, isAdministrator) is { } node)
             {
                 return node;
             }
