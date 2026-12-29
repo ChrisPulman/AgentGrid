@@ -124,7 +124,7 @@
                           ContentTemplate="{StaticResource Caption-note-remove}" ToolTip.Tip="Discard draft" AutomationProperties.Name="Discard draft" Content="Discard draft" Click="OnAction" Tag="Discard" Margin="0,0,0,6" />
                 </WrapPanel>
                 <Button Classes="primary"
-                        ContentTemplate="{StaticResource Caption-format-list-checks}" ToolTip.Tip="Review tracker change" AutomationProperties.Name="Review tracker change" Content="Review tracker change" Click="OnAction" Tag="Review" />
+                        ContentTemplate="{StaticResource Caption-clipboard-check}" ToolTip.Tip="Review tracker change" AutomationProperties.Name="Review tracker change" Content="Review tracker change" Click="OnAction" Tag="Review" />
                 <StackPanel IsVisible="{Binding Existing}" Spacing="8">
                   <TextBlock Margin="0,5,0,0" FontWeight="SemiBold" Text="Local worktree" />
                   <ComboBox ItemsSource="{Binding Trees}" SelectedItem="{Binding Tree}" PlaceholderText="Project checkout" HorizontalAlignment="Stretch" AutomationProperties.Name="Task worktree">

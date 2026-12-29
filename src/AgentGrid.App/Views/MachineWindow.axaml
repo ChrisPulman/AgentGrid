@@ -116,7 +116,7 @@
             <Button Name="MachineCancelLease"
                     ContentTemplate="{StaticResource Glyph-restore}" ToolTip.Tip="Recover and release selected" AutomationProperties.Name="Recover and release selected" Content="Recover and release selected" Click="OnCancelLease" IsEnabled="{Binding CanCancel}"/>
             <Button Name="MachineRetry"
-                    ContentTemplate="{StaticResource Glyph-restore}" ToolTip.Tip="Retry recovery and release" AutomationProperties.Name="Retry recovery and release" Content="Retry recovery and release" Click="OnRetry" IsEnabled="{Binding CanRetry}"/>
+                    ContentTemplate="{StaticResource Glyph-replay}" ToolTip.Tip="Retry recovery and release" AutomationProperties.Name="Retry recovery and release" Content="Retry recovery and release" Click="OnRetry" IsEnabled="{Binding CanRetry}"/>
             <Button
                     ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh" Content="Refresh" Click="OnRefresh"/>
           </WrapPanel>

@@ -72,7 +72,7 @@
             <TextBlock Classes="quiet" Text="Correct any transcription errors. Insert transcript adds only this text to the current draft." TextWrapping="Wrap" />
             <TextBox Text="{Binding Transcript, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="150" MaxHeight="340" IsEnabled="{Binding !Busy}" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Editable voice transcript" />
             <Button Name="CleanupButton"
-                    ContentTemplate="{StaticResource Glyph-text-recognition}" AutomationProperties.Name="Clean up transcript" Content="Clean up transcript" IsEnabled="{Binding CanAccept}" ToolTip.Tip="Trim spaces and remove blank lines on this device" />
+                    ContentTemplate="{StaticResource Glyph-format-align-left}" AutomationProperties.Name="Clean up transcript" Content="Clean up transcript" IsEnabled="{Binding CanAccept}" ToolTip.Tip="Trim spaces and remove blank lines on this device" />
             <TextBlock Classes="quiet" IsVisible="{Binding SupportsAttachments}" Text="Attach WAV adds the audio clip to your unsent message. Sending that message may share the audio with its configured destination." TextWrapping="Wrap" />
           </StackPanel>
         </Border>
@@ -87,7 +87,7 @@
       <Button Name="CancelButton"
               ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" Content="Cancel" IsCancel="True" Margin="0,0,10,8" AutomationProperties.Name="Cancel voice input" />
       <Button Name="AttachButton"
-              ContentTemplate="{StaticResource Glyph-file-music}" ToolTip.Tip="Attach WAV" Content="Attach WAV" IsVisible="{Binding SupportsAttachments}" IsEnabled="{Binding CanAttach}" Margin="0,0,10,8" AutomationProperties.Name="Attach reviewed WAV clip to the unsent message" />
+              ContentTemplate="{StaticResource Glyph-paperclip}" ToolTip.Tip="Attach WAV" Content="Attach WAV" IsVisible="{Binding SupportsAttachments}" IsEnabled="{Binding CanAttach}" Margin="0,0,10,8" AutomationProperties.Name="Attach reviewed WAV clip to the unsent message" />
       <Button Name="InsertButton"
               ContentTemplate="{StaticResource Glyph-text-box-plus}" ToolTip.Tip="Insert transcript" Content="Insert transcript" Classes="primary" IsEnabled="{Binding CanAccept}" Margin="0,0,0,8" AutomationProperties.Name="Insert edited voice transcript into the unsent message" />
     </WrapPanel>

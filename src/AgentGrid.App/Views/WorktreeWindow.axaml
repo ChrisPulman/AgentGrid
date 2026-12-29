@@ -74,7 +74,7 @@
                 </DockPanel>
                 <DockPanel>
                   <Button DockPanel.Dock="Right" Classes="small"
-                          ContentTemplate="{StaticResource Glyph-source-branch-plus}" ToolTip.Tip="Suggest branch" AutomationProperties.Name="Suggest branch" Content="Suggest branch" Click="OnSuggestBranch" />
+                          ContentTemplate="{StaticResource Glyph-source-branch}" ToolTip.Tip="Suggest branch" AutomationProperties.Name="Suggest branch" Content="Suggest branch" Click="OnSuggestBranch" />
                   <TextBlock Classes="section" Text="Branch" VerticalAlignment="Center" />
                 </DockPanel>
                 <TextBox Text="{Binding Branch, Mode=TwoWay}" PlaceholderText="Leave blank to generate a branch name" AutomationProperties.Name="Worktree branch; blank generates a name" />

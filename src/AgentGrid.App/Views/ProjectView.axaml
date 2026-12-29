@@ -48,7 +48,7 @@
 
         <StackPanel IsVisible="{Binding IsRepository}" Spacing="10">
           <Button
-                  ContentTemplate="{StaticResource Glyph-source-pull}" ToolTip.Tip="Git review" Content="Git review" Click="OnGitReview" AutomationProperties.Name="Review local Git history, compare revisions and stage hunks" />
+                  ContentTemplate="{StaticResource Glyph-history}" ToolTip.Tip="Git review" Content="Git review" Click="OnGitReview" AutomationProperties.Name="Review local Git history, compare revisions and stage hunks" />
           <DockPanel>
             <Button DockPanel.Dock="Right"
                     ContentTemplate="{StaticResource Glyph-plus}" AutomationProperties.Name="New" Content="New" Margin="6,0,0,0" ToolTip.Tip="New branch or merge">
@@ -76,11 +76,11 @@
           </DockPanel>
 
           <UniformGrid Columns="3" IsVisible="{Binding HasRemote}" ColumnSpacing="6">
-            <Button
+            <Button Name="FetchButton"
                     ContentTemplate="{StaticResource Caption-cloud-download}" ToolTip.Tip="Fetch" AutomationProperties.Name="Fetch" Content="Fetch" Command="{Binding FetchAsync}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-            <Button
-                    ContentTemplate="{StaticResource Caption-cloud-download}" ToolTip.Tip="{Binding PullText}" AutomationProperties.Name="{Binding PullText}" Content="{Binding PullText}" Command="{Binding PullAsync}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-            <Button
+            <Button Name="PullButton"
+                    ContentTemplate="{StaticResource Caption-import}" ToolTip.Tip="{Binding PullText}" AutomationProperties.Name="{Binding PullText}" Content="{Binding PullText}" Command="{Binding PullAsync}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            <Button Name="PushButton"
                     ContentTemplate="{StaticResource Caption-cloud-upload}" ToolTip.Tip="{Binding PushText}" AutomationProperties.Name="{Binding PushText}" Content="{Binding PushText}" Command="{Binding PushAsync}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
           </UniformGrid>
 
@@ -89,12 +89,12 @@
               <TextBlock Text="{Binding MergeText}" TextWrapping="Wrap" />
               <Button Classes="primary"
                       ContentTemplate="{StaticResource Glyph-robot}" ToolTip.Tip="Let the grid solve it" AutomationProperties.Name="Let the grid solve it" Content="Let the grid solve it" Command="{Binding SolveWithGrid}" IsVisible="{Binding HasConflicts}" />
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Classes="primary"
-                        ContentTemplate="{StaticResource Glyph-source-merge}" ToolTip.Tip="Finish merge" AutomationProperties.Name="Finish merge" Content="Finish merge" Command="{Binding FinishMergeAsync}" IsVisible="{Binding !HasConflicts}" />
-                <Button
-                        ContentTemplate="{StaticResource Caption-source-merge}" ToolTip.Tip="Abort merge" AutomationProperties.Name="Abort merge" Content="Abort merge" Command="{Binding AbortMergeAsync}" />
-              </StackPanel>
+              <WrapPanel ItemSpacing="6" LineSpacing="6">
+                <Button Name="FinishMergeButton" Classes="primary"
+                        ContentTemplate="{StaticResource Caption-source-branch-check}" ToolTip.Tip="Finish merge" AutomationProperties.Name="Finish merge" Content="Finish merge" Command="{Binding FinishMergeAsync}" IsVisible="{Binding !HasConflicts}" />
+                <Button Name="AbortMergeButton"
+                        ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Abort merge" AutomationProperties.Name="Abort merge" Content="Abort merge" Command="{Binding AbortMergeAsync}" />
+              </WrapPanel>
             </StackPanel>
           </Border>
 
@@ -131,7 +131,7 @@
               <Button Classes="primary"
                       ContentTemplate="{StaticResource Glyph-source-commit}" AutomationProperties.Name="Commit" Content="Commit" Command="{Binding CommitAsync}" ToolTip.Tip="Commit whole checked files. Use Git review to commit only staged hunks." />
               <Button
-                      ContentTemplate="{StaticResource Glyph-cloud-upload}" ToolTip.Tip="Commit and push" AutomationProperties.Name="Commit and push" Content="Commit and push" Command="{Binding CommitAndPushAsync}" IsVisible="{Binding HasRemote}" />
+                      ContentTemplate="{StaticResource Glyph-content-save-move}" ToolTip.Tip="Commit and push" AutomationProperties.Name="Commit and push" Content="Commit and push" Command="{Binding CommitAndPushAsync}" IsVisible="{Binding HasRemote}" />
               <Button
                       ContentTemplate="{StaticResource Caption-delete-outline}" ToolTip.Tip="Discard" AutomationProperties.Name="Discard" Content="Discard">
                 <Button.Flyout>

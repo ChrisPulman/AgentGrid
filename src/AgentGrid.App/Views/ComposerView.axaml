@@ -80,7 +80,7 @@
         <TextBlock Classes="quiet" Text="{Binding AccountOwner}" VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding AccountOwner}"
                    IsVisible="{Binding !Selected.HasWorkerContext, FallbackValue=True}" />
         <DockPanel Name="WorkerScope" IsVisible="{Binding Selected.HasWorkerContext, FallbackValue=False}" Margin="8,0">
-          <Button Name="ProjectContext" DockPanel.Dock="Right" Classes="small" ContentTemplate="{StaticResource Glyph-close}" Content="Project context"
+          <Button Name="ProjectContext" DockPanel.Dock="Right" Classes="small" ContentTemplate="{StaticResource Glyph-arrow-left}" Content="Project context"
                   ToolTip.Tip="Return to the orchestrator and project context" AutomationProperties.Name="Return to project context"
                   Command="{Binding Selected.SelectOrchestrator}" />
           <TextBlock Text="{Binding Selected.ContextLabel}" ToolTip.Tip="{Binding Selected.SelectedLane.Assignment}" VerticalAlignment="Center"
