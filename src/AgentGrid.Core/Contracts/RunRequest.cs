@@ -34,6 +34,9 @@ internal sealed record RunRequest(
     /// <summary>Gets the optional emulator selection scoped to its execution host.</summary>
     public TaskDevice? Device { get; init; }
 
+    /// <summary>Gets the latest safe start after allowing for expected work in the assigned availability window.</summary>
+    public DateTimeOffset? StartByUtc { get; init; }
+
     /// <summary>Gets the explicitly selected provider command, without its leading slash.</summary>
     public string ProviderCommand { get; init; } = string.Empty;
 
