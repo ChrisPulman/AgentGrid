@@ -92,7 +92,11 @@
               <Border Classes="item" Classes.prompt="{Binding IsRequest}" Classes.code="{Binding IsCode}" Classes.quiet="{Binding IsQuiet}"
                       Classes.heading="{Binding IsHeading}">
                 <Panel>
-                  <v:MathView Text="{Binding Text}" IsFormatted="{Binding IsFormatted}" IsVisible="{Binding Reply, Converter={x:Static ObjectConverters.IsNull}}" />
+                  <DockPanel IsVisible="{Binding Reply, Converter={x:Static ObjectConverters.IsNull}}">
+                    <v:CopyButton DockPanel.Dock="Right" Classes="plain" Text="{Binding Text}" IsVisible="{Binding IsRequest}" VerticalAlignment="Top" Margin="8,0,0,0"
+                                  Content="Copy Markdown" ContentTemplate="{StaticResource Glyph-content-copy}" ToolTip.Tip="Copy Markdown" AutomationProperties.Name="Copy Markdown" />
+                    <v:MathView Text="{Binding Text}" IsFormatted="{Binding IsFormatted}" />
+                  </DockPanel>
                   <ContentControl Content="{Binding Reply}" HorizontalContentAlignment="Stretch" IsVisible="{Binding Reply, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <ContentControl.ContentTemplate>
                       <DataTemplate x:DataType="vm:ReplyContent">

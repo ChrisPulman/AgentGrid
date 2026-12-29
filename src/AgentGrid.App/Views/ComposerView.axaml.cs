@@ -25,6 +25,8 @@ internal sealed partial class ComposerView : UserControl
     public ComposerView()
     {
         InitializeComponent();
+        InitializeDraft();
+        InitializeMentions();
         AddHandler(KeyDownEvent, OnOptionsKey, RoutingStrategies.Tunnel);
         DesktopButton.IsVisible = OperatingSystem.IsWindows() || AgentGrid.App.Desktop.ComputerUseService.IsInstalled;
         if (AgentGrid.App.Desktop.ComputerUseService.IsInstalled)
@@ -123,12 +125,7 @@ internal sealed partial class ComposerView : UserControl
         // Office programs offer text also as a picture, so the text comes first.
         if (await clipboard.TryGetTextAsync() is { Length: > 0 } text)
         {
-            if (PreviewPromptLink(composer, text))
-            {
-                return;
-            }
-
-            PromptBox.SelectedText = composer.TryAddText(text) ? string.Empty : text;
+            InsertText(composer, text);
             return;
         }
 
@@ -170,8 +167,9 @@ internal sealed partial class ComposerView : UserControl
             return;
         }
 
+        var scope = _draftScope;
         var picker = new ReferencePicker(source.Place, source.Link);
-        if (await picker.ShowDialog<ProjectReference?>(owner) is { } reference)
+        if (await picker.ShowDialog<ProjectReference?>(owner) is { } reference && scope == _draftScope)
         {
             main.Composer.References.Add(reference);
         }
@@ -198,7 +196,7 @@ internal sealed partial class ComposerView : UserControl
     /// <param name="args">The key.</param>
     private void OnPromptKeyDown(object? sender, KeyEventArgs args)
     {
-        if (args.Key != Key.Enter || (args.KeyModifiers & KeyModifiers.Alt) != 0)
+        if (HandleMentionKey(args) || args.Key != Key.Enter || (args.KeyModifiers & KeyModifiers.Alt) != 0)
         {
             return;
         }
@@ -251,12 +249,7 @@ internal sealed partial class ComposerView : UserControl
         }
         else if (args.DataTransfer.TryGetText() is { Length: > 0 } text)
         {
-            if (PreviewPromptLink(composer, text))
-            {
-                return;
-            }
-
-            PromptBox.SelectedText = composer.TryAddText(text) ? string.Empty : text;
+            InsertText(composer, text);
         }
         else if (args.DataTransfer.TryGetBitmap() is { } picture)
         {
@@ -302,10 +295,20 @@ internal sealed partial class ComposerView : UserControl
     /// <returns>A task that ends when they are in the prompt.</returns>
     private async Task ChooseAsync()
     {
-        if (Composer is { } composer && TopLevel.GetTopLevel(this)?.StorageProvider is { } storage)
+        if (Composer is not { } composer || TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage)
         {
-            AddFiles(composer, await storage.OpenFilePickerAsync(new() { Title = "Attach files", AllowMultiple = true }));
+            return;
         }
+
+        var scope = _draftScope;
+        var files = await storage.OpenFilePickerAsync(new() { Title = "Attach files", AllowMultiple = true });
+        if (scope != _draftScope || composer != Composer)
+        {
+            return;
+        }
+
+        AddFiles(composer, files);
+        _ = PromptBox.Focus();
     }
 
     /// <summary>Adds files. A folder is only named, because agents can look into it themselves.</summary>

@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 
 namespace AgentGrid.App.ViewModels;
 
-/// <summary>Divides a Markdown text into paragraphs, lists, quotations and tables. The transcript has taken code out before.</summary>
+/// <summary>Divides Markdown into paragraphs, fenced code, lists, quotations and tables.</summary>
 internal static class MarkdownReader
 {
     /// <summary>The deepest level that is moved to the right.</summary>
@@ -18,6 +18,12 @@ internal static class MarkdownReader
 
     /// <summary>The number of signs that make a line across the page.</summary>
     private const int MinRule = 3;
+
+    /// <summary>The fewest characters that can open a fenced block.</summary>
+    private const int MinFence = 3;
+
+    /// <summary>The greatest allowed indentation of a fence.</summary>
+    private const int MaxFenceIndent = 3;
 
     /// <summary>The signs below the head of a table.</summary>
     private static readonly SearchValues<char> _tableSigns = SearchValues.Create("|-: \t\r");
@@ -33,6 +39,14 @@ internal static class MarkdownReader
         for (var index = 0; index < lines.Length; index++)
         {
             var line = lines[index].TrimEnd();
+            var fence = ReadFence(line);
+            if (fence.Length >= MinFence)
+            {
+                blocks.Add(ReadCode(lines, ref index, fence));
+                isOpen = false;
+                continue;
+            }
+
             if (IsTable(lines, index))
             {
                 var start = index;
@@ -87,6 +101,52 @@ internal static class MarkdownReader
         return cells;
 
         static string Clean(ReadOnlySpan<char> cell) => cell.Trim().ToString().Replace("\\|", "|", StringComparison.Ordinal);
+    }
+
+    /// <summary>Reads a literal fenced block through its closing fence or the end of the document.</summary>
+    /// <param name="lines">The source lines.</param>
+    /// <param name="index">The opening fence index, updated to the closing fence.</param>
+    /// <param name="fence">The opening fence.</param>
+    /// <returns>The literal code block.</returns>
+    private static MarkdownBlock ReadCode(string[] lines, ref int index, string fence)
+    {
+        var start = ++index;
+        while (index < lines.Length && !ClosesFence(lines[index], fence))
+        {
+            index++;
+        }
+
+        return new(MarkdownKind.Code, string.Join('\n', lines, start, index - start));
+    }
+
+    /// <summary>Reads a fence with at most three leading spaces.</summary>
+    /// <param name="line">The source line.</param>
+    /// <returns>The run of fence characters.</returns>
+    private static string ReadFence(string line)
+    {
+        var source = line.AsSpan().TrimStart(' ');
+        if (line.Length - source.Length > MaxFenceIndent || source.IsEmpty || source[0] is not ('`' or '~'))
+        {
+            return string.Empty;
+        }
+
+        var length = 1;
+        while (length < source.Length && source[length] == source[0])
+        {
+            length++;
+        }
+
+        return source[0] == '`' && source[length..].Contains('`') ? string.Empty : source[..length].ToString();
+    }
+
+    /// <summary>Checks that a closing fence matches and has no trailing information string.</summary>
+    /// <param name="line">The source line.</param>
+    /// <param name="fence">The opening fence.</param>
+    /// <returns>Whether the block ends here.</returns>
+    private static bool ClosesFence(string line, string fence)
+    {
+        var closing = ReadFence(line);
+        return closing.Length >= fence.Length && closing[0] == fence[0] && line.Trim().Length == closing.Length;
     }
 
     /// <summary>Checks whether a line is a row of a table.</summary>

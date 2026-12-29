@@ -22,6 +22,8 @@ internal class TranscriptItem(ItemKind kind, string text) : ViewModel
 
             Raise(nameof(IsHeading));
             Raise(nameof(IsFormatted));
+            Raise(nameof(IsPrompt));
+            Raise(nameof(IsRequest));
         }
     } = kind;
 
@@ -40,8 +42,8 @@ internal class TranscriptItem(ItemKind kind, string text) : ViewModel
     /// <summary>Gets a value indicating whether this is a heading.</summary>
     public bool IsHeading => Kind == ItemKind.Heading;
 
-    /// <summary>Gets a value indicating whether an agent has written this as Markdown.</summary>
-    public bool IsFormatted => Kind is ItemKind.Answer or ItemKind.Heading or ItemKind.Reasoning;
+    /// <summary>Gets a value indicating whether this entry supports Markdown.</summary>
+    public bool IsFormatted => IsRequest || Kind is ItemKind.Answer or ItemKind.Heading or ItemKind.Reasoning;
 
     /// <summary>Gets a value indicating whether this is code.</summary>
     public bool IsCode => Kind == ItemKind.Code;

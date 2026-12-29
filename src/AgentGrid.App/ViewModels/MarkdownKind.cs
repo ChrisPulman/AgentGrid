@@ -24,4 +24,7 @@ internal enum MarkdownKind
 
     /// <summary>A table. Its text has a line for each row.</summary>
     Table = 5,
+
+    /// <summary>A fenced code block whose content stays literal.</summary>
+    Code = 6,
 }

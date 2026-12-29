@@ -187,10 +187,6 @@
                 </Flyout>
               </Button.Flyout>
             </Button>
-            <ToggleButton Classes="plain"
-                    ContentTemplate="{StaticResource Glyph-target}" AutomationProperties.Name="Goal" Content="Goal" IsChecked="{Binding Composer.IsGoal}"
-                          ToolTip.Tip="The grid works until the goal is reached and checked. It asks you only for what it cannot decide." />
-
       <Button Classes="small"
               ContentTemplate="{StaticResource Glyph-text-box-edit}" AutomationProperties.Name="Clean up text" Content="Clean up text" Click="OnCleanup" ToolTip.Tip="Review an edited copy of the draft or selected transcript" />
       <Button Classes="small"
@@ -251,7 +247,22 @@
           <Button
                   ContentTemplate="{StaticResource Glyph-eye-off}" AutomationProperties.Name="Redact suspected secrets" Content="Redact suspected secrets" Command="{Binding Composer.RedactSecrets}" ToolTip.Tip="Replaces detected credentials in the prompt and removes affected source excerpts. Review before sending." />
         </StackPanel>
-        <TextBlock DockPanel.Dock="Bottom" Classes="quiet" Text="Enter to send · Shift+Enter for a new line" Margin="4,0,0,4" />
+        <WrapPanel DockPanel.Dock="Bottom" Margin="4,0,0,4" ItemSpacing="8">
+          <ToggleButton Classes="plain" IsChecked="{Binding Composer.IsGoal}" AutomationProperties.Name="Goal"
+                        ToolTip.Tip="Keep working until the goal is reached and checked">
+            <ToggleButton.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                <Binding Path="Composer.IsGoal" />
+                <Binding ElementName="ComposerOptions" Path="IsChecked" />
+              </MultiBinding>
+            </ToggleButton.IsVisible>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Shape-target}" Width="16" Height="16" />
+              <TextBlock Text="Goal" />
+            </StackPanel>
+          </ToggleButton>
+          <TextBlock Classes="quiet" VerticalAlignment="Center" Text="Enter to send · Shift+Enter for a new line · @ to add" TextWrapping="Wrap" />
+        </WrapPanel>
 
         <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="110">
           <ItemsControl ItemsSource="{Binding Composer.References}" AutomationProperties.Name="Project references" IsEnabled="{Binding !IsSending}">
@@ -334,8 +345,57 @@
                 ToolTip.Tip="Dictate (Ctrl+Shift+D or ⌘+Shift+D)">
           <PathIcon Width="17" Height="17" Data="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM5 11h2v1a5 5 0 0 0 10 0v-1h2v1a7 7 0 0 1-6 6.93V21h3v2H8v-2h3v-2.07A7 7 0 0 1 5 12Z" />
         </Button>
-        <TextBox Name="PromptBox" Classes="bare" Text="{Binding Composer.Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88" MaxHeight="220"
-                 PlaceholderText="{Binding Selected.PromptHint, FallbackValue='Describe the task. Paste or drop images and files here.'}" AutomationProperties.Name="Task" />
+        <Grid>
+          <Popup Name="MentionPopup" Placement="TopEdgeAlignedLeft" VerticalOffset="-6" ShouldUseOverlayLayer="True">
+            <Border Classes="box" Padding="6" CornerRadius="12" BoxShadow="0 4 14 0 #36000000">
+              <StackPanel Spacing="4">
+                <DockPanel Margin="9,4">
+                  <TextBlock DockPanel.Dock="Right" Classes="quiet" Text="↑ ↓ Navigate    Enter Select    Esc Dismiss" />
+                  <TextBlock FontWeight="SemiBold" Text="Add" />
+                </DockPanel>
+                <ListBox Name="MentionList" Background="Transparent" BorderThickness="0" Padding="0" MaxHeight="262"
+                         Focusable="False" AutomationProperties.Name="Add to prompt" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                  <ListBox.Styles>
+                    <Style Selector="ListBoxItem">
+                      <Setter Property="Focusable" Value="False" />
+                      <Setter Property="MinHeight" Value="34" />
+                      <Setter Property="Padding" Value="10,5" />
+                      <Setter Property="CornerRadius" Value="6" />
+                      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    </Style>
+                  </ListBox.Styles>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="v:PromptChoice">
+                      <Grid ColumnDefinitions="18,Auto,*" ColumnSpacing="10" ToolTip.Tip="{Binding Detail}">
+                        <PathIcon Data="{Binding Icon}" Width="16" Height="16" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" MaxWidth="200" TextTrimming="CharacterEllipsis" Text="{Binding Name}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Classes="quiet" Text="{Binding Detail}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </StackPanel>
+            </Border>
+          </Popup>
+          <TextBox Name="PromptBox" Classes="bare" Text="{Binding Composer.Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88" MaxHeight="220"
+                   PlaceholderText="{Binding Selected.PromptHint, FallbackValue='Describe the task in Markdown. Type @ to add files and tools.'}" AutomationProperties.Name="Task"
+                   AutomationProperties.HelpText="Markdown formatting appears as you type. Type @ to add files, instructions, skills or MCP servers.">
+            <TextBox.Template>
+              <ControlTemplate>
+                <Grid Background="Transparent">
+                  <TextBlock Classes="quiet" Text="{TemplateBinding PlaceholderText}" IsHitTestVisible="False" TextWrapping="Wrap"
+                             IsVisible="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+                  <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <v:PromptPresenter Name="PART_TextPresenter" Text="{TemplateBinding Text}" TextWrapping="{TemplateBinding TextWrapping}"
+                                       CaretBrush="{TemplateBinding CaretBrush}" SelectionBrush="{TemplateBinding SelectionBrush}"
+                                       SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}" CaretIndex="{TemplateBinding CaretIndex}"
+                                       SelectionStart="{TemplateBinding SelectionStart}" SelectionEnd="{TemplateBinding SelectionEnd}" />
+                  </ScrollViewer>
+                </Grid>
+              </ControlTemplate>
+            </TextBox.Template>
+          </TextBox>
+        </Grid>
       </DockPanel>
     </Border>
   </StackPanel>

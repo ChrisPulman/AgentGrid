@@ -156,6 +156,27 @@ internal sealed class MarkdownInlines(string text)
         return close + count;
     }
 
+    /// <summary>Skips escaped brackets in labels while respecting escaped backslashes.</summary>
+    /// <param name="open">Opening bracket.</param>
+    /// <param name="end">Exclusive span end.</param>
+    /// <returns>The closing label bracket, or minus one.</returns>
+    private int FindLabelEnd(int open, int end)
+    {
+        for (var index = open + 1; index + 1 < end; index++)
+        {
+            if (text[index] == '\\')
+            {
+                index++;
+            }
+            else if (text[index] == ']' && text[index + 1] == '(')
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
     /// <summary>Reads a link or a picture, which is shown as a link.</summary>
     /// <param name="start">The first sign.</param>
     /// <param name="open">The bracket.</param>
@@ -164,7 +185,7 @@ internal sealed class MarkdownInlines(string text)
     /// <returns>Where the text goes on.</returns>
     private int ReadLink(int start, int open, int end, MarkdownStyle style)
     {
-        var middle = text.IndexOf("](", open, end - open, StringComparison.Ordinal);
+        var middle = FindLabelEnd(open, end);
         var close = middle < 0 ? -1 : FindBracket(middle + 1, end);
         if (close < 0)
         {

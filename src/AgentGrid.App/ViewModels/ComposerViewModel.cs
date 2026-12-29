@@ -24,7 +24,7 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
     private const int LongText = 8000;
 
     /// <summary>Every skill and server of the grid, under the key of its family.</summary>
-    private readonly SortedDictionary<string, ToolViewModel> _tools = new(StringComparer.Ordinal);
+    private SortedDictionary<string, ToolViewModel> _tools = new(StringComparer.Ordinal);
 
     /// <summary>Gets the limits for the task being written.</summary>
     public TaskBudgetViewModel Budget { get; } = new();
@@ -144,6 +144,29 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Dispose() => Clear();
 
+    /// <summary>Builds a catalogue without touching the draft or the tools window search.</summary>
+    /// <param name="nodes">Available agents.</param>
+    /// <param name="onChanged">Selection callback.</param>
+    /// <returns>The grouped tools.</returns>
+    internal static SortedDictionary<string, ToolViewModel> CollectTools(List<NodeViewModel> nodes, Action onChanged)
+    {
+        var tools = new SortedDictionary<string, ToolViewModel>(StringComparer.Ordinal);
+        foreach (var node in nodes)
+        {
+            foreach (var server in node.Agent.Servers)
+            {
+                AddTool(tools, onChanged, server, isServer: true, node.FullName);
+            }
+
+            foreach (var skill in node.Agent.Skills)
+            {
+                AddTool(tools, onChanged, skill.Name, isServer: false, node.FullName);
+            }
+        }
+
+        return tools;
+    }
+
     /// <summary>Returns the prompt or a request to inspect files sent on their own.</summary>
     /// <returns>The instruction to send.</returns>
     internal string GetPrompt()
@@ -204,7 +227,7 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
     /// <returns>Whether it became a file.</returns>
     internal bool TryAddText(string text)
     {
-        if (text.Length < LongText || DraftSecrets.Contains(text))
+        if (text.Length < LongText || DraftSecrets.Contains(text) || LooksLikeMarkdown(text))
         {
             return false;
         }
@@ -215,25 +238,22 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
         return true;
     }
 
+    /// <summary>Adds a suggestion alongside any previous choices.</summary>
+    /// <param name="name">An advertised provider name.</param>
+    internal void PickTool(string name)
+    {
+        if (_tools.TryGetValue(ToolFamily.GetKey(name), out var tool))
+        {
+            tool.IsPicked = true;
+        }
+    }
+
     /// <summary>Lists the skills and servers of nodes. What the user picked stays picked while a node has it.</summary>
     /// <param name="nodes">The nodes.</param>
     internal void ShowTools(List<NodeViewModel> nodes)
     {
         var picked = ListPicked();
-        _tools.Clear();
-        foreach (var node in nodes)
-        {
-            foreach (var server in node.Agent.Servers)
-            {
-                AddTool(server, isServer: true, node.FullName);
-            }
-
-            foreach (var skill in node.Agent.Skills)
-            {
-                AddTool(skill.Name, isServer: false, node.FullName);
-            }
-        }
-
+        _tools = CollectTools(nodes, OnPicked);
         PickedTools.Clear();
         foreach (var name in picked)
         {
@@ -293,6 +313,47 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
         Raise(nameof(HasAttachments));
     }
 
+    /// <summary>Keeps rich drafts editable even when long plain pastes normally become attachments.</summary>
+    /// <param name="text">Clipboard or drop text.</param>
+    /// <returns>Whether the text contains common Markdown syntax.</returns>
+    private static bool LooksLikeMarkdown(string text)
+    {
+        foreach (var line in text.AsSpan().EnumerateLines())
+        {
+            var value = line.TrimStart();
+            if (value is ['#' or '|', ..] or ['>' or '-' or '*' or '+', ' ', ..] or ['~', '~', '~', ..] or ['1', '.', ' ', ..])
+            {
+                return true;
+            }
+        }
+
+        return HasInlineFormatting(text);
+    }
+
+    /// <summary>Recognises inline emphasis, links and code.</summary>
+    /// <param name="text">The pasted text.</param>
+    /// <returns>Whether to keep it inline.</returns>
+    private static bool HasInlineFormatting(string text) => text.Contains('`') || text.Contains("**", StringComparison.Ordinal)
+        || text.Contains("](", StringComparison.Ordinal) || text.Contains("__", StringComparison.Ordinal);
+
+    /// <summary>Notes that a node has a skill or server.</summary>
+    /// <param name="tools">Catalogue being built.</param>
+    /// <param name="onChanged">Selection callback.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="isServer">Whether it is a server.</param>
+    /// <param name="node">The node and its computer.</param>
+    private static void AddTool(SortedDictionary<string, ToolViewModel> tools, Action onChanged, string name, bool isServer, string node)
+    {
+        var key = ToolFamily.GetKey(name);
+        if (!tools.TryGetValue(key, out var tool))
+        {
+            tool = new(onChanged);
+            tools.Add(key, tool);
+        }
+
+        tool.Add(name, ToolFamily.GetShortName(name), isServer, node);
+    }
+
     /// <summary>Adds a file.</summary>
     /// <param name="path">The file.</param>
     /// <param name="isTemporary">Whether to delete it afterwards.</param>
@@ -319,22 +380,6 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
     {
         PrivateFile.CreateFolder(folder);
         return Path.Combine(folder, $"{name}-{TimeProvider.System.GetLocalNow():HHmmss-fff}{extension}");
-    }
-
-    /// <summary>Notes that a node has a skill or server.</summary>
-    /// <param name="name">The name.</param>
-    /// <param name="isServer">Whether it is a server.</param>
-    /// <param name="node">The node and its computer.</param>
-    private void AddTool(string name, bool isServer, string node)
-    {
-        var key = ToolFamily.GetKey(name);
-        if (!_tools.TryGetValue(key, out var tool))
-        {
-            tool = new(OnPicked);
-            _tools.Add(key, tool);
-        }
-
-        tool.Add(name, ToolFamily.GetShortName(name), isServer, node);
     }
 
     /// <summary>Applies the search.</summary>
