@@ -140,6 +140,8 @@ internal sealed class AgentProcess : IAsyncDisposable
             _ = info.Environment.Remove(name);
         }
 
+        _ = info.Environment.Remove("AGENTGRID_TEST_DEVICE");
+
         AvoidPrompts(info);
         foreach (var (name, value) in agent.Environment)
         {

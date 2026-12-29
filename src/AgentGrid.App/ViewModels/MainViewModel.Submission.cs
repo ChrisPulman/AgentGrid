@@ -34,6 +34,12 @@ internal sealed partial class MainViewModel
 
         if (thread is { IsActive: true })
         {
+            if (Composer.HasDevice)
+            {
+                Error = "Queue this draft to start a new task with the device, or remove the selection to steer this task.";
+                return;
+            }
+
             if (!RejectActiveCommand())
             {
                 await SteerAsync(thread, prompt);

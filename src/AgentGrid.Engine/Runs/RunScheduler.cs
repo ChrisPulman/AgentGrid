@@ -110,7 +110,8 @@ internal sealed class RunScheduler(
     /// <param name="request">The request.</param>
     /// <param name="follower">The master to keep up to date.</param>
     /// <param name="memoryOwner">The original authenticated credential hash, retained in memory only.</param>
-    internal void Submit(RunRequest request, FrameSender follower, string? memoryOwner = null)
+    /// <param name="deviceOwner">Verified pairing on the device host for this turn.</param>
+    internal void Submit(RunRequest request, FrameSender follower, string? memoryOwner = null, string? deviceOwner = null)
     {
         lock (_gate)
         {
@@ -120,7 +121,7 @@ internal sealed class RunScheduler(
                 return;
             }
 
-            var run = new RunExecution(request, timeProvider) { HostId = hostId, ToolOwner = memoryOwner };
+            var run = new RunExecution(request, timeProvider) { HostId = hostId, ToolOwner = memoryOwner, DeviceOwner = deviceOwner };
             run.Log.Attach(follower, 0);
             if (memoryOwner is not null)
             {

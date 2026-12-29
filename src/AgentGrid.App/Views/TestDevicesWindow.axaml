@@ -66,8 +66,15 @@
       <TextBlock Text="Device or simulator" VerticalAlignment="Center"/>
      </DockPanel>
      <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" ToolTip.Tip="{Binding Target}" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch" AutomationProperties.Name="Test device target"/>
+     <StackPanel IsVisible="{Binding HasDraftPicker}" Spacing="6">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+       <Button Content="Use for next task" Name="PickEmulator" HorizontalAlignment="Stretch" Classes="primary" Click="OnDraftDevice" IsEnabled="{Binding CanPickEmulator}" ToolTip.Tip="Add the selected virtual device to the task prompt"/>
+       <Button Grid.Column="1" Name="AutoEmulator" Content="Auto" Click="OnDraftDevice" IsEnabled="{Binding CanPickAuto}" ToolTip.Tip="Let the agent choose a virtual device on this host for the task"/>
+      </Grid>
+      <TextBlock TextWrapping="Wrap" Classes="quiet" Text="Choose a virtual device for your next task, or connect now to view it. Access needs separate approval."/>
+     </StackPanel>
      <Button
-             ContentTemplate="{StaticResource Caption-lan-connect}" ToolTip.Tip="Connect" AutomationProperties.Name="Connect" Content="Connect" Classes="primary" Click="OnConnect" IsEnabled="{Binding CanConnect}" HorizontalAlignment="Stretch"/>
+             ContentTemplate="{StaticResource Caption-lan-connect}" ToolTip.Tip="Connect" AutomationProperties.Name="Connect" Content="Connect" Classes.primary="{Binding !HasDraftPicker}" Click="OnConnect" IsEnabled="{Binding CanConnect}" HorizontalAlignment="Stretch"/>
      <TextBlock IsVisible="{Binding HasTask}" Classes="quiet" TextWrapping="Wrap" Text="After connecting, open the settings icon and choose Use for this task."/>
      <Expander Header="Configure devices" HorizontalAlignment="Stretch">
       <StackPanel Spacing="8">
@@ -84,13 +91,16 @@
       <TextBlock Text="{Binding TaskStatus}" TextWrapping="Wrap" Classes="quiet"/>
      </StackPanel>
      <TextBlock FontWeight="SemiBold" Text="Share with an agent"/>
-     <TextBlock Classes="quiet" Text="Choose a paired agent node. Access lasts 10 minutes. Every requested frame and action needs your approval; the live view freezes while you review." TextWrapping="Wrap"/>
-     <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding AgentNode}" IsEnabled="{Binding !Granted}" HorizontalAlignment="Stretch" AutomationProperties.Name="Agent node for device access"/>
+     <TextBlock Classes="quiet" IsVisible="{Binding !HasTask}" Text="Choose a paired agent node. Access lasts 10 minutes. Every requested frame and action needs your approval; the live view freezes while you review." TextWrapping="Wrap"/>
+     <TextBlock IsVisible="{Binding HasTask}" Classes="quiet" TextWrapping="Wrap" Text="Only new turns of this task on the device host can use this session. Review each frame and action here."/>
+     <ComboBox IsVisible="{Binding !HasTask}" ItemsSource="{Binding Hosts}" SelectedItem="{Binding AgentNode}" IsEnabled="{Binding !Granted}" HorizontalAlignment="Stretch" AutomationProperties.Name="Agent node for device access"/>
      <Button
              ContentTemplate="{StaticResource Caption-timer-lock}" ToolTip.Tip="Grant 10-minute access" AutomationProperties.Name="Grant 10-minute access" Content="Grant 10-minute access" IsVisible="{Binding !Granted}" Click="OnGrant" IsEnabled="{Binding Ready}" HorizontalAlignment="Stretch"/>
-     <Button
+     <StackPanel IsVisible="{Binding !HasTask}" Spacing="6">
+      <Button
              ContentTemplate="{StaticResource Caption-key-link}" ToolTip.Tip="Copy agent key" AutomationProperties.Name="Copy agent key" Content="Copy agent key" IsVisible="{Binding Granted}" Click="OnCopyCredential" IsEnabled="{Binding Granted}" HorizontalAlignment="Stretch"/>
-     <TextBlock Name="CopyHint" IsVisible="{Binding Granted}" Classes="quiet" Text="Set AGENTGRID_TEST_DEVICE for the chosen agent using the copied value. Treat this value as a temporary credential." TextWrapping="Wrap"/>
+      <TextBlock Name="CopyHint" IsVisible="{Binding Granted}" Classes="quiet" Text="Set AGENTGRID_TEST_DEVICE for the chosen agent using the copied value. Treat this value as a temporary credential." TextWrapping="Wrap"/>
+     </StackPanel>
      <TextBlock Text="{Binding AgentStatus}" TextWrapping="Wrap"/>
     </StackPanel></Border>
    </StackPanel>

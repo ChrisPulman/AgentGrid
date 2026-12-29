@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.Core.Client;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
 using Avalonia.Threading;
 
@@ -54,12 +55,36 @@ internal sealed partial class TestDevicesViewModel
     /// <summary>Gets the ephemeral key for deliberate copying.</summary>
     internal string Credential { get; private set; } = string.Empty;
 
+    /// <summary>Gets the device scope sent with this task.</summary>
+    internal TaskDevice? Constraint { get; init; }
+
+    /// <summary>Gets the captured task identity.</summary>
+    internal Guid GrantTaskId { get; init; }
+
+    /// <summary>Gets the live host identity resolver.</summary>
+    internal Func<string, Guid>? GrantHostId { get; init; }
+
+    /// <summary>Gets a guard against stale task selection.</summary>
+    internal Func<bool>? GrantCurrent { get; init; }
+
     /// <summary>Creates a short-lived grant for one paired worker.</summary>
     internal void Grant()
     {
         if (!Ready || _client is not { } client || AgentNode is null || !nodes.TryGetValue(AgentNode, out var endpoint))
         {
             AgentStatus = "Connect a device and select a worker first.";
+            return;
+        }
+
+        if (!MatchesSelection())
+        {
+            AgentStatus = "Connect the emulator chosen when this task started. Start a new task to change the selection.";
+            return;
+        }
+
+        if (HasTask && !TaskGrantReady())
+        {
+            AgentStatus = "Reopen Test devices from the current task before granting access.";
             return;
         }
 
@@ -84,6 +109,20 @@ internal sealed partial class TestDevicesViewModel
     /// <param name="allow">Whether to approve this request.</param>
     internal void Decide(bool allow) => _ = _decision?.TrySetResult(allow);
 
+    /// <summary>Formats an approved bounded screenshot.</summary>
+    /// <param name="png">Approved screenshot.</param>
+    /// <returns>The bounded encoded reply.</returns>
+    private static string FrameReply(byte[] png)
+    {
+        const int maxRaw = (BrowserPipe.MaximumResponse - 4) / 4 * 3;
+        return png.Length <= maxRaw ? $"OK {Convert.ToBase64String(png)}" : "ERROR Image too large for the agent pipe.";
+    }
+
+    /// <summary>Checks the captured task and live selected host before binding a grant.</summary>
+    /// <returns>Whether the grant can be scoped to the task.</returns>
+    private bool TaskGrantReady() => GrantTaskId != Guid.Empty && Host is not null
+        && GrantHostId?.Invoke(Host) is { } hostId && hostId != Guid.Empty && AgentNode == Host && GrantCurrent?.Invoke() == true;
+
     /// <summary>Runs the authenticated pipe until revoked or consumed.</summary>
     /// <param name="endpoint">Node pinned by the owner.</param>
     /// <param name="client">Device connection.</param>
@@ -97,6 +136,7 @@ internal sealed partial class TestDevicesViewModel
         _stop = grant.Cancel;
         var pipe = Guid.NewGuid().ToString("N");
         var secret = Secrets.CreateToken();
+        var device = SelectedGrantDevice();
         try
         {
             await BrowserRelay.RunAsync(
@@ -105,7 +145,8 @@ internal sealed partial class TestDevicesViewModel
                 secret,
                 (request, token) => Dispatcher.UIThread.InvokeAsync(async () => await DispatchAsync(grant, client, request, token)),
                 () => Dispatcher.UIThread.Post(static state => ((Action)state!)(), (Action)(() => Publish($"{pipe}.{secret}", lifetime))),
-                grant.Token);
+                grant.Token,
+                device is null ? null : (GrantTaskId, device));
         }
         catch (Exception error) when (Handled(error))
         {
@@ -135,7 +176,9 @@ internal sealed partial class TestDevicesViewModel
 
         Credential = key;
         Raise(nameof(Granted));
-        AgentStatus = "Set AGENTGRID_TEST_DEVICE privately on the chosen node. Approve each action here.";
+        AgentStatus = HasTask
+            ? "Subsequent local turns of the captured task on this device host can use this approved session. Approve each action here."
+            : "Set AGENTGRID_TEST_DEVICE privately on the chosen node. Approve each action here.";
     }
 
     /// <summary>Holds the exact image for the duration of a request.</summary>
@@ -155,7 +198,7 @@ internal sealed partial class TestDevicesViewModel
         var command = request[prefix.Length..];
         if (command == "status")
         {
-            return "OK Connected. Each action requires owner approval.";
+            return DeviceStatus();
         }
 
         if (!AllowsInput(command))
@@ -172,10 +215,14 @@ internal sealed partial class TestDevicesViewModel
             }
 
             stop.Token.ThrowIfCancellationRequested();
+            if (!GrantMatches(grant, client))
+            {
+                return Refused;
+            }
+
             if (command == FrameCommand)
             {
-                const int maxRaw = (BrowserPipe.MaximumResponse - 4) / 4 * 3;
-                return png.Length <= maxRaw ? $"OK {Convert.ToBase64String(png)}" : "ERROR Image too large for the agent pipe.";
+                return FrameReply(png);
             }
 
             _ = await client.ExecuteAsync(command, stop.Token);
@@ -194,11 +241,30 @@ internal sealed partial class TestDevicesViewModel
         }
     }
 
+    /// <summary>Captures one selected task device for the authenticated setup.</summary>
+    /// <returns>The exact selected device, or no task binding for manual grants.</returns>
+    private TaskDevice? SelectedGrantDevice() => HasTask && AgentNode == Host && Host is not null && Target is not null && _targets.TryGetValue(Target, out var id)
+        ? new TaskDevice(GrantHostId?.Invoke(Host) ?? Guid.Empty, id)
+        : null;
+
+    /// <summary>Describes the selected target without returning credentials.</summary>
+    /// <returns>Safe connection status.</returns>
+    private string DeviceStatus() => Target is not null && _targets.TryGetValue(Target, out var id)
+        ? $"OK Connected to {id}. Each action requires owner approval."
+        : Refused;
+
+    /// <summary>Checks task and connection generations after a pending owner decision.</summary>
+    /// <param name="grant">Original permission.</param>
+    /// <param name="client">Original connection.</param>
+    /// <returns>Whether the grant still belongs to this task and connection.</returns>
+    private bool GrantMatches(CancellationTokenSource grant, IDeviceConnection client) =>
+        _grant == grant.Token && client == _client && (!HasTask || GrantCurrent?.Invoke() == true);
+
     /// <summary>Checks the connection and grant generations.</summary>
     /// <param name="grant">Agent permission.</param>
     /// <param name="client">Device connection.</param>
     /// <returns>Whether review is possible.</returns>
-    private bool Current(CancellationTokenSource grant, IDeviceConnection client) => Ready && _grant == grant.Token && client == _client;
+    private bool Current(CancellationTokenSource grant, IDeviceConnection client) => Ready && GrantMatches(grant, client);
 
     /// <summary>Pauses streaming and requests one decision.</summary>
     /// <param name="command">Validated request.</param>

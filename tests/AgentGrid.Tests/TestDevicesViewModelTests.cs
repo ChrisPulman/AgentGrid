@@ -6,6 +6,8 @@ using System.Runtime.CompilerServices;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
 using AgentGrid.Core.Client;
+using AgentGrid.Core.Contracts;
+using AgentGrid.Core.Security;
 using AgentGrid.Engine.TestDevices;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
@@ -18,6 +20,9 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class TestDevicesViewModelTests
 {
+    /// <summary>Physical device fixture name.</summary>
+    private const string Phone = "Phone";
+
     /// <summary>Fixture tool status.</summary>
     private const string Notice = "Tools ready.";
 
@@ -98,6 +103,88 @@ internal sealed class TestDevicesViewModelTests
         }
     });
 
+    /// <summary>Draft selections exclude physical phones and never reserve the device.</summary>
+    /// <returns>The selection review.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SelectDraftEmulator() => HeadlessApp.RunAsync(static async () =>
+    {
+        const string emulator = "android:emulator-5586";
+        const int width = 730;
+        const int height = 620;
+        await using var node = new TestNode();
+        var choice = string.Empty;
+        var model = new TestDevicesViewModel(new() { [Node] = node.Endpoint }, static (_, _) => { })
+        {
+            Host = Node,
+            Discover = static (_, _) => Task.FromResult<(DeviceTarget[], string)>(([new(Id, Phone), new(emulator, "Pixel 7")], Notice)),
+            ChooseDraft = (host, target) =>
+            {
+                choice = target;
+                return host == Node;
+            },
+        };
+        var window = new TestDevicesWindow(model) { Width = width, Height = height };
+        window.Show();
+        try
+        {
+            await model.DiscoverAsync();
+            model.Target = model.Targets[0];
+            await Assert.That(model.PickDraft(false)).IsFalse();
+            await Assert.That(model.PickDraft(true)).IsTrue();
+            await Assert.That(choice).IsEqualTo("auto");
+            await model.DiscoverAsync();
+            model.Target = model.Targets[1];
+            await Assert.That(model.PickDraft(false)).IsTrue();
+            await Assert.That(choice).IsEqualTo(emulator);
+            await Assert.That(model.Connected).IsFalse();
+            await Assert.That(model.Granted).IsFalse();
+            await Pictures.SaveAsync(window, "task-device-draft");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>The paired device relay publishes only to the approved task's next provider turn.</summary>
+    /// <returns>The real relay handshake and status checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task GrantForOneTask() => HeadlessApp.RunAsync(static async () =>
+    {
+        const string serial = "android:emulator-5578";
+        await using var node = new TestNode();
+        DeviceGrants.Set(node.Folder, string.Empty, true);
+        var host = Guid.NewGuid();
+        var task = Guid.NewGuid();
+        var current = true;
+        await using var model = new TestDevicesViewModel(new() { [Node] = node.Endpoint }, static (_, _) => { })
+        {
+            GrantTaskId = task,
+            GrantHostId = _ => host,
+            GrantCurrent = () => current,
+            ApplyDevice = static (_, _) => Task.FromResult(true),
+            Discover = static (_, _) => Task.FromResult<(DeviceTarget[], string)>(([new(serial, "Pixel")], Notice)),
+            Open = static (_, _, _) => Task.FromResult<IDeviceConnection>(new DeviceConnection()),
+        };
+        await GrantAsync(model);
+        var empty = string.Empty;
+        var request = new RunRequest(Guid.NewGuid(), "provider", Node, empty, empty, PermissionLevel.ReadOnly, empty, empty, empty, empty, task, 0) { Device = new(host, serial) };
+        var owner = Secrets.Hash(node.Endpoint.Token);
+        var environment = TaskDeviceRelay.Environment(request, host, false, node.Folder, owner);
+        await Assert.That(environment.ContainsKey(TaskDeviceRelay.Variable)).IsTrue();
+        var values = environment[TaskDeviceRelay.Variable].Split('.');
+        using var timeout = new CancellationTokenSource(Wait.Patience);
+        var reply = await BrowserPipe.CallAsync(values[0], values[1], "device.status", timeout.Token);
+        await Assert.That(reply).Contains(serial);
+        current = false;
+        await Assert.That(await CallAsync(model, "status", timeout.Token)).Contains("denied");
+        DeviceGrants.Set(node.Folder, string.Empty, false);
+        await Assert.That(TaskDeviceRelay.Environment(request, host, false, node.Folder, owner).Count).IsEqualTo(0);
+        model.Stop();
+    });
+
     /// <summary>Inventory belongs to one host and selection freezes during discovery.</summary>
     /// <returns>The inventory review.</returns>
     [Test]
@@ -116,7 +203,7 @@ internal sealed class TestDevicesViewModelTests
         model.Target = "Unreviewed";
         await Assert.That(model.Host).IsEqualTo(Node);
         await Assert.That(model.Target).IsNull();
-        inventory.SetResult(([new(Id, "Phone")], Notice));
+        inventory.SetResult(([new(Id, Phone)], Notice));
         await discovery.WaitAsync(Wait.Patience);
         await Assert.That(model.Targets.Length).IsEqualTo(1);
         await Assert.That(model.Status).Contains(Notice);
@@ -142,7 +229,15 @@ internal sealed class TestDevicesViewModelTests
 
         await using var node = new TestNode();
         DeviceGrants.Set(node.Folder, string.Empty, true);
-        var model = new TestDevicesViewModel(new() { [Node] = node.Endpoint }, static (_, _) => { }) { Host = Node };
+        var model = new TestDevicesViewModel(new() { [Node] = node.Endpoint }, static (_, _) => { })
+        {
+            GrantTaskId = Guid.NewGuid(),
+            GrantHostId = _ => node.Settings.Id,
+            GrantCurrent = static () => true,
+            ApplyDevice = static (_, _) => Task.FromResult(true),
+            Constraint = new(node.Settings.Id, $"android:{serial}"),
+            Host = Node,
+        };
         var window = new TestDevicesWindow(model);
         window.Show();
         try
@@ -153,6 +248,7 @@ internal sealed class TestDevicesViewModelTests
             await model.ConnectAsync();
             await Wait.UntilAsync(() => model.Ready || !model.Connected);
             await Assert.That(model.Ready).IsTrue();
+            await CheckLiveGrantAsync(node, model);
             await model.InputAsync("portrait");
             await Wait.UntilAsync(() => model.Frame is { } frame && frame.PixelSize.Height > frame.PixelSize.Width);
             await Pictures.SaveAsync(window, "android-portrait");
@@ -380,7 +476,7 @@ internal sealed class TestDevicesViewModelTests
     private static TestDevicesViewModel Create(DeviceConnection connection, NodeEndpoint endpoint, Action<string, IReadOnlyDictionary<string, byte[][]>> attach) =>
         new(new() { [Node] = endpoint, [Other] = endpoint }, attach)
         {
-            Discover = static (_, _) => Task.FromResult<(DeviceTarget[] Targets, string Notice)>(([new(Id, "Phone")], Notice)),
+            Discover = static (_, _) => Task.FromResult<(DeviceTarget[] Targets, string Notice)>(([new(Id, Phone)], Notice)),
             Open = (_, id, _) => id == Id ? Task.FromResult<IDeviceConnection>(connection) : Task.FromException<IDeviceConnection>(new InvalidOperationException("Unexpected target")),
         };
 
@@ -395,6 +491,31 @@ internal sealed class TestDevicesViewModelTests
         await model.ConnectAsync().WaitAsync(Wait.Patience);
         await Wait.UntilAsync(() => model.Ready || !model.Connected);
         await Assert.That(model.Ready).IsTrue();
+    }
+
+    /// <summary>Exercises provider discovery and one approved frame on the disposable Android device.</summary>
+    /// <param name="node">Paired emulator host.</param>
+    /// <param name="model">Connected device workspace.</param>
+    /// <returns>The approval round trip.</returns>
+    private static async Task CheckLiveGrantAsync(TestNode node, TestDevicesViewModel model)
+    {
+        using var timeout = new CancellationTokenSource(Wait.Patience);
+        var host = node.Settings.Id;
+        var owner = Secrets.Hash(node.Endpoint.Token);
+        var empty = string.Empty;
+        var request = new RunRequest(Guid.NewGuid(), "provider", Node, empty, empty, PermissionLevel.ReadOnly, empty, empty, empty, empty, model.GrantTaskId, 0) { Device = model.Constraint };
+        var prepared = await EmulatorAwareness.AddAsync(request, host, false, node.Folder, owner, timeout.Token);
+        await Assert.That(prepared.Instructions).Contains(model.Constraint!.TargetId);
+        model.Grant();
+        await Wait.UntilAsync(() => model.Granted);
+        var session = TaskDeviceRelay.Environment(request, host, false, node.Folder, owner)[TaskDeviceRelay.Variable].Split('.');
+        var capture = BrowserPipe.CallAsync(session[0], session[1], "device.frame", timeout.Token);
+        await Wait.UntilAsync(() => model.Pending || capture.IsCompleted);
+        await Assert.That(model.Pending).IsTrue();
+        model.Decide(true);
+        var response = await capture;
+        await Assert.That(response.StartsWith("OK iVBOR", StringComparison.Ordinal)).IsTrue();
+        model.Stop();
     }
 
     /// <summary>Connects the private worker relay.</summary>

@@ -298,15 +298,7 @@ internal static class WireCodec
             buffer.WriteGuid(value.MemoryBinding.Project);
         }
 
-        if (value.ProviderCommand.Length > 0 || value.ToolProjectId != Guid.Empty)
-        {
-            buffer.WriteString(value.ProviderCommand);
-        }
-
-        if (value.ToolProjectId != Guid.Empty)
-        {
-            buffer.WriteGuid(value.ToolProjectId);
-        }
+        WriteTarget(buffer, value);
     }
 
     /// <summary>Reads a run request.</summary>
@@ -336,7 +328,8 @@ internal static class WireCodec
             ? request with { MemoryBinding = new(reader.ReadGuid(), reader.ReadGuid(), reader.ReadNumber(), reader.ReadGuid()) }
             : request;
         request = reader.HasMore ? request with { ProviderCommand = reader.ReadString() } : request;
-        return reader.HasMore ? request with { ToolProjectId = reader.ReadGuid() } : request;
+        request = reader.HasMore ? request with { ToolProjectId = reader.ReadGuid() } : request;
+        return reader.HasMore ? ReadTarget(ref reader, request) : request;
     }
 
     /// <summary>Writes remembered runs.</summary>
@@ -517,6 +510,62 @@ internal static class WireCodec
     /// <param name="reader">The message.</param>
     /// <returns>The files, or an empty array for text-only messages.</returns>
     internal static Attachment[] ReadSteeringFiles(ref WireReader reader) => reader.HasMore ? ReadAttachments(ref reader) : [];
+
+    /// <summary>Appends optional command, project, device and deadline fields in wire order.</summary>
+    /// <param name="buffer">The destination.</param>
+    /// <param name="value">The run request.</param>
+    private static void WriteTarget(FrameBuffer buffer, RunRequest value)
+    {
+        var hasTarget = value.Device is not null || value.StartByUtc.HasValue;
+        var hasProject = value.ToolProjectId != Guid.Empty || hasTarget;
+        if (value.ProviderCommand.Length > 0 || hasProject)
+        {
+            buffer.WriteString(value.ProviderCommand);
+        }
+
+        if (hasProject)
+        {
+            buffer.WriteGuid(value.ToolProjectId);
+        }
+
+        if (!hasTarget)
+        {
+            return;
+        }
+
+        var device = value.Device ?? new(Guid.Empty, string.Empty);
+        buffer.WriteGuid(device.HostId);
+        buffer.WriteString(device.TargetId);
+        if (value.StartByUtc is { } deadline)
+        {
+            buffer.WriteInt64(deadline.UtcTicks);
+        }
+    }
+
+    /// <summary>Reads the optional emulator and latest safe start, preserving older device-only messages.</summary>
+    /// <param name="reader">The message.</param>
+    /// <param name="request">The original fields.</param>
+    /// <returns>The complete run request.</returns>
+    /// <exception cref="InvalidDataException">The deadline is invalid.</exception>
+    private static RunRequest ReadTarget(ref WireReader reader, RunRequest request)
+    {
+        var host = reader.ReadGuid();
+        var target = reader.ReadString();
+        if (host != Guid.Empty || target.Length > 0)
+        {
+            request = request with { Device = new(host, target) };
+        }
+
+        if (!reader.HasMore)
+        {
+            return request;
+        }
+
+        var ticks = reader.ReadInt64();
+        return ticks >= 0 && ticks <= DateTimeOffset.MaxValue.Ticks
+            ? request with { StartByUtc = new DateTimeOffset(ticks, TimeSpan.Zero) }
+            : throw new InvalidDataException("Invalid run start deadline.");
+    }
 
     /// <summary>Applies the optional task routing extension.</summary>
     /// <param name="reader">The message.</param>

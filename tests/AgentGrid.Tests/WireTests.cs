@@ -2,6 +2,8 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Text.Json;
+using AgentGrid.Core;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
 using AgentGrid.Core.Wire;
@@ -11,6 +13,9 @@ namespace AgentGrid.Tests;
 /// <summary>Tests the wire format.</summary>
 internal sealed class WireTests
 {
+    /// <summary>The provider command used in requests.</summary>
+    private const string ReviewCommand = "review";
+
     /// <summary>The bytes that a catalog with one agent without models has more than in the last version: two empty texts, an empty usage list and the hosted agent flag.</summary>
     private const int NewCatalogBytes = 4;
 
@@ -74,6 +79,52 @@ internal sealed class WireTests
         await Assert.That(restored[1].Route).IsEqualTo(route);
     }
 
+    /// <summary>Device selection appends to the existing request format and accepts older requests.</summary>
+    /// <param name="target">Automatic selection or an exact virtual device identifier.</param>
+    /// <returns>The compatibility assertions.</returns>
+    [Test]
+    [Arguments("auto")]
+    [Arguments("emulator-5554")]
+    [Arguments("A30C8B69-330D-4DBC-9B63-7853EBEFAD84")]
+    internal async Task DeviceRequestRoundTrip(string target)
+    {
+        var request = new RunRequest(Guid.NewGuid(), "a", "agent", "model", "low", PermissionLevel.Full, "folder", "rules", "task", string.Empty, Guid.NewGuid(), 1);
+        var device = new TaskDevice(Guid.NewGuid(), target);
+        foreach (var previous in new[] { request, request with { ProviderCommand = ReviewCommand }, request with { ToolProjectId = Guid.NewGuid() } })
+        {
+            var current = previous with { Device = device };
+            var oldBytes = Encode(previous, WireCodec.WriteRequest);
+            var newBytes = Encode(current, WireCodec.WriteRequest);
+            await Assert.That(newBytes.AsSpan().StartsWith(oldBytes)).IsTrue();
+            await Assert.That(WireCodec.ReadRequest(oldBytes).Device).IsNull();
+            var restored = WireCodec.ReadRequest(newBytes);
+            await Assert.That(restored).IsEqualTo(current with { Attachments = restored.Attachments, Files = restored.Files });
+            await Assert.That(() => WireCodec.ReadRequest(newBytes.AsSpan(0, newBytes.Length - 1))).Throws<InvalidDataException>();
+        }
+    }
+
+    /// <summary>Task and queue persistence retain the host scope independently of the user's host.</summary>
+    /// <returns>The persistence assertions.</returns>
+    [Test]
+    internal async Task DeviceTaskJsonRoundTrip()
+    {
+        var device = new TaskDevice(Guid.NewGuid(), "auto");
+        var request = new TaskRequest(Guid.NewGuid(), "test", [], [], string.Empty, string.Empty)
+        { MasterHostId = Guid.NewGuid(), Device = device };
+        var json = JsonSerializer.Serialize(request, ControlJsonContext.Default.TaskRequest);
+        var restored = JsonSerializer.Deserialize(json, ControlJsonContext.Default.TaskRequest)!;
+        await Assert.That(restored.Device).IsEqualTo(device);
+        await Assert.That(restored.MasterHostId).IsEqualTo(request.MasterHostId);
+        const string LegacyJson = """
+            {"taskId":"00000000-0000-0000-0000-000000000001","prompt":"test","orchestrators":[],"workers":[],"sessionId":"","history":""}
+            """;
+        var legacy = JsonSerializer.Deserialize(LegacyJson, ControlJsonContext.Default.TaskRequest)!;
+        await Assert.That(legacy.Device).IsNull();
+        var queue = new TaskQueue(request.TaskId, [new(request.TaskId, "next") { Device = device }]);
+        var queued = JsonSerializer.Deserialize(JsonSerializer.Serialize(queue, ControlJsonContext.Default.TaskQueue), ControlJsonContext.Default.TaskQueue)!;
+        await Assert.That(queued.Tasks[0].Device).IsEqualTo(device);
+    }
+
     /// <summary>Messages survive a round trip.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -86,7 +137,7 @@ internal sealed class WireTests
             Attachments = [new("hash", "a.png", "image/png", LongPrompt)],
             MasterHostId = Guid.NewGuid(),
             IsUltracode = true,
-            ProviderCommand = "review",
+            ProviderCommand = ReviewCommand,
             ToolProjectId = Guid.NewGuid(),
             MemoryBinding = new(Guid.NewGuid(), Guid.NewGuid(), 1, Guid.NewGuid()),
             SharedMemory = true,

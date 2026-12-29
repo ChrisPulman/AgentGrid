@@ -19,6 +19,9 @@ internal sealed record TaskRequest(
     string SessionId,
     string History)
 {
+    /// <summary>Gets the optional emulator selection scoped to its execution host.</summary>
+    public TaskDevice? Device { get; init; }
+
     /// <summary>Gets the service identity assigned only by the local bot registry.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public Guid BotId { get; init; }

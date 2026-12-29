@@ -89,6 +89,8 @@
         <WrapPanel DockPanel.Dock="Bottom" IsVisible="{Binding #ComposerOptions.IsChecked}" Margin="2,4" ItemSpacing="4" LineSpacing="4">
             <Button Classes="plain"
                     ContentTemplate="{StaticResource Glyph-remote-desktop}" AutomationProperties.Name="Desktop" Content="Desktop…" Name="DesktopButton" ToolTip.Tip="Review a Windows window before sharing its screenshot and accessibility context" />
+            <Button Name="EmulatorButton" Classes="plain" Content="Test devices" Click="OnEmulator"
+                    ContentTemplate="{StaticResource Caption-devices}" ToolTip.Tip="Choose an emulator for this task or open the live device view" AutomationProperties.Name="Test devices"/>
             <Button Name="DraftsButton" Classes="plain"
                     ContentTemplate="{StaticResource Glyph-note-multiple}" ToolTip.Tip="Drafts" Content="Drafts" AutomationProperties.Name="Saved drafts and prompt links">
               <Button.Flyout>
@@ -286,6 +288,11 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
 
+        <DockPanel DockPanel.Dock="Bottom" IsVisible="{Binding Composer.HasDevice}" Margin="4">
+          <Button DockPanel.Dock="Right" Classes="plain" Content="Remove" ContentTemplate="{StaticResource Glyph-close-circle-outline}"
+                  AutomationProperties.Name="Remove task emulator" ToolTip.Tip="Remove task emulator" Click="OnRemoveDevice"/>
+          <TextBlock VerticalAlignment="Center" Text="{Binding Composer.DeviceLabel}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Composer.DeviceLabel}"/>
+        </DockPanel>
         <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Composer.Attachments}" IsVisible="{Binding Composer.HasAttachments}" Margin="4,0">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>

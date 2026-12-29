@@ -178,7 +178,7 @@ internal sealed class PeerSession(
                     var request = WireCodec.ReadRequest(reader.Payload);
                     if (node.AllowsRun(access, request.RunId) && node.AllowsRun(access, request.TaskId))
                     {
-                        node.Scheduler.Submit(node.Complete(access, request), sender, access.Hash);
+                        node.Scheduler.Submit(node.Complete(access, request), sender, access.Hash, node.DeviceOwner(access, request.TaskId));
                     }
 
                     break;

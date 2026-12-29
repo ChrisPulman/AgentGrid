@@ -412,6 +412,18 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
         }
     }
 
+    /// <summary>Resolves device authority for an active task on the private provider link.</summary>
+    /// <param name="id">Task identity.</param>
+    /// <returns>The paired owner of the active user task, or null.</returns>
+    internal string? DeviceOwner(Guid id)
+    {
+        lock (_gate)
+        {
+            return _tasks.TryGetValue(id, out var task) && task.State.Request.BotId == Guid.Empty && task.State.Request.ExternalClient == Guid.Empty
+                && task.State.MemoryMaster.Length > 0 ? task.State.MemoryMaster : null;
+        }
+    }
+
     /// <summary>Checks whether queued or resumed work would inherit a bot policy.</summary>
     /// <param name="id">Task identity.</param>
     /// <returns>Whether the retained task is a bot run.</returns>

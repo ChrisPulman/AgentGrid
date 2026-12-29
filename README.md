@@ -15,6 +15,7 @@
 - **Direct parallel tasks.** Reuse one orchestrator across projects, match worker IDs to assignments and steer a specific worker. [See the walkthrough](#run-two-tasks-with-one-orchestrator).
 - **Share task memory.** The selected orchestrator sets up [ReactiveMemory](docs/reactive-memory.md) for the Master and participating providers. You choose when to share and whether cloud agents receive recalled context.
 - **Arrange your workspace.** Pin or collapse either sidebar and drag its inside edge to resize it. Review the [inbox](docs/activity-inbox.md), run a [notebook](docs/notebooks.md), inspect a [browser tab](docs/workspace-browser.md) or control a [test device](docs/test-devices.md).
+- **Test a mobile project.** In the prompt, open **More options → Test devices**. Choose a running Android emulator or iOS simulator for the task, or select **Auto**. [Approve temporary access](docs/test-devices.md#give-an-agent-temporary-access) for the orchestrator or worker on that host and review each action.
 - **Work away from the desktop.** [Install the signed Android APK](docs/mobile-android.md), scan a one-use QR code, [switch between paired Masters](https://github.com/ChrisPulman/AgentGrid/wiki/Mobile) or connect approved projects to [Microsoft Teams](docs/teams.md).
 - **Automate repeat work.** Connect [signed GitHub events and schedules](docs/automation-routes.md) to tasks or build [workflows](docs/workflows.md) with checkpoints, approvals and cleanup.
 

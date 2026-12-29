@@ -95,6 +95,21 @@ internal sealed record NodeServices(
         RequireProfiles(access, request.Workers);
     }
 
+    /// <summary>Maps an authenticated provider connection to the pairing that owns device approval.</summary>
+    /// <param name="access">Authenticated sender, never a field supplied in a run request.</param>
+    /// <param name="task">Parent task.</param>
+    /// <returns>The local pairing hash, or null for unknown or ambiguous owners.</returns>
+    internal string? DeviceOwner(PeerAccess access, Guid task)
+    {
+        if (access.IsProviderLink)
+        {
+            return Orchestrator.DeviceOwner(task);
+        }
+
+        var owner = access.Role == PeerRole.Master ? access.Hash : Grid.FindMemoryPeer(access.Hash).Master;
+        return string.IsNullOrEmpty(owner) ? null : owner;
+    }
+
     /// <summary>Lists the runs and tasks this host remembers.</summary>
     /// <returns>The runs and tasks.</returns>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
