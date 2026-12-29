@@ -55,6 +55,12 @@ internal sealed class SubTaskState
     /// <summary>Gets or sets the answer, or why it failed.</summary>
     public string Result { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets screened public progress retained after an account limit.</summary>
+    public string RecoveryContext { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets whether the next assignment replaces an exhausted account.</summary>
+    public bool IsUsageRetry { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the orchestrator has seen the result.</summary>
     public bool IsReported { get; set; }
 
@@ -65,6 +71,15 @@ internal sealed class SubTaskState
     /// <summary>Gets a value indicating whether nothing more will happen to it.</summary>
     [JsonIgnore]
     public bool IsClosed => Phase is SubTaskPhase.Done or SubTaskPhase.Failed;
+
+    /// <summary>Checks that replacing an account on the same host preserves its selected access and workspace.</summary>
+    /// <param name="candidate">The selected replacement profile.</param>
+    /// <param name="state">The task's project mapping.</param>
+    /// <returns>Whether the replacement respects the original workspace and permissions.</returns>
+    internal bool CanRetryOn(NodeProfile candidate, TaskState state) => !IsUsageRetry || Worker is not { } previous
+        || previous.HostId != candidate.HostId || previous.IsSameNode(candidate)
+        || (candidate.Permission <= previous.Permission
+            && string.Equals(state.FindFolder(previous), state.FindFolder(candidate), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
 
     /// <summary>Gets the latest safe start, reserving a minute for handoff and allowing 15 minutes for an unspecified duration.</summary>
     /// <param name="worker">The actual candidate.</param>

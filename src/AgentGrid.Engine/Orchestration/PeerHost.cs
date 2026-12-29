@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
@@ -27,6 +28,9 @@ internal sealed class PeerHost : IAsyncDisposable
 
     /// <summary>The clock.</summary>
     private readonly TimeProvider _timeProvider;
+
+    /// <summary>Holds exhausted installations while their next catalog report is in flight.</summary>
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _usageHolds = new(StringComparer.Ordinal);
 
     /// <summary>What is known about the host.</summary>
     private volatile HostView _view = new(default, [], default);
@@ -190,7 +194,9 @@ internal sealed class PeerHost : IAsyncDisposable
             return string.IsNullOrEmpty(reason) ? $"{Member.Name} cannot be reached" : $"{Member.Name} cannot be reached: {reason}";
         }
 
-        return FindAgent(installationId) switch
+        return _usageHolds.TryGetValue(installationId, out var until) && until > _timeProvider.GetUtcNow()
+            ? $"usage limit reached, next try at {until:u}"
+            : FindAgent(installationId) switch
         {
             _ when IsFull => $"{Member.Name} has no disk space left",
             null => "not attached to its host",
@@ -200,6 +206,28 @@ internal sealed class PeerHost : IAsyncDisposable
             { Account: AccountState.UsedUpForNow } agent => $"usage limit reached, next try at {agent.LimitedUntil:u}",
             { } agent => $"usage limit reached until {agent.LimitedUntil:u}",
         };
+    }
+
+    /// <summary>Prevents immediate resubmission before the host publishes an exhausted account.</summary>
+    /// <param name="installationId">The installation that reported the limit.</param>
+    /// <param name="failure">The result of an actual provider invocation.</param>
+    internal void RecordOutcome(string installationId, RunFailure failure)
+    {
+        if (failure != RunFailure.UsageLimit)
+        {
+            return;
+        }
+
+        const int CatalogGraceSeconds = 30;
+        var until = _timeProvider.GetUtcNow().AddSeconds(CatalogGraceSeconds);
+        if (FindAgent(installationId)?.LimitedUntil is { } reported && reported > _timeProvider.GetUtcNow())
+        {
+            // The catalog now owns the reset time, including an explicit "Use again".
+            _ = _usageHolds.TryRemove(installationId, out _);
+            return;
+        }
+
+        _ = _usageHolds.AddOrUpdate(installationId, static (_, value) => value, static (_, previous, value) => previous > value ? previous : value, until);
     }
 
     /// <summary>Describes how to reach a host.</summary>

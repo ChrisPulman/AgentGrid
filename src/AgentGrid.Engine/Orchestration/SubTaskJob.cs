@@ -207,7 +207,7 @@ internal sealed class SubTaskJob(
     private async Task<PhaseChange> FinishAsync(RemoteRun run, CancellationToken cancellationToken)
     {
         var end = await run.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (end.Phase == RunPhase.Completed && project is not null && task.Commit.Length > 0)
+        if ((end.Phase == RunPhase.Completed || end.Failure == RunFailure.UsageLimit) && project is not null && task.Commit.Length > 0)
         {
             _note = await CollectAsync(project, cancellationToken).ConfigureAwait(false);
             log.Activity(lane, new("Project", _note));

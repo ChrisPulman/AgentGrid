@@ -160,6 +160,13 @@ internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
     {
         var text = new StringBuilder(task.Prompt);
         var length = text.Length;
+        if (task.RecoveryContext.Length > 0)
+        {
+            _ = text.AppendLine().AppendLine().AppendLine("# Incomplete progress from an account that reached its usage limit")
+                .AppendLine("Check the current files and verify this progress before continuing. The previous attempt did not complete.")
+                .AppendLine(ConversationContext.LimitHistory(ConversationContext.SafeHistory(task.RecoveryContext)));
+        }
+
         _ = text.AppendLine().AppendLine();
         ToolPicker.Request(text, FindAgent(worker), task.Tools);
         _ = text.Append(HasCopies ? CopyNote : string.Empty);
@@ -211,6 +218,14 @@ internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
         }
 
         _ = text.AppendLine("# Task").AppendLine(state.Request.Prompt).AppendLine();
+        if (state.Session.Length == 0 && state.LeaderHistory.Length > 0)
+        {
+            _ = text.AppendLine("# Previous leader progress")
+                .AppendLine(ConversationContext.LimitHistory(ConversationContext.SafeHistory(state.LeaderHistory)))
+                .AppendLine("Continue the existing task from this progress. Check the current files and unfinished work before repeating any actions.")
+                .AppendLine();
+        }
+
         WriteTools(text);
         if (state.SubTasks.Count > 0)
         {

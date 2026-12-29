@@ -20,8 +20,20 @@ internal sealed class LocalAgentViewModel(AgentSpec agent, bool isAdded, bool is
     /// <summary>Gets only the provider profile location, never the rest of its environment.</summary>
     public string ProfileFolder => agent.Environment.TryGetValue(AgentProducts.GetHomeVariable(agent.Kind), out var folder) ? folder : string.Empty;
 
+    /// <summary>Gets a manually chosen folder. Generated paths are shown with the sign-in instructions.</summary>
+    public string ExistingFolder => IsAccountProfile ? string.Empty : ProfileFolder;
+
+    /// <summary>Gets a value indicating whether this agent has a managed local account.</summary>
+    public bool IsAccountProfile => agent.IsAccountProfile;
+
+    /// <summary>Gets the account-specific label for the sign-in action.</summary>
+    public string LoginLabel => $"Sign in to {Name}";
+
+    /// <summary>Gets the command to sign in without exposing secrets to the Master.</summary>
+    public string SignIn => $"In a terminal on this computer, run: agentgrid-node agent login {agent.Id}";
+
     /// <summary>Gets its product and program.</summary>
-    public string Detail => $"{agent.Kind}, {agent.Path}";
+    public string Detail => IsAccountProfile ? $"{agent.Kind} · Local account profile" : $"{agent.Kind}, {agent.Path}";
 
     /// <summary>Gets a value indicating whether it can be removed. One that was found can only be turned off.</summary>
     public bool CanRemove => isAdded;

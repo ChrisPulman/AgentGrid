@@ -7,32 +7,32 @@
              x:DataType="vm:SettingsViewModel">
   <StackPanel Spacing="8">
     <TextBlock Classes="title" Text="This computer" />
-    <TextBlock Classes="quiet" TextWrapping="Wrap" Text="You own these settings. A master can tighten the limits but never loosen them, also a master on this computer." />
+    <TextBlock Classes="quiet" TextWrapping="Wrap" Text="These settings apply to this computer. A connected Master can set stricter limits." />
 
     <Grid DataContext="{Binding Local}" ColumnDefinitions="*,Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8" Margin="0,6,0,0">
-      <TextBlock Text="Name" VerticalAlignment="Center" />
+      <TextBlock Text="Name" TextWrapping="Wrap" VerticalAlignment="Center" />
       <TextBox Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Name}" AutomationProperties.Name="Name of this computer" />
-      <TextBlock Grid.Row="1" Text="Folder without a project" VerticalAlignment="Center" />
+      <TextBlock Grid.Row="1" Text="Folder without a project" TextWrapping="Wrap" VerticalAlignment="Center" />
       <DockPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3">
         <Button DockPanel.Dock="Right"
                 ContentTemplate="{StaticResource Glyph-folder-open}" ToolTip.Tip="Choose" AutomationProperties.Name="Choose" Content="Choose…" Click="OnChooseFolder" Margin="8,0,0,0" />
         <TextBox Text="{Binding Folder}" AutomationProperties.Name="Folder without a project" />
       </DockPanel>
       <CheckBox Grid.Row="2" Grid.ColumnSpan="2" IsChecked="{Binding IsShared}" Content="Other computers may connect" />
-      <TextBlock Grid.Row="2" Grid.Column="2" Text="Port" VerticalAlignment="Center" />
+      <TextBlock Grid.Row="2" Grid.Column="2" Text="Port" TextWrapping="Wrap" VerticalAlignment="Center" />
       <NumericUpDown Grid.Row="2" Grid.Column="3" Width="130" Value="{Binding Port}" Minimum="0" Maximum="65535" FormatString="0" AutomationProperties.Name="Port" />
 
       <CheckBox Grid.Row="3" Grid.ColumnSpan="2" IsChecked="{Binding IsPrivate}" IsEnabled="{Binding IsShared}" Content="Only over Tailscale"
                 ToolTip.Tip="Refuses connections from the local network and the internet" />
       <CheckBox Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="2" IsChecked="{Binding AllowsInstalls}" Content="Masters may install and update agents"
                 ToolTip.Tip="They can only choose from the list of AgentGrid, and never change an agent that is there" />
-      <TextBlock Grid.Row="4" Text="Keep this computer awake" VerticalAlignment="Center" />
+      <TextBlock Grid.Row="4" Text="Keep this computer awake" TextWrapping="Wrap" VerticalAlignment="Center" />
       <ComboBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" SelectedIndex="{Binding Awake}" HorizontalAlignment="Stretch" AutomationProperties.Name="Keep this computer awake">
         <ComboBoxItem Content="While agents work" />
         <ComboBoxItem Content="Always, so that the grid can reach it" />
         <ComboBoxItem Content="Never, use the computer's own settings" />
       </ComboBox>
-      <TextBlock Grid.Row="5" Text="Newer versions from masters" VerticalAlignment="Center" />
+      <TextBlock Grid.Row="5" Text="Newer versions from masters" TextWrapping="Wrap" VerticalAlignment="Center" />
       <ComboBox Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" SelectedIndex="{Binding Updates}" HorizontalAlignment="Stretch" AutomationProperties.Name="Newer versions from masters">
         <ComboBoxItem Content="Install when no agent works" />
         <ComboBoxItem Content="Ask me first" />
@@ -40,24 +40,18 @@
       </ComboBox>
 
       <TextBlock Grid.Row="6" Grid.ColumnSpan="4" Classes="section" Text="Limits" Margin="0,8,0,0" />
-      <TextBlock Grid.Row="7" Text="Agents at a time" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="7" Grid.Column="1" Width="130" Value="{Binding MaxAgents}" Minimum="1" Maximum="256" FormatString="0" AutomationProperties.Name="Agents at a time" />
-      <TextBlock Grid.Row="7" Grid.Column="2" Text="Highest CPU load, %" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="7" Grid.Column="3" Width="130" Value="{Binding MaxProcessor}" Minimum="1" Maximum="100" FormatString="0" AutomationProperties.Name="Highest CPU load" />
-      <TextBlock Grid.Row="8" Text="Memory to keep free, MB" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="8" Grid.Column="1" Width="130" Value="{Binding ReserveMemory}" Minimum="0" Maximum="10000000" Increment="256" FormatString="0" AutomationProperties.Name="Memory to keep free" />
-      <TextBlock Grid.Row="8" Grid.Column="2" Text="Most access" VerticalAlignment="Center" />
-      <ComboBox Grid.Row="8" Grid.Column="3" Width="130" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding MaxPermission}" AutomationProperties.Name="Most access" />
+      <ContentControl Grid.Row="7" Grid.ColumnSpan="4" Content="{Binding}" ContentTemplate="{StaticResource ComputerLimits}" HorizontalContentAlignment="Stretch" />
 
-      <TextBlock Grid.Row="9" Grid.ColumnSpan="4" Classes="section" Text="When an orchestrator here gives work to another node, in seconds" Margin="0,8,0,0" />
-      <TextBlock Grid.Row="10" Text="After it is unreachable for" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="10" Grid.Column="1" Width="130" Value="{Binding Unreachable}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Unreachable for" />
-      <TextBlock Grid.Row="10" Grid.Column="2" Text="After it reports nothing for" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="10" Grid.Column="3" Width="130" Value="{Binding Silent}" Minimum="30" Maximum="86400" Increment="60" FormatString="0" AutomationProperties.Name="Reports nothing for" />
-      <TextBlock Grid.Row="11" Text="After it keeps work waiting for" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="11" Grid.Column="1" Width="130" Value="{Binding Queued}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Keeps work waiting for" />
-      <TextBlock Grid.Row="11" Grid.Column="2" Text="Next orchestrator takes over after" TextWrapping="Wrap" VerticalAlignment="Center" />
-      <NumericUpDown Grid.Row="11" Grid.Column="3" Width="130" Value="{Binding Takeover}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Next orchestrator takes over after" />
+      <TextBlock Grid.Row="8" Grid.ColumnSpan="4" Classes="section" Text="Delegation timeouts (seconds)" Margin="0,8,0,0" />
+      <TextBlock Grid.Row="9" Grid.ColumnSpan="4" Classes="quiet" TextWrapping="Wrap" Text="The orchestrator can reassign work when a worker disconnects or stops reporting. A backup orchestrator can take over if the lead host disconnects." />
+      <TextBlock Grid.Row="10" Text="Worker offline" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="10" Grid.Column="1" Width="130" Value="{Binding Unreachable}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Worker offline" />
+      <TextBlock Grid.Row="10" Grid.Column="2" Text="No progress reported" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="10" Grid.Column="3" Width="130" Value="{Binding Silent}" Minimum="30" Maximum="86400" Increment="60" FormatString="0" AutomationProperties.Name="No progress reported" />
+      <TextBlock Grid.Row="11" Text="Wait for a match or reconnect" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="11" Grid.Column="1" Width="130" Value="{Binding Queued}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Wait for a match or reconnect" />
+      <TextBlock Grid.Row="11" Grid.Column="2" Text="Backup takeover delay" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="11" Grid.Column="3" Width="130" Value="{Binding Takeover}" Minimum="5" Maximum="86400" Increment="10" FormatString="0" AutomationProperties.Name="Backup takeover delay" />
     </Grid>
     <DockPanel DataContext="{Binding Local}">
       <Button Classes="primary"
@@ -93,11 +87,24 @@
             <DockPanel Margin="0,0,0,6">
               <Button DockPanel.Dock="Right" Classes="plain"
                       ContentTemplate="{StaticResource Glyph-minus-circle}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove" Content="Remove" Command="{Binding Remove}" IsVisible="{Binding CanRemove}" />
+              <Button DockPanel.Dock="Right" Classes="plain" ContentTemplate="{StaticResource Glyph-key}"
+                      IsVisible="{Binding IsAccountProfile}" Content="Sign in" ToolTip.Tip="{Binding LoginLabel}" AutomationProperties.Name="{Binding LoginLabel}">
+                <Button.Flyout>
+                  <Flyout>
+                    <StackPanel Spacing="8" Width="330">
+                      <TextBlock Classes="section" Text="{Binding LoginLabel}" TextWrapping="Wrap" />
+                      <v:AdviceView Text="{Binding SignIn}" />
+                      <SelectableTextBlock Text="{Binding ProfileFolder}" Classes="quiet" TextWrapping="Wrap" />
+                      <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Check the account in the terminal before enabling this profile. Removing a profile keeps its sign-in files." />
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
               <CheckBox IsChecked="{Binding IsEnabled}" ToolTip.Tip="Let the grid use this agent">
                 <StackPanel>
                   <TextBlock Text="{Binding Name}" />
                   <TextBlock Classes="quiet" Text="{Binding Detail}" TextWrapping="Wrap" />
-                  <TextBlock Classes="quiet" Text="{Binding ProfileFolder}" TextWrapping="Wrap" IsVisible="{Binding ProfileFolder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <TextBlock Classes="quiet" Text="{Binding ExistingFolder}" TextWrapping="Wrap" IsVisible="{Binding ExistingFolder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 </StackPanel>
               </CheckBox>
             </DockPanel>
@@ -108,6 +115,7 @@
               ContentTemplate="{StaticResource Glyph-download}" AutomationProperties.Name="Install agents" Content="Install agents…" Command="{Binding $parent[v:LocalNodeView].((vm:SettingsViewModel)DataContext).Missing.ToggleAsync}" ToolTip.Tip="Lists the agents that this computer does not have" />
       <v:MissingAgentsView DataContext="{Binding $parent[v:LocalNodeView].((vm:SettingsViewModel)DataContext).Missing}" />
       <TextBlock Classes="section" Text="Add an agent" />
+      <CheckBox IsVisible="{Binding CanCreateProfile}" IsChecked="{Binding CreateProfile}" Content="Create a separate local account profile" />
       <Grid ColumnDefinitions="155,*,Auto" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
         <ComboBox ItemsSource="{x:Static vm:LocalAgentsViewModel.Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch" AutomationProperties.Name="Product" />
         <TextBox Grid.Column="1" Text="{Binding Name}" PlaceholderText="Account name" AutomationProperties.Name="Name of the agent" />
@@ -125,6 +133,13 @@
         <CheckBox Grid.Row="3" Grid.ColumnSpan="3" IsChecked="{Binding IsCloudAgent}" IsVisible="{Binding IsCopilot}"
                   Content="Work in the cloud of GitHub and open pull requests" />
       </Grid>
+      <Border Name="ProfileNotice" Classes="notice" Padding="12" IsVisible="{Binding SetupCommand, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <StackPanel Spacing="6">
+          <TextBlock Text="{Binding SetupTitle}" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+          <v:AdviceView Text="{Binding SetupCommand}" />
+          <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Verify the account in the terminal, then tick the profile above to enable it." />
+        </StackPanel>
+      </Border>
       <SelectableTextBlock TextWrapping="Wrap" Classes="quiet" Text="{Binding ProfileHelp}" AutomationProperties.LiveSetting="Polite" />
       <v:AdviceView Classes="error" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <StackPanel DataContext="{Binding Registry}" Spacing="8">
@@ -161,7 +176,7 @@
       <DockPanel>
         <Button Name="RefreshDevices" DockPanel.Dock="Right"
                 ContentTemplate="{StaticResource Glyph-devices}" ToolTip.Tip="Refresh devices" Content="Refresh devices" Command="{Binding Refresh}" AutomationProperties.Name="Refresh trusted devices" />
-        <TextBlock Classes="section" Text="Devices with access" VerticalAlignment="Center" />
+        <TextBlock Classes="section" Text="Devices with access" TextWrapping="Wrap" VerticalAlignment="Center" />
       </DockPanel>
       <TextBlock Classes="quiet" Text="No other devices are trusted yet." IsVisible="{Binding IsEmpty}" />
       <ItemsControl ItemsSource="{Binding Items}">
@@ -191,7 +206,7 @@
         <TextBox Text="{Binding Code, Mode=OneWay}" IsReadOnly="True" Margin="8,0,0,0" PlaceholderText="Paste the code into Settings, Computers on the other computer" AutomationProperties.Name="Pairing code of this computer" />
       </DockPanel>
       <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShortCode, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-        <TextBlock Text="Short code for a computer in the same network:" VerticalAlignment="Center" />
+        <TextBlock Text="Short code for a computer in the same network:" TextWrapping="Wrap" VerticalAlignment="Center" />
         <SelectableTextBlock Classes="title" Text="{Binding ShortCode}" VerticalAlignment="Center" AutomationProperties.Name="Short code of this computer" />
       </StackPanel>
       <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" />

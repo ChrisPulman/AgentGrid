@@ -11,7 +11,7 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Edits the settings that belong to the owner of this computer.</summary>
 /// <param name="store">The node's folder.</param>
 /// <param name="onSaved">Called when the settings are saved.</param>
-internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : ViewModel
+internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : ViewModel, IComputerLimits
 {
     /// <summary>Gets or sets the name of this computer.</summary>
     public string? Name { get; set => Set(ref field, value); }
@@ -33,6 +33,9 @@ internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : View
 
     /// <summary>Gets or sets the memory that stays free, in megabytes.</summary>
     public decimal? ReserveMemory { get; set => Set(ref field, value); }
+
+    /// <inheritdoc/>
+    public decimal? AgentMemory { get; set => Set(ref field, value); }
 
     /// <summary>Gets or sets the most access a master may ask for.</summary>
     public PermissionLevel MaxPermission { get; set => Set(ref field, value); }
@@ -132,6 +135,7 @@ internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : View
         MaxAgents = limits.MaxAgents;
         MaxProcessor = limits.MaxCpuPercent;
         ReserveMemory = limits.ReserveMemoryMegabytes;
+        AgentMemory = limits.AgentMemoryMegabytes;
         MaxPermission = limits.MaxPermission;
     }
 
@@ -143,6 +147,7 @@ internal sealed class LocalNodeViewModel(NodeStore store, Action onSaved) : View
         MaxAgents = (int)(MaxAgents ?? old.MaxAgents),
         MaxCpuPercent = (int)(MaxProcessor ?? old.MaxCpuPercent),
         ReserveMemoryMegabytes = (int)(ReserveMemory ?? old.ReserveMemoryMegabytes),
+        AgentMemoryMegabytes = (int)(AgentMemory ?? old.AgentMemoryMegabytes),
         MaxPermission = MaxPermission,
     };
 

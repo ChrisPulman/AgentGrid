@@ -1,0 +1,33 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="using:AgentGrid.App.ViewModels">
+  <DataTemplate x:Key="ComputerLimits" x:DataType="vm:IComputerLimits">
+    <StackPanel Spacing="8">
+      <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+          <TextBlock Text="Agents at a time" TextWrapping="Wrap" />
+          <NumericUpDown Value="{Binding MaxAgents}" Minimum="1" Maximum="256" Increment="1" FormatString="0" HorizontalAlignment="Stretch" AutomationProperties.Name="Agents at a time" />
+        </StackPanel>
+        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
+          <TextBlock Text="CPU threshold (%)" TextWrapping="Wrap" />
+          <NumericUpDown Value="{Binding MaxProcessor}" Minimum="1" Maximum="100" Increment="1" FormatString="0" HorizontalAlignment="Stretch" AutomationProperties.Name="CPU threshold (%)" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
+          <TextBlock Text="Keep free (MiB)" TextWrapping="Wrap" />
+          <NumericUpDown Value="{Binding ReserveMemory}" Minimum="0" Maximum="10000000" Increment="256" FormatString="0" HorizontalAlignment="Stretch" AutomationProperties.Name="Keep free (MiB)" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+          <TextBlock Text="Estimate per agent (MiB)" TextWrapping="Wrap" />
+          <NumericUpDown Value="{Binding AgentMemory}" Minimum="1" Maximum="10000000" Increment="128" FormatString="0" HorizontalAlignment="Stretch" AutomationProperties.Name="Estimate per agent (MiB)" />
+        </StackPanel>
+        <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4">
+          <TextBlock Text="Maximum access" TextWrapping="Wrap" />
+          <ComboBox ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding MaxPermission}" HorizontalAlignment="Stretch" AutomationProperties.Name="Maximum access" />
+        </StackPanel>
+        <TextBlock Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" Classes="quiet" TextWrapping="Wrap"
+                   Text="Each agent can use less access than this limit." />
+      </Grid>
+      <TextBlock Classes="quiet" TextWrapping="Wrap" Text="AgentGrid uses CPU load and available memory to decide when to start work. The memory estimate helps calculate how many agents fit. It does not cap their usage." />
+    </StackPanel>
+  </DataTemplate>
+</ResourceDictionary>

@@ -17,10 +17,7 @@ internal static class AgentVersion
     internal static async Task<string> ReadAsync(AgentSpec agent, CancellationToken cancellationToken)
     {
         var info = new ProcessStartInfo(agent.Path, ["--version"]) { CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var (name, value) in agent.Environment)
-        {
-            info.Environment[name] = value;
-        }
+        AgentEnvironment.Apply(info, agent);
 
         GitInteraction.Configure(info, catalogCheck: true);
         var result = await ToolProcess.RunAsync(info, cancellationToken).ConfigureAwait(false);

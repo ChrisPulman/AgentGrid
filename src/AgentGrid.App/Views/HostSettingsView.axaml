@@ -45,18 +45,9 @@
           </Button>
         </StackPanel>
       </StackPanel>
-      <Grid ColumnDefinitions="*,Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8" IsEnabled="{Binding IsOnline}">
-        <TextBlock Text="Agents at a time" VerticalAlignment="Center" />
-        <NumericUpDown Grid.Column="1" Width="130" Value="{Binding MaxAgents}" Minimum="1" Maximum="256" FormatString="0" AutomationProperties.Name="Agents at a time" />
-        <TextBlock Grid.Column="2" Text="Highest CPU load, %" VerticalAlignment="Center" />
-        <NumericUpDown Grid.Column="3" Width="130" Value="{Binding MaxProcessor}" Minimum="1" Maximum="100" FormatString="0" AutomationProperties.Name="Highest CPU load" />
-        <TextBlock Grid.Row="1" Text="Memory to keep free, MB" VerticalAlignment="Center" />
-        <NumericUpDown Grid.Row="1" Grid.Column="1" Width="130" Value="{Binding ReserveMemory}" Minimum="0" Maximum="10000000" Increment="256" FormatString="0" AutomationProperties.Name="Memory to keep free" />
-        <TextBlock Grid.Row="1" Grid.Column="2" Text="Most access" VerticalAlignment="Center" />
-        <ComboBox Grid.Row="1" Grid.Column="3" Width="130" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding MaxPermission}" AutomationProperties.Name="Most access" />
-      </Grid>
+      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ComputerLimits}" HorizontalContentAlignment="Stretch" IsEnabled="{Binding IsOnline}" />
       <TextBlock Classes="quiet" IsVisible="{Binding IsLocal}" TextWrapping="Wrap"
-                 Text="Tasks wait when this computer reaches its agent, CPU or memory limit. Direct local sessions still have priority up to the agent limit." />
+                 Text="Direct local sessions take priority up to the agent limit, even when other tasks are waiting for CPU or memory." />
       <SelectableTextBlock Text="{Binding LimitNote}" TextWrapping="Wrap" IsVisible="{Binding LimitNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <StackPanel Orientation="Horizontal" Spacing="8">
         <Button Classes="primary"
