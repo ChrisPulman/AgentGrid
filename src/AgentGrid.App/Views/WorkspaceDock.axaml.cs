@@ -30,11 +30,14 @@ internal sealed partial class WorkspaceDock : UserControl
     /// <param name="board">The current workspace.</param>
     internal void Restore(WorkspaceBoard board)
     {
-        const int minimum = 265;
-        Groups.ColumnDefinitions[0].MinWidth = minimum;
-        Groups.ColumnDefinitions[2].MinWidth = minimum;
-        Groups.ColumnDefinitions[0].Width = new(board.Ratio, GridUnitType.Star);
-        Groups.ColumnDefinitions[2].Width = new(1 - board.Ratio, GridUnitType.Star);
+        var left = board.Active == board.Left || board.Left.Pages.Count > 0 || board.Right.Pages.Count == 0;
+        var right = board.Active == board.Right || board.Right.Pages.Count > 0 || board.Left.Pages.Count == 0;
+        First.IsVisible = left;
+        Second.IsVisible = right;
+        Divider.IsVisible = left && right;
+        First.ShowOther(!right);
+        Second.ShowOther(!left);
+        SetWidths(board, left, right);
         Highlight(board);
     }
 
@@ -49,10 +52,13 @@ internal sealed partial class WorkspaceDock : UserControl
     /// <summary>Restores the active group's keyboard focus.</summary>
     internal void FocusActive()
     {
-        if (DataContext is WorkspaceBoard board && board.Open && !board.Searching)
+        if (DataContext is not WorkspaceBoard { Open: true, Searching: false } board)
         {
-            (board.Active == board.Left ? First : Second).FocusTabs();
+            return;
         }
+
+        UpdateLayout();
+        (board.Active == board.Left ? First : Second).FocusTabs();
     }
 
     /// <summary>Captures splitter changes.</summary>
@@ -61,7 +67,7 @@ internal sealed partial class WorkspaceDock : UserControl
         var total = First.Bounds.Width + Second.Bounds.Width;
         if (DataContext is WorkspaceBoard board && total > 0 && Bounds.Height > 0)
         {
-            board.Resize(Bounds.Height, First.Bounds.Width / total);
+            board.Resize(Bounds.Height, Divider.IsVisible ? First.Bounds.Width / total : board.Ratio);
         }
     }
 
@@ -95,4 +101,19 @@ internal sealed partial class WorkspaceDock : UserControl
     /// <param name="sender">The results.</param>
     /// <param name="args">The gesture.</param>
     internal async void OnResult(object? sender, TappedEventArgs args) => await AcceptAsync();
+
+    /// <summary>Collapses the unused column and restores the stored split when both groups are visible.</summary>
+    /// <param name="board">Current workspace.</param>
+    /// <param name="left">Whether the left group is visible.</param>
+    /// <param name="right">Whether the right group is visible.</param>
+    private void SetWidths(WorkspaceBoard board, bool left, bool right)
+    {
+        const int minimum = 265;
+        const int dividerWidth = 6;
+        Groups.ColumnDefinitions[0].MinWidth = left ? minimum : 0;
+        Groups.ColumnDefinitions[2].MinWidth = right ? minimum : 0;
+        Groups.ColumnDefinitions[0].Width = left ? new(board.Ratio, GridUnitType.Star) : new(0);
+        Groups.ColumnDefinitions[1].Width = new(left && right ? dividerWidth : 0);
+        Groups.ColumnDefinitions[2].Width = right ? new(1 - board.Ratio, GridUnitType.Star) : new(0);
+    }
 }

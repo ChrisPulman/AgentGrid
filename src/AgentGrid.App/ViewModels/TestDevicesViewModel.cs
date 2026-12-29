@@ -276,6 +276,7 @@ internal sealed partial class TestDevicesViewModel(
         try
         {
             _ = await client.ExecuteAsync(command, _session.Token);
+            _ = TrackRotation(client, command);
         }
         catch (Exception error) when (Handled(error))
         {
@@ -390,6 +391,7 @@ internal sealed partial class TestDevicesViewModel(
         var old = Frame;
         _png = png;
         Frame = image;
+        CheckRotation(image);
         old?.Dispose();
         Raise(nameof(Ready));
     }

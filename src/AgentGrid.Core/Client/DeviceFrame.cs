@@ -82,9 +82,9 @@ internal static class DeviceFrame
     /// <exception cref="InvalidDataException">The length is invalid.</exception>
     internal static async Task<byte[]> ReadAsync(Stream stream, CancellationToken token)
     {
-        var header = new byte[sizeof(int)];
+        Memory<byte> header = new byte[sizeof(int)];
         await stream.ReadExactlyAsync(header, token).ConfigureAwait(false);
-        var size = BinaryPrimitives.ReadInt32LittleEndian(header);
+        var size = BinaryPrimitives.ReadInt32LittleEndian(header.Span);
         if (size is < 0 or > Maximum)
         {
             throw new InvalidDataException("Invalid device frame length.");

@@ -57,6 +57,12 @@ agentgrid-node test-devices hold 160 300
 
 Status reports connectivity only. The Master pauses the displayed frame for each approval. Approving a frame shares exactly that image as base64 PNG. Large images can exceed the agent pipe limit. Approval of an input applies it to the live device, which might have changed while the picture was paused. Deny unexpected requests. **Stop agent access** cancels outstanding approvals without releasing your own connection. An action already delivered to the device cannot be undone.
 
+## Check rotation on Android
+
+Open a screen that supports both orientations, such as the Android Settings home screen on a Pixel. Use **Portrait** and **Landscape** in the device toolbar. AgentGrid checks incoming frames after each request. If the display stays unchanged, a brief message explains that the foreground app may lock rotation. AgentGrid respects that lock. The Pixel launcher can stay in portrait even when the device accepts a landscape request.
+
+For live verification, open Android Settings on a disposable emulator and set `AGENTGRID_ROTATION_EMULATOR` to its ADB serial. On a Pixel with a portrait-locked launcher, also set `AGENTGRID_PIXEL_LAUNCHER=1`. Run `TestDevicesViewModelTests.LiveAndroidWorkspace`. It checks both orientations in Settings before returning home to check the lock notice when opted in.
+
 ## Verify a disposable iOS simulator
 
 In the **ci** workflow, select **Run workflow** and enable **Exercise a disposable iOS simulator with Appium on macOS**. The existing Mac job installs Appium and XCUITest in a temporary directory, creates an iPad simulator using an installed Xcode runtime, installs a dedicated touch test app and starts Appium on loopback. The Master connects through an isolated paired node. The check verifies tap and upward swipe receipts written by the app, waits for fresh portrait frames, then captures landscape after the app confirms rotation has finished. It disconnects after saving both views. The runner deletes the simulator and publishes the two screenshots as the **ios-workspace** artifact. Normal pull request checks leave this option off.

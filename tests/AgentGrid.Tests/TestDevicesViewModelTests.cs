@@ -20,6 +20,12 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class TestDevicesViewModelTests
 {
+    /// <summary>Portrait request.</summary>
+    private const string Portrait = "portrait";
+
+    /// <summary>Landscape request.</summary>
+    private const string Landscape = "landscape";
+
     /// <summary>Physical device fixture name.</summary>
     private const string Phone = "Phone";
 
@@ -214,6 +220,28 @@ internal sealed class TestDevicesViewModelTests
         await Assert.That(model.Locked).IsFalse();
     });
 
+    /// <summary>A device accepting rotation while returning unchanged frames explains the lock and resets on disconnect.</summary>
+    /// <returns>The device notice and cleanup checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task RotationNoticeFollowsLiveFrames() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new TestNode();
+        var connection = new DeviceConnection();
+        await using var model = Create(connection, node.Endpoint, static (_, _) => { });
+        await ConnectAsync(model);
+        await model.InputAsync(Landscape);
+        await Assert.That(model.RotationNotice).IsEmpty();
+        await Wait.UntilAsync(() => model.RotationNotice.Length > 0);
+        await Assert.That(model.RotationNotice).Contains("lock rotation");
+        await Assert.That(connection.Actions).IsEquivalentTo([Landscape]);
+        await model.InputAsync(Portrait);
+        await Assert.That(model.RotationNotice).IsEmpty();
+        await Wait.UntilAsync(() => model.RotationNotice.Length > 0);
+        await model.DisconnectAsync();
+        await Assert.That(model.RotationNotice).IsEmpty();
+    });
+
     /// <summary>Exercises a specifically selected disposable Android emulator through a paired node.</summary>
     /// <returns>Rotation, control and screenshot checks.</returns>
     [Test]
@@ -247,22 +275,24 @@ internal sealed class TestDevicesViewModelTests
             await Assert.That(model.Android).IsTrue();
             await model.ConnectAsync();
             await Wait.UntilAsync(() => model.Ready || !model.Connected);
-            await Assert.That(model.Ready).IsTrue();
+            await Assert.That(model.Ready).IsTrue().Because(model.Status);
             await CheckLiveGrantAsync(node, model);
-            await model.InputAsync("portrait");
+            await model.InputAsync(Portrait);
             await Wait.UntilAsync(() => model.Frame is { } frame && frame.PixelSize.Height > frame.PixelSize.Width);
             await Pictures.SaveAsync(window, "android-portrait");
             var viewport = window.FindControl<Border>("Viewport")!;
             await Assert.That(viewport.Bounds.Height).IsEqualTo(window.ClientSize.Height);
-            await model.InputAsync("landscape");
+            await model.InputAsync(Landscape);
             await Wait.UntilAsync(() => model.Frame is { } frame && frame.PixelSize.Width > frame.PixelSize.Height);
             var rotated = model.Frame;
             await Wait.UntilAsync(() => model.Ready && model.Frame != rotated);
+            await Assert.That(model.RotationNotice).IsEmpty();
             await Pictures.SaveAsync(window, "android-landscape");
             await Assert.That(viewport.Bounds.Width).IsEqualTo(window.ClientSize.Width);
             await model.InputAsync("recents");
             await model.InputAsync("back");
             await model.InputAsync("home");
+            await CheckLauncherAsync(model, window);
             await Assert.That(model.Connected).IsTrue();
         }
         finally
@@ -491,6 +521,28 @@ internal sealed class TestDevicesViewModelTests
         await model.ConnectAsync().WaitAsync(Wait.Patience);
         await Wait.UntilAsync(() => model.Ready || !model.Connected);
         await Assert.That(model.Ready).IsTrue();
+    }
+
+    /// <summary>Verifies the optional portrait-locked Pixel launcher after testing a rotatable app.</summary>
+    /// <param name="model">Connected emulator.</param>
+    /// <param name="window">Live preview.</param>
+    /// <returns>The lock notice check.</returns>
+    private static async Task CheckLauncherAsync(TestDevicesViewModel model, TestDevicesWindow window)
+    {
+        if (Environment.GetEnvironmentVariable("AGENTGRID_PIXEL_LAUNCHER") != "1")
+        {
+            return;
+        }
+
+        await model.InputAsync(Portrait);
+        await Wait.UntilAsync(() => model.Frame is { } frame && frame.PixelSize.Height > frame.PixelSize.Width);
+        await model.InputAsync("home");
+        var displayed = model.Frame;
+        await Wait.UntilAsync(() => model.Ready && model.Frame != displayed);
+        await model.InputAsync(Landscape);
+        await Wait.UntilAsync(() => model.RotationNotice.Length > 0);
+        await Assert.That(model.RotationNotice).Contains("lock rotation");
+        await Pictures.SaveAsync(window, "android-locked-launcher");
     }
 
     /// <summary>Exercises provider discovery and one approved frame on the disposable Android device.</summary>
