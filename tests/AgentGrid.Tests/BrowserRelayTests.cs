@@ -38,13 +38,13 @@ internal sealed class BrowserRelayTests
             owner.Token);
         try
         {
-            await ready.Task.WaitAsync(timeout.Token);
+            await WaitForSignalAsync(ready.Task, relay, timeout.Token);
             await Assert.That(await BrowserPipe.CallAsync(pipe, secret, request, timeout.Token)).IsEqualTo(response);
             await Assert.That(await received.Task.WaitAsync(timeout.Token)).IsEqualTo(request);
         }
         finally
         {
-            await StopAsync(owner, relay, timeout.Token);
+            await StopAsync(owner, relay);
         }
     }
 
@@ -73,7 +73,7 @@ internal sealed class BrowserRelayTests
             owner.Token);
         try
         {
-            await ready.Task.WaitAsync(timeout.Token);
+            await WaitForSignalAsync(ready.Task, relay, timeout.Token);
             await Assert.That(() => BrowserPipe.CallAsync(pipe, Secrets.CreateToken(), "{}", timeout.Token)).Throws<InvalidOperationException>();
             await Assert.That(Volatile.Read(ref calls)).IsEqualTo(0);
             await Assert.That(await BrowserPipe.CallAsync(pipe, secret, "{}", timeout.Token)).IsEqualTo("{}");
@@ -81,7 +81,7 @@ internal sealed class BrowserRelayTests
         }
         finally
         {
-            await StopAsync(owner, relay, timeout.Token);
+            await StopAsync(owner, relay);
         }
     }
 
@@ -150,32 +150,43 @@ internal sealed class BrowserRelayTests
             owner.Token);
         try
         {
-            await ready.Task.WaitAsync(timeout.Token);
+            await WaitForSignalAsync(ready.Task, relay, timeout.Token);
             var call = BrowserPipe.CallAsync(pipe, secret, "{}", timeout.Token);
-            await entered.Task.WaitAsync(timeout.Token);
+            await WaitForSignalAsync(entered.Task, call, timeout.Token);
             await owner.CancelAsync();
             await canceled.Task.WaitAsync(timeout.Token);
             await Assert.That(() => call).Throws<IOException>();
         }
         finally
         {
-            await StopAsync(owner, relay, timeout.Token);
+            await StopAsync(owner, relay);
         }
+    }
+
+    /// <summary>Surface early transport failures instead of waiting for a signal that can no longer arrive.</summary>
+    /// <param name="signal">Expected milestone.</param>
+    /// <param name="operation">Transport supplying the milestone.</param>
+    /// <param name="token">Test deadline.</param>
+    /// <returns>The observed milestone.</returns>
+    private static async Task WaitForSignalAsync(Task signal, Task operation, CancellationToken token)
+    {
+        var first = await Task.WhenAny(signal, operation).WaitAsync(token);
+        await first;
+        await Assert.That(signal.IsCompletedSuccessfully).IsTrue();
     }
 
     /// <summary>Stops a relay and bounds cleanup even when a transport operation fails.</summary>
     /// <param name="owner">The Master's lifetime.</param>
     /// <param name="relay">The relay lifetime task.</param>
-    /// <param name="token">The test deadline.</param>
     /// <returns>The completed shutdown.</returns>
-    private static async Task StopAsync(CancellationTokenSource owner, Task relay, CancellationToken token)
+    private static async Task StopAsync(CancellationTokenSource owner, Task relay)
     {
         await owner.CancelAsync();
         try
         {
-            await relay.WaitAsync(token);
+            await relay.WaitAsync(Wait.Patience);
         }
-        catch (OperationCanceledException) when (owner.IsCancellationRequested && !token.IsCancellationRequested)
+        catch (OperationCanceledException) when (owner.IsCancellationRequested)
         {
             // Relay cancellation is an expected owner shutdown result.
         }
