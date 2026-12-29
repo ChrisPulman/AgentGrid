@@ -50,6 +50,11 @@ internal sealed partial class TestDevicesViewModel(
                 return;
             }
 
+            if (HasTask)
+            {
+                AgentNode = value;
+            }
+
             ClearTargets();
             Raise(nameof(CanDiscover));
             Status = "Discover available test devices on this host.";
@@ -69,6 +74,7 @@ internal sealed partial class TestDevicesViewModel(
 
             Raise(nameof(Android));
             Raise(nameof(CanConnect));
+            Raise(nameof(CanPickEmulator));
         }
     }
 
@@ -95,7 +101,9 @@ internal sealed partial class TestDevicesViewModel(
             Raise(nameof(Locked));
             Raise(nameof(CanDiscover));
             Raise(nameof(CanConnect));
+            Raise(nameof(CanPickEmulator));
             Raise(nameof(CanRecommend));
+            Raise(nameof(CanPickAuto));
             Raise(nameof(Ready));
         }
     }
@@ -234,7 +242,9 @@ internal sealed partial class TestDevicesViewModel(
         Raise(nameof(Locked));
         Raise(nameof(CanDiscover));
         Raise(nameof(CanConnect));
+        Raise(nameof(CanPickEmulator));
         Raise(nameof(CanRecommend));
+        Raise(nameof(CanPickAuto));
         TaskStatus = string.Empty;
         Status = "Disconnected.";
         if (client is null)
@@ -328,6 +338,7 @@ internal sealed partial class TestDevicesViewModel(
         Target = null;
         _targets.Clear();
         Raise(nameof(CanRecommend));
+        Raise(nameof(CanPickAuto));
         Raise(nameof(Targets));
     }
 

@@ -64,6 +64,13 @@ internal sealed partial class OrchestratorService
         }
     }
 
+    /// <summary>Checks the user-controlled fields of a retained order.</summary>
+    /// <param name="request">The launched task.</param>
+    /// <param name="order">The retried order.</param>
+    /// <returns>Whether the prompt and emulator scope still agree.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static bool SameOrder(TaskRequest request, QueuedTask order) => request.Prompt == order.Prompt && request.Device == order.Device;
+
     /// <summary>Checks whether a new order may be appended.</summary>
     /// <param name="state">Queue owner.</param>
     /// <param name="queue">Allow a busy parent.</param>
@@ -103,14 +110,14 @@ internal sealed partial class OrchestratorService
             var request = state.Request;
             if (request.OrderId == order.Id)
             {
-                return request.Prompt == order.Prompt && Follows(request, order.TaskId)
+                return SameOrder(request, order) && Follows(request, order.TaskId)
                     ? request.TaskId
                     : throw new InvalidOperationException("Order already used.");
             }
 
             if (Array.Find(state.Queue, item => item.Id == order.Id) is { } queued)
             {
-                return queued.Prompt == order.Prompt && queued.TaskId == order.TaskId
+                return queued.Prompt == order.Prompt && queued.TaskId == order.TaskId && queued.Device == order.Device
                     ? Guid.Empty
                     : throw new InvalidOperationException("Queued order differs.");
             }

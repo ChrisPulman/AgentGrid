@@ -208,6 +208,7 @@ internal sealed class TaskState
         {
             TaskId = Guid.NewGuid(),
             Prompt = next.Prompt,
+            Device = next.Device,
             ProviderCommand = string.Empty,
             SessionId = session,
             History = history,

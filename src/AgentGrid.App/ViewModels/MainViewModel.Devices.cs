@@ -15,11 +15,10 @@ internal sealed partial class MainViewModel
     internal TestDevicesViewModel CreateTestDevices()
     {
         var nodes = OnlineNodes();
-        const int hostPrefix = 8;
         var first = nodes.Count == 1 ? new List<string>(nodes.Keys)[0] : null;
         if (Selected is not { IsActive: true } thread)
         {
-            return new(nodes, Composer.AddPreview) { Host = first };
+            return DraftDevices(nodes, first);
         }
 
         var run = thread.TaskId;
@@ -30,6 +29,11 @@ internal sealed partial class MainViewModel
         return new(nodes, Composer.AddPreview)
         {
             TaskName = thread.Title,
+            GrantTaskId = run,
+            Constraint = thread.DeviceConstraint is { } choice && choice.Run == run ? choice.Device : null,
+            GrantHostId = DeviceHostId,
+            GrantCurrent = () => thread.TaskId == run && thread.IsActive && thread.TitleRoute == route,
+            AgentNode = restore ? previous!.Value.Host : first,
             Host = restore ? previous!.Value.Host : first,
             Previous = restore ? (previous!.Value.Host, previous.Value.Id) : null,
             Recommend = async (prompt, token) =>
@@ -54,10 +58,7 @@ internal sealed partial class MainViewModel
                     return false;
                 }
 
-                var hostCode = host[(host.Length - hostPrefix)..];
-                var text = $"For this task use test device {id} on paired host {hostCode}. This selection grants no access. "
-                    + "Use only approved AgentGrid test device sessions. Ask before using another device.";
-                if (!await TellAsync(thread, text, [], includeAnswers: false))
+                if (!await TellAsync(thread, DeviceInstruction(host, id), [], includeAnswers: false))
                 {
                     return false;
                 }
@@ -74,6 +75,17 @@ internal sealed partial class MainViewModel
                 throw new InvalidOperationException("Reopen Test devices for the current task.");
             }
         }
+    }
+
+    /// <summary>Describes a confirmed selection without granting control.</summary>
+    /// <param name="host">Device host label.</param>
+    /// <param name="id">Transport identifier.</param>
+    /// <returns>The task message.</returns>
+    private static string DeviceInstruction(string host, string id)
+    {
+        const int hostPrefix = 8;
+        return $"For this task use test device {id} on paired host {host[^hostPrefix..]}. This selection grants no access. "
+            + "Use only approved AgentGrid test device sessions. Ask before using another device.";
     }
 
     /// <summary>Limits steering to a single platform identifier.</summary>

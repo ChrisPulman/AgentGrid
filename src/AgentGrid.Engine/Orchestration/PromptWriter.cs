@@ -96,6 +96,8 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
         }
 
         var text = new StringBuilder(Rules).AppendLine().AppendLine(HasCopies ? ProjectRules : FolderRules);
+        WriteDeviceGuidance(text);
+
         if (Command.Length > 0)
         {
             WriteTools(text);
@@ -162,6 +164,29 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
         }
 
         return text.ToString().AsSpan().Trim().Length == length ? task.Prompt : text.ToString();
+    }
+
+    /// <summary>Identifies local workers that can use the task's selection without exposing its identifier.</summary>
+    /// <param name="text">The standing instructions.</param>
+    private void WriteDeviceGuidance(StringBuilder text)
+    {
+        if (state.Request.Device is not { } device || (device.HostId == state.Leader.HostId && FindAgent(state.Leader)?.IsHosted != true))
+        {
+            return;
+        }
+
+        List<string> labels = [];
+        foreach (var (label, node) in ListNodes())
+        {
+            if (node.HostId == device.HostId && FindAgent(node)?.IsHosted != true)
+            {
+                labels.Add(label);
+            }
+        }
+
+        _ = text.AppendLine(labels.Count > 0
+            ? $"Delegate emulator testing to {string.Join(", ", labels)} on the selected emulator host. Other computers cannot use that selection."
+            : "The selected emulator has no available local worker. Ask the user to enable a local worker on its host before emulator testing.");
     }
 
     /// <summary>Writes the user's request.</summary>

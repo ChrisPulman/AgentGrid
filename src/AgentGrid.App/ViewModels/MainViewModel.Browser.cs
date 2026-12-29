@@ -36,13 +36,12 @@ internal sealed partial class MainViewModel
     /// <returns>Display names and pinned connections.</returns>
     internal Dictionary<string, NodeEndpoint> OnlineNodes()
     {
-        const int prefix = 8;
         var nodes = new Dictionary<string, NodeEndpoint>();
         foreach (var host in Hosts)
         {
             if (host.IsOnline)
             {
-                nodes.Add($"{host.Name} · {host.Saved.Id.ToString("N")[..prefix]}", host.Saved.ToEndpoint());
+                nodes.Add(DeviceHostLabel(host), host.Saved.ToEndpoint());
             }
         }
 

@@ -17,6 +17,9 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="folder">Where to keep what the user pastes.</param>
 internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDisposable
 {
+    /// <summary>Length of the short host identifier used by the picker.</summary>
+    private const int DevicePrefix = 8;
+
     /// <summary>The length from which pasted text becomes a file, so that the prompt stays readable.</summary>
     private const int LongText = 8000;
 
@@ -73,6 +76,31 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
     /// <summary>Gets or sets a value indicating whether recalled memory may be exported to cloud providers.</summary>
     public bool AllowCloudMemory { get; set => Set(ref field, SharedMemory && value); }
 
+    /// <summary>Gets or sets the emulator selected for the next task.</summary>
+    public TaskDevice? Device
+    {
+        get;
+        set
+        {
+            if (!Set(ref field, value))
+            {
+                return;
+            }
+
+            Raise(nameof(HasDevice));
+            Raise(nameof(DeviceLabel));
+            Raise(nameof(HasDraft));
+        }
+    }
+
+    /// <summary>Gets whether a draft device is selected.</summary>
+    public bool HasDevice => Device is not null;
+
+    /// <summary>Gets the visible draft selection.</summary>
+    public string DeviceLabel => Device is { } choice
+        ? $"Emulator · {(choice.TargetId == "auto" ? "Auto" : choice.TargetId)} · {choice.HostId.ToString("N")[..DevicePrefix]}"
+        : string.Empty;
+
     /// <summary>Gets the files of the task.</summary>
     public ObservableCollection<AttachmentViewModel> Attachments { get; } = [];
 
@@ -80,7 +108,7 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
     public bool HasAttachments => Attachments.Count > 0;
 
     /// <summary>Gets a value indicating whether the user has begun something that is not sent yet.</summary>
-    public bool HasDraft => Prompt.Length > 0 || HasAttachments || References.Count > 0;
+    public bool HasDraft => HasDevice || Prompt.Length > 0 || HasAttachments || References.Count > 0;
 
     /// <summary>Gets the reviewed source excerpts in the draft.</summary>
     public ObservableCollection<ProjectReference> References { get; } = [];
@@ -251,6 +279,7 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
     internal void Clear()
     {
         Prompt = string.Empty;
+        Device = null;
         References.Clear();
         IsGoal = false;
         SharedMemory = false;

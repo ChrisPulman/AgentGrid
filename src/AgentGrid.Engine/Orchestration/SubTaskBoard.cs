@@ -397,6 +397,7 @@ internal sealed class SubTaskBoard(
     {
         Attachments = state.Request.Attachments,
         MasterHostId = state.Request.MasterHostId,
+        Device = TaskDeviceRouting.Select(state.Request.Device, worker.HostId, hosts.Find(worker.HostId)?.FindAgent(worker.InstallationId)?.IsHosted == true),
         IsUltracode = worker.IsUltracode,
         ToolProjectId = state.Request.Project?.Id ?? Guid.Empty,
         MemoryBinding = state.Binding,

@@ -189,6 +189,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
                 return;
             }
 
+            Composer.Device = null;
             ApplyEnvironmentTheme();
             Raise(nameof(AccountOwner));
             Raise(nameof(IsStart));
@@ -620,6 +621,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
 
         (Composer.Prompt, Composer.IsGoal) = (item.Prompt, item.Task.IsGoal);
+        Composer.Device = item.Task.Device;
         Composer.Budget.Show(item.Task.Budget);
         Composer.SharedMemory = item.Task.SharedMemory;
         Composer.AllowCloudMemory = item.Task.SharedMemory && item.Task.AllowCloudMemory;
@@ -830,13 +832,20 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <param name="prompt">What the user asks for.</param>
     /// <param name="line">The orchestrators.</param>
     /// <returns>The task.</returns>
+    /// <exception cref="InvalidOperationException">The selected device has no usable provider on this task.</exception>
     private async Task<QueuedTask> CreateTaskAsync(string prompt, NodeProfile[] line)
     {
+        if (Composer.Device is { } device && !CanReachDevice(device, line))
+        {
+            throw new InvalidOperationException("Select an available orchestrator or worker on the emulator host, or remove the device.");
+        }
+
         await ValidateReferencesAsync(prompt);
         return new(Guid.Empty, prompt)
         {
             Files = await Composer.SendFilesAsync(FindLinks(line)),
             IsGoal = Composer.IsGoal,
+            Device = Composer.Device,
             Tools = Composer.ListPicked(),
             Budget = Composer.Budget.Read(),
             SharedMemory = Composer.SharedMemory,
@@ -1081,6 +1090,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             ProviderCommand = command,
             Attachments = task.Files,
             IsGoal = task.IsGoal,
+            Device = task.Device,
             Tools = task.Tools,
             Budget = task.Budget,
             SharedMemory = task.SharedMemory,
@@ -1094,6 +1104,12 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
 
         var thread = Follow(summary, host.Saved.Id, shown);
         thread.Leader = line[0];
+        thread.DeviceConstraint = request.Device is { } selectedDevice ? (request.TaskId, selectedDevice) : null;
+        if (request.Device is { } device && FindHost(device.HostId) is { } deviceHost)
+        {
+            thread.DeviceChoice = (request.TaskId, DeviceHostLabel(deviceHost), device.TargetId);
+        }
+
         thread.SharedMemory = request.SharedMemory;
         thread.AllowCloudMemory = request.AllowCloudMemory;
         SaveConversations();

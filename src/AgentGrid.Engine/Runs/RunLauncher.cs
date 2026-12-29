@@ -60,7 +60,8 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
                 request = tools.Prepare(request, installed, driver.IsCloud);
             }
 
-            request = await EmulatorAwareness.AddAsync(request, run.HostId, driver.IsCloud, node, run.ToolOwner, run.Stopping).ConfigureAwait(false);
+            request = await EmulatorAwareness.AddAsync(request, run.HostId, driver.IsCloud, node, run.DeviceOwner, run.Stopping).ConfigureAwait(false);
+            agent = PrepareDeviceAgent(agent, request, run);
             var outcome = await SecretTurn.RunAsync(node, driver, agent, request, run).ConfigureAwait(false);
 
             FinishProvider(request, run, outcome);
@@ -120,6 +121,28 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
         {
             run.DeferredCompletion = completion;
         }
+    }
+
+    /// <summary>Places approved task device access only on the private runtime agent clone.</summary>
+    /// <param name="agent">Catalog entry.</param>
+    /// <param name="request">Prepared run.</param>
+    /// <param name="run">Authenticated execution.</param>
+    /// <returns>Runtime agent with optional local capability.</returns>
+    private AgentSpec PrepareDeviceAgent(AgentSpec agent, RunRequest request, RunExecution run)
+    {
+        var deviceEnvironment = TaskDeviceRelay.Environment(request, run.HostId, run.IsCloud, node, run.DeviceOwner);
+        if (deviceEnvironment.Count == 0)
+        {
+            return agent;
+        }
+
+        var environment = new Dictionary<string, string>(agent.Environment, StringComparer.Ordinal);
+        foreach (var entry in deviceEnvironment)
+        {
+            environment[entry.Key] = entry.Value;
+        }
+
+        return agent with { Environment = environment };
     }
 
     /// <summary>Checks managed limits before starting any provider.</summary>

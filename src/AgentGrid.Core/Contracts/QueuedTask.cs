@@ -9,6 +9,9 @@ namespace AgentGrid.Core.Contracts;
 /// <param name="Prompt">What the user asks for.</param>
 internal sealed record QueuedTask(Guid TaskId, string Prompt)
 {
+    /// <summary>Gets the optional emulator selection scoped to its execution host.</summary>
+    public TaskDevice? Device { get; init; }
+
     /// <summary>Gets whether this follow-up uses the task's memory.</summary>
     public bool SharedMemory { get; init; }
 

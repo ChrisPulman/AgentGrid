@@ -10,9 +10,11 @@ Open **Mobile devices → Test devices** in the Master. This window controls an 
 
 ## Select a device for a task
 
-Open an active task before opening **Test devices**. Its title appears above the host picker. **Configure devices** opens tools on the Master. **Android device manager** opens Android Studio or, on Windows, Visual Studio's Android Device Manager. On macOS, **iOS Simulator** opens Simulator. Create or edit a virtual device in the platform tool and boot it. For a remote host, use the tools there. Return to AgentGrid and choose **Discover devices** to refresh the running inventory.
+**Before sending a task**, open **More options → Test devices** in the prompt. Select a paired host and choose **Discover devices**. Pick a running Android emulator or iOS simulator and choose **Use for next task**, or select **Auto** to let the provider choose a suitable virtual device on that host. Check the selection in the prompt before sending. Include a ready local orchestrator or worker on that host in the task. The choice travels with queued work. An explicit target stays fixed for that run, even if it goes offline. Selecting a device does not grant access.
 
-Select a device yourself or select **Auto** when the host has several devices. Auto sends the task description and numbered platform and model names to the task's orchestrator in a separate read-only request. It may use provider credits. Review or change the suggestion before connecting. If the provider cannot make a choice, the previous selection stays in place.
+**During a task**, open **Test devices** from the prompt. The title above the host picker identifies the task. **Configure devices** opens tools on the Master. **Android device manager** opens Android Studio or, on Windows, Visual Studio's Android Device Manager. On macOS, **iOS Simulator** opens Simulator. Create or edit a virtual device in the platform tool and boot it. For a remote host, use the tools there. Return to AgentGrid and choose **Discover devices** to refresh the running inventory.
+
+For a task started without a fixed device, select a device yourself or select **Auto** when the host has several devices. Auto sends the task description and numbered platform and model names to the task's orchestrator in a separate read-only request. It may use provider credits. Review or change the suggestion before connecting. If the provider cannot make a choice, the previous selection stays in place.
 
 After connecting, open the settings icon in the device toolbar and choose **Use for this task**. This sends the device identifier and short host reference to the orchestrator as a task message. The current draft, question responses and access permissions stay unchanged. When you reopen the window and rediscover devices, the Master restores the last confirmed choice for that run if it is still available. Closing the window releases the lease. Reopen Test devices after switching tasks or orchestrators. You can also use the viewer without a task.
 
@@ -30,11 +32,13 @@ On Android, press and hold in place for half a second to send a long press. Use 
 
 ## Local emulator awareness
 
-When a provider starts on the Master’s own node, AgentGrid checks the local ADB server on loopback port 5037 for authorized emulator transports. The provider receives the count and the current host consent state. The check skips cloud jobs, remote nodes, and runs without a verified local Master identity. It omits physical devices, serial numbers and credentials. A running emulator can still be booting or in use. Discovery grants no control.
+At the start of a local provider turn, AgentGrid checks running Android emulators through the local ADB server and booted iOS simulators on macOS. A local Master can see a count before consent. Remote discovery requires approval from the device host. Only approved providers on that host receive the local virtual device IDs. A leader elsewhere can delegate to an eligible worker on the selected host. Cloud jobs receive no automatic device credentials or local inventory. A running emulator can still be booting or in use.
 
 ## Give an agent temporary access
 
-Choose an online worker node and grant access for ten minutes. Copy the key and set `AGENTGRID_TEST_DEVICE` privately in the intended process on the worker node. Clear the clipboard. Keep the key out of prompts and shared logs. Any process running as the same user with that key can request an action.
+**Active task** — Connect the chosen device, open the device toolbar settings and choose **Grant 10-minute access**. Leave the window open. Send a follow-up asking the orchestrator to test the project. A new local provider turn for that task on the selected host receives the temporary session automatically. A running process needs a new turn to pick it up. Review each frame or action and use **Stop agent access** to revoke the session. Never paste a key into the conversation.
+
+**Standalone viewer** — Choose an online worker node and grant access for ten minutes. Copy the key and set `AGENTGRID_TEST_DEVICE` privately in the intended process on the worker node. Clear the clipboard. Keep the key out of prompts and shared logs. Any process running as the same user with that key can request an action.
 
 ```text
 agentgrid-node test-devices status

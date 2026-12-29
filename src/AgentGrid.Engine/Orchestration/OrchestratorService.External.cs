@@ -40,7 +40,7 @@ internal sealed partial class OrchestratorService
     /// <param name="request">Retry proposal.</param>
     /// <returns>Whether the retry matches.</returns>
     private static bool SameExternalTask(TaskRequest known, TaskRequest request) =>
-        known.ExternalClient == request.ExternalClient && known.Prompt == request.Prompt && known.Budget == request.Budget
+        known.ExternalClient == request.ExternalClient && known.Prompt == request.Prompt && known.Budget == request.Budget && known.Device == request.Device
         && known.Project?.Id == request.Project?.Id && known.Orchestrators is [var leader] && request.Orchestrators is [var retry] && leader == retry;
 
     /// <summary>Protects task persistence before admission.</summary>

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Threading.Channels;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 
 namespace AgentGrid.Core.Client;
@@ -23,9 +24,17 @@ internal static class BrowserRelay
     /// <param name="dispatch">Master browser dispatcher.</param>
     /// <param name="ready">Called after the node listener is ready.</param>
     /// <param name="token">Grant lifetime.</param>
+    /// <param name="selection">Optional captured task and exact approved device.</param>
     /// <returns>The relay lifetime.</returns>
     /// <exception cref="IOException">The node refused the browser grant.</exception>
-    internal static async Task RunAsync(NodeEndpoint endpoint, string pipe, string secret, Func<string, CancellationToken, Task<string>> dispatch, Action ready, CancellationToken token)
+    internal static async Task RunAsync(
+        NodeEndpoint endpoint,
+        string pipe,
+        string secret,
+        Func<string, CancellationToken, Task<string>> dispatch,
+        Action ready,
+        CancellationToken token,
+        (Guid Task, TaskDevice Device)? selection = null)
     {
         McpPipeFrame.RequireName(pipe);
         ArgumentException.ThrowIfNullOrWhiteSpace(secret);
@@ -44,11 +53,17 @@ internal static class BrowserRelay
         await Handshake.SendAsync(
             stream,
             MessageKind.BrowserRequest,
-            (pipe, secret),
+            (pipe, secret, selection),
             static (buffer, state) =>
             {
                 buffer.WriteString(state.pipe);
                 buffer.WriteString(state.secret);
+                if (state.selection is { } choice)
+                {
+                    buffer.WriteGuid(choice.Task);
+                    buffer.WriteGuid(choice.Device.HostId);
+                    buffer.WriteString(choice.Device.TargetId);
+                }
             },
             setup.Token).ConfigureAwait(false);
         var answer = await Handshake.ReadAsync(stream, setup.Token).ConfigureAwait(false);

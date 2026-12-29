@@ -57,6 +57,9 @@ internal sealed class FakeDriver : IAgentDriver
     /// <inheritdoc/>
     public string CommandName => "agentgrid-agent-that-is-not-installed";
 
+    /// <summary>Gets whether a provider turn received a device grant. No credentials are retained.</summary>
+    public bool ReceivedDeviceGrant { get; private set; }
+
     /// <summary>Gets the requests the agent received.</summary>
     public ConcurrentQueue<RunRequest> Requests { get; } = [];
 
@@ -104,6 +107,7 @@ internal sealed class FakeDriver : IAgentDriver
     {
         // Snapshot the behavior before publishing the request so a test can change it for the next turn.
         var isStuck = IsStuck;
+        ReceivedDeviceGrant |= agent.Environment.ContainsKey("AGENTGRID_TEST_DEVICE");
         Requests.Enqueue(request);
         return TurnDriver?.RunAsync(agent, request, sink, cancellationToken) ?? SimulateAsync(request, sink, isStuck, cancellationToken);
     }

@@ -48,7 +48,7 @@ internal static class PreviewSession
 
         if (request.Kind == MessageKind.BrowserRequest)
         {
-            await ServeBrowserAsync(request.Payload, stream, ending).ConfigureAwait(false);
+            await ServeBrowserAsync(node, hash, request.Payload, stream, ending).ConfigureAwait(false);
             return;
         }
 
@@ -95,23 +95,49 @@ internal static class PreviewSession
     }
 
     /// <summary>Validates browser setup before reserving a node-local listener.</summary>
+    /// <param name="node">Node profile.</param>
+    /// <param name="hash">Authenticated owner.</param>
     /// <param name="payload">Browser setup frame.</param>
     /// <param name="stream">Authenticated Master stream.</param>
     /// <param name="ending">Connection lifetime.</param>
     /// <returns>The browser relay lifetime.</returns>
-    private static async Task ServeBrowserAsync(byte[] payload, Stream stream, CancellationTokenSource ending)
+    private static async Task ServeBrowserAsync(string node, string hash, byte[] payload, Stream stream, CancellationTokenSource ending)
     {
         var setup = new WireReader(payload);
         var pipe = setup.ReadString();
         var secret = setup.ReadString();
-        if (setup.HasMore || !Guid.TryParseExact(pipe, "N", out _) || secret.Length > McpPipeFrame.MaximumToken || string.IsNullOrWhiteSpace(secret))
+        var task = setup.HasMore ? setup.ReadGuid() : Guid.Empty;
+        var device = task != Guid.Empty ? new AgentGrid.Core.Contracts.TaskDevice(setup.ReadGuid(), setup.ReadString()) : null;
+        if (setup.HasMore || !ValidPipe(pipe, secret))
         {
             return;
         }
 
-        ending.CancelAfter(Timeout.InfiniteTimeSpan);
+        if (device is not null && !AllowsDevice(node, hash, device))
+        {
+            return;
+        }
+
+        using var registration = device is null ? null : TestDevices.TaskDeviceRelay.Register(node, hash, task, device, $"{pipe}.{secret}", ending.Token);
+        const int minutes = 10;
+        ending.CancelAfter(device is null ? Timeout.InfiniteTimeSpan : TimeSpan.FromMinutes(minutes));
         await BrowserRelay.ServeNodeAsync(stream, pipe, secret, ending.Token).ConfigureAwait(false);
     }
+
+    /// <summary>Validates the local pipe capability shape.</summary>
+    /// <param name="pipe">Random pipe identifier.</param>
+    /// <param name="secret">Ephemeral credential.</param>
+    /// <returns>Whether the capability is well formed.</returns>
+    private static bool ValidPipe(string pipe, string secret) =>
+        Guid.TryParseExact(pipe, "N", out _) && secret.Length <= McpPipeFrame.MaximumToken && !string.IsNullOrWhiteSpace(secret);
+
+    /// <summary>Checks an exact device binding and current owner consent.</summary>
+    /// <param name="node">Node profile.</param>
+    /// <param name="hash">Authenticated owner.</param>
+    /// <param name="device">Exact task selection.</param>
+    /// <returns>Whether the task binding is authorized.</returns>
+    private static bool AllowsDevice(string node, string hash, AgentGrid.Core.Contracts.TaskDevice device) =>
+        device.HostId != Guid.Empty && !string.IsNullOrWhiteSpace(device.TargetId) && device.TargetId != "auto" && TestDevices.DeviceGrants.Allows(node, hash);
 
     /// <summary>Revalidates approval for the lifetime of a stream.</summary>
     /// <param name="node">Node profile.</param>

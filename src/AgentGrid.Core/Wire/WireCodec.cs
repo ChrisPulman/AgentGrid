@@ -298,15 +298,23 @@ internal static class WireCodec
             buffer.WriteGuid(value.MemoryBinding.Project);
         }
 
-        if (value.ProviderCommand.Length > 0 || value.ToolProjectId != Guid.Empty)
+        if (value.ProviderCommand.Length > 0 || value.ToolProjectId != Guid.Empty || value.Device is not null)
         {
             buffer.WriteString(value.ProviderCommand);
         }
 
-        if (value.ToolProjectId != Guid.Empty)
+        if (value.ToolProjectId != Guid.Empty || value.Device is not null)
         {
             buffer.WriteGuid(value.ToolProjectId);
         }
+
+        if (value.Device is not { } device)
+        {
+            return;
+        }
+
+        buffer.WriteGuid(device.HostId);
+        buffer.WriteString(device.TargetId);
     }
 
     /// <summary>Reads a run request.</summary>
@@ -336,7 +344,8 @@ internal static class WireCodec
             ? request with { MemoryBinding = new(reader.ReadGuid(), reader.ReadGuid(), reader.ReadNumber(), reader.ReadGuid()) }
             : request;
         request = reader.HasMore ? request with { ProviderCommand = reader.ReadString() } : request;
-        return reader.HasMore ? request with { ToolProjectId = reader.ReadGuid() } : request;
+        request = reader.HasMore ? request with { ToolProjectId = reader.ReadGuid() } : request;
+        return reader.HasMore ? request with { Device = new(reader.ReadGuid(), reader.ReadString()) } : request;
     }
 
     /// <summary>Writes remembered runs.</summary>

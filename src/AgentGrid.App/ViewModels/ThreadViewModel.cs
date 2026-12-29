@@ -164,6 +164,9 @@ internal sealed partial class ThreadViewModel : ViewModel
     /// <summary>Gets or sets the last confirmed device for one run.</summary>
     internal (Guid Run, string Host, string Id)? DeviceChoice { get; set; }
 
+    /// <summary>Gets or sets the original execution constraint for the current run.</summary>
+    internal (Guid Run, TaskDevice Device)? DeviceConstraint { get; set; }
+
     /// <summary>Gets the active route, falling back to the initiating profile on older hosts.</summary>
     internal LeaderRoute? TitleRoute => ReportedRoute ?? (Leader is { } profile ? LeaderRoute.From(profile) : null);
 

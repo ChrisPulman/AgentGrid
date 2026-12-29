@@ -79,6 +79,17 @@ internal sealed partial class TestDevicesWindow : Window
         return x < 0 || y < 0 || x >= size.Width || y >= size.Height ? null : new PixelPoint((int)x, (int)y);
     }
 
+    /// <summary>Returns an emulator preference to the originating draft.</summary>
+    /// <param name="sender">Manual or automatic selection.</param>
+    /// <param name="args">Click.</param>
+    internal void OnDraftDevice(object? sender, RoutedEventArgs args)
+    {
+        if (Model.PickDraft(sender == AutoEmulator))
+        {
+            Close();
+        }
+    }
+
     /// <summary>Requests a recommendation without opening a device.</summary>
     /// <param name="sender">Button.</param>
     /// <param name="args">Click.</param>

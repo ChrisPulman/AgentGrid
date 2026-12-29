@@ -15,6 +15,12 @@ internal sealed class EmulatorAwarenessTests
     /// <summary>Unmodified provider context.</summary>
     private const string Original = "Standing instructions";
 
+    /// <summary>Shared approved Android target identity.</summary>
+    private const string AndroidTarget = "android:emulator-5554";
+
+    /// <summary>One authorized ADB transport.</summary>
+    private const string OnlineEmulator = "emulator-5554 device transport_id:1";
+
     /// <summary>Cloud jobs, remote nodes and unknown hosts must not even probe local devices.</summary>
     /// <returns>The assertions.</returns>
     [Test]
@@ -69,7 +75,7 @@ internal sealed class EmulatorAwarenessTests
     internal async Task ReflectsExistingApproval()
     {
         var host = Guid.NewGuid();
-        var driver = Driver("emulator-5554 device transport_id:1");
+        var driver = Driver(OnlineEmulator);
         var result = await EmulatorAwareness.AddAsync(Request(host), host, false, driver.DiscoverAsync, static () => true, CancellationToken.None);
         await Assert.That(result.Instructions).Contains("has host-owner approval");
         await Assert.That(result.Instructions).Contains("approval may be revoked");
@@ -165,6 +171,108 @@ internal sealed class EmulatorAwarenessTests
         var result = await EmulatorAwareness.AddAsync(Request(host), host, false, folder.Path, null, CancellationToken.None);
         await Assert.That(result.Instructions).Contains("running authorized");
         await Assert.That(result.Instructions).Contains("not approved");
+    }
+
+    /// <summary>Cloud context never carries a selected host or target.</summary>
+    /// <returns>The assertions.</returns>
+    [Test]
+    internal async Task RemovesCloudSelection()
+    {
+        var host = Guid.NewGuid();
+        var request = Request(host) with { Device = new(host, AndroidTarget) };
+        var result = await EmulatorAwareness.AddAsync(
+            request,
+            host,
+            true,
+            static _ => throw new InvalidOperationException("No probe."),
+            static () => throw new InvalidOperationException("No consent check."),
+            CancellationToken.None);
+        await Assert.That(result.Device is null).IsTrue();
+        await Assert.That(result.Instructions).IsEqualTo(Original);
+    }
+
+    /// <summary>Paired workers see only approved local options, including booted iOS simulators.</summary>
+    /// <returns>The assertions.</returns>
+    [Test]
+    internal async Task ReportsApprovedRemoteSelection()
+    {
+        var host = Guid.NewGuid();
+        const string target = "ios:12345678-1234-1234-1234-123456789abc";
+        var request = Request(Guid.Empty) with { Device = new(host, target) };
+        var result = await EmulatorAwareness.AddAsync(
+            request,
+            host,
+            false,
+            static _ => Task.FromResult(new DeviceInventory([new(target, "private name"), new(AndroidTarget, "private phone")], string.Empty)),
+            static () => true,
+            CancellationToken.None);
+        await Assert.That(result.Instructions).Contains("2 running authorized emulator(s)");
+        await Assert.That(result.Instructions).Contains($"Use the task-selected emulator {target}");
+        await Assert.That(result.Instructions).Contains("agentgrid-node test-devices status");
+        await Assert.That(result.Instructions.Contains("private", StringComparison.Ordinal)).IsFalse();
+    }
+
+    /// <summary>Missing explicit selections cannot silently fall back to another connected emulator.</summary>
+    /// <returns>The assertions.</returns>
+    [Test]
+    internal async Task RejectsStaleSelection()
+    {
+        var host = Guid.NewGuid();
+        var request = Request(host) with { Device = new(host, "android:emulator-5556") };
+        var result = await EmulatorAwareness.AddAsync(request, host, false, Driver(OnlineEmulator).DiscoverAsync, static () => true, CancellationToken.None);
+        await Assert.That(result.Instructions).Contains("task-selected emulator is unavailable");
+        await Assert.That(result.Instructions).Contains("do not substitute another device");
+    }
+
+    /// <summary>Multiple devices require a deliberate choice before automatic task testing.</summary>
+    /// <returns>The assertions.</returns>
+    [Test]
+    internal async Task ChoosesFromApprovedOptionsForMultipleDevices()
+    {
+        var host = Guid.NewGuid();
+        var request = Request(host) with { Device = new(host, "auto") };
+        var driver = Driver("emulator-5554 device transport_id:1\nemulator-5556 device transport_id:2");
+        var result = await EmulatorAwareness.AddAsync(request, host, false, driver.DiscoverAsync, static () => true, CancellationToken.None);
+        await Assert.That(result.Instructions).Contains("Choose the best matching listed emulator");
+        await Assert.That(result.Instructions).Contains("tell the user which target ID you chose and why");
+        await Assert.That(result.Instructions).Contains("Request an approved AgentGrid session for that chosen ID");
+    }
+
+    /// <summary>Unapproved explicit and automatic selections disclose no device identifiers.</summary>
+    /// <returns>The assertions.</returns>
+    [Test]
+    internal async Task HidesUnapprovedSelectedIdentifiers()
+    {
+        var host = Guid.NewGuid();
+        var driver = Driver("emulator-5554 device transport_id:1\nemulator-5556 device transport_id:2");
+        foreach (var selection in new[] { "auto", AndroidTarget })
+        {
+            var request = Request(host) with { Device = new(host, selection) };
+            var result = await EmulatorAwareness.AddAsync(request, host, false, driver.DiscoverAsync, static () => false, CancellationToken.None);
+            await Assert.That(result.Instructions.Contains("emulator-5554", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(result.Instructions.Contains("emulator-5556", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(result.Instructions.Contains("Choose the best matching", StringComparison.Ordinal)).IsFalse();
+            await Assert.That(result.Instructions).Contains("never grant access yourself");
+        }
+    }
+
+    /// <summary>Consent revoked during discovery removes all remote device context.</summary>
+    /// <returns>The assertions.</returns>
+    [Test]
+    internal async Task RechecksRemoteConsent()
+    {
+        var host = Guid.NewGuid();
+        const int expectedChecks = 2;
+        var checks = 0;
+        bool Allows()
+        {
+            checks++;
+            return checks == 1;
+        }
+
+        var result = await EmulatorAwareness.AddAsync(Request(Guid.Empty), host, false, Driver(OnlineEmulator).DiscoverAsync, Allows, CancellationToken.None);
+        await Assert.That(result.Instructions).IsEqualTo(Original);
+        await Assert.That(checks).IsEqualTo(expectedChecks);
     }
 
     /// <summary>Creates an authenticated-local request shape for the boundary tests.</summary>
