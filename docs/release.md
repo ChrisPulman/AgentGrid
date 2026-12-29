@@ -8,9 +8,27 @@ The **ReleaseBuild** workflow builds and tests AgentGrid on every system, signs 
 | `agentgrid-<version>-win-x64.zip`, `agentgrid-<version>-win-arm64.zip` | The same programs without an installer |
 | `agentgrid-<version>-linux-x64.tar.gz`, `agentgrid-<version>-linux-arm64.tar.gz` | Linux |
 | `agentgrid-<version>-osx-arm64.tar.gz` | macOS on Apple silicon |
+| `AgentGrid-<version>-android.apk` | Signed Android companion for ARM64 and x86-64, Android 8.0 or later |
 | `SHA256SUMS.txt` | The checksums of these files |
 
-## Set up signing once
+## Android signing
+
+Published releases require an Android APK. The desktop trial run with `publish=false` skips mobile signing. Configure these GitHub Actions secrets in the **release** environment.
+
+| Secret | Contents |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Base64 of the encrypted PKCS#12 release keystore with alias `agentgrid` |
+| `ANDROID_KEYSTORE_PASSWORD` | Password for the store and private key |
+
+Keep a separate secure backup of the key and password. Existing installations need the same signing identity for updates. Never commit the key or put its password in command arguments. The certificate fingerprint in `build/android-release.ps1` is public.
+
+ReleaseBuild installs Android SDK 37, JDK 21 and the Android workload. The build step receives no release credentials. The signing step aligns the APK, signs with Android Build Tools, then verifies the signature, pinned certificate, application ID, release mode, version and ARM64 support. A failed check blocks publication. The desktop updater manifest remains separate. The publish job adds the verified APK to the release checksums.
+
+The numeric Android version code is `major × 1000000 + minor × 1000 + patch`. Minor and patch must be below 1000. For example, 0.7.0 uses code 7000. The APK added to v0.7.0 has its own SHA-256 file because the desktop checksums were already published.
+
+iOS distribution is deferred until Apple signing credentials and a matching provisioning profile are available.
+
+## Set up Windows signing once
 
 Signing uses a Certum certificate in the SimplySign cloud. Add these secrets on GitHub under **Settings**, **Secrets and variables**, **Actions**:
 
