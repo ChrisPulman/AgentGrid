@@ -1,14 +1,14 @@
 # Updates
 
-AgentGrid looks for a new release on GitHub after its start and every six hours. A notice at the top left says when there is one:
+Open **AgentGrid updates** beside Settings, on the compact rail or through **Settings → General → Updates**. The same window shows the release, progress, install and restart controls. Hover over an icon to see its action. Closing the window keeps the offer available. The clock postpones it until restart.
 
-- **Update** loads the package for this computer from the release, checks that the publisher of AgentGrid has signed it, and gives it to the node of this computer. The node tries it and installs it when no agent works here. When the program folder belongs to an administrator, Windows asks for one.
-- **Open the page** shows the release on GitHub. Use it for a build of your own, or when the update does not work. `winget upgrade` and the package manager you installed AgentGrid with work as well.
-- **Later** hides the notice until the next start.
+Choose **Check now** to check manually. Use **Include preview releases** only on computers where you intend to test previews. Changing channels clears the previous offer. See [release channels and recovery](release-channels.md).
 
-**Settings → General** turns the search off, and **Check now** starts it by hand.
+## Upgrade from 0.6.0
 
-You update AgentGrid on the computer you work at. It brings the new version to every other computer of the grid, and each of them installs it by itself. Nobody has to sign in there.
+Finish current work first. Version 0.7.0 uses protocol 5. Update the Master, then check every participating host under **Settings → Computers**. Confirm matching versions and provider readiness before starting a task. If the installed build cannot accept the update, install the matching [release package](https://github.com/ChrisPulman/AgentGrid/releases) locally.
+
+Stable builds can distribute signed updates to participating hosts. Select preview updates separately for each host.
 
 **Once by hand:** a node from before this feature knows nothing about updates. Install the new version on each of those computers once. The master names them under **Settings → Computers**.
 

@@ -14,7 +14,13 @@ Workers edit separate project copies. AgentGrid coordinates snapshots and return
 
 ## Change direction or plan the next step
 
-While a task runs, **Enter** uses the highlighted action. Hover over an icon to see its name and shortcut.
+The activity bar starts with **Orchestrator**. As work is assigned, match each card’s node identifier to **Grid**. Scroll with the mouse wheel over the cards to reach later assignments. Hover for details.
+
+Select a running worker and check the assignment beside **Steer** above the composer. Your message goes to the orchestrator with that worker’s context. Queue is unavailable for a worker. Select **Orchestrator** to return to project context.
+
+![The selected n2 endpoint assignment is named beside Steer and in Grid](images/worker-steering.png)
+
+While a task runs in project context, **Enter** uses the highlighted action. Hover over an icon to see its name and shortcut.
 
 - **Steer** sends your guidance to the current task. This is the initial default.
 - **Queue** saves a follow-up for after the current task finishes. To use Queue by default, open **Settings → General → Prompt** and select **Enter queues a prompt while a task is running**.
@@ -26,7 +32,7 @@ Choose **Pause** to hold the leader and all working nodes. **Pausing…** stays 
 
 Choose **Resume** to continue. AgentGrid restarts interrupted agent attempts in the existing workspace and reuses their sessions when available. Check any external actions that were in progress before resuming. **Stop** stays available throughout the pause.
 
-Keep the Master and nodes on matching versions. The pause controls and steering attachments use protocol version 4.
+Keep the Master and nodes on matching versions. AgentGrid 0.7.0 uses protocol 5.
 
 ## Return to a task
 
