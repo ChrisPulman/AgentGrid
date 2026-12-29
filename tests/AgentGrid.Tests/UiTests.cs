@@ -118,6 +118,45 @@ internal sealed class UiTests
         await Assert.That(thread.Leader).IsNull();
     });
 
+/// <summary>Verifies device requests are scoped to the active task.</summary>
+    /// <returns>Task routing and draft preservation checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task DeviceTaskRoute() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new TestNode(Studio);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, CreateLocal(node, node.Endpoint), AvaloniaScheduler.Instance);
+        await Wait.UntilAsync(() => main.FindSetupReader() is not null);
+        node.Driver.IsStuck = true;
+        main.Composer.Prompt = FakeDriver.WaitPrompt;
+        await main.SendAsync();
+        await Wait.UntilAsync(() => main.Selected is { IsActive: true } && !node.Driver.Requests.IsEmpty);
+        var thread = main.Selected!;
+        node.Driver.IsStuck = false;
+        const string draft = "Keep my draft";
+        main.Composer.Prompt = draft;
+        await using var devices = main.CreateTestDevices();
+        await Assert.That(devices.HasTask).IsTrue();
+        node.Driver.Answers.Enqueue("2");
+        var response = await devices.Recommend!("Choose a device", CancellationToken.None);
+        await Assert.That(response).IsEqualTo("2");
+        var request = node.Driver.Requests.ToArray()[^1];
+        await Assert.That(request.Permission).IsEqualTo(PermissionLevel.ReadOnly);
+        await Assert.That(request.SessionId).IsEmpty();
+        const string target = "android:emulator-5554";
+        var sent = await devices.ApplyDevice!(devices.Hosts[0], target);
+        await Assert.That(sent).IsTrue();
+        await Assert.That(thread.DeviceChoice?.Id).IsEqualTo(target);
+        await Assert.That(main.Composer.Prompt).IsEqualTo(draft);
+        main.Selected = null;
+        await using var other = main.CreateTestDevices();
+        await Assert.That(other.Previous).IsNull();
+        await Assert.That(other.HasTask).IsFalse();
+        await Assert.That(async () => await devices.Recommend!("Choose again", CancellationToken.None)).Throws<InvalidOperationException>();
+    });
+
     /// <summary>The task tools menu opens from the keyboard and the title request reuses the task leader.</summary>
     /// <returns>The navigation and routing checks.</returns>
     [Test]

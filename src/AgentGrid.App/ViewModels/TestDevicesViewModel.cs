@@ -51,6 +51,7 @@ internal sealed partial class TestDevicesViewModel(
             }
 
             ClearTargets();
+            Raise(nameof(CanDiscover));
             Status = "Discover available test devices on this host.";
         }
     }
@@ -61,12 +62,21 @@ internal sealed partial class TestDevicesViewModel(
         get;
         set
         {
-            if (!Locked && Set(ref field, value))
+            if (Locked || !Set(ref field, value))
             {
-                Raise(nameof(Android));
+                return;
             }
+
+            Raise(nameof(Android));
+            Raise(nameof(CanConnect));
         }
     }
+
+    /// <summary>Gets whether a paired host is available to query.</summary>
+    public bool CanDiscover => !Locked && Host is not null && nodes.ContainsKey(Host);
+
+    /// <summary>Gets whether the selected target belongs to the current inventory.</summary>
+    public bool CanConnect => CanDiscover && Target is not null && _targets.ContainsKey(Target);
 
     /// <summary>Gets whether the selected device supports Android navigation keys.</summary>
     public bool Android => Target is not null && _targets.TryGetValue(Target, out var id) && id.StartsWith("android:", StringComparison.Ordinal);
@@ -83,6 +93,9 @@ internal sealed partial class TestDevicesViewModel(
             }
 
             Raise(nameof(Locked));
+            Raise(nameof(CanDiscover));
+            Raise(nameof(CanConnect));
+            Raise(nameof(CanRecommend));
             Raise(nameof(Ready));
         }
     }
@@ -97,7 +110,8 @@ internal sealed partial class TestDevicesViewModel(
     public Bitmap? Frame { get; private set => Set(ref field, value); }
 
     /// <summary>Gets setup guidance and connection state.</summary>
-    public string Status { get; private set => Set(ref field, value); } = "Choose an online host to discover test devices.";
+    public string Status { get; private set => Set(ref field, value); } =
+        nodes.Count == 0 ? "No paired host is online. Connect a node and reopen Test devices." : "Choose an online host to discover test devices.";
 
     /// <summary>Gets the inventory operation.</summary>
     internal Func<NodeEndpoint, CancellationToken, Task<(DeviceTarget[] Targets, string Notice)>> Discover { get; init; } = DeviceClient.DiscoverAsync;
@@ -134,7 +148,18 @@ internal sealed partial class TestDevicesViewModel(
                 _targets[$"{item.Name}  ·  {item.Id}"] = item.Id;
             }
 
+            Busy = false;
             Raise(nameof(Targets));
+            if (Previous is { } saved && saved.Host == Host)
+            {
+                Target = Array.Find(Targets, label => _targets[label] == saved.Id);
+            }
+
+            if (Target is null && _targets.Count == 1 && Previous is null)
+            {
+                Target = Targets[0];
+            }
+
             Status = $"{_targets.Count} available. {notice}".Trim();
         }
         catch (Exception error) when (Handled(error))
@@ -207,6 +232,10 @@ internal sealed partial class TestDevicesViewModel(
         ReplaceFrame(null, null);
         Raise(nameof(Connected));
         Raise(nameof(Locked));
+        Raise(nameof(CanDiscover));
+        Raise(nameof(CanConnect));
+        Raise(nameof(CanRecommend));
+        TaskStatus = string.Empty;
         Status = "Disconnected.";
         if (client is null)
         {
@@ -298,6 +327,7 @@ internal sealed partial class TestDevicesViewModel(
     {
         Target = null;
         _targets.Clear();
+        Raise(nameof(CanRecommend));
         Raise(nameof(Targets));
     }
 

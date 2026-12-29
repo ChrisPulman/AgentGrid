@@ -79,6 +79,22 @@ internal sealed partial class TestDevicesWindow : Window
         return x < 0 || y < 0 || x >= size.Width || y >= size.Height ? null : new PixelPoint((int)x, (int)y);
     }
 
+    /// <summary>Requests a recommendation without opening a device.</summary>
+    /// <param name="sender">Button.</param>
+    /// <param name="args">Click.</param>
+    internal async void OnAuto(object? sender, RoutedEventArgs args) => await Model.RecommendAsync();
+
+    /// <summary>Shares only the selected target with the captured task.</summary>
+    /// <param name="sender">Button.</param>
+    /// <param name="args">Click.</param>
+    internal async void OnUseDevice(object? sender, RoutedEventArgs args) => await Model.UseForTaskAsync();
+
+    /// <summary>Opens local platform configuration.</summary>
+    /// <param name="sender">Button.</param>
+    /// <param name="args">Click.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void OnConfigure(object? sender, RoutedEventArgs args) => Model.Configure(sender == ConfigureIos);
+
     /// <summary>Shows or hides the connection and approval settings.</summary>
     /// <param name="sender">Action control.</param>
     /// <param name="args">Click event.</param>

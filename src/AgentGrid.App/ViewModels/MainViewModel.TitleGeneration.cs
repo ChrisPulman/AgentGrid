@@ -14,11 +14,19 @@ internal sealed partial class MainViewModel
     /// <returns>A single-use title session.</returns>
     internal TitleSuggestionViewModel CreateTitleSuggestion(ThreadViewModel thread)
     {
+        var source = GenerationDraft.Source(GenerationPurpose.Title, thread, thread.Prompt);
+        return new(source, TaskReader(thread));
+    }
+
+    /// <summary>Captures a read-only provider route for one task and rejects stale replies.</summary>
+    /// <param name="thread">The task to consult.</param>
+    /// <returns>A guarded request delegate.</returns>
+    private Func<string, CancellationToken, Task<string>> TaskReader(ThreadViewModel thread)
+    {
         var taskId = thread.TaskId;
         var hostId = thread.HostId;
         var leader = thread.TitleRoute;
-        var source = GenerationDraft.Source(GenerationPurpose.Title, thread, thread.Prompt);
-        return new(source, async (prompt, token) =>
+        return async (prompt, token) =>
         {
             var host = FindHost(hostId);
             NodeViewModel? node = null;
@@ -43,7 +51,13 @@ internal sealed partial class MainViewModel
             }
 
             var reader = node.ToReader(string.Empty) with { Model = leader.Model, Effort = leader.Effort };
-            return await _quick.AskAsync(host.Link, reader, prompt, FindLocalId(), token);
-        });
+            var response = await _quick.AskAsync(host.Link, reader, prompt, FindLocalId(), token);
+            if (thread.TaskId != taskId || thread.HostId != hostId || thread.TitleRoute != leader)
+            {
+                throw new InvalidOperationException("The task orchestrator changed.");
+            }
+
+            return response;
+        };
     }
 }

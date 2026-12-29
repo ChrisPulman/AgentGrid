@@ -71,10 +71,11 @@ internal sealed partial class MobileWindow : Window
             return;
         }
 
-        var window = new TestDevicesWindow(new TestDevicesViewModel(main.OnlineNodes(), main.Composer.AddPreview));
+        var window = new TestDevicesWindow(main.CreateTestDevices());
         _testDevices = window;
         window.Closed += (_, _) => _testDevices = null;
         window.Show(this);
+        window.Activate();
     }
 
     /// <summary>Enables the listener.</summary>
