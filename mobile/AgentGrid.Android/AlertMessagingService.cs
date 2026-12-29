@@ -24,15 +24,16 @@ public sealed class AlertMessagingService : FirebaseMessagingService
     private static bool RequiresNotificationPermission => OperatingSystem.IsAndroidVersionAtLeast(NotificationPermissionApi);
 
     /// <inheritdoc />
-    public override void OnRegistered(string installationId) => AndroidPush.Register(this, installationId);
+    public override void OnRegistered(string installationId) => PhoneRuntime.RegisterPush("android-fid", installationId);
 
     /// <inheritdoc />
     public override void OnMessageReceived(RemoteMessage message)
     {
-        if (!AndroidPush.Enabled(this) || message.GetNotification() is not null
+        if (message.GetNotification() is not null
             || !message.Data.TryGetValue("deviceId", out var deviceId)
             || !message.Data.TryGetValue("taskId", out var taskId)
-            || !PhoneRuntime.TryReadAlert(deviceId, taskId, out _))
+            || !PhoneRuntime.TryReadAlert(deviceId, taskId, out _)
+            || deviceId != PhoneRuntime.AlertDevice)
         {
             return;
         }

@@ -13,17 +13,11 @@ namespace AgentGrid.Android;
 /// <summary>Controls explicit FCM opt-in and refreshes the registered token.</summary>
 internal static class AndroidPush
 {
-    /// <summary>Checks persisted user consent.</summary>
-    /// <param name="context">The Android context.</param>
-    /// <returns>Whether alerts were enabled.</returns>
-    internal static bool Enabled(Context context) =>
-        context.GetSharedPreferences("alerts", FileCreationMode.Private)?.GetBoolean("enabled", false) == true;
-
     /// <summary>Refreshes registration after application startup.</summary>
     /// <param name="context">The Android context.</param>
     internal static void Restore(Context context)
     {
-        if (Enabled(context))
+        if (PhoneRuntime.AlertDevice.Length > 0)
         {
             Start(context);
         }
@@ -33,20 +27,9 @@ internal static class AndroidPush
     /// <param name="context">The Android context.</param>
     internal static void Enable(Context context)
     {
-        using var preferences = context.GetSharedPreferences("alerts", FileCreationMode.Private);
-        using var editor = preferences?.Edit();
-        editor?.PutBoolean("enabled", true)?.Apply();
-        Start(context);
-    }
-
-    /// <summary>Forwards registration changes to the authenticated phone runtime.</summary>
-    /// <param name="context">The Android context.</param>
-    /// <param name="token">The registration identifier.</param>
-    internal static void Register(Context context, string token)
-    {
-        if (Enabled(context) && !string.IsNullOrWhiteSpace(token))
+        if (PhoneRuntime.ConfirmAlerts())
         {
-            PhoneRuntime.RegisterPush("android-fid", token);
+            Start(context);
         }
     }
 

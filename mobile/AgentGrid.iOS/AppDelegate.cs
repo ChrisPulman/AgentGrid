@@ -43,6 +43,17 @@ public sealed class AppDelegate : AvaloniaAppDelegate<MobileApplication>
         UNUserNotificationCenter.Current.Delegate = _notifications;
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AgentGrid");
         PhoneRuntime.Configure(folder, DeviceKeyStore.LoadOrCreate(), EnableAlerts);
+        if (PhoneRuntime.AlertDevice.Length > 0)
+        {
+            UNUserNotificationCenter.Current.GetNotificationSettings(static settings =>
+            {
+                if (settings.AuthorizationStatus == UNAuthorizationStatus.Authorized)
+                {
+                    UIApplication.SharedApplication.BeginInvokeOnMainThread(UIApplication.SharedApplication.RegisterForRemoteNotifications);
+                }
+            });
+        }
+
         return base.CustomizeAppBuilder(builder);
     }
 
@@ -68,6 +79,9 @@ public sealed class AppDelegate : AvaloniaAppDelegate<MobileApplication>
                 return;
             }
 
-            UIApplication.SharedApplication.BeginInvokeOnMainThread(UIApplication.SharedApplication.RegisterForRemoteNotifications);
+            if (PhoneRuntime.ConfirmAlerts())
+            {
+                UIApplication.SharedApplication.BeginInvokeOnMainThread(UIApplication.SharedApplication.RegisterForRemoteNotifications);
+            }
         });
 }

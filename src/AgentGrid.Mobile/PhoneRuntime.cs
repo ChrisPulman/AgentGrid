@@ -30,7 +30,33 @@ public static class PhoneRuntime
     private static (string Device, Guid Task)? _destination;
 
     /// <summary>Registration that arrived before the first view.</summary>
-    private static (string Platform, string Token)? _registration;
+    private static (string Device, string Platform, string Token)? _registration;
+
+    /// <summary>Pairing that initiated the native authorization prompt.</summary>
+    private static string _requestingDevice = string.Empty;
+
+    /// <summary>Gets the pairing with explicit permission to refresh its native registration.</summary>
+    public static string AlertDevice => _session?.AlertDevice ?? string.Empty;
+
+    /// <summary>Accepts the native authorization only for the requesting pairing.</summary>
+    /// <returns>Whether the native provider may register a destination.</returns>
+    public static bool ConfirmAlerts()
+    {
+        lock (Gate)
+        {
+            var device = _requestingDevice;
+            _requestingDevice = string.Empty;
+            try
+            {
+                return _session?.ConfirmAlerts(device) == true;
+            }
+            catch (InvalidOperationException)
+            {
+                AlertError("Could not save alert permission. Check phone storage and try again.");
+                return false;
+            }
+        }
+    }
 
     /// <summary>Loads encrypted mobile state using the OS-protected key.</summary>
     /// <param name="folder">App-private data folder.</param>
@@ -85,7 +111,13 @@ public static class PhoneRuntime
     {
         lock (Gate)
         {
-            _registration = (platform, token);
+            var device = AlertDevice;
+            if (device.Length == 0 || string.IsNullOrWhiteSpace(token))
+            {
+                return;
+            }
+
+            _registration = (device, platform, token);
             Dispatch();
         }
     }
@@ -112,7 +144,15 @@ public static class PhoneRuntime
         {
             _view?.Dispose();
             _view = new(_session ?? throw new InvalidOperationException("The device key is unavailable."));
-            _view.EnableAlertsRequested += static (_, _) => _authorize?.Invoke();
+            _view.EnableAlertsRequested += static (_, _) =>
+            {
+                lock (Gate)
+                {
+                    _requestingDevice = _session?.DeviceId ?? string.Empty;
+                }
+
+                _authorize?.Invoke();
+            };
             Dispatch();
             return _view;
         }
@@ -131,7 +171,7 @@ public static class PhoneRuntime
     /// <returns>Completion of the optional registration.</returns>
     private static async Task ApplyAsync()
     {
-        (string Platform, string Token)? pending;
+        (string Device, string Platform, string Token)? pending;
         lock (Gate)
         {
             pending = _registration;
@@ -152,8 +192,12 @@ public static class PhoneRuntime
         try
         {
             var request = new MobileRequest("push") { Platform = alert.Platform, PushToken = alert.Token };
-            var reply = await session.SendAsync(request, CancellationToken.None);
+            var reply = await session.SendAsync(request, CancellationToken.None, alert.Device);
             _view?.AlertStatus(reply.Error.Length == 0 ? reply.Text : reply.Error);
+        }
+        catch (OperationCanceledException) when (alert.Device != session.AlertDevice)
+        {
+            return;
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
