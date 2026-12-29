@@ -30,11 +30,11 @@ internal sealed class BrowserPipeTests
             _ = Interlocked.Increment(ref calls);
             return Task.FromResult(request == "{}" ? answer : throw new InvalidOperationException("Unexpected request."));
         };
-        var server = BrowserPipe.ServeAsync(pipe, secret, dispatch, () => ready.SetResult(), ending.Token);
+        var server = BrowserPipe.ServeAsync(pipe, secret, dispatch, () => SignalAsync(ready), ending.Token);
         try
         {
             await ready.Task.WaitAsync(ending.Token);
-            await Assert.That(async () => await BrowserPipe.ServeAsync(pipe, secret, static (_, _) => Task.FromResult("{}"), static () => { }, ending.Token)).Throws<IOException>();
+            await Assert.That(async () => await BrowserPipe.ServeAsync(pipe, secret, static (_, _) => Task.FromResult("{}"), static () => Task.CompletedTask, ending.Token)).Throws<IOException>();
             await Assert.That(async () => await BrowserPipe.CallAsync(pipe, Secrets.CreateToken(), "{}", ending.Token)).Throws<InvalidOperationException>();
             await Assert.That(calls).IsEqualTo(0);
             await Assert.That(await BrowserPipe.CallAsync(pipe, secret, "{}", ending.Token)).IsEqualTo(answer);
@@ -62,7 +62,7 @@ internal sealed class BrowserPipeTests
             _ = Interlocked.Increment(ref calls);
             return Task.FromResult("{}");
         };
-        var server = BrowserPipe.ServeAsync(pipe, secret, dispatch, () => ready.SetResult(), ending.Token);
+        var server = BrowserPipe.ServeAsync(pipe, secret, dispatch, () => SignalAsync(ready), ending.Token);
         try
         {
             await ready.Task.WaitAsync(ending.Token);
@@ -112,7 +112,7 @@ internal sealed class BrowserPipeTests
                 cancelled.SetResult();
             }
         };
-        var server = BrowserPipe.ServeAsync(pipe, secret, dispatch, () => ready.SetResult(), ending.Token);
+        var server = BrowserPipe.ServeAsync(pipe, secret, dispatch, () => SignalAsync(ready), ending.Token);
         try
         {
             await ready.Task.WaitAsync(ending.Token);
@@ -149,7 +149,7 @@ internal sealed class BrowserPipeTests
         var secret = Secrets.CreateToken();
         using var ending = new CancellationTokenSource(Wait.Patience);
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var server = BrowserPipe.ServeAsync(pipe, secret, static (request, _) => Task.FromResult(request), () => ready.SetResult(), ending.Token);
+        var server = BrowserPipe.ServeAsync(pipe, secret, static (request, _) => Task.FromResult(request), () => SignalAsync(ready), ending.Token);
         try
         {
             await ready.Task.WaitAsync(ending.Token);
@@ -165,5 +165,32 @@ internal sealed class BrowserPipeTests
             await ending.CancelAsync();
             await server;
         }
+    }
+
+    /// <summary>A failed readiness write releases the reserved endpoint without accepting a request.</summary>
+    /// <returns>The listener startup checks.</returns>
+    [Test]
+    internal async Task FailedReadinessReleasesPipe()
+    {
+        var pipe = Guid.NewGuid().ToString("N");
+        var secret = Secrets.CreateToken();
+        using var ending = new CancellationTokenSource(Wait.Patience);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var server = BrowserPipe.ServeAsync(pipe, secret, static (_, _) => Task.FromResult("{}"), () => ready.Task, ending.Token);
+        await Assert.That(server.IsCompleted).IsFalse();
+        ready.SetException(new IOException("Startup failed."));
+        await Assert.That(() => server.WaitAsync(ending.Token)).Throws<IOException>();
+        var retry = BrowserPipe.ServeAsync(pipe, secret, static (_, _) => Task.FromResult("{}"), static () => Task.CompletedTask, ending.Token);
+        await ending.CancelAsync();
+        await retry;
+    }
+
+    /// <summary>Reports listener startup to the test client.</summary>
+    /// <param name="ready">Startup observer.</param>
+    /// <returns>The completed notification.</returns>
+    private static Task SignalAsync(TaskCompletionSource ready)
+    {
+        ready.SetResult();
+        return Task.CompletedTask;
     }
 }

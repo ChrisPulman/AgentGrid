@@ -79,7 +79,7 @@ internal static class BrowserPipe
     /// <param name="ready">Called after exclusive endpoint reservation.</param>
     /// <param name="token">Owner lifetime.</param>
     /// <returns>The server lifetime.</returns>
-    internal static async Task ServeAsync(string pipe, string secret, Func<string, CancellationToken, Task<string>> dispatch, Action ready, CancellationToken token)
+    internal static async Task ServeAsync(string pipe, string secret, Func<string, CancellationToken, Task<string>> dispatch, Func<Task> ready, CancellationToken token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(secret);
         ArgumentNullException.ThrowIfNull(dispatch);
@@ -90,7 +90,9 @@ internal static class BrowserPipe
             1,
             PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | PipeOptions.FirstPipeInstance);
-        ready();
+
+        // The first request uses the same TLS writer as the readiness frame.
+        await ready().ConfigureAwait(false);
         while (!token.IsCancellationRequested)
         {
             try
