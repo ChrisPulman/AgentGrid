@@ -15,12 +15,38 @@ internal sealed partial class MainViewModel
     /// <returns>The fleet dashboard.</returns>
     internal FleetViewModel OpenFleet() => new(_store.Folder, CaptureConversations, () => [.. Settings.Nodes]);
 
+    /// <summary>Matches plan labels to installations in the current turn, including completed assignments.</summary>
+    private void ShowWorkerLabels()
+    {
+        var labels = new Dictionary<(Guid Host, string Installation), string>();
+        if (Selected is { } thread)
+        {
+            foreach (var lane in thread.Lanes)
+            {
+                if (lane.Key.RunId == thread.TaskId && lane.Worker.Host != Guid.Empty)
+                {
+                    labels[lane.Worker] = lane.Badge;
+                }
+            }
+        }
+
+        foreach (var node in ListNodes())
+        {
+            node.ActivityLabel = labels.GetValueOrDefault((node.HostId, node.InstallationId), string.Empty);
+        }
+    }
+
     /// <summary>Tracks attention without suppressing outstanding user decisions.</summary>
     /// <param name="thread">The affected conversation.</param>
     /// <param name="item">The new event.</param>
     /// <param name="before">The original task state.</param>
     private void TrackActivity(ThreadViewModel thread, in FeedEvent item, (bool IsActive, bool IsPaused) before)
     {
+        if (thread == Selected && item.Kind == FeedKind.Lane)
+        {
+            ShowWorkerLabels();
+        }
+
         Inbox.Track(thread, item);
         _access?.Track(thread, item);
         if (item.Kind == FeedKind.Approval || !Inbox.IsQuiet(thread))
@@ -232,6 +258,7 @@ internal sealed partial class MainViewModel
         ConnectBranching(thread);
         _threads[summary.RunId] = thread;
         Inbox.Begin(thread);
+        ShowWorkerLabels();
         SaveConversations();
         return thread;
     }

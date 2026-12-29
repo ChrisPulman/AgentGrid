@@ -5,7 +5,6 @@
 using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
-using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -39,11 +38,6 @@ internal sealed partial class ComposerView : UserControl
         DragDrop.AddDragOverHandler(Box, OnDragOver);
         DragDrop.AddDropHandler(Box, OnDrop);
     }
-
-    /// <summary>Gets what the empty box says, depending on whether a task runs.</summary>
-    public static FuncValueConverter<bool, string> Hint { get; } = new(static isActive => isActive
-        ? "Change the running task with Steer, or add the next one with Queue."
-        : "Describe the task. Paste or drop images and files here.");
 
     /// <summary>Gets what checks the prompt for spelling.</summary>
     internal SpellingBox SpellCheck => _spelling;

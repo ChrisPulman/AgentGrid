@@ -76,7 +76,17 @@
       <Button DockPanel.Dock="Left" Classes="small" Name="AccountButton"
               ContentTemplate="{StaticResource Caption-account-switch}" AutomationProperties.Name="{Binding AccountRoute}" Content="{Binding AccountRoute}" Click="OnAccounts" MaxWidth="240"
               IsEnabled="{Binding !IsSending}" ToolTip.Tip="Choose an installed account and model for one send" />
-      <TextBlock Classes="quiet" Text="{Binding AccountOwner}" VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding AccountOwner}" />
+      <Grid>
+        <TextBlock Classes="quiet" Text="{Binding AccountOwner}" VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding AccountOwner}"
+                   IsVisible="{Binding !Selected.HasWorkerContext, FallbackValue=True}" />
+        <DockPanel Name="WorkerScope" IsVisible="{Binding Selected.HasWorkerContext, FallbackValue=False}" Margin="8,0">
+          <Button Name="ProjectContext" DockPanel.Dock="Right" Classes="small" ContentTemplate="{StaticResource Glyph-close}" Content="Project context"
+                  ToolTip.Tip="Return to the orchestrator and project context" AutomationProperties.Name="Return to project context"
+                  Command="{Binding Selected.SelectOrchestrator}" />
+          <TextBlock Text="{Binding Selected.ContextLabel}" ToolTip.Tip="{Binding Selected.SelectedLane.Assignment}" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" Margin="0,0,6,0" />
+        </DockPanel>
+      </Grid>
     </DockPanel>
     <Border Name="Box" Classes="box" Padding="6">
       <DockPanel>
@@ -94,16 +104,23 @@
                       IsEnabled="{Binding Selected.CanResume, FallbackValue=False}" AutomationProperties.Name="Resume" ToolTip.Tip="Resume this task">
                 <PathIcon Data="{StaticResource StartActionIcon}" />
               </Button>
-              <Button Classes="icon" Classes.primary="{Binding QueuesByDefault}" Command="{Binding QueueAsync}" IsEnabled="{Binding !IsSending}"
+              <Button Name="QueuePrompt" Classes="icon" Classes.primary="{Binding QueuesByDefault}" Command="{Binding QueueAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding !Selected.HasWorkerContext}"
                       AutomationProperties.Name="Queue" ToolTip.Tip="Ctrl+Shift+Enter. Start this as the next task when the running one is done.">
                 <PathIcon Data="{StaticResource QueueActionIcon}" />
               </Button>
-              <Button Classes="icon" Classes.primary="{Binding !QueuesByDefault}" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}"
+              <Button Classes="icon" Classes.primary="{Binding !QueuesByDefault}" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding !Selected.HasWorkerContext}"
                       AutomationProperties.Name="Steer" ToolTip.Tip="Ctrl+Enter. Give this to the running task now.">
                 <PathIcon Data="{StaticResource SteerActionIcon}" />
               </Button>
             </StackPanel>
-            <Button Classes="icon primary" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding !Selected.IsActive, FallbackValue=True}"
+            <Panel IsEnabled="{Binding !IsSending}">
+              <Button Name="SteerWorker" Classes="icon primary" Command="{Binding SendAsync}" IsEnabled="{Binding Selected.CanSteerWorker, FallbackValue=False}"
+                      IsVisible="{Binding Selected.HasWorkerContext, FallbackValue=False}" AutomationProperties.Name="Steer orchestrator about selected worker"
+                      ToolTip.Tip="{Binding Selected.PromptHint}">
+                <PathIcon Data="{StaticResource SteerActionIcon}" />
+              </Button>
+            </Panel>
+            <Button Classes="icon primary" Command="{Binding SendAsync}" IsEnabled="{Binding !IsSending}" IsVisible="{Binding Selected.ShowStart, FallbackValue=True}"
                     AutomationProperties.Name="Start" ToolTip.Tip="Start task (Enter)">
               <PathIcon Data="{StaticResource StartActionIcon}" />
             </Button>
@@ -303,7 +320,7 @@
           <PathIcon Width="17" Height="17" Data="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM5 11h2v1a5 5 0 0 0 10 0v-1h2v1a7 7 0 0 1-6 6.93V21h3v2H8v-2h3v-2.07A7 7 0 0 1 5 12Z" />
         </Button>
         <TextBox Name="PromptBox" Classes="bare" Text="{Binding Composer.Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="220"
-                 PlaceholderText="{Binding Selected.IsActive, Converter={x:Static v:ComposerView.Hint}, FallbackValue='Describe the task. Paste or drop images and files here.'}" AutomationProperties.Name="Task" />
+                 PlaceholderText="{Binding Selected.PromptHint, FallbackValue='Describe the task. Paste or drop images and files here.'}" AutomationProperties.Name="Task" />
       </DockPanel>
     </Border>
   </StackPanel>

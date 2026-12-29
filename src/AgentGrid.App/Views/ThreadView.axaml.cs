@@ -6,7 +6,9 @@ using AgentGrid.App.ViewModels;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace AgentGrid.App.Views;
 
@@ -33,6 +35,7 @@ internal sealed partial class ThreadView : UserControl, IDisposable
     {
         InitializeComponent();
         Scroller.ScrollChanged += OnScrollChanged;
+        TaskLanes.AddHandler(PointerWheelChangedEvent, OnActivityWheel, RoutingStrategies.Tunnel);
         DockPanel.SetDock(_toolAnnouncement, Dock.Top);
         if (Content is DockPanel panel)
         {
@@ -102,6 +105,24 @@ internal sealed partial class ThreadView : UserControl, IDisposable
         _isAttached = false;
         ObserveTools();
         base.OnDetachedFromVisualTree(e);
+    }
+
+    /// <summary>Scrolls the activity strip without moving the selected transcript.</summary>
+    /// <param name="sender">The activity list.</param>
+    /// <param name="args">Wheel motion over the cards.</param>
+    private void OnActivityWheel(object? sender, PointerWheelEventArgs args)
+    {
+        if (args.Delta.Y == 0 || Math.Abs(args.Delta.X) > Math.Abs(args.Delta.Y) || args.KeyModifiers != KeyModifiers.None
+            || TaskLanes.FindDescendantOfType<ScrollViewer>() is not { } scroll || scroll.Extent.Width <= scroll.Viewport.Width)
+        {
+            return;
+        }
+
+        const double fallbackStep = 160;
+        var step = TaskLanes.ContainerFromIndex(0) is Control { Bounds.Width: > 0 } item ? item.Bounds.Width + item.Margin.Left + item.Margin.Right : fallbackStep;
+        var x = Math.Clamp(scroll.Offset.X - (args.Delta.Y * step), 0, scroll.Extent.Width - scroll.Viewport.Width);
+        scroll.Offset = scroll.Offset.WithX(x);
+        args.Handled = true;
     }
 
     /// <summary>Keeps the newest text in view until the user scrolls up.</summary>

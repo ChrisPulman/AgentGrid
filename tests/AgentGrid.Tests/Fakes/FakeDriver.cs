@@ -57,6 +57,9 @@ internal sealed class FakeDriver : IAgentDriver
     /// <summary>Gets the requests the agent received.</summary>
     public ConcurrentQueue<RunRequest> Requests { get; } = [];
 
+    /// <summary>Gets the task IDs of blocked provider turns that observed cancellation.</summary>
+    public ConcurrentQueue<Guid> CancelledTurns { get; } = [];
+
     /// <summary>Gets or sets additional progress from the scripted provider.</summary>
     public Action<IRunSink>? Progress { get; set; }
 
@@ -109,7 +112,15 @@ internal sealed class FakeDriver : IAgentDriver
 
         if (isStuck || request.Prompt == WaitPrompt)
         {
-            await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                CancelledTurns.Enqueue(request.TaskId);
+                throw;
+            }
         }
 
         if (NextAnswer(request) is { } next)

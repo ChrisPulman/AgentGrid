@@ -5,17 +5,22 @@
              x:ClassModifier="internal"
              x:DataType="vm:BranchViewModel">
   <StackPanel Spacing="6">
-    <WrapPanel>
-      <Button Name="BranchConversation"
-              ContentTemplate="{StaticResource Glyph-source-fork}" ToolTip.Tip="Branch conversation" Content="Branch conversation" AutomationProperties.Name="Branch conversation" />
-      <Button Name="SwitchProvider"
-              ContentTemplate="{StaticResource Glyph-account-switch}" ToolTip.Tip="Switch provider" Content="Switch provider" Margin="6,0,0,0" AutomationProperties.Name="Switch provider for the next turn" />
-      <Button Name="CompareAgents"
-              ContentTemplate="{StaticResource Glyph-account-multiple-check}" AutomationProperties.Name="Compare agents" Content="Compare agents" Margin="6,0,0,0" IsVisible="{Binding HasProject}"
-              ToolTip.Tip="Run one prompt in independent Git worktrees" />
-      <Button Name="VisitSource"
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,10,0">
+        <Button Name="BranchConversation"
+                ContentTemplate="{StaticResource Glyph-source-fork}" ToolTip.Tip="Branch conversation" Content="Branch conversation" AutomationProperties.Name="Branch conversation" />
+        <Button Name="SwitchProvider"
+                ContentTemplate="{StaticResource Glyph-account-switch}" ToolTip.Tip="Switch provider" Content="Switch provider" Margin="6,0,0,0" AutomationProperties.Name="Switch provider for the next turn" />
+        <Button Name="CompareAgents"
+                ContentTemplate="{StaticResource Glyph-account-multiple-check}" AutomationProperties.Name="Compare agents" Content="Compare agents" Margin="6,0,0,0" IsVisible="{Binding HasProject}"
+                ToolTip.Tip="Run one prompt in independent Git worktrees" />
+      </StackPanel>
+      <TextBlock DockPanel.Dock="Right" Classes="quiet" Margin="8,0,0,0" VerticalAlignment="Center" Text="{Binding Conversation.SelectedLane.Footer}" />
+      <TextBlock Classes="quiet" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                 Text="{Binding Conversation.SelectedLane.Assignment}" ToolTip.Tip="{Binding Conversation.SelectedLane.Assignment}" />
+    </DockPanel>
+    <Button Name="VisitSource"
               ContentTemplate="{StaticResource Caption-source-branch}" ToolTip.Tip="{Binding OriginText}" Content="{Binding OriginText}" IsVisible="{Binding HasOrigin}" AutomationProperties.Name="Open original conversation" />
-    </WrapPanel>
     <SelectableTextBlock Text="{Binding Folder}" IsVisible="{Binding HasWorktree}" TextWrapping="Wrap" />
     <Button Name="CleanupWorktree"
             ContentTemplate="{StaticResource Glyph-broom}" Content="Clean up worktree" IsVisible="{Binding HasWorktree}" IsEnabled="{Binding !IsBusy}"

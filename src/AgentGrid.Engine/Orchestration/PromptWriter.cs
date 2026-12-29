@@ -137,6 +137,11 @@ internal sealed class PromptWriter(TaskState state, PeerHosts hosts)
         return text.ToString();
     }
 
+    /// <summary>Looks up the actual assignee in the same numbered list sent to the orchestrator.</summary>
+    /// <param name="worker">Node selected after scheduling and any fallback.</param>
+    /// <returns>The label in this plan, or empty for an unlisted worker.</returns>
+    internal string LabelFor(NodeProfile worker) => ListNodes().Find(entry => entry.Node.IsSameNode(worker)).Label ?? string.Empty;
+
     /// <summary>Writes the instructions of a sub-task, with the results it builds on.</summary>
     /// <param name="task">The sub-task.</param>
     /// <param name="worker">The node.</param>
