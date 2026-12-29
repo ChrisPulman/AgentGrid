@@ -34,8 +34,9 @@ internal static class NodeCommands
           uninstall                 Stop the node and do not start it with this computer any more.
           startup                   Show whether the node starts with this computer.
           rights [administrator|user]
-                                    Let agents work as administrator, so that Windows never asks during a task. Only for a node that is installed
+                                    Let agents use their owner's administrator rights. Programs may still require consent. Only for a node that is installed
                                     on Windows. Without a choice, it shows what they have now.
+          headless [on|off]         Keep the installed Windows node outside interactive sessions. Omit the choice to show its mode.
           awake <when>              Keep this computer from sleeping: working (while agents work), always or never.
           updates <choice>          Let masters update this node: automatic, ask (you agree each time) or never.
           update                    Install the version that waits for you to agree.
@@ -101,7 +102,7 @@ internal static class NodeCommands
                                     Run the node in the cloud environment of an agent. The agent there runs this command, also after a pause.
           cloud wait                Stay open while agents work there, so that the environment is not paused.
           firewall                  Show whether the firewall of this computer blocks others.
-          firewall open [public]    Open it for the node after a question by Windows. Public also allows computers next to this
+          firewall open [public]    Open it for the node; Windows may ask for administrator approval. Public also allows computers next to this
                                     one in a network that Windows does not trust.
           firewall close            Remove the rules of AgentGrid from Windows Firewall.
           pair [address]            Create a one-time code that lets a master use this node.
@@ -143,7 +144,7 @@ internal static class NodeCommands
             "settings" => ManagedSettingsCommand.RunAsync(args[1..], output, AgentGridPaths.Node, CancellationToken.None),
             "run" => NodeRunner.RunAsync(value, output),
             "service" when ServicesCommand.Handles(value) => ServicesCommand.RunAsync(args[1..], output),
-            "service" => ServiceManager.RunServiceAsync(value, detail),
+            "service" => ServiceManager.RunServiceAsync(value, args.Length > UsageError ? string.Join(' ', args[UsageError..]) : string.Empty),
             "setup" => new SetupWizard(output, Console.In, new Tailscale()).RunAsync(),
             "agent" => AgentCommand.RunAsync(value, args.AsMemory(Math.Min(args.Length, UsageError)), output),
             "bundle" => BundleCommand.RunAsync(args[1..], output),
@@ -155,6 +156,7 @@ internal static class NodeCommands
             "firewall" => FirewallCommand.RunAsync(args.AsMemory(1), output),
             "startup" => ShowStartupAsync(output),
             "rights" => ServiceManager.SetRightsAsync(value, detail, output),
+            "headless" => ServiceManager.SetHeadlessAsync(value, detail, output),
             "awake" => SetAwakeAsync(value, output),
             "updates" => UpdateCommand.ChooseAsync(value, output),
             "update" => UpdateCommand.InstallAsync(output),

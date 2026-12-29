@@ -126,9 +126,18 @@ internal sealed class HostTests
         await Assert.That(await startup.HasRightsAsync()).IsTrue();
         await Assert.That((model.HasRights, changes)).IsEqualTo((true, 1 + 1));
 
+        model.IsHeadless = true;
+        await Wait.UntilAsync(() => model.IsReady && model.IsHeadless);
+        await Assert.That(await startup.IsHeadlessAsync()).IsTrue();
+        await Assert.That(model.HasRights).IsTrue();
+        model.HasRights = false;
+        await Wait.UntilAsync(() => model.IsReady && !model.HasRights);
+        await Assert.That(model.IsHeadless).IsTrue();
+
         // Only the service can give these rights.
         model.IsNodeOn = false;
         await Wait.UntilAsync(() => model.IsReady && !model.IsNodeOn);
+        await Assert.That(model.IsHeadless).IsFalse();
         await Assert.That((model.HasRights, model.CanChangeRights)).IsEqualTo((false, false));
     }
 }

@@ -53,7 +53,20 @@ internal sealed class StartupViewModel(IStartup startup, bool isEmbedded, Action
         {
             if (Set(ref field, value) && !_isLoading)
             {
-                _ = ChangeRightsAsync(value);
+                _ = ChangeServiceAsync(startup.SetRightsAsync, value);
+            }
+        }
+    }
+
+    /// <summary>Gets or sets whether the service stays outside the desktop session.</summary>
+    public bool IsHeadless
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value) && !_isLoading)
+            {
+                _ = ChangeServiceAsync(startup.SetHeadlessAsync, value);
             }
         }
     }
@@ -79,7 +92,9 @@ internal sealed class StartupViewModel(IStartup startup, bool isEmbedded, Action
         (IsReady, CanChangeRights) = (false, false);
         var isOn = await startup.IsNodeOnAsync();
         var hasRights = isOn && await startup.HasRightsAsync();
+        var headless = isOn && await startup.IsHeadlessAsync();
         _isLoading = true;
+        IsHeadless = headless;
         (IsNodeOn, HasRights) = (isOn, hasRights);
         IsAppOn = startup.OpensAtSignIn;
         _isLoading = false;
@@ -91,7 +106,7 @@ internal sealed class StartupViewModel(IStartup startup, bool isEmbedded, Action
     /// <returns>A task that ends when the operating system has answered.</returns>
     private async Task ChangeNodeAsync(bool isOn)
     {
-        IsReady = false;
+        (IsReady, CanChangeRights) = (false, false);
         Message = "Asking the operating system…";
         var answer = await startup.SetNodeAsync(isOn);
         await LoadAsync();
@@ -99,14 +114,15 @@ internal sealed class StartupViewModel(IStartup startup, bool isEmbedded, Action
         onChanged();
     }
 
-    /// <summary>Changes the rights of agents.</summary>
-    /// <param name="isOn">Whether they get the ones of an administrator.</param>
+    /// <summary>Changes one Windows service option and reads back its actual state.</summary>
+    /// <param name="change">Service operation.</param>
+    /// <param name="isOn">Whether to enable the option.</param>
     /// <returns>A task that ends when Windows has answered.</returns>
-    private async Task ChangeRightsAsync(bool isOn)
+    private async Task ChangeServiceAsync(Func<bool, Task<string>> change, bool isOn)
     {
         (IsReady, CanChangeRights) = (false, false);
         Message = "Asking Windows…";
-        var answer = await startup.SetRightsAsync(isOn);
+        var answer = await change(isOn);
         await LoadAsync();
         Message = answer;
         onChanged();

@@ -29,4 +29,13 @@ internal interface IStartup
     /// <param name="isOn">Whether they get them.</param>
     /// <returns>What happened, in words.</returns>
     Task<string> SetRightsAsync(bool isOn);
+
+    /// <summary>Checks whether the Windows service stays outside the interactive desktop.</summary>
+    /// <returns>Whether the service runs headlessly.</returns>
+    Task<bool> IsHeadlessAsync();
+
+    /// <summary>Changes session mode independently of agent privileges.</summary>
+    /// <param name="isOn">Whether to stay in the service session.</param>
+    /// <returns>Service feedback.</returns>
+    Task<string> SetHeadlessAsync(bool isOn);
 }

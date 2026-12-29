@@ -131,18 +131,7 @@ internal static class WindowsServiceInstaller
     /// <param name="description">The description.</param>
     /// <param name="userSid">The user the service must be for, or an empty string for any.</param>
     /// <returns>Whether they have.</returns>
-    internal static bool ReadRights(string description, string userSid)
-    {
-        foreach (var line in description.EnumerateLines())
-        {
-            if (line.TrimEnd().EndsWith($" {Administrator}", StringComparison.Ordinal) && line.Contains($" service {userSid}", StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    internal static bool ReadRights(string description, string userSid) => ServiceConfiguration.Read(description, userSid)?.IsAdministrator == true;
 
     /// <summary>Gives the agents of the service the rights of an administrator, or takes them back. Windows asks the owner once for this.</summary>
     /// <param name="isOn">Whether they get them.</param>
@@ -160,7 +149,7 @@ internal static class WindowsServiceInstaller
         using var current = WindowsIdentity.GetCurrent();
         var user = new SecurityIdentifier(userSid.Length > 0 ? userSid : current.User!.Value);
         var (_, description) = await CommandLine.TryRunAsync(Tool, "qc", ServiceName).ConfigureAwait(false);
-        if (!description.Contains($" service {user.Value}", StringComparison.Ordinal))
+        if (ServiceConfiguration.Read(description, user.Value) is null)
         {
             await output.WriteLineAsync("The service runs the agents of another user of this computer. Only that user can change this.").ConfigureAwait(false);
             return 1;
@@ -172,9 +161,49 @@ internal static class WindowsServiceInstaller
         await output.WriteLineAsync((result == 0, isOn) switch
         {
             (false, _) => "The rights were not changed, or the service did not start again.",
-            (_, true) => "Agents work as administrator now, when this user is one. Windows does not ask during a task any more.",
+            (_, true) => "Agents work as administrator now, when this user is one. Some programs may still require consent.",
             _ => "Agents have the usual rights of the user again.",
         }).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary>Shows or changes headless mode for the installed service owner.</summary>
+    /// <param name="choice">On, off, or empty for status.</param>
+    /// <param name="userSid">The owner or empty for the current user.</param>
+    /// <param name="output">Receives messages.</param>
+    /// <returns>Zero on success, or when headless mode is on.</returns>
+    internal static async Task<int> SetHeadlessAsync(string choice, string userSid, TextWriter output)
+    {
+        using var current = WindowsIdentity.GetCurrent();
+        var user = new SecurityIdentifier(userSid.Length > 0 ? userSid : current.User!.Value);
+        var (exitCode, description) = await CommandLine.TryRunAsync(Tool, "qc", ServiceName).ConfigureAwait(false);
+        if (exitCode != 0)
+        {
+            await output.WriteLineAsync("The node is not installed as a service. Run agentgrid-node install first.").ConfigureAwait(false);
+            return 1;
+        }
+
+        if (ServiceConfiguration.Read(description, user.Value) is not { } options)
+        {
+            await output.WriteLineAsync("The service runs the agents of another user of this computer. Only that user can change this.").ConfigureAwait(false);
+            return 1;
+        }
+
+        if (choice.Length == 0)
+        {
+            await output.WriteLineAsync(options.IsHeadless ? "Headless service mode is on." : "Headless service mode is off.").ConfigureAwait(false);
+            return options.IsHeadless ? 0 : 1;
+        }
+
+        var result = Environment.IsPrivilegedProcess
+            ? await ConfigureAsync(options with { IsHeadless = choice == "on" }).ConfigureAwait(false)
+            : await Elevation.RunAsync($"headless {choice} {user.Value}", output).ConfigureAwait(false);
+        var message = choice == "on"
+            ? "Headless service mode is on. The node stays outside interactive sessions, including after sign-in."
+            : "Headless service mode is off. The node moves to its owner's session after sign-in when idle.";
+        await output.WriteLineAsync(result != 0
+            ? "Headless mode was not changed, or the service did not start again."
+            : message).ConfigureAwait(false);
         return result;
     }
 
@@ -182,9 +211,20 @@ internal static class WindowsServiceInstaller
     /// <param name="isOn">Whether agents get the rights of an administrator.</param>
     /// <param name="user">The user whose agents the service runs.</param>
     /// <returns>Zero on success.</returns>
+    /// <exception cref="InvalidOperationException">The service owner changed.</exception>
     private static async Task<int> SetRightsAsync(bool isOn, SecurityIdentifier user)
     {
-        await CommandLine.RunAsync(Tool, "config", ServiceName, "binPath=", CreateCommand(Path.Combine(ProgramFolder, ProgramName), user, isOn)).ConfigureAwait(false);
+        var (_, description) = await CommandLine.TryRunAsync(Tool, "qc", ServiceName).ConfigureAwait(false);
+        var options = ServiceConfiguration.Read(description, user.Value) ?? throw new InvalidOperationException("The service owner changed. The rights were not changed.");
+        return await ConfigureAsync(options with { IsAdministrator = isOn }).ConfigureAwait(false);
+    }
+
+    /// <summary>Applies independent service options and restarts the service.</summary>
+    /// <param name="options">The owner and options.</param>
+    /// <returns>Zero when the service starts.</returns>
+    private static async Task<int> ConfigureAsync(ServiceConfiguration options)
+    {
+        await CommandLine.RunAsync(Tool, "config", ServiceName, "binPath=", options.CreateCommand(Path.Combine(ProgramFolder, ProgramName))).ConfigureAwait(false);
         _ = await CommandLine.TryRunAsync(Tool, "stop", ServiceName).ConfigureAwait(false);
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         for (var attempt = 0; attempt < StartAttempts; attempt++)
@@ -201,15 +241,6 @@ internal static class WindowsServiceInstaller
         return 1;
     }
 
-    /// <summary>Writes the command of the service.</summary>
-    /// <param name="program">The program.</param>
-    /// <param name="user">The user whose agents the service runs.</param>
-    /// <param name="isAdministrator">Whether they get the rights of an administrator.</param>
-    /// <returns>The command.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static string CreateCommand(string program, SecurityIdentifier user, bool isAdministrator) =>
-        $"\"{program}\" service {user.Value}{(isAdministrator ? $" {Administrator}" : string.Empty)}";
-
     /// <summary>Installs and starts the service with the rights of an administrator.</summary>
     /// <param name="user">The user whose agents the service runs.</param>
     /// <param name="port">The port to open in the firewall, or zero.</param>
@@ -220,7 +251,7 @@ internal static class WindowsServiceInstaller
         _ = await CommandLine.TryRunAsync(Tool, "stop", ServiceName).ConfigureAwait(false);
         var program = await CopyProgramAsync().ConfigureAwait(false);
         var (exitCode, text) = await CommandLine.TryRunAsync(Tool, "qc", ServiceName).ConfigureAwait(false);
-        var command = CreateCommand(program, user, ReadRights(text, user.Value));
+        var command = (ServiceConfiguration.Read(text, user.Value) ?? new ServiceConfiguration(user.Value, false, false)).CreateCommand(program);
         await CommandLine.RunAsync(Tool, exitCode == 0 ? "config" : "create", ServiceName, "binPath=", command, "start=", "auto", "DisplayName=", DisplayName).ConfigureAwait(false);
         await CommandLine.RunAsync(Tool, "description", ServiceName, "Runs AI agents for AgentGrid masters.").ConfigureAwait(false);
         await CommandLine.RunAsync(Tool, "failure", ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000").ConfigureAwait(false);
@@ -235,7 +266,7 @@ internal static class WindowsServiceInstaller
         await CommandLine.RunAsync(Tool, "start", ServiceName).ConfigureAwait(false);
     }
 
-    /// <summary>Opens the firewall before the service starts, or Windows would ask the user again. The node is useful without that, so a problem stops nothing.</summary>
+    /// <summary>Opens the firewall before the service starts when the owner requested shared access. The node is useful without that, so a problem stops nothing.</summary>
     /// <param name="port">The port.</param>
     /// <param name="output">Receives messages.</param>
     /// <returns>A task that ends when the firewall knows.</returns>

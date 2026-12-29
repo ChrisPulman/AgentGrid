@@ -57,6 +57,12 @@ internal sealed class SystemStartup : IStartup
     /// <inheritdoc/>
     public async Task<string> SetRightsAsync(bool isOn) => (await NodeProgram.RunAsync(Rights, isOn ? "administrator" : "user").ConfigureAwait(false)).Text;
 
+    /// <inheritdoc/>
+    public async Task<bool> IsHeadlessAsync() => OperatingSystem.IsWindows() && (await NodeProgram.RunAsync("headless").ConfigureAwait(false)).IsDone;
+
+    /// <inheritdoc/>
+    public async Task<string> SetHeadlessAsync(bool isOn) => (await NodeProgram.RunAsync("headless", isOn ? "on" : "off").ConfigureAwait(false)).Text;
+
     /// <summary>Writes the entry that opens this program after the sign-in on Linux.</summary>
     /// <param name="program">The program.</param>
     /// <returns>The entry.</returns>

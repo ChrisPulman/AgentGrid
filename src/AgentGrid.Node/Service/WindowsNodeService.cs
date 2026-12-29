@@ -17,8 +17,9 @@ namespace AgentGrid.Node.Service;
 /// </summary>
 /// <param name="userSid">The user whose agents the service runs.</param>
 /// <param name="isAdministrator">Whether they get all rights of that user.</param>
+/// <param name="isHeadless">Whether the node stays outside interactive sessions.</param>
 [SupportedOSPlatform("windows")]
-internal sealed class WindowsNodeService(string userSid, bool isAdministrator) : ServiceBase
+internal sealed class WindowsNodeService(string userSid, bool isAdministrator, bool isHeadless = false) : ServiceBase
 {
     /// <summary>How long the service may take to stop.</summary>
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(20);
@@ -36,8 +37,13 @@ internal sealed class WindowsNodeService(string userSid, bool isAdministrator) :
     protected override void OnStart(string[] args)
     {
         using var identity = WindowsIdentity.GetCurrent();
+        if (isHeadless && !identity.IsSystem)
+        {
+            throw new InvalidOperationException("Headless mode requires the service supervisor to launch the configured owner.");
+        }
+
         _work = identity.IsSystem
-            ? Task.Run(() => new UserSessionSupervisor(userSid, isAdministrator).RunAsync(_stop.Token))
+            ? Task.Run(() => new UserSessionSupervisor(userSid, isAdministrator, isHeadless).RunAsync(_stop.Token))
             : Task.Run(RunNodeAsync);
         _ = ReportFailureAsync();
     }

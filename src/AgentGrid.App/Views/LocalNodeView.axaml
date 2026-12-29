@@ -71,10 +71,14 @@
       <CheckBox IsChecked="{Binding IsNodeOn}" IsEnabled="{Binding IsReady}" Content="Run the node on start-up"
                 ToolTip.Tip="The node starts with this computer and runs without AgentGrid. Windows asks for the rights of an administrator." />
       <StackPanel Spacing="2" IsVisible="{x:Static vm:StartupViewModel.IsWindows}">
+        <CheckBox IsChecked="{Binding IsHeadless}" IsEnabled="{Binding CanChangeRights}" Content="Keep the node in the Windows service session"
+                  ToolTip.Tip="Headless mode for unattended computers. Changing this restarts the service and stops running tasks." />
+        <TextBlock Classes="quiet" Margin="28,0,0,0" TextWrapping="Wrap"
+                   Text="The node stays off the desktop after sign-in. Interactive sign-ins and desktop tests may fail. Changing either service option stops running tasks." />
         <CheckBox IsChecked="{Binding HasRights}" IsEnabled="{Binding CanChangeRights}" Content="Let agents work as administrator"
                   ToolTip.Tip="Needs the node on start-up. Windows asks you once now, and the node starts again, so agents that work here stop." />
         <TextBlock Classes="quiet" Margin="28,0,0,0" TextWrapping="Wrap"
-                   Text="Windows then never holds a task with a question for the rights of an administrator. Every agent, and every program it starts, can change everything on this computer. Without this, agents get an error instead of that question and look for another way." />
+                   Text="On an administrator account, agents and their programs can make system-wide changes. Windows Firewall still controls inbound access for each program." />
       </StackPanel>
       <CheckBox IsChecked="{Binding IsAppOn}" IsEnabled="{Binding IsReady}" Content="Start AgentGrid in the background when I sign in"
                 ToolTip.Tip="AgentGrid starts without its window and shows up next to the clock. It opens when you start it again." />

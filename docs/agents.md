@@ -91,6 +91,25 @@ AgentGrid never has a list of its own. It asks the installed agent, without send
 
 [Connect another computer](https://github.com/ChrisPulman/AgentGrid/wiki/Connecting-computers) explains the steps. With Tailscale no port has to be opened.
 
+### Unattended Windows nodes
+
+On a dedicated Windows host, **Settings → This computer → Start-up** has two independent options for an installed node service. **Keep the node in the Windows service session** keeps work off the desktop even after the owner signs in. **Let agents work as administrator** allows agents and the programs they launch to make system-wide changes when the owner is an administrator. Leave that option off unless the workload requires it.
+
+For a computer with only the Node installed, run these commands **on that host** as the intended service owner. Wait for active tasks to finish first. Installing or changing the service can restart the Node and stop its work. Windows may ask for administrator approval.
+
+```powershell
+agentgrid-node startup
+# Only if the service is not installed
+agentgrid-node install
+agentgrid-node headless on
+agentgrid-node headless
+agentgrid-node rights
+```
+
+Use `agentgrid-node headless off` to restore automatic use of the owner's desktop session. The separate commands `agentgrid-node rights administrator` and `agentgrid-node rights user` change privileges. The service uses its configured owner for tasks. Verify provider authentication, repository access and a small test run before relying on unattended work. Interactive sign-in, desktop automation and tests needing a visible window can fail in headless mode. If the service cannot start the owner session, it waits and retries.
+
+**Windows Firewall still applies.** Check the executable named in any alert. An AgentGrid rule covers the Node, and a test executable has its own network policy. For local tests, bind servers to loopback. To check a free port, bind and release a socket without listening. If another machine must connect, ask the host administrator to review the application, port, network profile and source addresses. See [Windows Firewall rules](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/rules).
+
 ### Firewall
 
 In a local network without Tailscale, a host needs TCP port 47821 open in its firewall. This says whether it is, and what to do when it is not:

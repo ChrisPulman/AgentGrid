@@ -19,6 +19,9 @@ internal sealed class FakeStartup : IStartup
     /// <summary>Whether agents have the rights of an administrator.</summary>
     private bool _hasRights;
 
+    /// <summary>Whether to stay in the service session.</summary>
+    private bool _headless;
+
     /// <summary>Whether the node starts.</summary>
     private bool _isNodeOn;
 
@@ -34,6 +37,7 @@ internal sealed class FakeStartup : IStartup
     {
         _isNodeOn = isOn;
         _hasRights &= isOn;
+        _headless &= isOn;
         return Task.FromResult(Answer);
     }
 
@@ -46,5 +50,16 @@ internal sealed class FakeStartup : IStartup
     {
         _hasRights = isOn;
         return Task.FromResult(RightsAnswer);
+    }
+
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Task<bool> IsHeadlessAsync() => Task.FromResult(_headless);
+
+    /// <inheritdoc/>
+    public Task<string> SetHeadlessAsync(bool isOn)
+    {
+        _headless = isOn;
+        return Task.FromResult(Answer);
     }
 }
