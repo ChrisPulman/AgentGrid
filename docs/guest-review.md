@@ -18,3 +18,7 @@ Open **Reply queue**. Review the message, filename, size and available text prev
 **Reject reply** discards the submission. **Accept and send to provider** uploads the accepted attachment to the required nodes and queues a follow-up on the original conversation using the normal task queue. The message is labeled as untrusted guest content. Inspect submissions carefully before accepting. The text viewer never executes attachments. Binary files have no text preview. If the connection fails during upload, check the original task before retrying.
 
 Closing the review window leaves the invitation active. Reopen it from **Browser** to moderate replies or revoke access. **Revoke guest access** stops new requests, cancels pending delivery and discards unaccepted submissions. Expiry and Master shutdown also end access. Revocation cannot recall copies already seen by a guest, bytes already uploaded during acceptance, or orders already accepted into the task queue. Invitations and pending submissions are held in memory.
+
+## Reuse the listener after revocation
+
+Revocation withdraws the invitation immediately. If a new share reports that the previous link is closing, wait for the listener to finish shutting down and retry. Capture the intended conversation and confirm the new snapshot before distributing a fresh link.

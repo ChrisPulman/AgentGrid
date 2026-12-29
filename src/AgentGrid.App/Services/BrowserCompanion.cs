@@ -147,7 +147,8 @@ internal sealed class BrowserCompanion : IAsyncDisposable
         {
             try
             {
-                var context = await _listener.GetContextAsync().WaitAsync(_stop.Token).ConfigureAwait(false);
+                // Closing the listener interrupts the accept. Await it directly so its exception is observed.
+                var context = await _listener.GetContextAsync().ConfigureAwait(false);
                 await ServeAsync(context).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is HttpListenerException or ObjectDisposedException or OperationCanceledException)

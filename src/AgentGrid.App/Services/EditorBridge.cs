@@ -102,7 +102,8 @@ internal sealed class EditorBridge : IAsyncDisposable
         {
             while (!_ending.IsCancellationRequested)
             {
-                var context = await _listener.GetContextAsync().WaitAsync(_ending.Token).ConfigureAwait(false);
+                // Closing the listener interrupts the accept. Await it directly so its exception is observed.
+                var context = await _listener.GetContextAsync().ConfigureAwait(false);
                 if (Interlocked.Increment(ref _active) > MaxClients)
                 {
                     context.Response.StatusCode = (int)HttpStatusCode.TooManyRequests;
