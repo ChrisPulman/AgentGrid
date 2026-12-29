@@ -82,6 +82,15 @@ internal sealed record MasterSettings
     /// <summary>Gets a value indicating whether the panel with the tasks stays open.</summary>
     public bool IsPanelPinned { get; init; } = true;
 
+    /// <summary>Gets a value indicating whether the details panel stays open.</summary>
+    public bool IsRightPanelPinned { get; init; } = true;
+
+    /// <summary>Gets the preferred task panel width.</summary>
+    public double PanelWidth { get; init; } = 260;
+
+    /// <summary>Gets the preferred details panel width.</summary>
+    public double RightPanelWidth { get; init; } = 350;
+
     /// <summary>Gets how the prompt is checked for spelling.</summary>
     public SpellingSettings Spelling { get; init; } = new();
 }

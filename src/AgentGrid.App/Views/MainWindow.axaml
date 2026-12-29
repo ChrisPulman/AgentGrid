@@ -10,26 +10,127 @@
         Icon="avares://AgentGrid/Assets/AgentGrid.ico"
         Width="1340" Height="860" MinWidth="900" MinHeight="520"
         WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <Style Selector="Thumb.sidebarGrip">
+      <Setter Property="Width" Value="6" />
+      <Setter Property="Cursor" Value="SizeWestEast" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Template">
+        <ControlTemplate><Border Background="{TemplateBinding Background}" /></ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      </Style>
+    </Style>
+    <Style Selector="TabControl#Tabs > TabItem">
+      <Setter Property="Margin" Value="0,0,10,0" />
+    </Style>
+  </Window.Styles>
   <Panel>
     <SplitView Name="Side" IsVisible="{Binding !Settings.IsOpen}" OpenPaneLength="260" CompactPaneLength="52" IsPaneOpen="{Binding Panel.IsOpen, Mode=TwoWay}"
                DisplayMode="{Binding Panel.IsPinned, Converter={x:Static v:MainWindow.PanelMode}}">
       <SplitView.Pane>
         <Border Classes="panel" BorderThickness="0,0,1,0">
           <Panel>
-            <v:SideView Name="Wide" Width="260" HorizontalAlignment="Left" IsVisible="{Binding Panel.IsOpen}" />
+            <v:SideView Name="Wide" HorizontalAlignment="Stretch" IsVisible="{Binding Panel.IsOpen}" />
             <v:RailView Name="Rail" Width="51" HorizontalAlignment="Left" IsVisible="{Binding !Panel.IsOpen}" />
+            <Thumb Name="LeftGrip" Classes="sidebarGrip" HorizontalAlignment="Right" IsVisible="{Binding Panel.IsOpen}"
+                   ToolTip.Tip="Resize left sidebar" AutomationProperties.Name="Resize left sidebar" />
           </Panel>
         </Border>
       </SplitView.Pane>
       <Panel>
       <Grid Name="WorkspaceRows" RowDefinitions="*,Auto,0" IsVisible="{Binding !Inbox.IsOpen}">
       <Grid RowDefinitions="*,Auto">
-      <Grid Name="Workspace" ColumnDefinitions="*,350">
+      <SplitView Name="RightSide" PanePlacement="Right" OpenPaneLength="350" CompactPaneLength="52"
+                 IsPaneOpen="{Binding RightPanel.IsOpen, Mode=TwoWay}" PaneBackground="{DynamicResource PanelBrush}"
+                 DisplayMode="{Binding RightPanel.IsPinned, Converter={x:Static v:MainWindow.PanelMode}}">
+        <SplitView.Pane>
+          <Border Classes="panel" BorderThickness="1,0,0,0">
+            <Panel>
+            <StackPanel Name="RightRail" Margin="0,12" Width="51" HorizontalAlignment="Right" Spacing="6" IsVisible="{Binding !RightPanel.IsOpen}">
+              <Button Name="RightExpand" Classes="icon" Command="{Binding RightPanel.Open}" ToolTip.Tip="Show details" AutomationProperties.Name="Show details">
+                <PathIcon Data="{StaticResource PanelIcon}" RenderTransform="scale(-1,1)" />
+              </Button>
+              <Button Classes="icon" ToolTip.Tip="Grid" AutomationProperties.Name="Show Grid" Click="OnDetailsTab" Tag="0"
+                      Content="Grid" ContentTemplate="{StaticResource Glyph-server-network}" />
+              <Button Name="ShowProjectTab" Classes="icon" ToolTip.Tip="Project" AutomationProperties.Name="Show Project" Click="OnDetailsTab" Tag="1"
+                      Content="Project" ContentTemplate="{StaticResource Glyph-folder-open}" />
+              <Button Classes="icon" ToolTip.Tip="Memory" AutomationProperties.Name="Show Memory" Click="OnDetailsTab" Tag="2"
+                      Content="Memory" ContentTemplate="{StaticResource Glyph-view-dashboard-outline}" />
+              <Button Classes="icon" ToolTip.Tip="Browser" AutomationProperties.Name="Show Browser" Click="OnDetailsTab" Tag="3"
+                      Content="Browser" ContentTemplate="{StaticResource Glyph-web}" />
+            </StackPanel>
 
+            <TabControl Name="Tabs" IsVisible="{Binding RightPanel.IsOpen}" Margin="14,8,12,0" Padding="0,10,0,0">
+
+              <!-- Hosts and nodes -->
+              <TabItem Header="Grid">
+                <DockPanel>
+                  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <Button DockPanel.Dock="Right" Classes="plain"
+                            ContentTemplate="{StaticResource Glyph-tune}" AutomationProperties.Name="Manage" Content="Manage" Command="{Binding Settings.ShowHosts}" ToolTip.Tip="Add computers and set their limits" />
+                    <TextBlock Classes="quiet" Text="Computers and their agents" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <ScrollViewer>
+                    <StackPanel>
+                      <v:PluginPanels>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="plugins:PluginManifest">
+                            <Border Classes="box" Margin="0,0,0,10" Padding="12">
+                              <StackPanel Spacing="5">
+                                <TextBlock Classes="quiet" Text="{Binding Id, StringFormat='Plugin  ·  {0}'}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <SelectableTextBlock Text="{Binding Panel}" TextWrapping="Wrap" />
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </v:PluginPanels>
+                      <ItemsControl ItemsSource="{Binding Hosts}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:HostViewModel">
+                            <v:HostView />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </ScrollViewer>
+                </DockPanel>
+              </TabItem>
+
+              <!-- Files, branches and pull requests -->
+              <TabItem Header="Project">
+                <DockPanel>
+                  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding !Projects.Selected.IsNone}">
+                    <Button DockPanel.Dock="Right" Classes="plain"
+                            ContentTemplate="{StaticResource Glyph-minus}" AutomationProperties.Name="Remove" Content="Remove…" Command="{Binding Tasks.RemoveProject}" ToolTip.Tip="Remove the project with its tasks from AgentGrid. Its files stay." />
+                    <TextBlock Classes="title" Text="{Binding Projects.Selected.Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                  <v:ProjectView DataContext="{Binding Projects.Selected}" />
+                </DockPanel>
+              </TabItem>
+              <TabItem Header="Memory">
+                <v:TaskMemoryView DataContext="{Binding Memory}" />
+              </TabItem>
+              <TabItem Header="Browser">
+                <v:BrowserSharingView DataContext="{Binding Browser}" />
+              </TabItem>
+            </TabControl>
+            <ToggleButton Name="RightPin" Classes="icon" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0"
+                          IsVisible="{Binding RightPanel.IsOpen}" IsChecked="{Binding RightPanel.IsPinned}"
+                          AutomationProperties.Name="Keep details open" ToolTip.Tip="{Binding RightPanel.PinTip}">
+              <PathIcon Data="{StaticResource PinIcon}" />
+            </ToggleButton>
+            <Thumb Name="RightGrip" Classes="sidebarGrip" HorizontalAlignment="Left" IsVisible="{Binding RightPanel.IsOpen}"
+                   ToolTip.Tip="Resize right sidebar" AutomationProperties.Name="Resize right sidebar" />
+            </Panel>
+          </Border>
+        </SplitView.Pane>
         <!-- The task that is shown -->
-        <Grid RowDefinitions="*,Auto">
+        <Grid Name="Workspace" RowDefinitions="*,Auto">
           <StackPanel IsVisible="{Binding IsStart}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520" Spacing="10" Margin="24">
-            <TextBlock Text="What should the grid do?" FontSize="24" FontWeight="SemiBold" TextAlignment="Center" />
+            <TextBlock Text="What should the grid do?" TextWrapping="Wrap" FontSize="24" FontWeight="SemiBold" TextAlignment="Center" />
             <TextBlock Classes="quiet" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
                        Text="The first orchestrator plans the task, hands parts of it to the other nodes and gives you the result. If it is lost or out of usage, the next one takes over." />
           </StackPanel>
@@ -41,65 +142,7 @@
 
           <v:ComposerView Name="Composer" Grid.Row="1" Margin="20,8,20,16" />
         </Grid>
-
-        <Border Grid.Column="1" Classes="panel" BorderThickness="1,0,0,0">
-          <TabControl Name="Tabs" Margin="14,8,14,0" Padding="0,10,0,0">
-
-            <!-- Hosts and nodes -->
-            <TabItem Header="Grid">
-              <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                  <Button DockPanel.Dock="Right" Classes="plain"
-                          ContentTemplate="{StaticResource Glyph-tune}" AutomationProperties.Name="Manage" Content="Manage" Command="{Binding Settings.ShowHosts}" ToolTip.Tip="Add computers and set their limits" />
-                  <TextBlock Classes="quiet" Text="Computers and their agents" VerticalAlignment="Center" />
-                </DockPanel>
-                <ScrollViewer>
-                  <StackPanel>
-                    <v:PluginPanels>
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="plugins:PluginManifest">
-                          <Border Classes="box" Margin="0,0,0,10" Padding="12">
-                            <StackPanel Spacing="5">
-                              <TextBlock Classes="quiet" Text="{Binding Id, StringFormat='Plugin  ·  {0}'}" TextWrapping="Wrap" />
-                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                              <SelectableTextBlock Text="{Binding Panel}" TextWrapping="Wrap" />
-                            </StackPanel>
-                          </Border>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </v:PluginPanels>
-                    <ItemsControl ItemsSource="{Binding Hosts}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:HostViewModel">
-                          <v:HostView />
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                  </StackPanel>
-                </ScrollViewer>
-              </DockPanel>
-            </TabItem>
-
-            <!-- Files, branches and pull requests -->
-            <TabItem Header="Project">
-              <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding !Projects.Selected.IsNone}">
-                  <Button DockPanel.Dock="Right" Classes="plain"
-                          ContentTemplate="{StaticResource Glyph-minus}" AutomationProperties.Name="Remove" Content="Remove…" Command="{Binding Tasks.RemoveProject}" ToolTip.Tip="Remove the project with its tasks from AgentGrid. Its files stay." />
-                  <TextBlock Classes="title" Text="{Binding Projects.Selected.Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                </DockPanel>
-                <v:ProjectView DataContext="{Binding Projects.Selected}" />
-              </DockPanel>
-            </TabItem>
-            <TabItem Header="Memory">
-              <v:TaskMemoryView DataContext="{Binding Memory}" />
-            </TabItem>
-            <TabItem Header="Browser">
-              <v:BrowserSharingView DataContext="{Binding Browser}" />
-            </TabItem>
-          </TabControl>
-        </Border>
-      </Grid>
+      </SplitView>
       <Border Grid.Row="1" Classes="panel" Padding="10,4" BorderThickness="0,1,0,0">
         <DockPanel LastChildFill="True">
           <Button DockPanel.Dock="Left" Click="OnTeams" AutomationProperties.Name="Microsoft Teams setup" ToolTip.Tip="Connect Microsoft Teams and manage project permissions" Margin="0,0,8,0">
