@@ -6,30 +6,25 @@
   </picture>
 </p>
 
-**[Download AgentGrid](https://github.com/ChrisPulman/AgentGrid/releases/latest)** · [Installation guide](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started) · [User wiki](https://github.com/ChrisPulman/AgentGrid/wiki) · [Troubleshooting](https://github.com/ChrisPulman/AgentGrid/wiki/Troubleshooting)
+**[Download AgentGrid](https://github.com/ChrisPulman/AgentGrid/releases)** · [Installation guide](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started) · [User wiki](https://github.com/ChrisPulman/AgentGrid/wiki) · [Troubleshooting](https://github.com/ChrisPulman/AgentGrid/wiki/Troubleshooting)
 
 **AgentGrid brings Claude Code, OpenAI Codex, GitHub Copilot and other coding agents into one desktop workspace.** Start with one agent on your computer. When you have more work to share, let one agent lead and others help, even across different computers.
 
-Ask for a health check, tests and a README update in one prompt. In this sample project, Claude Code splits the work across two computers. Codex asks before running the tests on the build server. You can inspect the command and decide whether to allow it.
+## What's new in AgentGrid 0.7.0
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-task-dark.png">
-  <img src="docs/images/guide-task.png" alt="Claude Code coordinating three workers while Codex requests permission to run the health check tests on the build server" width="100%">
-</picture>
+- **Direct parallel tasks.** Reuse one orchestrator across projects, match worker IDs to assignments and steer a specific worker. [See the walkthrough](#run-two-tasks-with-one-orchestrator).
+- **Share task memory.** The selected orchestrator sets up [ReactiveMemory](docs/reactive-memory.md) for the Master and participating providers. You choose when to share and whether cloud agents receive recalled context.
+- **Arrange your workspace.** Pin or collapse either sidebar and drag its inside edge to resize it. Review the [inbox](docs/activity-inbox.md), run a [notebook](docs/notebooks.md), inspect a [browser tab](docs/workspace-browser.md) or control a [test device](docs/test-devices.md).
+- **Work away from the desktop.** Scan a one-use QR code, [switch between paired Masters](https://github.com/ChrisPulman/AgentGrid/wiki/Mobile) or connect approved projects to [Microsoft Teams](docs/teams.md).
+- **Automate repeat work.** Connect [signed GitHub events and schedules](docs/automation-routes.md) to tasks or build [workflows](docs/workflows.md) with checkpoints, approvals and cleanup.
 
-*View the sample task at full size in [light mode](docs/images/guide-task.png) or [dark mode](docs/images/guide-task-dark.png).*
-
-## What's new in [AgentGrid 0.6.0](https://github.com/ChrisPulman/AgentGrid/releases/tag/v0.6.0)
-
-Dictate a prompt, pause a team across computers and pick up the conversation after a restart. Review changes line by line, branch a conversation to try another approach or restore selected files from a checkpoint. [Read the release notes and download 0.6.0](https://github.com/ChrisPulman/AgentGrid/releases/tag/v0.6.0).
-
-> **Upgrading from 0.5.0?** Update the Master first, then bring every participating node to 0.6.0 before starting new work. This release uses protocol 4. [Follow the upgrade guide](https://github.com/ChrisPulman/AgentGrid/wiki/Updates).
+> **Upgrading from 0.6.0?** Version 0.7.0 uses protocol 5. Update the Master first, then each participating node before starting new work. Open **AgentGrid updates** beside Settings to check, download, install and restart. [Upgrade and recovery](https://github.com/ChrisPulman/AgentGrid/wiki/Updates) · [All feature guides](docs/README.md)
 
 ## Get started
 
 You need one computer and a [supported coding agent](https://github.com/ChrisPulman/AgentGrid/wiki/Agents). Use your existing agent account. The native downloads run without the .NET SDK.
 
-1. **[Download the latest release](https://github.com/ChrisPulman/AgentGrid/releases/latest)** for [Windows](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#windows) or [Linux](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#linux) on x64 or ARM64, or [macOS on Apple silicon](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#macos).
+1. **[Download AgentGrid 0.7.0](https://github.com/ChrisPulman/AgentGrid/releases)** for [Windows](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#windows) or [Linux](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#linux) on x64 or ARM64, or [macOS on Apple silicon](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#macos).
 2. **Open AgentGrid** and go to **Settings → This computer**. Enable your agent or choose **Install agents…**. Sign in to the agent in a terminal as the same user who runs AgentGrid.
 3. **Choose a leader.** In **Settings → Nodes**, set the agent’s access to `ReadOnly` for this walkthrough. In **Settings → Orchestrators**, add that agent as the first entry.
 4. **Open a project folder**, paste the prompt below and press **Enter** or choose **Start**. Use **Shift+Enter** for a new line.
@@ -38,7 +33,12 @@ You need one computer and a [supported coding agent](https://github.com/ChrisPul
 
 Open the files the agent cites and compare them with its explanation. For a first edit, switch to [Supervised access](https://github.com/ChrisPulman/AgentGrid/wiki/Settings#access) if your agent supports it and the computer allows it. Ask for a small change, then inspect the diff in **Project**.
 
-Control approved projects from Microsoft Teams with the [Teams setup guide](docs/teams.md).
+For a first supervised task, ask for a health check endpoint, tests and a README entry. Review each command request before approving it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/guide-task-dark.png">
+  <img src="docs/images/guide-task.png" alt="A supervised health check with a pending request to run tests on the build server" width="100%">
+</picture>
 
 ## From prompt to code review
 
@@ -53,72 +53,50 @@ Control approved projects from Microsoft Teams with the [Teams setup guide](docs
 
 *Review the change at full size in [light mode](docs/images/guide-project.png) or [dark mode](docs/images/guide-project-dark.png).*
 
-To continue an existing Claude Code or Codex session, [preview its transcript](docs/issue-42.md) in **Settings → Imported sessions**. Select the original project and account before resuming. The Master retains a copy only if you opt in.
+## Run two tasks with one orchestrator
 
-To change accounts or models after a turn, choose [**Switch provider**](docs/issue-7.md#switch-provider-in-place). The form shows whether the provider can resume directly or needs a reviewed copy of the conversation. You can add a summary and a text file before sending.
+Start the health check task. Choose **New task**, select the same project or another one and ask for a documentation review. Choose the same orchestrator if you like. Each task has its own selected nodes, access rules, approvals and conversation.
 
-To try the same prompt with several agents, open a finished Git project task and choose [**Compare agents**](docs/candidate-comparison.md). Review the independent worktrees side by side, then stage one candidate while keeping the alternatives.
+```mermaid
+flowchart TD
+    M["Master · choose nodes and review approvals"] --> A["Task A · add the endpoint"]
+    M --> B["Task B · review the docs"]
+    A --> O["Selected orchestrator"]
+    B --> O
+    O --> C{"Eligible host has capacity?"}
+    C -->|Yes| W["Run assignment in a worker copy"]
+    C -->|No| Q["Wait for capacity or cancel"]
+    W --> R["Return changes for review in the original task"]
+```
 
-Open [Change requests](docs/change-requests.md) on the selected node to review GitHub pull requests or GitLab merge requests, navigate stacked branches, draft fixes for failed checks and publish reviewed commits.
+The orchestrator reserves capacity before copying files and considers each host’s limits. An assignment pinned to a busy node can wait. For overlapping edits, use [separate worktrees](docs/task-worktrees.md) and review conflicts before merging. See [parallel tasks](docs/task-controls.md#run-tasks-in-parallel) and [host capacity](https://github.com/ChrisPulman/AgentGrid/wiki/Capacity).
 
-Use [Git review](docs/git-review.md) for a commit graph, revision and turn comparisons, image and HTML review, partial staging and guarded force-with-lease pushes. Enable [change attribution](docs/git-review.md#identify-contributors) to trace worker merges and editor saves by task and contributor.
+### Steer the right assignment
 
-Coordinate local repositories and plain folders with [Project groups](docs/project-groups.md). Align task branches, attach references across roots and recover files one repository at a time.
+The orchestrator card appears first. Worker cards appear as work is assigned. Scroll the activity bar with the mouse wheel and match the node ID to **Grid**. Select a running worker to tell the orchestrator which assignment your message concerns. Worker messages always steer. Select **Orchestrator** to return to project context and choose **Steer** or **Queue**.
 
-Use [Task worktrees](docs/task-worktrees.md) to create or import a linked Git checkout, review setup scripts and reopen an archived branch.
+![The n2 card, Grid entry and prompt all identify the Build server assignment to write the endpoint](docs/images/worker-steering.png)
 
-Use [Workspace panes](docs/workspace-panes.md) to browse files, review replacements, format code and inspect Git blame. Preview documents, diagrams, images and media or edit CSV and TSV cells beside the conversation. [Review Jupyter notebooks](docs/notebooks.md) and run approved cells on a selected node.
+### Share context across computers
 
-Use **Browser → Open workspace browser** to [inspect pages with a dedicated browser profile](docs/workspace-browser.md), switch viewport sizes or view console and network events.
+Select **Enable shared local task memory** before submitting. The selected orchestrator automatically installs ReactiveMemory on first use and hosts the conversation’s store. The Master and workers use that owner. Open **Memory** to inspect the route and recorded operations. Read-only runs can recall facts. Cloud recall needs separate export consent. Enable memory again for follow-ups and plan a handoff before changing hosts. See [setup, permissions and recovery](https://github.com/ChrisPulman/AgentGrid/wiki/Reactive-memory).
 
-Open [Workspace services](docs/workspace-services.md) to list approved development servers on a project node, forward one to a free local port and open its preview. Run `agentgrid-node service status` on the Master to check active mappings.
+## Find a feature
 
-[Automation](docs/automation-routes.md) starts tasks on recurring schedules or signed GitHub events, with checkout prechecks, optional session reuse and a delivery history.
+The [complete guide index](docs/README.md) groups the detailed instructions by workflow. The [Wiki](https://github.com/ChrisPulman/AgentGrid/wiki) includes screenshots, troubleshooting and worked examples.
 
-[Remote nodes](docs/remote-nodes.md) connects the Master to WSL distributions and SSH profiles, with isolated setup and automatic reconnection.
-
-[Trusted devices](docs/trusted-devices.md) explains how to pair a desktop or CLI with several nodes, browse projects, reconnect to running tasks, configure an SSH fallback and revoke one registration.
-
-[Mobile companions](docs/mobile.md) covers private Android and iOS pairing, task review, offline follow-ups and optional notifications.
-
-[Guest review](docs/guest-review.md) explains how to share one conversation snapshot and moderate messages and attachments before sending them to an agent.
-
-[Task machines](docs/task-machines.md) runs one supervised task on a temporary machine through a configured cloud provider. Review its total price and lifetime before launch, then track recovery and release.
-
-[Assistant access](docs/assistant-access.md) lets an external MCP client discover one project, follow a shared task or start and message read-only tasks with explicit permission.
-
-[Workflows](docs/workflows.md) runs named steps with delays, signals, approvals and cleanup. Reopen the Master to resume from a saved checkpoint and inspect child task output.
-
-[Project planning](docs/project-planning.md) brings GitHub Projects, Linear and Jira issues into the Master with local drafts, worktree links and reviewed task launches.
-
-[Project terminals](docs/project-terminals.md) let a trusted Master open an interactive shell in a project folder after the node owner grants access.
-
-Type `/` to choose a provider command or use **Drafts** to save a prompt for later. [Drafts and replies](docs/draft-workflow.md) covers prompt links, command support and reviewed file attachments.
-
-Select a task card and expand [**Native subagents**](docs/native-subagents.md) to inspect the children reported by Claude Code or Codex. Available controls depend on the active provider turn.
-
-Open the [**Activity inbox**](docs/activity-inbox.md) to review tasks across workspaces. Filter by computer, project, agent or attention state. Pending approvals stay visible even when the task is snoozed or archived.
-
-Want to try a different solution? [Branch the conversation](https://github.com/ChrisPulman/AgentGrid/wiki/Branching) into an independent task. Choose a separate Git worktree to isolate the edits. To revisit an earlier turn, [preview a checkpoint](https://github.com/ChrisPulman/AgentGrid/wiki/Task-checkpoints) before restoring files or recovering conversation context.
-
-## Explore the grid
-
-The [AgentGrid wiki](https://github.com/ChrisPulman/AgentGrid/wiki) has step-by-step instructions, screenshots and connection diagrams.
-
-| I want to… | Open the guide |
+| I want to… | Start here |
 | --- | --- |
-| Choose a model, set limits or add a second account | [Settings](https://github.com/ChrisPulman/AgentGrid/wiki/Settings) · [Agents](https://github.com/ChrisPulman/AgentGrid/wiki/Agents) · [Usage and capacity](https://github.com/ChrisPulman/AgentGrid/wiki/Capacity) |
-| Attach files, choose skills or revisit task history | [Tasks and prompts](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks) · [Skills and MCP bundles](https://github.com/ChrisPulman/AgentGrid/wiki/Bundles) |
-| Track estimated costs and control what agents can do | [Usage and budgets](https://github.com/ChrisPulman/AgentGrid/wiki/Task-budgets) · [Project policies](https://github.com/ChrisPulman/AgentGrid/wiki/Project-policies) |
-| Share task memory with automatic setup on the selected orchestrator (protocol 5) | [Shared task memory](docs/reactive-memory.md) |
-| Annotate a local web page or open a pull request | [Review design context](docs/design-context.md) · [Web preview](https://github.com/ChrisPulman/AgentGrid/wiki/Web-preview) · [Projects and Git](https://github.com/ChrisPulman/AgentGrid/wiki/Projects) |
-| Check on a running task from my phone | [Browser control](https://github.com/ChrisPulman/AgentGrid/wiki/Browser-control) |
-| Review service messages and send approved replies | [Service connectors](docs/service-connectors.md) |
-| Run a fixed task on demand or on a schedule | [Bots and caller access](docs/bots.md) |
-| Automate tasks and pull request reviews | [Task CLI and conversations](docs/issue-11.md) · [API](https://github.com/ChrisPulman/AgentGrid/wiki/Task-automation) · [GitHub Actions](https://github.com/ChrisPulman/AgentGrid/wiki/GitHub-Actions) · [Lifecycle hooks](https://github.com/ChrisPulman/AgentGrid/wiki/Lifecycle-hooks) |
-| Share work over a local network, Tailscale or the cloud | [Connect computers](https://github.com/ChrisPulman/AgentGrid/wiki/Connecting-computers) · [Cloud agents](https://github.com/ChrisPulman/AgentGrid/wiki/Cloud-agents) |
-| Run a recurring review while I’m away | [Goals and schedules](https://github.com/ChrisPulman/AgentGrid/wiki/Automation) · [Background services](https://github.com/ChrisPulman/AgentGrid/wiki/Services) |
-| Manage a headless server or update the grid | [Node commands](https://github.com/ChrisPulman/AgentGrid/wiki/Node-commands) · [Storage](https://github.com/ChrisPulman/AgentGrid/wiki/Storage) · [Updates](https://github.com/ChrisPulman/AgentGrid/wiki/Updates) |
+| Choose agents and manage accounts | [Provider setup](docs/agents.md) · [Accounts and presets](docs/accounts-and-generation.md) · [Import a session](docs/issue-42.md) · [Switch provider](docs/issue-7.md#switch-provider-in-place) · [Usage and quotas](docs/fleet-usage.md) |
+| Follow work and answer requests | [Activity inbox](docs/activity-inbox.md) · [Drafts and commands](docs/draft-workflow.md) · [Native subagents](docs/native-subagents.md) · [Interactive replies](docs/interactive-replies.md) · [Budgets](docs/issue-16.md) |
+| Plan and compare approaches | [Project planning](docs/project-planning.md) · [Project groups](docs/project-groups.md) · [Branch](docs/issue-7.md) · [Compare agents](docs/candidate-comparison.md) · [Restore a checkpoint](docs/issue-6.md) |
+| Edit, test and publish | [Workspace panes](docs/workspace-panes.md) · [Notebooks](docs/notebooks.md) · [Terminals](docs/project-terminals.md) · [Git review](docs/git-review.md) · [GitHub and GitLab](docs/change-requests.md) |
+| Verify a running app | [Workspace browser](docs/workspace-browser.md) · [Forward a service](docs/workspace-services.md) · [Design feedback](docs/design-context.md) · [Windows controls](docs/desktop-context.md) · [Android devices and iOS simulators](docs/test-devices.md) |
+| Add capacity | [Pair computers](https://github.com/ChrisPulman/AgentGrid/wiki/Connecting-computers) · [WSL and SSH](docs/remote-nodes.md) · [Cloud jobs](https://github.com/ChrisPulman/AgentGrid/wiki/Cloud-agents) · [Temporary machines](docs/task-machines.md) |
+| Work remotely or invite a reviewer | [Trusted clients](docs/trusted-devices.md) · [Android and iOS](docs/mobile.md) · [Browser access](docs/issue-8.md) · [Guest review](docs/guest-review.md) · [Teams setup](docs/teams.md) |
+| Automate repeat work | [Schedules and GitHub events](docs/automation-routes.md) · [Workflows](docs/workflows.md) · [Bots](docs/bots.md) · [Service connectors](docs/service-connectors.md) · [CLI](https://github.com/ChrisPulman/AgentGrid/wiki/Command-line) · [GitHub Actions](docs/issue-12.md) |
+| Control tools and data | [Assistant access](docs/assistant-access.md) · [Project tools](docs/shared-tools.md) · [Secrets](docs/project-secrets.md) · [Plugins](docs/application-plugins.md) · [Managed settings](docs/managed-settings.md) |
+| Maintain the grid | [Keyboard and accessibility](docs/keyboard-and-accessibility.md) · [Background services](https://github.com/ChrisPulman/AgentGrid/wiki/Services) · [Updates](docs/updates.md) · [Diagnostics and repair](docs/diagnostics.md) |
 
 **Before pairing computers**, read the [security guide](https://github.com/ChrisPulman/AgentGrid/wiki/Security). AgentGrid encrypts connections with TLS and pins the host certificate during pairing. A paired desktop can start agents with the host user’s permissions. Only pair computers you trust with your project and attachments.
 
@@ -177,6 +155,8 @@ dotnet run --project benchmarks/AgentGrid.Benchmarks -c Release
 | `src/AgentGrid.Engine` | Agents, limits, projects and the orchestrator. |
 | `src/AgentGrid.Node` | The node program and its services. |
 | `src/AgentGrid.App` | The desktop program. |
+| `src/AgentGrid.Mobile`, `mobile/` | Shared companion interface and native Android and iOS hosts. |
+| `src/AgentGrid.TeamsRelay` | HTTPS relay for the Teams bot. |
 | `tests/AgentGrid.Tests` | TUnit tests for the protocol, engine, desktop models and node. |
 | `benchmarks/AgentGrid.Benchmarks` | BenchmarkDotNet measurements. |
 | `build/publish.cs` | Native publishing for both programs. |
