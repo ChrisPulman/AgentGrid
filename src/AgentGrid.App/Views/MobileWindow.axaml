@@ -56,7 +56,7 @@
  <Border Grid.Row="2" Classes="box" Padding="14,12">
   <StackPanel Spacing="10">
    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding !HasTicket}">
-    <TextBlock Text="Pair a device" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    <TextBlock Name="MobileTarget" Text="{Binding PairingTarget}" TextWrapping="Wrap" FontWeight="SemiBold" VerticalAlignment="Center"/>
     <Button Grid.Column="1" Name="MobileOffer" Classes="primary"
             ContentTemplate="{StaticResource Caption-ticket-confirmation}" ToolTip.Tip="Create a one-time pairing ticket" AutomationProperties.Name="Create a one-time pairing ticket"
             Content="Create pairing ticket" Click="OnOffer" IsEnabled="{Binding Enabled}"/>
@@ -83,7 +83,7 @@
       <Image Name="MobileQr" Source="{Binding TicketQr}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="None" AutomationProperties.Name="One-time mobile pairing QR code"/>
      </Border>
      <StackPanel Grid.Column="1" Spacing="8">
-      <TextBlock Text="Scan this code in AgentGrid on your phone, or copy the ticket. Keep both private." TextWrapping="Wrap"/>
+      <TextBlock Name="MobileScanInstructions" Text="{Binding ScanInstructions}" TextWrapping="Wrap"/>
       <TextBox Name="MobileTicket" IsVisible="{Binding RevealTicket}" Text="{Binding Ticket, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="108" AutomationProperties.Name="One-time mobile pairing ticket"/>
      </StackPanel>
     </Grid>

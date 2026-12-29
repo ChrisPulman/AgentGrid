@@ -124,7 +124,7 @@ internal sealed class ManagedSettingsViewModelTests
     {
         using var failed = new ManagedSettingsViewModel(new(Guid.Empty, string.Empty, string.Empty, []), Endpoints, [], static (_, _, _, _) =>
             throw new IOException("Connection lost")) { Host = Host };
-        await Assert.That(failed.Status).IsEqualTo("Settings unavailable: Connection lost");
+        await Assert.That(failed.Status).IsEqualTo("Settings unavailable: Connection lost\nCheck the connection and choose Refresh to retry.");
         await Assert.That(failed.Busy).IsFalse();
         CancellationToken active = default;
         var pending = new TaskCompletionSource<ManagedReport>(TaskCreationOptions.RunContinuationsAsynchronously);

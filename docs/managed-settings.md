@@ -1,6 +1,6 @@
 # Managed settings
 
-Each node reads its own policy before admitting a provider run. Use **Project → Effective settings** in the Master and select an online host to see which values apply. Machine scope excludes the project and local layers. Refresh after editing a file. A failed refresh clears the previous report.
+Each node reads its own policy before admitting a provider run. Use **Project → Effective settings** in the Master and select an online host to see which values apply. Machine scope excludes the project and local layers. Refresh after editing a file. A failed refresh clears the previous report and shows the host and error in place of the empty table. Check connectivity and choose **Refresh** to reload the report.
 
 For the same inspection on the node, run `agentgrid-node settings effective`. To include a project, append its GUID and the absolute path to its checkout on that node. For example,
 

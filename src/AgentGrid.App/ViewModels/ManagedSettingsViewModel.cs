@@ -149,7 +149,9 @@ internal sealed class ManagedSettingsViewModel : ViewModel, IDisposable
         {
             if (ReferenceEquals(_request, request))
             {
-                Status = exception is OperationCanceledException ? "Request cancelled. Refresh to retry." : $"Settings unavailable: {exception.Message}";
+                Status = exception is OperationCanceledException
+                    ? "Request cancelled. Refresh to retry."
+                    : $"Settings unavailable: {exception.Message}\nCheck the connection and choose Refresh to retry.";
             }
         }
         finally
