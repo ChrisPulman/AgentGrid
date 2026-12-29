@@ -7,6 +7,8 @@
              x:DataType="vm:ProjectFinderViewModel">
   <StackPanel Width="420" Spacing="8">
     <TextBlock Classes="title" Text="Open a project" />
+    <Button ContentTemplate="{StaticResource Caption-source-repository}" Content="GitHub and Azure DevOps" Command="{Binding BrowseRepositories}"
+            ToolTip.Tip="Find a repository, clone it on this computer or manage it online" AutomationProperties.Name="GitHub and Azure DevOps repositories" />
     <ComboBox ItemsSource="{Binding Owner.Hosts}" SelectedItem="{Binding Host}" HorizontalAlignment="Stretch" AutomationProperties.Name="Host">
       <ComboBox.ItemTemplate>
         <DataTemplate x:DataType="vm:HostViewModel">

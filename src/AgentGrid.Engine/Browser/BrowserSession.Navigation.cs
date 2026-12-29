@@ -33,7 +33,7 @@ internal sealed partial class BrowserSession
     /// <exception cref="IOException">Navigation failed.</exception>
     internal async Task NavigateAsync(BrowserTab tab, Uri address, CancellationToken token)
     {
-        if (!BrowserAddress.Matches(tab.Origin, address))
+        if (!Allows(tab, address))
         {
             throw new ArgumentException("Open another origin in a separately approved tab.", nameof(address));
         }
@@ -120,7 +120,7 @@ internal sealed partial class BrowserSession
         }
 
         var entry = entries[index];
-        if (!Uri.TryCreate(entry.GetProperty("url").GetString(), UriKind.Absolute, out var uri) || !BrowserAddress.Matches(tab.Origin, uri))
+        if (!Uri.TryCreate(entry.GetProperty("url").GetString(), UriKind.Absolute, out var uri) || !Allows(tab, uri))
         {
             return;
         }

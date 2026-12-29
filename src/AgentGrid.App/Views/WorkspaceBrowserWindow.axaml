@@ -67,7 +67,7 @@
         ContentTemplate="{StaticResource Caption-hand-back-right-off}" ToolTip.Tip="Revoke control" AutomationProperties.Name="Revoke control" Content="Revoke control" Click="OnRevokeControl"/></WrapPanel>
     </StackPanel>
    </Border>
-   <Expander Name="BrowserAgentControl" Header="Agent control" IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+   <Expander Name="BrowserAgentControl" Header="Agent control" IsVisible="{Binding !UserOnly}" IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
     <Border Classes="box" Padding="12">
      <StackPanel Spacing="8">
       <TextBlock Classes="quiet" Text="Choose a paired node and an agent label, then grant control of the selected tab and exact origin for 10 minutes. Anyone holding the key can request actions under this label. You approve each action separately." TextWrapping="Wrap"/>

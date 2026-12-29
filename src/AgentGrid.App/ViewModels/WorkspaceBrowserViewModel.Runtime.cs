@@ -133,7 +133,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return _browser;
         }
 
-        var session = new BrowserSession();
+        var session = new BrowserSession { RepositoryBrowsing = UserOnly };
         try
         {
             Profile ??= Profiles.Create(DefaultName);
