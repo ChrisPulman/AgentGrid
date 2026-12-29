@@ -180,7 +180,7 @@ internal sealed partial class MainWindow
             { Wide.IsKeyboardFocusWithin: true } or { Rail.IsKeyboardFocusWithin: true } => ShortcutCommand.FocusTasks,
             { Conversation.IsKeyboardFocusWithin: true } => ShortcutCommand.FocusThread,
             { Composer.IsKeyboardFocusWithin: true } => ShortcutCommand.FocusComposer,
-            { Tabs.IsKeyboardFocusWithin: true } => ShortcutCommand.FocusDetails,
+            { Tabs.IsKeyboardFocusWithin: true } or { RightRail.IsKeyboardFocusWithin: true } or { RightPin.IsKeyboardFocusWithin: true } => ShortcutCommand.FocusDetails,
             _ => ShortcutCommand.QuickOpen,
         };
         var index = Array.IndexOf(_regions, current);
@@ -200,6 +200,15 @@ internal sealed partial class MainWindow
     /// <returns>Whether the destination accepted focus.</returns>
     private bool FocusRegion(MainViewModel main, ShortcutCommand command)
     {
+        if (command == ShortcutCommand.FocusDetails)
+        {
+            main.RightPanel.Open();
+        }
+        else
+        {
+            main.RightPanel.Fold();
+        }
+
         if (command == ShortcutCommand.FocusTasks)
         {
             main.Panel.Open();

@@ -12,6 +12,12 @@ The orchestrator reserves worker capacity across projects before copying files. 
 
 Workers edit separate project copies. AgentGrid coordinates snapshots and returning changes to the same folder within the orchestrator process. Conflicting edits can still need review. For tasks that will edit the same lines or run commands directly in the project folder, use separate Git worktrees.
 
+## Adjust the workspace
+
+Use the pin on either sidebar to fold it into a narrow bar. Open it temporarily with the expand button, or choose Grid, Project, Memory or Browser directly on the right bar. Click back in the task to dismiss a temporary panel. Pin it to keep it beside the task.
+
+Drag the inside edge of an expanded sidebar to resize it. AgentGrid remembers each width and pin independently. Narrow windows leave space for the prompt and restore your preferred widths when space returns.
+
 ## Change direction or plan the next step
 
 While a task runs, **Enter** uses the highlighted action. Hover over an icon to see its name and shortcut.

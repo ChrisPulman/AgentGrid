@@ -129,7 +129,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         _line = new(Orchestrators);
         ProviderCommands = new(Composer, CommandOwner);
         Composer.PropertyChanged += OnCommandDraft;
-        Panel = new(settings.IsPanelPinned, isPinned => Change(known => known with { IsPanelPinned = isPinned }));
+        (Panel, RightPanel) = CreatePanels(settings);
         Spelling = new(settings.Spelling, spelling => Change(known => known with { Spelling = spelling }));
         Settings.OnOpened = Spelling.Check;
         Schedule = CreateSchedule();
@@ -159,6 +159,9 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
 
     /// <summary>Gets the panel with the projects and tasks.</summary>
     public PanelViewModel Panel { get; }
+
+    /// <summary>Gets the panel with grid, project, memory and browser details.</summary>
+    public PanelViewModel RightPanel { get; }
 
     /// <summary>Gets what checks the prompt for spelling.</summary>
     public SpellingViewModel Spelling { get; }
@@ -1355,5 +1358,23 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
                 link.SetQueue(change);
             }
         }
+    }
+
+    /// <summary>Creates independent sidebar preferences for this Master.</summary>
+    /// <param name="settings">Saved panel state.</param>
+    /// <returns>Task and detail panels.</returns>
+    private (PanelViewModel Left, PanelViewModel Right) CreatePanels(MasterSettings settings)
+    {
+        var left = new PanelViewModel(
+            settings.IsPanelPinned,
+            pinned => Change(known => known with { IsPanelPinned = pinned }),
+            settings.PanelWidth,
+            width => Change(known => known with { PanelWidth = width }));
+        var right = new PanelViewModel(
+            settings.IsRightPanelPinned,
+            pinned => Change(known => known with { IsRightPanelPinned = pinned }),
+            settings.RightPanelWidth,
+            width => Change(known => known with { RightPanelWidth = width }));
+        return (left, right);
     }
 }

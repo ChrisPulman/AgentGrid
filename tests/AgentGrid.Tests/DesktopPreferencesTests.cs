@@ -84,10 +84,13 @@ internal sealed class DesktopPreferencesTests
             await Wait.UntilAsync(() => window.Settings.DoneSettings.IsFocused);
             Press(window, Key.Escape);
             await Wait.UntilAsync(() => !main.Settings.IsOpen && window.Composer.PromptBox.IsFocused);
+            main.RightPanel.IsPinned = false;
             Press(window, Key.F6);
             await Wait.UntilAsync(() => window.Tabs.IsKeyboardFocusWithin);
+            await Assert.That(main.RightPanel.IsOpen).IsTrue();
             Press(window, Key.F6, RawInputModifiers.Shift);
             await Wait.UntilAsync(() => window.Composer.PromptBox.IsFocused);
+            await Assert.That(main.RightPanel.IsOpen).IsFalse();
             draft.Bindings[nameof(ShortcutCommand.QuickOpen)] = "F8";
             await Assert.That(main.SavePreferences(draft)).IsFalse();
             var restored = DesktopPreferences.Read(store.Load().Desktop, out var invalid);
