@@ -22,7 +22,7 @@ internal sealed class ActiveTask(TaskState state, LifecycleHooks? hooks = null) 
     public TaskState State => state;
 
     /// <summary>Gets the recorded events.</summary>
-    public RunLog Log { get; } = new(state.Request.TaskId, hooks);
+    public RunLog Log { get; } = new(state.Request.TaskId, hooks) { MemoryModes = state.MemoryModes };
 
     /// <summary>Gets the last encoded state.</summary>
     public ReadOnlyMemory<byte> Checkpoint => _checkpoint;

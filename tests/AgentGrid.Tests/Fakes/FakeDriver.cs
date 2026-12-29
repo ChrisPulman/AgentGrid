@@ -51,6 +51,9 @@ internal sealed class FakeDriver : IAgentDriver
     /// <summary>Gets or sets a value indicating whether this scripted provider uses the cloud route.</summary>
     public bool IsCloud { get; set; }
 
+    /// <summary>Gets or sets the actual turn implementation when only discovery is simulated.</summary>
+    public IAgentDriver? TurnDriver { get; set; }
+
     /// <inheritdoc/>
     public string CommandName => "agentgrid-agent-that-is-not-installed";
 
@@ -97,11 +100,51 @@ internal sealed class FakeDriver : IAgentDriver
         { Skills = [.. Skills], Commands = [.. Skills] });
 
     /// <inheritdoc/>
-    public async Task<RunOutcome> RunAsync(AgentSpec agent, RunRequest request, IRunSink sink, CancellationToken cancellationToken)
+    public Task<RunOutcome> RunAsync(AgentSpec agent, RunRequest request, IRunSink sink, CancellationToken cancellationToken)
     {
         // Snapshot the behavior before publishing the request so a test can change it for the next turn.
         var isStuck = IsStuck;
         Requests.Enqueue(request);
+        return TurnDriver?.RunAsync(agent, request, sink, cancellationToken) ?? SimulateAsync(request, sink, isStuck, cancellationToken);
+    }
+
+    /// <summary>Creates the answer to a prompt.</summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The answer.</returns>
+    private static string Answer(RunRequest request)
+    {
+        var prompt = request.Prompt;
+        var line = prompt.AsSpan(0, prompt.AsSpan().IndexOfAny('\r', '\n') is > 0 and var end ? end : prompt.Length);
+        if (line.StartsWith(WriteMark))
+        {
+            var command = line[WriteMark.Length..];
+            var space = command.IndexOf(' ');
+            File.WriteAllText(Path.Combine(request.WorkingDirectory, command[..space].ToString()), $"{command[(space + 1)..]}\n");
+            return "written";
+        }
+
+        if (line.StartsWith(ReadMark))
+        {
+            return File.ReadAllText(Path.Combine(request.WorkingDirectory, line[ReadMark.Length..].ToString()));
+        }
+
+        if (prompt.Contains("# Result of", StringComparison.Ordinal) || prompt.Contains("# FAILED of", StringComparison.Ordinal))
+        {
+            return $"FINAL {prompt}";
+        }
+
+        var plan = prompt.IndexOf(PlanMark, StringComparison.Ordinal);
+        return plan < 0 ? prompt : $"I will share this.\n```agentgrid\n{prompt[(plan + PlanMark.Length)..prompt.IndexOf('\n', plan)]}\n```";
+    }
+
+    /// <summary>Emits the scripted events for one provider turn.</summary>
+    /// <param name="request">Provider request.</param>
+    /// <param name="sink">Run event destination.</param>
+    /// <param name="isStuck">Whether to await cancellation.</param>
+    /// <param name="cancellationToken">Run lifetime.</param>
+    /// <returns>Simulated outcome.</returns>
+    private async Task<RunOutcome> SimulateAsync(RunRequest request, IRunSink sink, bool isStuck, CancellationToken cancellationToken)
+    {
         sink.Started();
         sink.Session(SessionFor(request));
         ReportUsage(sink);
@@ -150,35 +193,6 @@ internal sealed class FakeDriver : IAgentDriver
 
         sink.Text(OutputChannel.Answer, Encoding.UTF8.GetBytes(Answer(request)));
         return RunOutcome.Success;
-    }
-
-    /// <summary>Creates the answer to a prompt.</summary>
-    /// <param name="request">The request.</param>
-    /// <returns>The answer.</returns>
-    private static string Answer(RunRequest request)
-    {
-        var prompt = request.Prompt;
-        var line = prompt.AsSpan(0, prompt.AsSpan().IndexOfAny('\r', '\n') is > 0 and var end ? end : prompt.Length);
-        if (line.StartsWith(WriteMark))
-        {
-            var command = line[WriteMark.Length..];
-            var space = command.IndexOf(' ');
-            File.WriteAllText(Path.Combine(request.WorkingDirectory, command[..space].ToString()), $"{command[(space + 1)..]}\n");
-            return "written";
-        }
-
-        if (line.StartsWith(ReadMark))
-        {
-            return File.ReadAllText(Path.Combine(request.WorkingDirectory, line[ReadMark.Length..].ToString()));
-        }
-
-        if (prompt.Contains("# Result of", StringComparison.Ordinal) || prompt.Contains("# FAILED of", StringComparison.Ordinal))
-        {
-            return $"FINAL {prompt}";
-        }
-
-        var plan = prompt.IndexOf(PlanMark, StringComparison.Ordinal);
-        return plan < 0 ? prompt : $"I will share this.\n```agentgrid\n{prompt[(plan + PlanMark.Length)..prompt.IndexOf('\n', plan)]}\n```";
     }
 
     /// <summary>Emits an optional provider report for this physical attempt.</summary>

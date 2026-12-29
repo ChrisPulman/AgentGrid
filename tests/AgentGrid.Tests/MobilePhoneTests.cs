@@ -8,6 +8,7 @@ using AgentGrid.Core.Mobile;
 using AgentGrid.Mobile.Client;
 using AgentGrid.Mobile.Views;
 using AgentGrid.Tests.Fakes;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
@@ -21,6 +22,12 @@ internal sealed class MobilePhoneTests
 {
     /// <summary>Test pairing code.</summary>
     private const string Ticket = "ticket";
+
+    /// <summary>Paired phone name.</summary>
+    private const string PhoneName = "Phone";
+
+    /// <summary>Action on the pairing screen.</summary>
+    private const string PairAction = "Pair this device";
 
     /// <summary>A compact phone viewport.</summary>
     private const int Width = 390;
@@ -53,7 +60,7 @@ internal sealed class MobilePhoneTests
             []);
         MobileRequest? submitted = null;
         using var session = Session(folder, task, detail, request => submitted = request);
-        await session.PairAsync(Ticket, "Phone", CancellationToken.None);
+        await session.PairAsync(Ticket, PhoneName, CancellationToken.None);
         using var view = new PhoneView(session);
         var window = new Window { Width = Width, Height = Height, Content = view };
         try
@@ -94,6 +101,93 @@ internal sealed class MobilePhoneTests
         }
     });
 
+    /// <summary>Rotation keeps a long ticket and the pairing action in view.</summary>
+    /// <returns>The pairing bounds checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task PairingFitsLandscape() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var session = new MobileSession(folder.Path, new byte[KeySize]);
+        using var view = new PhoneView(session);
+        const int shortEdge = 320;
+        const int ticketLength = 240;
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var inputs = new List<TextBox>();
+            foreach (var item in view.GetVisualDescendants())
+            {
+                if (item is TextBox input)
+                {
+                    inputs.Add(input);
+                }
+            }
+
+            var ticket = new string('x', ticketLength);
+            inputs[1].Text = ticket;
+            window.UpdateLayout();
+            await Assert.That(inputs[1].Bounds.Top).IsGreaterThan(inputs[0].Bounds.Top);
+            window.Width = Height;
+            window.Height = shortEdge;
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(static () => { }, Avalonia.Threading.DispatcherPriority.Background);
+            window.UpdateLayout();
+            await Assert.That(window.ClientSize.Width).IsEqualTo(Height);
+            await Pictures.SaveAsync(window, "phone-pair-wide");
+            await Assert.That(inputs[1].Text).IsEqualTo(ticket);
+            await Assert.That(inputs[1].Bounds.Left).IsGreaterThan(inputs[0].Bounds.Right);
+            var pair = FindAction(view, PairAction);
+            var bottom = pair.TranslatePoint(new(0, pair.Bounds.Height), window)!.Value.Y;
+            await Assert.That(bottom).IsLessThanOrEqualTo(window.ClientSize.Height);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>Navigation during a list refresh opens the latest tap even when task revisions match.</summary>
+    /// <returns>The queued notification checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task TapDuringInitialRefresh() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        var first = new MobileTask(Guid.NewGuid(), "First alert", "Done", false, false);
+        var second = first with { TaskId = Guid.NewGuid(), Title = "Second alert" };
+        var initial = new TaskCompletionSource<MobileReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var session = new MobileSession(
+            folder.Path,
+            new byte[KeySize],
+            static (_, _, _) => TestEndpointAsync(),
+            (_, request, _) =>
+            {
+                var task = request.TaskId == first.TaskId ? first : second;
+                return request.Action == "list" ? initial.Task : Task.FromResult(new MobileReply { Detail = new(task, task.Title, string.Empty, [], []) });
+            });
+        await session.PairAsync(Ticket, PhoneName, default);
+        using var view = new PhoneView(session);
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            window.Show();
+            view.OpenTask(first.TaskId);
+            view.OpenTask(second.TaskId);
+            initial.SetResult(new() { Tasks = [first, second] });
+            await Wait.UntilAsync(() => session.Detail is not null);
+            await Assert.That(session.Detail?.Task.TaskId).IsEqualTo(second.TaskId);
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(static () => { }, Avalonia.Threading.DispatcherPriority.Background);
+            window.UpdateLayout();
+            await Assert.That(view.FindDescendantOfType<SelectableTextBlock>()?.Text).IsEqualTo(second.Title);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Notification navigation cannot send a draft to another task.</summary>
     /// <returns>The two-task editor checks.</returns>
     [Test]
@@ -108,7 +202,7 @@ internal sealed class MobilePhoneTests
             new byte[KeySize],
             static (_, _, _) => TestEndpointAsync(),
             (_, request, _) => Task.FromResult(new MobileReply { Tasks = [first, second], Detail = new(request.TaskId == first.TaskId ? first : second, string.Empty, "same", [], []) }));
-        await session.PairAsync(Ticket, "Phone", default);
+        await session.PairAsync(Ticket, PhoneName, default);
         using var view = new PhoneView(session);
         var window = new Window { Width = Width, Height = Height, Content = view };
         try
@@ -194,7 +288,7 @@ internal sealed class MobilePhoneTests
             await Assert.That(session.Paired).IsFalse();
             await Assert.That(session.Detail).IsNull();
             await Assert.That(session.Status).Contains(blockDelete ? "could not be removed" : "were cleared");
-            await Assert.That(FindAction(view, "Pair this device").IsVisible).IsTrue();
+            await Assert.That(FindAction(view, PairAction).IsVisible).IsTrue();
             await CheckRevokedControlsAsync(view);
             if (!blockDelete)
             {

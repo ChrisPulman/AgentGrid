@@ -19,6 +19,8 @@ The phone encrypts its cached state and pending messages with a device-protected
 
 ## Notifications
 
+The Master checks registered phones when it reads task status. A phone registered before that check can receive the next alert. The Master checks permission again before each delivery, so revoking access also stops queued alerts that have yet to be sent.
+
 Configure [push delivery](mobile-push.md) on the Master and grant alerts during pairing. Enable notifications on the phone. The Master watches for questions and task completion while running. Polling may miss brief transitions. Alerts carry opaque device and task IDs and generic text. Tapping an alert opens the matching task on the paired device. A private route to the Master is still required for fresh data. A push cannot approve a request.
 
 ## Widget preview evaluation
