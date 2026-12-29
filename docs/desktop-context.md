@@ -1,6 +1,6 @@
 # Computer Use and Browser Use
 
-Choose **Computer / Browser** beside **Attach** in the Master task composer. Start the app you want to test first.
+In the Master task composer, expand the options beside **Attach** and choose **Computer / Browser** on Windows or **Browser Use** on macOS and Linux. Start the app you want to test first.
 
 * **Windows desktop** — Select a visible, restored window. Choose **Refresh** after opening or changing windows.
 * **Local web app on Windows, macOS or Linux** — Select **Browser Use** (already selected outside Windows). Enter the full local address, for example `http://localhost:3000/`. Approve opening and inspecting that page, then choose **Open test browser**. AgentGrid launches an installed Edge, Chrome or Chromium with a disposable profile. Close the review to end that session.

@@ -26,7 +26,15 @@ internal sealed partial class ComposerView : UserControl
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnOptionsKey, RoutingStrategies.Tunnel);
-        DesktopButton.IsVisible = true;
+        DesktopButton.IsVisible = OperatingSystem.IsWindows() || AgentGrid.App.Desktop.ComputerUseService.IsInstalled;
+        if (AgentGrid.App.Desktop.ComputerUseService.IsInstalled)
+        {
+            var label = OperatingSystem.IsWindows() ? "Computer / Browser" : "Browser Use";
+            DesktopButton.Content = label;
+            Avalonia.Automation.AutomationProperties.SetName(DesktopButton, label);
+            ToolTip.SetTip(DesktopButton, $"{label} · Review a capture before sharing or approving one button");
+        }
+
         DesktopButton.Click += OnDesktopClick;
         InitializeDictation();
         PromptBox.AddHandler(KeyDownEvent, OnReferenceKey, RoutingStrategies.Tunnel);
