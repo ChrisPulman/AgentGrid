@@ -11,6 +11,7 @@ using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using ReactiveUI.Primitives.Concurrency;
 
@@ -30,26 +31,30 @@ internal sealed class DialogLastTests
     private const int CompactHeight = 650;
 
     /// <summary>Opens every assigned dialog and each available tab using an isolated scripted host.</summary>
+    /// <param name="theme">The requested theme.</param>
     /// <returns>The rendered dialog checks.</returns>
     [Test]
+    [Arguments(ThemeChoice.Light)]
+    [Arguments(ThemeChoice.Dark)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal Task RenderFinalDialogs() => HeadlessApp.RunAsync(static async () =>
+    internal Task RenderFinalDialogs(ThemeChoice theme) => HeadlessApp.RunAsync(async () =>
     {
         using var folder = new TestFolder();
         await using var node = new TestNode();
-        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        using var themes = new ThemeService(Application.Current!, theme);
         var project = new ProjectInfo(Guid.NewGuid(), "UX audit project", string.Empty, [new(node.Settings.Id, folder.Path)]);
         var store = new MasterStore(folder.Path);
-        store.Save(new() { Projects = [project], ProjectId = project.Id, FindsUpdates = false, UpdatesHosts = false });
+        store.Save(new() { Theme = theme, Projects = [project], ProjectId = project.Id, FindsUpdates = false, UpdatesHosts = false });
         var local = new LocalNode(null, node.Folder, node.Settings.Id, node.Settings.Name, node.Endpoint);
         await using var main = new MainViewModel(store, store.Load(), themes, local, AvaloniaScheduler.Instance);
         await Wait.UntilAsync(() => main.OnlineNodes().Count == 1);
+        await Assert.That(Application.Current!.ActualThemeVariant).IsEqualTo(theme == ThemeChoice.Dark ? ThemeVariant.Dark : ThemeVariant.Light);
 
         await CaptureAsync(new SecretRequestWindow(project), "secret-request", static async window =>
         {
             window.FindControl<TextBox>("AliasBox")!.Text = "DOCUMENTATION";
             window.FindControl<Expander>("OwnerSetup")!.IsExpanded = true;
-            await Pictures.SaveAsync(window, "audit-secret-request-owner-setup");
+            await SaveViewAsync(window, "audit-secret-request-owner-setup");
         });
         await CaptureAsync(new ServicesWindow(new ServicesViewModel(main.Services)), "services");
         await CaptureAsync(new SharedToolsWindow(new SharedToolsViewModel(main)), "shared-tools");
@@ -60,7 +65,7 @@ internal sealed class DialogLastTests
         {
             terminalModel.AddPane();
             await Assert.That(terminalModel.Panes.Count).IsEqualTo(SplitPanes);
-            await Pictures.SaveAsync(window, "audit-terminal-split");
+            await SaveViewAsync(window, "audit-terminal-split");
         });
         await CaptureAsync(new TestDevicesWindow(new TestDevicesViewModel([], static (_, _) => { })), "test-devices");
         await CaptureAsync(new TrackerWindow(main, project), "tracker", static async window =>
@@ -70,7 +75,7 @@ internal sealed class DialogLastTests
             {
                 services.SelectedIndex = index;
                 window.UpdateLayout();
-                await Pictures.SaveAsync(window, $"audit-tracker-service-{index}");
+                await SaveViewAsync(window, $"audit-tracker-service-{index}");
             }
         });
         await CaptureAsync(new UpdateWindow(main), "update");
@@ -87,6 +92,14 @@ internal sealed class DialogLastTests
         await Assert.That(node.Driver.Requests.Count).IsZero();
     });
 
+    /// <summary>Includes the rendered theme so captures from both cases are retained.</summary>
+    /// <param name="window">The visible dialog.</param>
+    /// <param name="name">The view being exercised.</param>
+    /// <returns>The rendered frame check.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Task SaveViewAsync(Window window, string name) =>
+        Pictures.SaveAsync(window, $"{name}-{window.ActualThemeVariant}");
+
     /// <summary>Reviews optional browser panels and a cancellable confirmation without launching Chromium.</summary>
     /// <param name="window">The browser review window.</param>
     /// <returns>The rendered browser panels.</returns>
@@ -94,12 +107,12 @@ internal sealed class DialogLastTests
     {
         window.FindControl<ToggleButton>("BrowserTools")!.IsChecked = true;
         window.FindControl<ToggleButton>("BrowserSettingsToggle")!.IsChecked = true;
-        await Pictures.SaveAsync(window, "audit-workspace-browser-settings");
+        await SaveViewAsync(window, "audit-workspace-browser-settings");
         await CaptureTabsAsync(window, "workspace-browser-tools");
         var confirmation = ((WorkspaceBrowserWindow)window).ConfirmAsync("Review browser action", "Confirm the action for this isolated audit workspace.", "Continue");
         await Wait.UntilAsync(() => window.OwnedWindows.Count > 0);
         var dialog = window.OwnedWindows[0];
-        await Pictures.SaveAsync(dialog, "audit-browser-confirm");
+        await SaveViewAsync(dialog, "audit-browser-confirm");
         dialog.Close();
         await Assert.That(await confirmation).IsFalse();
     }
@@ -116,7 +129,7 @@ internal sealed class DialogLastTests
         {
             window.UpdateLayout();
             await Assert.That(window.IsVisible).IsTrue();
-            await Pictures.SaveAsync(window, $"audit-{name}");
+            await SaveViewAsync(window, $"audit-{name}");
             await Pictures.CheckDismissalAsync(window);
             await CaptureTabsAsync(window, name);
             if (review is not null)
@@ -128,7 +141,7 @@ internal sealed class DialogLastTests
             window.Width = Math.Max(window.MinWidth, Math.Min(window.Width, CompactWidth));
             window.Height = Math.Max(window.MinHeight, Math.Min(window.Height, CompactHeight));
             window.UpdateLayout();
-            await Pictures.SaveAsync(window, $"audit-{name}-compact");
+            await SaveViewAsync(window, $"audit-{name}-compact");
         }
         finally
         {
@@ -159,7 +172,7 @@ internal sealed class DialogLastTests
                 tabs[section].SelectedIndex = index;
                 window.UpdateLayout();
                 await Assert.That(tabs[section].SelectedIndex).IsEqualTo(index);
-                await Pictures.SaveAsync(window, $"audit-{name}-tabs-{section}-{index}");
+                await SaveViewAsync(window, $"audit-{name}-tabs-{section}-{index}");
             }
         }
     }

@@ -8,7 +8,6 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
 
 namespace AgentGrid.App.Views;
 
@@ -60,16 +59,18 @@ internal sealed partial class ComposerView
     /// <param name="args">Committed input.</param>
     private void OnMentionInput(object? sender, TextInputEventArgs args)
     {
-        if (args.Text == "@")
+        // The editor has committed this input. A later dispatcher callback can see
+        // the caret beyond the query or after the user has already pressed Tab.
+        if (args.Text is { } input && input.LastIndexOf('@') is var offset && offset >= 0)
         {
-            Dispatcher.UIThread.Post(OpenMentions, DispatcherPriority.Input);
+            OpenMentions(PromptBox.CaretIndex - (input.Length - offset));
         }
     }
 
     /// <summary>Takes a fresh snapshot of actions and tools the grid advertises.</summary>
-    private void OpenMentions()
+    /// <param name="index">The at sign in the committed draft.</param>
+    private void OpenMentions(int index)
     {
-        var index = PromptBox.CaretIndex - 1;
         if (!PromptBox.IsFocused || IsLiteralPosition())
         {
             return;

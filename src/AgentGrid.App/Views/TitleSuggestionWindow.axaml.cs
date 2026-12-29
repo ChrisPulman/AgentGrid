@@ -4,6 +4,7 @@
 
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Threading;
 
 namespace AgentGrid.App.Views;
 
@@ -19,11 +20,20 @@ internal sealed partial class TitleSuggestionWindow : Window
         Opened += async (_, _) =>
         {
             await model.GenerateAsync();
-            if (IsVisible)
-            {
-                _ = TitleEditor.Focus();
-                TitleEditor.SelectAll();
-            }
+
+            // An immediate reply can arrive before the window has applied its initial focus.
+            // Select after layout so the first keystroke replaces the suggestion.
+            Dispatcher.UIThread.Post(
+                static state =>
+                {
+                    if (state is TitleSuggestionWindow { IsVisible: true } dialog)
+                    {
+                        _ = dialog.TitleEditor.Focus();
+                        dialog.TitleEditor.SelectAll();
+                    }
+                },
+                this,
+                DispatcherPriority.Background);
         };
         LeaveButton.Click += (_, _) => Close();
         UseButton.Click += (_, _) =>

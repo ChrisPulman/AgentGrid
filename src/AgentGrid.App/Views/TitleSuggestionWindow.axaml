@@ -8,6 +8,7 @@
   <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="16">
     <TextBlock Classes="title" Text="Suggested title" />
     <TextBox Name="TitleEditor" Grid.Row="1" Text="{Binding Output, Mode=TwoWay}" IsEnabled="{Binding !Busy}"
+             SelectionBrush="{DynamicResource AccentBrush}" SelectionForegroundBrush="{DynamicResource OnAccentBrush}"
              AutomationProperties.Name="Suggested task title" />
     <StackPanel Grid.Row="2" Spacing="10">
       <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" Height="3" />
