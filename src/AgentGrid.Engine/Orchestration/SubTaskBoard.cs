@@ -689,6 +689,11 @@ internal sealed class SubTaskBoard(
         var worker = slot.Worker;
         var host = hosts.Find(worker.HostId)!;
         task.RunId = Guid.NewGuid();
+        if (task.UseLowerCostModel && task.Failures == 0 && !worker.IsSameNode(state.Leader))
+        {
+            worker = WorkerModel.ForRoutineWork(worker, host.FindAgent(worker.InstallationId));
+        }
+
         task.Worker = worker;
         task.Phase = SubTaskPhase.Running;
         task.Commit = string.Empty;

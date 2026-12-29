@@ -75,7 +75,7 @@
       <TextBlock Grid.Row="1" Grid.Column="1" Classes="quiet" TextWrapping="Wrap"
                  Text="Match the repository’s Copilot runner. This helps the orchestrator assign work and does not change GitHub settings." />
     </Grid>
-    <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+    <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
       <TextBlock Text="Model" VerticalAlignment="Center" />
       <ComboBox Grid.Column="1" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Model" />
       <TextBlock Grid.Row="1" Text="Effort" VerticalAlignment="Center" />
@@ -84,11 +84,20 @@
         <CheckBox IsChecked="{Binding IsUltracode}" Content="Ultracode" />
         <TextBlock Classes="quiet" TextWrapping="Wrap" Text="For big coding tasks. Claude plans the work and runs a whole workflow of agents, which takes longer and uses much more of the account." />
       </StackPanel>
-      <TextBlock Grid.Row="3" Text="Access" VerticalAlignment="Center" />
-      <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding Permission}" HorizontalAlignment="Stretch" AutomationProperties.Name="Access" />
-      <TextBlock Grid.Row="4" Grid.Column="1" Classes="quiet" TextWrapping="Wrap" Text="{Binding PermissionNote}" IsVisible="{Binding PermissionNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-      <TextBlock Grid.Row="5" Text="Folder without a project" VerticalAlignment="Center" />
-      <DockPanel Grid.Row="5" Grid.Column="1">
+    </Grid>
+    <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" RowSpacing="4" IsVisible="{Binding HasEconomyModels}">
+      <TextBlock Text="Lower-cost alternative" VerticalAlignment="Center" TextWrapping="Wrap" />
+      <ComboBox x:Name="WorkerAlternative" Grid.Column="1" ItemsSource="{Binding EconomyModels}" SelectedItem="{Binding EconomyModel, Mode=TwoWay}"
+                ItemTemplate="{StaticResource ChoiceTemplate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Lower-cost alternative" />
+      <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="quiet" TextWrapping="Wrap"
+                 Text="Choose a model that costs less on your plan for routine subtasks. Off keeps your usual model." />
+    </Grid>
+    <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+      <TextBlock Grid.Row="0" Text="Access" VerticalAlignment="Center" />
+      <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding Permission}" HorizontalAlignment="Stretch" AutomationProperties.Name="Access" />
+      <TextBlock Grid.Row="1" Grid.Column="1" Classes="quiet" TextWrapping="Wrap" Text="{Binding PermissionNote}" IsVisible="{Binding PermissionNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Grid.Row="2" Text="Folder without a project" VerticalAlignment="Center" />
+      <DockPanel Grid.Row="2" Grid.Column="1">
         <Button x:Name="FolderButton" DockPanel.Dock="Right"
                 ContentTemplate="{StaticResource Caption-folder-open}" AutomationProperties.Name="Choose" Content="Choose…" Command="{Binding BrowseAsync}" Margin="8,0,0,0" ToolTip.Tip="Shows the folders of the computer this node runs on">
           <Button.Flyout>
@@ -107,8 +116,8 @@
                 ContentTemplate="{StaticResource Caption-restore}" AutomationProperties.Name="Reset" Content="Reset" Command="{Binding ResetFolder}" IsVisible="{Binding HasFolder}" Margin="8,0,0,0" ToolTip.Tip="Uses the folder from the node's own setup again" />
         <TextBox Text="{Binding WorkingDirectory, UpdateSourceTrigger=LostFocus}" PlaceholderText="{Binding Folders.Hint}" AutomationProperties.Name="Folder" />
       </DockPanel>
-      <TextBlock Grid.Row="6" Text="Instructions" Margin="0,8,0,0" />
-      <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding Instructions, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="200"
+      <TextBlock Grid.Row="3" Text="Instructions" Margin="0,8,0,0" />
+      <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Instructions, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="200"
                PlaceholderText="Added to every task" AutomationProperties.Name="Instructions" />
     </Grid>
     <DockPanel Margin="0,8,0,0">

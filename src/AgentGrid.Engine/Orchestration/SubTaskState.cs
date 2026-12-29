@@ -13,6 +13,9 @@ internal sealed class SubTaskState
     /// <summary>Gets the planner's estimate in minutes, or zero for an older plan.</summary>
     public int EstimatedMinutes { get; init; }
 
+    /// <summary>Gets a value indicating whether the orchestrator considers a cheaper model suitable for this step.</summary>
+    public bool UseLowerCostModel { get; init; }
+
     /// <summary>Gets the orchestrator's name for the sub-task.</summary>
     public string Id { get; init; } = string.Empty;
 
