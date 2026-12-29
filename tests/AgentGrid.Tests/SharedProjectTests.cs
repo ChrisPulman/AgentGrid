@@ -33,9 +33,6 @@ internal sealed class SharedProjectTests
     /// <summary>The lane of the second sub-task.</summary>
     private const int SecondLane = 2;
 
-    /// <summary>The lane of the third sub-task.</summary>
-    private const int ThirdLane = 3;
-
     /// <summary>The seconds an orchestrator waits for a busy node.</summary>
     private const int Patience = 2;
 
@@ -69,9 +66,12 @@ internal sealed class SharedProjectTests
     }
 
     /// <summary>Two hosts change a project that only one has. The user's own work stays as it is.</summary>
+    /// <param name="extraStep">Whether another lane precedes the dependent reader.</param>
     /// <returns>A task that ends with the test.</returns>
     [Test]
-    internal async Task ChangesOfAllHostsAreMerged()
+    [Arguments(false)]
+    [Arguments(true)]
+    internal async Task ChangesOfAllHostsAreMerged(bool extraStep)
     {
         using var repository = await TestRepository.CreateAsync();
         repository.Write(StagedFile, "staged\n");
@@ -79,12 +79,28 @@ internal sealed class SharedProjectTests
         var head = await repository.GitAsync("rev-parse", "HEAD");
         await using var grid = await TestGrid.StartAsync(North, South);
         var observer = grid.Masters[0].Observer;
-        var task = Start(grid, repository, SharedPlan);
+        var plan = extraStep
+            ? SharedPlan.Replace("""{"id":"a",""", """{"id":"check","node":"me","prompt":"Check project."},{"id":"a",""", StringComparison.Ordinal)
+            : SharedPlan;
+        var task = Start(grid, repository, plan);
         await grid.Masters[0].ReachAsync(task, RunPhase.Completed);
         await Assert.That(repository.Read("a.txt")).IsEqualTo("alpha\n");
         await Assert.That(repository.Read("b.txt")).IsEqualTo("beta\n");
         await Assert.That(observer.GetText(task)).Contains("Merged into the project: b.txt.").And.Contains("No files of the project changed.");
-        await Assert.That(observer.GetText(task, ThirdLane)).StartsWith(FirstWord);
+
+        // Each retry gets its own lane, so only the plan assignment identifies the dependent reader.
+        var readers = new List<int>();
+        for (var lane = 1; observer.GetLane(task, lane) is { } info; lane++)
+        {
+            if (info.AssignmentId == "c" && observer.GetPhase(task, lane) == RunPhase.Completed)
+            {
+                readers.Add(lane);
+            }
+        }
+
+        await Assert.That(readers).HasSingleItem();
+        await Assert.That(observer.GetLane(task, readers[0])!.Prompt).IsEqualTo("READ a.txt");
+        await Assert.That(observer.GetText(task, readers[0])).StartsWith(FirstWord);
         await Assert.That(await repository.GitAsync("rev-parse", "HEAD")).IsEqualTo(head);
         await Assert.That(await repository.GitAsync("diff", "--cached", "--name-only")).IsEqualTo(StagedFile);
         await Assert.That(await repository.GitAsync("for-each-ref", "refs/agentgrid")).IsEmpty();
