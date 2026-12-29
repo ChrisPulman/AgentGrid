@@ -85,7 +85,7 @@
       <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     </StackPanel>
 
-    <StackPanel DataContext="{Binding Agents}" Spacing="8" Margin="0,18,0,0">
+    <StackPanel DataContext="{Binding Agents}" Spacing="8" Margin="0,18,14,0">
       <TextBlock Classes="title" Text="Agents" />
       <ItemsControl ItemsSource="{Binding Items}">
         <ItemsControl.ItemTemplate>
@@ -97,6 +97,7 @@
                 <StackPanel>
                   <TextBlock Text="{Binding Name}" />
                   <TextBlock Classes="quiet" Text="{Binding Detail}" TextWrapping="Wrap" />
+                  <TextBlock Classes="quiet" Text="{Binding ProfileFolder}" TextWrapping="Wrap" IsVisible="{Binding ProfileFolder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 </StackPanel>
               </CheckBox>
             </DockPanel>
@@ -107,21 +108,24 @@
               ContentTemplate="{StaticResource Glyph-download}" AutomationProperties.Name="Install agents" Content="Install agents…" Command="{Binding $parent[v:LocalNodeView].((vm:SettingsViewModel)DataContext).Missing.ToggleAsync}" ToolTip.Tip="Lists the agents that this computer does not have" />
       <v:MissingAgentsView DataContext="{Binding $parent[v:LocalNodeView].((vm:SettingsViewModel)DataContext).Missing}" />
       <TextBlock Classes="section" Text="Add an agent" />
-      <TextBlock Classes="quiet" TextWrapping="Wrap" Text="AgentGrid finds installed products by itself. Add a second account here with a settings folder of its own, and sign in to it once in a terminal that uses that folder." />
-      <Grid ColumnDefinitions="130,*,2*,2*,Auto" ColumnSpacing="8" RowDefinitions="Auto,Auto" RowSpacing="8">
+      <Grid ColumnDefinitions="155,*,Auto" ColumnSpacing="10" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
         <ComboBox ItemsSource="{x:Static vm:LocalAgentsViewModel.Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch" AutomationProperties.Name="Product" />
-        <TextBox Grid.Column="1" Text="{Binding Name}" PlaceholderText="Name" AutomationProperties.Name="Name of the agent" />
-        <TextBox Grid.Column="2" Text="{Binding Home}" PlaceholderText="Settings folder" AutomationProperties.Name="Settings folder" />
-        <TextBox Grid.Column="3" Text="{Binding Program}" PlaceholderText="Program, if not found" AutomationProperties.Name="Program" />
-        <Button Grid.Column="4"
-                ContentTemplate="{StaticResource Glyph-plus}" ToolTip.Tip="Add the configured agent" AutomationProperties.Name="Add the configured agent" Content="Add" Command="{Binding Add}" />
-        <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Arguments}" IsVisible="{Binding IsOther}"
+        <TextBox Grid.Column="1" Text="{Binding Name}" PlaceholderText="Account name" AutomationProperties.Name="Name of the agent" />
+        <Button Grid.Column="2" ContentTemplate="{StaticResource Glyph-plus}" ToolTip.Tip="Add the configured agent" AutomationProperties.Name="Add the configured agent" Content="Add" Command="{Binding Add}" />
+        <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="Settings folder" IsVisible="{Binding HasHome}" />
+        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Home}" PlaceholderText="Leave blank for the default profile" AutomationProperties.Name="Settings folder" IsVisible="{Binding HasHome}" />
+        <Button Grid.Row="1" Grid.Column="2" Name="ProfileBrowse" Click="OnChooseFolder" IsVisible="{Binding HasHome}" Content="Browse" ContentTemplate="{StaticResource Glyph-folder-open}"
+                ToolTip.Tip="Choose the agent settings folder" AutomationProperties.Name="Choose the agent settings folder" />
+        <TextBlock Grid.Row="2" VerticalAlignment="Center" Text="Program" />
+        <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Program}" PlaceholderText="Optional path to the executable" AutomationProperties.Name="Program" />
+        <TextBox Grid.Row="3" Grid.ColumnSpan="3" Text="{Binding Arguments}" IsVisible="{Binding IsOther}"
                  PlaceholderText="Arguments that make it speak ACP, such as acp" AutomationProperties.Name="Arguments" />
-        <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Cloud}" IsVisible="{Binding IsCodex}"
-                 PlaceholderText="Codex Cloud: identifier of the environment, or empty to work on this computer" AutomationProperties.Name="Cloud environment" />
-        <CheckBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" IsChecked="{Binding IsCloudAgent}" IsVisible="{Binding IsCopilot}"
+        <TextBox Grid.Row="3" Grid.ColumnSpan="3" Text="{Binding Cloud}" IsVisible="{Binding IsCodex}"
+                 PlaceholderText="Codex Cloud environment ID, or leave empty for local work" AutomationProperties.Name="Cloud environment" />
+        <CheckBox Grid.Row="3" Grid.ColumnSpan="3" IsChecked="{Binding IsCloudAgent}" IsVisible="{Binding IsCopilot}"
                   Content="Work in the cloud of GitHub and open pull requests" />
       </Grid>
+      <SelectableTextBlock TextWrapping="Wrap" Classes="quiet" Text="{Binding ProfileHelp}" AutomationProperties.LiveSetting="Polite" />
       <v:AdviceView Classes="error" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <StackPanel DataContext="{Binding Registry}" Spacing="8">
         <DockPanel IsVisible="{Binding !IsOpen}">

@@ -332,6 +332,44 @@ internal sealed class OrchestratorTests
         await work;
     }
 
+    /// <summary>A provider completing during a budget snapshot is captured before polling returns.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task CompletionDuringBudgetCaptureRetainsFinalUsage()
+    {
+        using var folder = new TestFolder();
+        var store = new NodeStore(folder.Path);
+        var self = new NodeIdentity(Guid.NewGuid(), North, string.Empty, string.Empty, []);
+        await using var hosts = new PeerHosts(self, static () => _nowhere, new(store), static (_, _, _) => { }, TimeProvider.System);
+        var state = CreateState(self.Id);
+        using var log = new RunLog(state.Request.TaskId);
+        var request = new RunRequest(Guid.NewGuid(), "agent", "worker", string.Empty, string.Empty, default, string.Empty, string.Empty, string.Empty, string.Empty, state.Request.TaskId, 0);
+        using var run = new RemoteRun(request, log, 0, TimeProvider.System);
+        run.OnPhase(new(RunPhase.Running));
+        const int input = 1000;
+        const int output = 200;
+        const int cached = 500;
+        const int snapshots = 2;
+        var usage = new RunUsage(input, output, cached);
+        var saves = 0;
+        using var board = new SubTaskBoard(state, log, hosts, new(), new(store.FilesPath, TimeProvider.System), TimeProvider.System, () =>
+        {
+            // The first snapshot has already published missing telemetry. Finish the provider
+            // before the poll can decide whether to return, without relying on thread timing.
+            saves++;
+            if (saves == 1)
+            {
+                run.OnUsage(usage);
+                run.OnPhase(new(RunPhase.Completed));
+            }
+        });
+        await board.WaitForWorkAsync(run.Completion, run, CancellationToken.None);
+        await Assert.That(state.Usage.Count).IsEqualTo(1);
+        await Assert.That(state.Usage[0].Usage).IsEqualTo((RunUsage?)usage);
+        await Assert.That(state.Usage[0].IsFinished).IsTrue();
+        await Assert.That(saves).IsEqualTo(snapshots);
+    }
+
     /// <summary>A task that is cancelled while its project is opened ends like any other.</summary>
     /// <returns>The test.</returns>
     [Test]
