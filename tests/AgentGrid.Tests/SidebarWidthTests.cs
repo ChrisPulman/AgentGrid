@@ -144,6 +144,9 @@ internal sealed class SidebarWidthTests
         window.MouseMove(point);
         window.MouseDown(point, MouseButton.Left);
         const int halves = 2;
+
+        // Multiple pointer updates can arrive before the grip is arranged at its new position.
+        window.MouseMove(point + new Vector(distance / halves / halves, 0));
         window.MouseMove(point + new Vector(distance / halves, 0));
         window.UpdateLayout();
         window.MouseMove(end);

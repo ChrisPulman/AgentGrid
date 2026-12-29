@@ -101,7 +101,7 @@ internal sealed partial class MainWindow
         return Math.Max(left ? TaskMinimum : DetailsMinimum, ClientSize.Width - CenterMinimum - used);
     }
 
-    /// <summary>Tracks movement relative to the moving handle and saves only the final width.</summary>
+    /// <summary>Tracks movement in window coordinates and saves only the final width.</summary>
     /// <param name="grip">The drag handle.</param>
     /// <param name="side">The associated sidebar.</param>
     /// <param name="left">Whether to grow toward the right.</param>
@@ -109,10 +109,17 @@ internal sealed partial class MainWindow
     {
         var initial = 0D;
         var minimum = left ? TaskMinimum : DetailsMinimum;
+        var origin = 0D;
+        var pointer = 0D;
+
+        // The grip moves during layout. Its local delta can include an unfinished layout or animation.
+        grip.AddHandler(PointerPressedEvent, (_, args) => origin = args.GetPosition(this).X, RoutingStrategies.Tunnel);
+        grip.AddHandler(PointerMovedEvent, (_, args) => pointer = args.GetPosition(this).X, RoutingStrategies.Tunnel);
         grip.DragStarted += (_, _) => initial = side.OpenPaneLength;
-        grip.DragDelta += (_, args) =>
+        grip.DragDelta += (_, _) =>
         {
-            side.OpenPaneLength = Math.Clamp(side.OpenPaneLength + (left ? args.Vector.X : -args.Vector.X), minimum, Limit(left));
+            var distance = left ? pointer - origin : origin - pointer;
+            side.OpenPaneLength = Math.Clamp(initial + distance, minimum, Limit(left));
         };
         grip.DragCompleted += (_, _) =>
         {
