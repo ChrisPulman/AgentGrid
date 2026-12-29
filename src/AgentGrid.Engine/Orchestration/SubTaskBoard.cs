@@ -140,6 +140,10 @@ internal sealed class SubTaskBoard(
         {
             // A cancelled polling delay can win WhenAny synchronously before WaitAsync sees cancellation.
             cancellationToken.ThrowIfCancellationRequested();
+
+            // Observe completion before capturing usage so a finishing provider cannot
+            // make this poll return with the snapshot from before its final report.
+            var completed = work.IsCompleted;
             CheckBudget(leader);
             if (state.IsPaused)
             {
@@ -147,7 +151,7 @@ internal sealed class SubTaskBoard(
                 continue;
             }
 
-            if (work.IsCompleted)
+            if (completed)
             {
                 return;
             }
