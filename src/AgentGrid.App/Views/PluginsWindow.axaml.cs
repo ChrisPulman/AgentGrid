@@ -22,6 +22,7 @@ internal sealed partial class PluginsWindow : Window
     internal PluginsWindow(PluginsViewModel model)
     {
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         DataContext = model;
         BrowseFileButton.Click += async (_, _) =>
         {
@@ -60,7 +61,6 @@ internal sealed partial class PluginsWindow : Window
             ReviewScroll.ScrollToHome();
         };
 
-        CloseButton.Click += (_, _) => Close();
         Closed += (_, _) => model.Dispose();
     }
 }

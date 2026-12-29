@@ -16,8 +16,8 @@ internal sealed partial class UpdateWindow : Window
     internal UpdateWindow(MainViewModel main)
     {
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         DataContext = main;
-        CloseButton.Click += (_, _) => Close();
         LaterButton.Click += (_, _) =>
         {
             main.Release.Postpone();

@@ -6,7 +6,7 @@
         x:DataType="vm:ManagedSettingsViewModel"
         Title="Effective settings" Width="1000" Height="760" MinWidth="720" MinHeight="540"
         Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
-  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="14">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
     <StackPanel Spacing="6">
       <TextBlock Classes="title" Text="Effective settings" />
       <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProjectName}" />
@@ -81,7 +81,5 @@
         </ScrollViewer>
       </Border>
     </StackPanel>
-    <Button Grid.Row="4" Name="CloseButton"
-            ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" HorizontalAlignment="Right" />
   </Grid>
 </Window>

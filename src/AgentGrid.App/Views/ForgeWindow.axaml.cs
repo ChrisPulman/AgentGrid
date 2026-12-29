@@ -24,6 +24,7 @@ internal sealed partial class ForgeWindow : Window
     internal ForgeWindow(ForgeManager model, string place)
     {
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         _model = model;
         DataContext = model;
         Title = $"Change requests · {place}";
@@ -35,7 +36,6 @@ internal sealed partial class ForgeWindow : Window
             ["checkout"] = () => model.Apply(false),
             ["merge"] = () => model.Apply(true),
             ["fix"] = () => _ = PrepareAsync(),
-            ["close"] = Close,
         };
         Opened += (_, _) => _ = model.RefreshAsync();
         Closing += (_, args) => args.Cancel = model.Busy;

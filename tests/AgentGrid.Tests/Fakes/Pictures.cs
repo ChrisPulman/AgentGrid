@@ -2,9 +2,11 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 
 namespace AgentGrid.Tests.Fakes;
 
@@ -16,6 +18,28 @@ internal static class Pictures
 
     /// <summary>How long bindings and layout may take.</summary>
     private static readonly TimeSpan _settle = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>Checks that a native title bar is the only generic dismissal action on an audited dialog.</summary>
+    /// <param name="window">Rendered dialog.</param>
+    /// <returns>The action assertions.</returns>
+    internal static async Task CheckDismissalAsync(Window window)
+    {
+        if (window.WindowDecorations == WindowDecorations.None)
+        {
+            return;
+        }
+
+        foreach (var visual in window.GetVisualDescendants())
+        {
+            if (visual is not Button { IsEffectivelyVisible: true } button)
+            {
+                continue;
+            }
+
+            await Assert.That(button.Content as string).IsNotEqualTo("Close");
+            await Assert.That(AutomationProperties.GetName(button)).IsNotEqualTo("Close");
+        }
+    }
 
     /// <summary>Draws the window, and saves the picture when a folder for pictures is set.</summary>
     /// <param name="window">The window.</param>

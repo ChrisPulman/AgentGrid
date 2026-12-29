@@ -37,12 +37,10 @@
       </ScrollViewer>
     </Grid>
     <TextBlock Grid.Row="2" Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10">
       <Button
               ContentTemplate="{StaticResource Glyph-account-remove}" ToolTip.Tip="Clear next selection" AutomationProperties.Name="Clear next selection" Content="Clear next selection" Click="ClearSelection" HorizontalAlignment="Left" />
-      <Button Grid.Column="1"
-              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" Click="Dismiss" IsCancel="True" />
-      <Button Grid.Column="2" Name="UseButton"
+      <Button Grid.Column="1" Name="UseButton"
               ContentTemplate="{StaticResource Caption-account-arrow-right}" ToolTip.Tip="Use for next turn" AutomationProperties.Name="Use for next turn" Content="Use for next turn" Click="UseAccount" IsDefault="True" />
     </Grid>
   </Grid>

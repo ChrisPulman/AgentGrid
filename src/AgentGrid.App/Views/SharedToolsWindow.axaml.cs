@@ -15,6 +15,7 @@ internal sealed partial class SharedToolsWindow : Window
     internal SharedToolsWindow(SharedToolsViewModel model)
     {
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         DataContext = model;
         RefreshButton.Click += async (_, _) => await model.SendAsync("list");
         NewButton.Click += (_, _) => model.New();
@@ -23,7 +24,6 @@ internal sealed partial class SharedToolsWindow : Window
         UpdateButton.Click += async (_, _) => await model.SendAsync("update");
         RemoveButton.Click += async (_, _) => await model.SendAsync("remove");
         RollbackButton.Click += async (_, _) => await model.SendAsync("rollback");
-        CloseButton.Click += (_, _) => Close();
         Closed += (_, _) => model.Dispose();
     }
 }

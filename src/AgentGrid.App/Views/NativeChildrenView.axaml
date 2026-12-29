@@ -5,79 +5,67 @@
              x:Class="AgentGrid.App.Views.NativeChildrenView"
              x:ClassModifier="internal"
              x:DataType="vm:LaneViewModel">
-  <Expander IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-            IsVisible="{Binding HasNativeChildren}" AutomationProperties.Name="Native subagents">
-    <Expander.Header>
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <TextBlock Text="Native subagents" FontWeight="SemiBold" />
-        <TextBlock Classes="quiet" Text="{Binding NativeChildren.Count, StringFormat='({0})'}" />
-      </StackPanel>
-    </Expander.Header>
-    <Border Classes="box" Padding="10">
-      <Grid ColumnDefinitions="2*,12,5*" MaxHeight="320">
-        <ListBox ItemsSource="{Binding NativeChildren}" SelectedItem="{Binding SelectedChild, Mode=TwoWay}"
-                 MinHeight="80" MaxHeight="300" SelectionMode="Single"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                 ScrollViewer.VerticalScrollBarVisibility="Auto"
-                 AutomationProperties.Name="Select a native subagent"
-                 AutomationProperties.HelpText="Use the arrow keys to select a subagent and inspect its activity.">
-          <ListBox.ItemTemplate>
+  <Border Classes="box" Padding="4" IsVisible="{Binding HasNativeChildren}">
+    <StackPanel Spacing="4">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+        <ToggleButton Name="InspectChild" Classes="plain" IsChecked="False" Padding="8,4"
+                      AutomationProperties.Name="Native subagent activity" ToolTip.Tip="Show or hide native subagent activity">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Width="10" Height="10" IsVisible="{Binding !#InspectChild.IsChecked}" Data="M5 2 L15 12 L5 22 L2 19 L9 12 L2 5 Z" />
+            <PathIcon Width="10" Height="10" IsVisible="{Binding #InspectChild.IsChecked}" Data="M2 5 L12 15 L22 5 L19 2 L12 9 L5 2 Z" />
+            <TextBlock Text="{Binding NativeChildren.Count, StringFormat='Subagents · {0}'}" FontWeight="SemiBold" />
+          </StackPanel>
+        </ToggleButton>
+        <ComboBox Name="ChildPicker" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                  ItemsSource="{Binding NativeChildren}" SelectedItem="{Binding SelectedChild, Mode=TwoWay}" MaxDropDownHeight="240"
+                  ToolTip.Tip="{Binding SelectedChild.Name}" AutomationProperties.Name="Select a native subagent">
+          <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="vm:NativeChildViewModel">
-              <StackPanel Spacing="3" Margin="2,4">
-                <DockPanel>
-                  <v:StatusDot Tone="{Binding Tone}" Margin="0,0,6,0" />
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                </DockPanel>
-                <TextBlock Classes="quiet" Text="{Binding State}" TextWrapping="Wrap" />
-                <TextBlock Classes="quiet" Text="{Binding Parent, StringFormat='Parent: {0}'}" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <v:StatusDot Tone="{Binding Tone}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Classes="quiet" Text="{Binding State}" />
+              </Grid>
             </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-        <ContentControl Grid.Column="2" Content="{Binding SelectedChild}" HorizontalContentAlignment="Stretch">
-          <ContentControl.ContentTemplate>
-            <DataTemplate x:DataType="vm:NativeChildViewModel">
-              <ScrollViewer MaxHeight="300" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
-                            AutomationProperties.Name="Native subagent details">
-                <StackPanel Spacing="8">
-                  <DockPanel>
-                    <Button DockPanel.Dock="Right" Classes="small"
-                            ContentTemplate="{StaticResource Glyph-stop}" Content="Stop" IsEnabled="{Binding CanStop}"
-                            ToolTip.Tip="Interrupt only this child. The parent may keep waiting until its own timeout."
-                            Click="OnStop" AutomationProperties.Name="Stop selected native subagent" />
-                    <StackPanel Spacing="2">
-                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <TextBlock Classes="quiet" Text="{Binding State}" TextWrapping="Wrap" />
-                      <TextBlock Classes="quiet" Text="{Binding Parent, StringFormat='Parent: {0}'}" TextWrapping="Wrap" />
-                    </StackPanel>
-                  </DockPanel>
-                  <StackPanel Spacing="4" IsVisible="{Binding Transcript, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                    <TextBlock Classes="quiet" Text="Transcript" FontWeight="SemiBold" />
-                    <SelectableTextBlock Text="{Binding Transcript}" TextWrapping="Wrap" AutomationProperties.Name="Subagent transcript" />
-                  </StackPanel>
-                  <StackPanel Spacing="4" IsVisible="{Binding Tools, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                    <TextBlock Classes="quiet" Text="Tools" FontWeight="SemiBold" />
-                    <SelectableTextBlock Text="{Binding Tools}" TextWrapping="Wrap" AutomationProperties.Name="Subagent tools" />
-                  </StackPanel>
-                  <SelectableTextBlock Classes="quiet" Text="{Binding Usage}" TextWrapping="Wrap"
-                                       IsVisible="{Binding Usage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                       AutomationProperties.Name="Subagent usage" />
-                  <TextBlock Classes="quiet" Text="{Binding ControlHint}" TextWrapping="Wrap"
-                             IsVisible="{Binding ControlHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                  <TextBox Text="{Binding FollowUp, Mode=TwoWay}" MaxLength="4000" AcceptsReturn="True" TextWrapping="Wrap"
-                           MinHeight="56" MaxHeight="100" IsEnabled="{Binding CanFollowUp}"
-                           PlaceholderText="Follow up with this subagent" AutomationProperties.Name="Native subagent follow-up" />
-                  <Button Classes="small"
-                          ContentTemplate="{StaticResource Glyph-send-outline}" ToolTip.Tip="Send follow-up" Content="Send follow-up" HorizontalAlignment="Right" IsEnabled="{Binding CanFollowUp}"
-                          Click="OnSend" AutomationProperties.Name="Send follow-up to selected native subagent" />
-                  <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
-                             IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                </StackPanel>
-              </ScrollViewer>
-            </DataTemplate>
-          </ContentControl.ContentTemplate>
-        </ContentControl>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
       </Grid>
-    </Border>
-  </Expander>
+      <StackPanel Name="ChildDetails" IsVisible="{Binding #InspectChild.IsChecked}" Spacing="6" Margin="8,2,8,6"
+                  DataContext="{Binding SelectedChild}" x:DataType="vm:NativeChildViewModel">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="small" Content="Stop" ContentTemplate="{StaticResource Caption-cancel}"
+                  IsVisible="{Binding CanStop}" Click="OnStop" AutomationProperties.Name="Stop selected native subagent"
+                  ToolTip.Tip="Interrupt only this child. Its parent may continue waiting." />
+          <TextBlock Classes="quiet" Text="{Binding Parent, StringFormat='Parent · {0}'}" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Parent}" />
+        </DockPanel>
+        <ScrollViewer MaxHeight="124" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                      AutomationProperties.Name="Native subagent details">
+          <StackPanel Spacing="6">
+            <StackPanel Spacing="4" IsVisible="{Binding Transcript, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+              <TextBlock Classes="quiet" Text="Transcript" FontWeight="SemiBold" />
+              <SelectableTextBlock Text="{Binding Transcript}" TextWrapping="Wrap" AutomationProperties.Name="Subagent transcript" />
+            </StackPanel>
+            <StackPanel Spacing="4" IsVisible="{Binding Tools, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+              <TextBlock Classes="quiet" Text="Tools" FontWeight="SemiBold" />
+              <SelectableTextBlock Text="{Binding Tools}" TextWrapping="Wrap" AutomationProperties.Name="Subagent tools" />
+            </StackPanel>
+            <SelectableTextBlock Classes="quiet" Text="{Binding Usage}" TextWrapping="Wrap"
+                                 IsVisible="{Binding Usage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 AutomationProperties.Name="Subagent usage" />
+            <TextBlock Classes="quiet" Text="{Binding ControlHint}" TextWrapping="Wrap"
+                       IsVisible="{Binding ControlHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                       IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+        </ScrollViewer>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" IsVisible="{Binding CanFollowUp}">
+          <TextBox Text="{Binding FollowUp, Mode=TwoWay}" MaxLength="4000" AcceptsReturn="True" TextWrapping="Wrap"
+                   MaxHeight="68" PlaceholderText="Follow up with this subagent" AutomationProperties.Name="Native subagent follow-up" />
+          <Button Grid.Column="1" Classes="icon" ContentTemplate="{StaticResource Glyph-send-outline}" ToolTip.Tip="Send follow-up"
+                  Content="Send follow-up" Click="OnSend" AutomationProperties.Name="Send follow-up to selected native subagent" />
+        </Grid>
+      </StackPanel>
+    </StackPanel>
+  </Border>
 </UserControl>

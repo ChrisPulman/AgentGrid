@@ -16,6 +16,7 @@ internal sealed partial class DiagnosticsWindow : Window
     internal DiagnosticsWindow(DiagnosticsViewModel model)
     {
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         DataContext = model;
         RefreshButton.Click += (_, _) => model.Refresh();
         ClearTimingsButton.Click += (_, _) => model.ClearTimings();
@@ -31,7 +32,6 @@ internal sealed partial class DiagnosticsWindow : Window
                 Close();
             }
         };
-        CloseButton.Click += (_, _) => Close();
         Closing += (_, args) =>
         {
             args.Cancel = model.Busy;

@@ -23,6 +23,7 @@ internal sealed partial class TeamsWindow : Window
     {
         _model = model;
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         DataContext = model;
     }
 
@@ -43,12 +44,6 @@ internal sealed partial class TeamsWindow : Window
     /// <param name="args">Click details.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void OnDisconnect(object? sender, RoutedEventArgs args) => _model.Disconnect();
-
-    /// <summary>Handles the OnClose action.</summary>
-    /// <param name="sender">Action control.</param>
-    /// <param name="args">Click details.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void OnClose(object? sender, RoutedEventArgs args) => Close();
 
     /// <summary>Handles the OnRemove action.</summary>
     /// <param name="sender">Action control.</param>

@@ -178,6 +178,33 @@ internal sealed partial class WorkspaceBrowserWindow : Window
         await _model.GoAsync();
     }
 
+    /// <summary>Shows a cancellable confirmation with the safe action focused.</summary>
+    /// <param name="title">Dialog title.</param>
+    /// <param name="message">Consequences of proceeding.</param>
+    /// <param name="action">Explicit affirmative action.</param>
+    /// <returns>Whether the user chose to proceed.</returns>
+    internal Task<bool> ConfirmAsync(string title, string message, string action)
+    {
+        var dialog = new Window { Title = title, Width = DialogWidth, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var cancel = ButtonPresentation.Create("Cancel", "Caption-close");
+        cancel.IsCancel = true;
+        var confirm = ButtonPresentation.Create(action, "Caption-check");
+        cancel.Click += (_, _) => dialog.Close(false);
+        confirm.Click += (_, _) => dialog.Close(true);
+        dialog.Content = new StackPanel
+        {
+            Margin = new(DialogPadding),
+            Spacing = DialogSpacing,
+            Children =
+            {
+                new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = ActionSpacing, Children = { cancel, confirm } },
+            },
+        };
+        dialog.Opened += (_, _) => cancel.Focus();
+        return dialog.ShowDialog<bool>(this);
+    }
+
     /// <summary>Displays frames received on the UI thread and ignores late frames after closure.</summary>
     /// <param name="jpeg">Encoded frame.</param>
     /// <param name="width">Viewport width.</param>
@@ -214,31 +241,5 @@ internal sealed partial class WorkspaceBrowserWindow : Window
         BrowserViewport.Insert -= _model.Insert;
         BrowserViewport.Dispose();
         await _model.DisposeAsync();
-    }
-
-    /// <summary>Shows a cancellable confirmation with the safe action focused.</summary>
-    /// <param name="title">Dialog title.</param>
-    /// <param name="message">Consequences of proceeding.</param>
-    /// <param name="action">Explicit affirmative action.</param>
-    /// <returns>Whether the user chose to proceed.</returns>
-    private Task<bool> ConfirmAsync(string title, string message, string action)
-    {
-        var dialog = new Window { Title = title, Width = DialogWidth, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        var cancel = ButtonPresentation.Create("Cancel", "Caption-close");
-        var confirm = ButtonPresentation.Create(action, "Caption-check");
-        cancel.Click += (_, _) => dialog.Close(false);
-        confirm.Click += (_, _) => dialog.Close(true);
-        dialog.Content = new StackPanel
-        {
-            Margin = new(DialogPadding),
-            Spacing = DialogSpacing,
-            Children =
-            {
-                new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = ActionSpacing, Children = { cancel, confirm } },
-            },
-        };
-        dialog.Opened += (_, _) => cancel.Focus();
-        return dialog.ShowDialog<bool>(this);
     }
 }

@@ -16,7 +16,15 @@ internal sealed partial class TitleSuggestionWindow : Window
     {
         InitializeComponent();
         DataContext = model;
-        Opened += async (_, _) => await model.GenerateAsync();
+        Opened += async (_, _) =>
+        {
+            await model.GenerateAsync();
+            if (IsVisible)
+            {
+                _ = TitleEditor.Focus();
+                TitleEditor.SelectAll();
+            }
+        };
         LeaveButton.Click += (_, _) => Close();
         UseButton.Click += (_, _) =>
         {

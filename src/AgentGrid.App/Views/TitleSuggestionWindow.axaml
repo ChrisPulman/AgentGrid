@@ -3,19 +3,19 @@
         xmlns:vm="using:AgentGrid.App.ViewModels"
         x:Class="AgentGrid.App.Views.TitleSuggestionWindow" x:ClassModifier="internal"
         x:DataType="vm:TitleSuggestionViewModel"
-        Title="Suggest a task title" Width="560" Height="300" MinWidth="420" MinHeight="260"
+        Title="Suggest a task title" Width="560" SizeToContent="Height" MinWidth="420"
         Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
-  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="16">
-    <TextBlock Classes="title" Text="Suggest a task title" />
-    <TextBox Grid.Row="1" Text="{Binding Output, Mode=TwoWay}" IsEnabled="{Binding !Busy}"
+  <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="16">
+    <TextBlock Classes="title" Text="Suggested title" />
+    <TextBox Name="TitleEditor" Grid.Row="1" Text="{Binding Output, Mode=TwoWay}" IsEnabled="{Binding !Busy}"
              AutomationProperties.Name="Suggested task title" />
     <StackPanel Grid.Row="2" Spacing="10">
       <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" Height="3" />
       <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
     </StackPanel>
     <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
-      <Button Name="LeaveButton" Content="Leave unchanged" IsCancel="True" IsDefault="True" />
-      <Button Name="UseButton" Content="Use title" Classes="primary" IsEnabled="{Binding CanApply}" />
+      <Button Name="LeaveButton" Content="Leave unchanged" IsCancel="True" ToolTip.Tip="Keep the current title (Esc)" />
+      <Button Name="UseButton" Content="Use title" Classes="primary" IsDefault="True" ToolTip.Tip="Apply the edited title (Enter)" IsEnabled="{Binding CanApply}" />
     </StackPanel>
   </Grid>
 </Window>

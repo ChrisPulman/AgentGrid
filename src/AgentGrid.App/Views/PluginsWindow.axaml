@@ -5,7 +5,7 @@
         x:DataType="vm:PluginsViewModel"
         Title="Application plugins" Width="1080" Height="850" MinWidth="800" MinHeight="650"
         Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
-  <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="16">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto" RowSpacing="16">
     <StackPanel Spacing="5">
       <TextBlock Classes="title" Text="Application plugins" />
       <TextBlock Classes="quiet" Text="Add trusted capabilities to AgentGrid. Review each revision and its requested permissions before activation." TextWrapping="Wrap" />
@@ -92,7 +92,5 @@
         </ScrollViewer>
       </StackPanel>
     </Border>
-    <Button Grid.Row="3" Name="CloseButton"
-            ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" HorizontalAlignment="Right" IsEnabled="{Binding !Busy}" />
   </Grid>
 </Window>

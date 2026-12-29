@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using AgentGrid.App.Services.Remote;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
 using AgentGrid.Core.Client;
@@ -10,6 +11,9 @@ using AgentGrid.Core.Contracts;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 
 namespace AgentGrid.Tests;
 
@@ -19,6 +23,32 @@ internal sealed class PolicyDialogTests
 {
     /// <summary>The effective settings host label.</summary>
     private const string Host = "Studio";
+
+    /// <summary>Only a deliberate authentication action can release a masked answer.</summary>
+    /// <returns>The prompt and cancellation checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CancelSshPrompt() => HeadlessApp.RunAsync(static async () =>
+    {
+        var prompt = new RemoteAskPassApp("Sample host", "Enter the key passphrase");
+        var window = prompt.CreateDialog();
+        window.Show();
+        try
+        {
+            var field = window.FindDescendantOfType<TextBox>()!;
+            field.Text = "sample";
+            await Assert.That(field.PasswordChar).IsEqualTo('●');
+            await Pictures.SaveAsync(window, "audit-ssh-authentication");
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+            await Assert.That(window.IsVisible).IsFalse();
+            await Assert.That(prompt.Answer).IsNull();
+            await Assert.That(field.Text).IsEqualTo(string.Empty);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
 
     /// <summary>A secret reference stays disabled until a saved project and valid public suffix are available.</summary>
     /// <returns>The dialog checks.</returns>
@@ -108,14 +138,14 @@ internal sealed class PolicyDialogTests
             await Assert.That(table.IsEffectivelyVisible).IsTrue();
             await Assert.That(window.FindControl<Border>("PolicySources")!.IsEffectivelyVisible).IsTrue();
             var refresh = window.FindControl<Button>("RefreshButton")!;
-            var close = window.FindControl<Button>("CloseButton")!;
+            await Assert.That(window.FindControl<Button>("CloseButton")).IsNull();
             var details = window.FindControl<ScrollViewer>("PolicyDetails")!;
             await Assert.That(IsInside(refresh, window) && refresh.IsEnabled).IsTrue();
-            await Assert.That(IsInside(close, window) && close.IsEnabled).IsTrue();
+            await Assert.That(window.WindowDecorations).IsEqualTo(WindowDecorations.Full);
             details.Offset = new(0, details.Extent.Height);
             window.UpdateLayout();
             await Assert.That(details.Offset.Y).IsGreaterThan(0);
-            await Assert.That(IsInside(refresh, window) && IsInside(close, window)).IsTrue();
+            await Assert.That(IsInside(refresh, window)).IsTrue();
             fail = true;
             refresh.RaiseEvent(new(Button.ClickEvent));
             await Wait.UntilAsync(() => !model.Busy && model.Status.Contains("Connection lost", StringComparison.Ordinal));
@@ -129,7 +159,7 @@ internal sealed class PolicyDialogTests
             refresh.RaiseEvent(new(Button.ClickEvent));
             await Wait.UntilAsync(() => model.Settings.Count == rows);
             await Assert.That(table.IsEffectivelyVisible).IsTrue();
-            close.RaiseEvent(new(Button.ClickEvent));
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
             await Assert.That(window.IsVisible).IsFalse();
         }
         finally

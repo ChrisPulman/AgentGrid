@@ -90,7 +90,7 @@
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
       <SelectableTextBlock Name="RemoteStatus" Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="95" VerticalAlignment="Center" AutomationProperties.Name="Remote node connection result"/>
       <Button Name="RemoteCancel" Grid.Column="1"
-              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel" Content="Cancel" Click="OnCancel" IsVisible="{Binding Busy}"/>
+              ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Cancel this connection attempt" AutomationProperties.Name="Cancel connection" Content="Cancel connection" Click="OnCancel" IsVisible="{Binding Busy}"/>
     </Grid>
   </Grid>
 </Window>

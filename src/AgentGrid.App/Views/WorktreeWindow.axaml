@@ -138,8 +138,6 @@
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
           <Button Classes="small"
                   ContentTemplate="{StaticResource Glyph-cancel}" ToolTip.Tip="Cancel operation" AutomationProperties.Name="Cancel operation" Content="Cancel operation" Tag="cancel" Click="OnAction" IsVisible="{Binding Busy}" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" Click="OnClose" IsEnabled="{Binding !Busy}" />
         </StackPanel>
         <TextBlock Classes="quiet" Text="Scripts require Full permission on the local node." TextWrapping="Wrap" VerticalAlignment="Center" />
       </DockPanel>

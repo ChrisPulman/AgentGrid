@@ -48,9 +48,9 @@
               ContentTemplate="{StaticResource Glyph-cog-refresh}" ToolTip.Tip="Reset all to defaults" AutomationProperties.Name="Reset all to defaults" Content="Reset all to defaults" Click="OnReset" />
       <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
         <Button
-                ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel" Content="Cancel" IsCancel="True" Click="OnCancel" />
+                ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel" Content="Cancel" IsCancel="True" Click="OnCancel" />
         <Button Name="Save"
-                ContentTemplate="{StaticResource Glyph-content-save-check}" ToolTip.Tip="Save changes" AutomationProperties.Name="Save changes" Content="Save changes" Classes="primary" Click="OnSave" />
+                ContentTemplate="{StaticResource Caption-content-save-all}" ToolTip.Tip="Save changes" AutomationProperties.Name="Save changes" Content="Save changes" Classes="primary" Click="OnSave" />
       </StackPanel>
     </DockPanel>
   </Grid>

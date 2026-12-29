@@ -16,10 +16,10 @@ internal sealed partial class FleetWindow : Window
     internal FleetWindow(FleetViewModel model)
     {
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         DataContext = model;
         RefreshButton.Click += (_, _) => model.Refresh();
         SaveButton.Click += (_, _) => model.SaveConfiguration();
-        CloseButton.Click += (_, _) => Close();
         ImportButton.Click += async (_, _) =>
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions

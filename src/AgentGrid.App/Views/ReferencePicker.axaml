@@ -47,9 +47,9 @@
     <DockPanel Grid.Row="5">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
         <Button Name="CancelReference"
-                ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" Content="Cancel" AutomationProperties.Name="Cancel reference" />
+                ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Cancel" Content="Cancel" AutomationProperties.Name="Cancel reference" />
         <Button Name="AddReference" Classes="primary"
-                ContentTemplate="{StaticResource Glyph-link-plus}" Content="Add reference" IsEnabled="{Binding CanAdd}"
+                ContentTemplate="{StaticResource Caption-link-plus}" Content="Add reference" IsEnabled="{Binding CanAdd}"
                 AutomationProperties.Name="Add project reference" ToolTip.Tip="Add the reviewed text (Ctrl+Enter or ⌘+Enter)" />
       </StackPanel>
       <TextBlock Classes="quiet" Text="Enter opens a file · Ctrl/⌘+Enter adds it · Esc cancels" TextWrapping="Wrap" VerticalAlignment="Center" />

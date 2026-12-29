@@ -104,13 +104,11 @@
         </WrapPanel>
       </Grid>
     </Border>
-    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+    <Grid Grid.Row="3">
       <StackPanel Spacing="6" VerticalAlignment="Center">
         <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Diagnostic action status" />
         <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" Height="3" AutomationProperties.Name="Diagnostic action in progress" />
       </StackPanel>
-      <Button Grid.Column="1" Name="CloseButton"
-              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" IsEnabled="{Binding !Busy}" VerticalAlignment="Center" />
     </Grid>
   </Grid>
 </Window>

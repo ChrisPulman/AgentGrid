@@ -6,7 +6,7 @@
         x:DataType="vm:SharedToolsViewModel"
         Title="Project tools" Width="1020" Height="850" MinWidth="740" MinHeight="600"
         Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
-  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="14">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
     <StackPanel Spacing="5">
       <TextBlock Classes="title" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProjectName}" Text="{Binding ProjectName, StringFormat='Tools for {0}'}" />
       <TextBlock Classes="quiet" Text="Shared skills and MCP servers take effect in new runs of this project. Task tool selection remains separate." TextWrapping="Wrap" />
@@ -88,7 +88,5 @@
         <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Project tool operation status" AutomationProperties.LiveSetting="Polite" />
       </ScrollViewer>
     </Border>
-    <Button Grid.Row="4" Name="CloseButton"
-            ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" HorizontalAlignment="Right" />
   </Grid>
 </Window>

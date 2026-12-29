@@ -2,6 +2,12 @@
 
 Open **Settings → General → Keyboard and accessibility**. Review the three tabs, then select **Save changes**. **Cancel** leaves the original settings in place. **Reset all to defaults** stages a reset of every shortcut, reading preference and environment theme override. The General theme, host pairings and tasks are preserved.
 
+## Close a dialog
+
+For informational and configuration windows such as Updates, Teams, Effective settings and Diagnostics, use the window’s standard close control or press **Esc**. An open menu or editor can consume Esc first. An operation that must finish before closing still protects its window. **Cancel operation** stops the work itself. Editors that stage changes keep an explicit **Cancel** or **Leave unchanged** choice.
+
+In the prompt, press **Ctrl+Shift+O** (**⌘+Shift+O** on macOS) to reveal secondary tools and focus Drafts. Press it again to return to your draft. In the Memory search field, press **Enter** to run the search and continue typing.
+
 ## Navigate the Master
 
 On macOS the default primary modifier is Command, shown as `Meta` in the editor. On Windows and Linux it is Ctrl.

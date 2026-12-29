@@ -13,7 +13,6 @@
     <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,16,0,0">
       <Border Classes="box" Padding="12"><TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" /></Border>
       <DockPanel>
-        <Button DockPanel.Dock="Right" Content="Close" ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close setup without disconnecting" AutomationProperties.Name="Close setup without disconnecting" IsCancel="True" Click="OnClose" />
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button Classes="primary" Content="Connect" ContentTemplate="{StaticResource Caption-lan-connect}" ToolTip.Tip="Connect this Master to Teams" AutomationProperties.Name="Connect this Master to Teams" IsEnabled="{Binding !Connected}" Click="OnConnect" />
           <Button Content="Disconnect" ContentTemplate="{StaticResource Caption-lan-disconnect}" ToolTip.Tip="Stop Teams access immediately" AutomationProperties.Name="Stop Teams access immediately" IsEnabled="{Binding Connected}" Click="OnDisconnect" />

@@ -2,7 +2,6 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
@@ -24,6 +23,7 @@ internal sealed partial class ProjectGroupWindow : Window
     internal ProjectGroupWindow(ProjectGroupManager model)
     {
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         _model = model;
         DataContext = model;
         _actions = new()
@@ -110,12 +110,6 @@ internal sealed partial class ProjectGroupWindow : Window
             _model.Confirm.Tell("Cannot add a reference", error.Message);
         }
     }
-
-    /// <summary>Closes the group editor when no operation is running.</summary>
-    /// <param name="sender">The close button.</param>
-    /// <param name="args">The click event.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void OnClose(object? sender, RoutedEventArgs args) => Close();
 
     /// <summary>Keeps cancellation available until the current operation finishes.</summary>
     /// <param name="sender">The window.</param>
