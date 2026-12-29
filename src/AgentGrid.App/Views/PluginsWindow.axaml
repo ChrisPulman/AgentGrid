@@ -14,7 +14,10 @@
       <Grid RowDefinitions="Auto,*,Auto,2*,Auto" RowSpacing="10">
         <TextBlock FontWeight="SemiBold" Text="Installed plugins" />
         <Border Grid.Row="1" Classes="box" Padding="4">
-          <ListBox ItemsSource="{Binding Installed}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.Name="Installed application plugins" />
+          <Grid>
+            <ListBox ItemsSource="{Binding Installed}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.Name="Installed application plugins" />
+            <TextBlock Name="EmptyList" Classes="quiet" Margin="8" Text="No plugins installed." IsVisible="{Binding !Installed.Length}" />
+          </Grid>
         </Border>
         <TextBlock Grid.Row="2" FontWeight="SemiBold" Text="Selected revision" />
         <Border Grid.Row="3" Classes="box" Padding="12">
@@ -29,7 +32,7 @@
                   ContentTemplate="{StaticResource Caption-key-remove}" AutomationProperties.Name="Revoke access" Content="Revoke access" IsEnabled="{Binding CanRevoke}" ToolTip.Tip="Disable the selected plugin and revoke its permissions" />
         </WrapPanel>
       </Grid>
-      <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+      <ScrollViewer Name="SourcePane" Grid.Column="1" IsVisible="{Binding !CanActivate}" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="10" Margin="0,0,8,0">
           <TextBlock FontWeight="SemiBold" Text="1. Choose a source" />
           <ComboBox SelectedIndex="{Binding Mode, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Plugin source type">
@@ -61,15 +64,25 @@
           </StackPanel>
           <Button Name="ReviewButton"
                   ContentTemplate="{StaticResource Caption-puzzle-check}" ToolTip.Tip="Review plugin" AutomationProperties.Name="Review plugin" Content="Review plugin" HorizontalAlignment="Left" />
-          <TextBlock FontWeight="SemiBold" Text="2. Review permissions" Margin="0,12,0,0" />
-          <TextBlock Classes="quiet" Text="Installation and rollback both require a review. Activation grants the permissions shown below to the reviewed revision." TextWrapping="Wrap" />
-          <Border Classes="box" Padding="14" MinHeight="170">
-            <SelectableTextBlock Text="{Binding Review}" TextWrapping="Wrap" AutomationProperties.Name="Pending plugin permission review" />
-          </Border>
-          <Button Name="ActivateButton" Classes="primary"
-                  ContentTemplate="{StaticResource Caption-shield-key}" ToolTip.Tip="Approve permissions and activate" AutomationProperties.Name="Approve permissions and activate" Content="Approve permissions and activate" IsEnabled="{Binding CanActivate}" HorizontalAlignment="Left" />
         </StackPanel>
       </ScrollViewer>
+      <Grid Name="ReviewPane" Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="10" IsVisible="{Binding CanActivate}">
+        <StackPanel Spacing="6">
+          <TextBlock FontWeight="SemiBold" Text="2. Review permissions" />
+          <TextBlock Classes="quiet" Text="Check the publisher, source and permissions for this revision before granting access." TextWrapping="Wrap" />
+        </StackPanel>
+        <Border Grid.Row="1" Classes="box" Padding="14">
+          <ScrollViewer Name="ReviewScroll" HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock Text="{Binding Review}" TextWrapping="Wrap" Margin="0,0,10,0" AutomationProperties.Name="Pending plugin permission review" />
+          </ScrollViewer>
+        </Border>
+        <WrapPanel Grid.Row="2" ItemSpacing="8" LineSpacing="8">
+          <Button Name="BackButton" ContentTemplate="{StaticResource Caption-arrow-left-bold}" Content="Back"
+                  ToolTip.Tip="Cancel this review and return to the source" AutomationProperties.Name="Cancel plugin review" />
+          <Button Name="ActivateButton" Classes="primary"
+                  ContentTemplate="{StaticResource Caption-shield-key}" ToolTip.Tip="Approve permissions and activate" AutomationProperties.Name="Approve permissions and activate" Content="Approve permissions and activate" IsEnabled="{Binding CanActivate}" />
+        </WrapPanel>
+      </Grid>
     </Grid>
     <Border Grid.Row="2" Classes="box" Padding="12">
       <StackPanel Spacing="8">

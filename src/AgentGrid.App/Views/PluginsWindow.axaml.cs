@@ -13,9 +13,15 @@ internal sealed partial class PluginsWindow : Window
 {
     /// <summary>Initializes a new instance of the <see cref="PluginsWindow"/> class.</summary>
     internal PluginsWindow()
+        : this(new PluginsViewModel())
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="PluginsWindow"/> class.</summary>
+    /// <param name="model">Plugin session owned by the window.</param>
+    internal PluginsWindow(PluginsViewModel model)
     {
         InitializeComponent();
-        var model = new PluginsViewModel();
         DataContext = model;
         BrowseFileButton.Click += async (_, _) =>
         {
@@ -39,10 +45,21 @@ internal sealed partial class PluginsWindow : Window
             }
         };
         LoadCatalogButton.Click += async (_, _) => await model.LoadCatalogAsync();
-        ReviewButton.Click += async (_, _) => await model.ReviewAsync();
+        ReviewButton.Click += async (_, _) =>
+        {
+            await model.ReviewAsync();
+            ReviewScroll.ScrollToHome();
+        };
+
+        BackButton.Click += (_, _) => model.CancelReview();
         ActivateButton.Click += (_, _) => model.Activate();
         RevokeButton.Click += (_, _) => model.Revoke();
-        RollbackButton.Click += (_, _) => model.ReviewRollback();
+        RollbackButton.Click += (_, _) =>
+        {
+            model.ReviewRollback();
+            ReviewScroll.ScrollToHome();
+        };
+
         CloseButton.Click += (_, _) => Close();
         Closed += (_, _) => model.Dispose();
     }

@@ -1,6 +1,6 @@
 # Application plugins
 
-Open **Settings → General → Manage plugins** in the Master. Choose a local JSON file or directory, a pinned Git revision, or a team catalog. Select **Review plugin** and verify the publisher, source, version, digest and contributions. Activate only if you trust the content. Activation uses the reviewed copy even if the source changes.
+Open **Settings → General → Manage plugins** in the Master. Choose a local JSON file or directory, a pinned Git revision, or a team catalog. Select **Review plugin** and verify the publisher, source, version, digest and contributions. The permission review replaces the source form. Scroll through the revision details. **Back** discards the pending approval and keeps the source fields for editing. Activate only if you trust the content. Activation uses the reviewed copy even if the source changes.
 
 ## Author a plugin
 
