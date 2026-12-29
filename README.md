@@ -15,7 +15,7 @@
 - **Direct parallel tasks.** Reuse one orchestrator across projects, match worker IDs to assignments and steer a specific worker. [See the walkthrough](#run-two-tasks-with-one-orchestrator).
 - **Share task memory.** The selected orchestrator sets up [ReactiveMemory](docs/reactive-memory.md) for the Master and participating providers. You choose when to share and whether cloud agents receive recalled context.
 - **Arrange your workspace.** Pin or collapse either sidebar and drag its inside edge to resize it. Review the [inbox](docs/activity-inbox.md), run a [notebook](docs/notebooks.md), inspect a [browser tab](docs/workspace-browser.md) or control a [test device](docs/test-devices.md).
-- **Work away from the desktop.** Scan a one-use QR code, [switch between paired Masters](https://github.com/ChrisPulman/AgentGrid/wiki/Mobile) or connect approved projects to [Microsoft Teams](docs/teams.md).
+- **Work away from the desktop.** [Install the signed Android APK](docs/mobile-android.md), scan a one-use QR code, [switch between paired Masters](https://github.com/ChrisPulman/AgentGrid/wiki/Mobile) or connect approved projects to [Microsoft Teams](docs/teams.md).
 - **Automate repeat work.** Connect [signed GitHub events and schedules](docs/automation-routes.md) to tasks or build [workflows](docs/workflows.md) with checkpoints, approvals and cleanup.
 
 > **Upgrading from 0.6.0?** Version 0.7.0 uses protocol 5. Update the Master first, then each participating node before starting new work. Open **AgentGrid updates** beside Settings to check, download, install and restart. [Upgrade and recovery](https://github.com/ChrisPulman/AgentGrid/wiki/Updates) · [All feature guides](docs/README.md)

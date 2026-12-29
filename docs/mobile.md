@@ -1,6 +1,6 @@
 # Mobile companions
 
-The Android and iOS clients connect to a running Master over a reachable private IPv4 network. They do not need a node token. Use the [Android build guide](mobile-android.md) or [iOS build guide](mobile-ios.md) to install a development build. Both use the shared Avalonia phone interface. The desktop solution builds the shared project and its tests. Native packages require separate platform builds.
+The Android and iOS clients connect to a running Master over a reachable private IPv4 network. They do not need a node token. [Install the signed Android APK](mobile-android.md) from GitHub Releases. The [iOS companion](mobile-ios.md) currently requires a separate signed build on a Mac.
 
 ## Pair a phone
 
