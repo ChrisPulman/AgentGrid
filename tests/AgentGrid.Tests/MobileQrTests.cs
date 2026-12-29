@@ -51,6 +51,8 @@ internal sealed class MobileQrTests
             await Assert.That(image.IsEffectivelyVisible).IsTrue();
             await Assert.That(window.FindControl<TextBlock>("MobileScanInstructions")!.Text).Contains("only works on this computer");
 
+            await Assert.That(image.Bounds.Size).IsEqualTo(model.TicketQr!.Size);
+
             // Decode the actual minimum-size window in memory without saving the ticket to disk.
             using var frame = window.CaptureRenderedFrame();
             await Assert.That(frame).IsNotNull();

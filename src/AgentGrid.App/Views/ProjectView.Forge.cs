@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.App.Services.Repositories;
 using AgentGrid.App.ViewModels;
 using AgentGrid.Core.Contracts;
 using Avalonia.Controls;
@@ -49,6 +50,17 @@ internal sealed partial class ProjectView
 
         main.StartNew();
         main.Composer.Prompt = prompt;
+    }
+
+    /// <summary>Opens the provider workspace using the current origin without any embedded credentials.</summary>
+    /// <param name="sender">Source button.</param>
+    /// <param name="args">Click event.</param>
+    internal void OnRepository(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is ProjectViewModel project && TopLevel.GetTopLevel(this) is Window { DataContext: MainViewModel main } owner)
+        {
+            new RepositoryHubWindow(main.Projects.Finder, RepositoryPages.FromRemote(project.Info.Remote)).Show(owner);
+        }
     }
 
     /// <summary>Routes the inspected repository to the selected host.</summary>

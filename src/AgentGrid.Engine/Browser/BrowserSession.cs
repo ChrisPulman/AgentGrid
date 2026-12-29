@@ -48,6 +48,9 @@ internal sealed partial class BrowserSession : IAsyncDisposable
     /// <summary>Gets whether only an offline reply frame may run in this process.</summary>
     internal bool Offline { get; init; }
 
+    /// <summary>Gets whether this user-only session permits repository provider sign-in redirects.</summary>
+    internal bool RepositoryBrowsing { get; init; }
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
@@ -200,4 +203,11 @@ internal sealed partial class BrowserSession : IAsyncDisposable
         Require(tab);
         return _wire.CallAsync(method, args, tab.Session, token);
     }
+
+    /// <summary>Checks a document against its original scope and the user-only provider allowlist.</summary>
+    /// <param name="tab">Owned tab.</param>
+    /// <param name="address">Requested document.</param>
+    /// <returns>Whether navigation is permitted.</returns>
+    private bool Allows(BrowserTab tab, Uri address) => BrowserAddress.Matches(tab.Origin, address)
+        || (RepositoryBrowsing && RepositoryBrowserAddress.Permitted(tab.Origin) && RepositoryBrowserAddress.Permitted(address));
 }

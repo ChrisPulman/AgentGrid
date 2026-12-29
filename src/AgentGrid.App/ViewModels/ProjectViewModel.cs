@@ -130,6 +130,9 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
     /// <summary>Gets a value indicating whether there is a remote.</summary>
     public bool HasRemote => _state?.Remote.Length > 0;
 
+    /// <summary>Gets whether the current remote supports hosted management.</summary>
+    public bool HasRepositoryWorkspace => _state?.Remote is { Length: > 0 } remote && Services.Repositories.RepositoryPages.FromRemote(remote) is not null;
+
     /// <summary>Gets a value indicating whether a merge is not finished.</summary>
     public bool IsMerging => _state?.Merging.Length > 0;
 
@@ -687,7 +690,7 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
         ShowChanges(_state?.Files ?? []);
         foreach (var name in (ReadOnlySpan<string>)
             [
-                nameof(IsRepository), nameof(Branches), nameof(PullText), nameof(PushText), nameof(HasRemote), nameof(IsMerging), nameof(MergeText),
+                nameof(IsRepository), nameof(Branches), nameof(PullText), nameof(PushText), nameof(HasRemote), nameof(HasRepositoryWorkspace), nameof(IsMerging), nameof(MergeText),
                 nameof(HasConflicts), nameof(ChangesTitle), nameof(HasChanges), nameof(CanCommit), nameof(IsComparing),
             ])
         {

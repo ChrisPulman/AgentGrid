@@ -765,8 +765,10 @@ internal sealed class UiTests
         main.Composer.Tools[0].IsPicked = true;
         await Pictures.SaveAsync(window, "prompt-dark");
         await main.SendAsync();
-        await Wait.UntilAsync(() => main.Threads is [{ IsActive: false }]);
-        var request = node.Driver.Requests.ToArray()[0];
+        await Wait.UntilAsync(() => !node.Driver.Requests.IsEmpty && !main.IsSending && main.Threads is [{ IsActive: false }]);
+        var requests = node.Driver.Requests.ToArray();
+        await Assert.That(requests).HasSingleItem();
+        var request = requests[0];
         await Assert.That(request.Files.Length).IsEqualTo(request.Attachments.Length);
         await Assert.That(request.Prompt).Contains(Words).And.Contains("- painting: me");
         await Assert.That(main.Composer.HasAttachments).IsFalse();

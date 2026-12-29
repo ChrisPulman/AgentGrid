@@ -90,7 +90,7 @@ internal sealed partial class BrowserSession
         const string Request = "requestId";
         JsonObject args = new() { [Request] = data.GetProperty(Request).GetString() };
         var url = data.GetProperty("request").GetProperty("url").GetString();
-        if (!Offline && Uri.TryCreate(url, UriKind.Absolute, out var uri) && BrowserAddress.Matches(tab.Origin, uri))
+        if (!Offline && Uri.TryCreate(url, UriKind.Absolute, out var uri) && Allows(tab, uri))
         {
             _ = RespondAsync(tab, "Fetch.continueRequest", args);
             return;
@@ -112,7 +112,7 @@ internal sealed partial class BrowserSession
             return;
         }
 
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && BrowserAddress.Matches(tab.Origin, uri))
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && Allows(tab, uri))
         {
             return;
         }

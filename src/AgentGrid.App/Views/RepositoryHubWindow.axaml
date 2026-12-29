@@ -1,0 +1,87 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:AgentGrid.App.Views" xmlns:r="using:AgentGrid.App.Services.Repositories"
+        x:Class="AgentGrid.App.Views.RepositoryHubWindow" x:ClassModifier="internal"
+        Title="Repositories" Width="1080" Height="760" MinWidth="780" MinHeight="540"
+        Icon="avares://AgentGrid/Assets/AgentGrid.ico" WindowStartupLocation="CenterOwner">
+  <Panel>
+    <Grid Name="Body" Margin="20" RowDefinitions="*,Auto" RowSpacing="12">
+      <Panel Name="Workspace">
+        <Grid Name="Catalog" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="12">
+          <TextBlock Classes="title" Text="Find a repository" />
+          <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+            <ComboBox Name="Provider" AutomationProperties.Name="Service" MinWidth="158" />
+            <TextBox Name="Organization" Grid.Column="1" Width="180" PlaceholderText="Organization" AutomationProperties.Name="Azure organization" IsVisible="False" />
+            <TextBox Name="Query" Grid.Column="2" PlaceholderText="Search by name or paste a repository URL" AutomationProperties.Name="Repository search" />
+            <Button Name="Search" Grid.Column="3" Classes="primary" Content="Find repositories" ContentTemplate="{StaticResource Glyph-magnify}" ToolTip.Tip="Find accessible repositories" AutomationProperties.Name="Find accessible repositories" />
+          </Grid>
+          <TextBlock Grid.Row="2" Name="Hint" Classes="quiet" TextWrapping="Wrap" />
+          <ListBox Grid.Row="3" Name="Repositories" AutomationProperties.Name="Accessible repositories">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="r:HostedRepository">
+                <StackPanel Margin="4" Spacing="3">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Url.AbsoluteUri}" Classes="quiet" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="6">
+            <Button Name="Manage" Classes="primary" Content="Manage repository" ContentTemplate="{StaticResource Caption-source-repository}" ToolTip.Tip="View issues, pull requests, automation and wiki" />
+            <Button Name="Clone" Content="Clone and open project" ContentTemplate="{StaticResource Caption-source-branch}" ToolTip.Tip="Choose a folder on this computer" />
+            <Button Name="Browse" Content="Repository browser" ContentTemplate="{StaticResource Caption-web}" ToolTip.Tip="Sign in separately to browse the provider in AgentGrid" />
+          </WrapPanel>
+        </Grid>
+        <Grid Name="Repository" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <Button Name="Back" Content="Repositories" ToolTip.Tip="Back to repositories" AutomationProperties.Name="Back to repositories" ContentTemplate="{StaticResource Glyph-arrow-left}" />
+            <StackPanel Grid.Column="1">
+              <TextBlock Name="RepositoryTitle" Classes="title" TextTrimming="CharacterEllipsis" />
+              <TextBlock Name="Account" Classes="quiet" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Button Grid.Column="2" Name="Home" Content="Repository" ContentTemplate="{StaticResource Caption-web}" ToolTip.Tip="Open repository home in AgentGrid" />
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <ComboBox Name="Sections" HorizontalAlignment="Stretch" AutomationProperties.Name="Repository area" />
+            <Button Name="Reload" Grid.Column="1" Content="Refresh" ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh items" AutomationProperties.Name="Refresh items" />
+            <Button Name="Full" Grid.Column="2" Content="Open full page" ContentTemplate="{StaticResource Caption-web}" ToolTip.Tip="All provider options in the integrated browser" />
+          </Grid>
+          <Grid Grid.Row="2" ColumnDefinitions="2*,3*" ColumnSpacing="14">
+            <ListBox Name="Items" AutomationProperties.Name="Repository items">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="r:HubItem">
+                  <StackPanel Margin="3" Spacing="3">
+                    <TextBlock Classes="quiet" Text="{Binding Id}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" MaxLines="3" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+              <Button Name="Review" IsEnabled="False" Content="View details and review" ContentTemplate="{StaticResource Caption-web}" ToolTip.Tip="Open this item in the integrated browser" />
+              <Border Grid.Row="1" Classes="box" Padding="12">
+                <ScrollViewer><SelectableTextBlock Name="Details" TextWrapping="Wrap" /></ScrollViewer>
+              </Border>
+              <ScrollViewer Grid.Row="2" MaxHeight="236">
+                <StackPanel Spacing="6">
+                  <ComboBox Name="Operations" HorizontalAlignment="Stretch" PlaceholderText="Choose an action" AutomationProperties.Name="Repository action">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="r:HubAction"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBox Name="First" />
+                  <TextBox Name="Second" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="88" />
+                  <TextBox Name="Third" />
+                  <Button Name="Apply" Content="Review change" ContentTemplate="{StaticResource Caption-check-circle}" Classes="primary" ToolTip.Tip="Check the destination, account and proposed change before sending" />
+                </StackPanel>
+              </ScrollViewer>
+            </Grid>
+          </Grid>
+          <TextBlock Grid.Row="3" Classes="quiet" Text="Browser sign-in is separate. Check the account shown on the page before making changes." TextWrapping="Wrap" />
+        </Grid>
+      </Panel>
+      <DockPanel Grid.Row="1">
+        <Button Name="Stop" DockPanel.Dock="Right" Content="Cancel" ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Stop waiting for the current request" IsVisible="False" />
+        <TextBlock Name="Status" TextWrapping="Wrap" MaxLines="4" AutomationProperties.LiveSetting="Polite" />
+      </DockPanel>
+    </Grid>
+    <v:ConfirmView Name="Confirmation" IsVisible="False" />
+  </Panel>
+</Window>

@@ -61,9 +61,20 @@ internal sealed partial class SideView : UserControl
     /// <summary>Closes the list of folders when the user has opened a project, so that the project is in view.</summary>
     private void FollowFinder()
     {
-        if (DataContext is MainViewModel main)
+        if (DataContext is not MainViewModel main)
         {
-            main.Projects.Finder.OnAdded = () => OpenProject.Flyout?.Hide();
+            return;
         }
+
+        main.Projects.Finder.OnRepositories = () =>
+        {
+            if (TopLevel.GetTopLevel(this) is Window owner)
+            {
+                OpenProject.Flyout?.Hide();
+                new RepositoryHubWindow(main.Projects.Finder).Show(owner);
+            }
+        };
+
+        main.Projects.Finder.OnAdded = () => OpenProject.Flyout?.Hide();
     }
 }

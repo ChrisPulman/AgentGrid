@@ -37,8 +37,10 @@ internal sealed partial class WorkspaceBrowserViewModel : ViewModel, IAsyncDispo
 
     /// <summary>Initializes a new instance of the <see cref="WorkspaceBrowserViewModel"/> class.</summary>
     /// <param name="folder">Master's application data directory.</param>
-    internal WorkspaceBrowserViewModel(string folder)
+    /// <param name="userOnly">Whether this profile forbids node access.</param>
+    internal WorkspaceBrowserViewModel(string folder, bool userOnly = false)
     {
+        UserOnly = userOnly;
         Profiles = new(Path.Combine(folder, "browser-profiles"));
         Executable = BrowserProcess.Discover();
         UseProfile(null);
@@ -106,6 +108,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ViewModel, IAsyncDispo
 
     /// <summary>Gets or sets the opt-in for user-clicked links within this Master.</summary>
     public bool HandleLinks { get; set => Set(ref field, value); }
+
+    /// <summary>Gets whether this session is reserved exclusively for local user interaction.</summary>
+    public bool UserOnly { get; }
 
     /// <summary>Gets the requested CSS width.</summary>
     public int Width { get; private set => Set(ref field, value); } = DesktopWidth;

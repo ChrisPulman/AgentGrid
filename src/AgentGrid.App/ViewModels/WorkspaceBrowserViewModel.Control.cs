@@ -61,26 +61,19 @@ internal sealed partial class WorkspaceBrowserViewModel
     /// <summary>Connects a paired node to the selected tab.</summary>
     internal void GrantControl()
     {
+        if (UserOnly)
+        {
+            Status = "Repository browsing is available only to you. Agent access is disabled.";
+            return;
+        }
+
         if (Busy || Controlled || Selected is not { Blocked: false } tab || _browser is null)
         {
             Status = "Open an unblocked page and select its tab first.";
             return;
         }
 
-        const int limit = 48;
-        if (ControlNode is null || !ControlNodes.TryGetValue(ControlNode, out var endpoint)
-            || string.IsNullOrWhiteSpace(AgentName) || AgentName.Length > limit || AgentName.AsSpan().ContainsAnyExcept(Allowed))
-        {
-            Status = "Choose an online node and enter an agent name using letters, digits, spaces, dots, hyphens or underscores.";
-            return;
-        }
-
-        var lifetime = new CancellationTokenSource(ControlLifetime);
-        _control = lifetime;
-        Controller = $"{AgentName.Trim()} on {ControlNode}  •  Tab {Tabs.IndexOf(tab) + 1}  •  {tab.Origin.GetLeftPart(UriPartial.Authority)}";
-        Raise(nameof(Controlled));
-        Status = "Connecting to the selected node…";
-        _ = ConnectControlAsync(endpoint, tab, lifetime);
+        ConnectNode(tab);
     }
 
     /// <summary>Ends access and dismisses outstanding requests.</summary>
@@ -106,6 +99,26 @@ internal sealed partial class WorkspaceBrowserViewModel
     /// <summary>Resolves one request.</summary>
     /// <param name="allow">Whether this exact action may proceed.</param>
     internal void Decide(bool allow) => _ = _decision?.TrySetResult(allow);
+
+    /// <summary>Checks the access request for an eligible tab.</summary>
+    /// <param name="tab">Selected browser tab.</param>
+    private void ConnectNode(BrowserTab tab)
+    {
+        const int limit = 48;
+        if (ControlNode is null || !ControlNodes.TryGetValue(ControlNode, out var endpoint)
+            || string.IsNullOrWhiteSpace(AgentName) || AgentName.Length > limit || AgentName.AsSpan().ContainsAnyExcept(Allowed))
+        {
+            Status = "Choose an online node and enter an agent name using letters, digits, spaces, dots, hyphens or underscores.";
+            return;
+        }
+
+        var lifetime = new CancellationTokenSource(ControlLifetime);
+        _control = lifetime;
+        Controller = $"{AgentName.Trim()} on {ControlNode}  •  Tab {Tabs.IndexOf(tab) + 1}  •  {tab.Origin.GetLeftPart(UriPartial.Authority)}";
+        Raise(nameof(Controlled));
+        Status = "Connecting to the selected node…";
+        _ = ConnectControlAsync(endpoint, tab, lifetime);
+    }
 
     /// <summary>Clears the current decision.</summary>
     private void ClearRequest()

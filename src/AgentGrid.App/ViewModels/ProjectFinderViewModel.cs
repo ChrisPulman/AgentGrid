@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using AgentGrid.App.Services.Repositories;
 using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.App.ViewModels;
@@ -41,6 +42,34 @@ internal sealed class ProjectFinderViewModel(IProjectOwner owner, Action<Project
 
     /// <summary>Gets or sets what to do when a project was opened.</summary>
     internal Action OnAdded { get; set; } = static () => { };
+
+    /// <summary>Gets or sets the action that opens the signed-in repository catalog.</summary>
+    internal Action OnRepositories { get; set; } = static () => { };
+
+    /// <summary>Opens the catalog in a window owned by the Master.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void BrowseRepositories() => OnRepositories();
+
+    /// <summary>Registers a successful local clone independently of the last selected remote node.</summary>
+    /// <param name="repository">Signed-in repository selection.</param>
+    /// <param name="folder">Completed local checkout.</param>
+    /// <exception cref="InvalidOperationException">The local host is unavailable.</exception>
+    internal void AddClone(HostedRepository repository, string folder)
+    {
+        foreach (var host in owner.Hosts)
+        {
+            if (!host.IsLocal)
+            {
+                continue;
+            }
+
+            add(new(Guid.NewGuid(), repository.Name, repository.Url.AbsoluteUri, [new(host.Saved.Id, folder)]));
+            OnAdded();
+            return;
+        }
+
+        throw new InvalidOperationException($"Cloned into {folder}. Reconnect this computer and open that folder.");
+    }
 
     /// <summary>Starts with the first host that answers.</summary>
     internal void Open()

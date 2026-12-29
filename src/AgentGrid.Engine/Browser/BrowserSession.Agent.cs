@@ -56,6 +56,11 @@ internal sealed partial class BrowserSession
     /// <exception cref="InvalidOperationException">Unsafe, stale or ambiguous target.</exception>
     internal async Task<string> ExecuteAsync(BrowserTab tab, BrowserAction action, CancellationToken token)
     {
+        if (RepositoryBrowsing)
+        {
+            throw new InvalidOperationException("Repository browsing is reserved for local user interaction.");
+        }
+
         ArgumentNullException.ThrowIfNull(action);
         token.ThrowIfCancellationRequested();
         Require(tab);

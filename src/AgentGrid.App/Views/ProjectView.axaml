@@ -149,6 +149,8 @@
             </StackPanel>
           </StackPanel>
 
+          <Button ContentTemplate="{StaticResource Caption-source-repository}" Content="Repository workspace" Click="OnRepository"
+                  ToolTip.Tip="Manage this repository on GitHub or Azure DevOps" HorizontalAlignment="Stretch" IsVisible="{Binding HasRepositoryWorkspace}" />
           <Button
                   ContentTemplate="{StaticResource Caption-source-pull}" AutomationProperties.Name="Change requests" Content="Change requests…" Click="OnForge" HorizontalAlignment="Stretch" IsVisible="{Binding HasRemote}"
                   ToolTip.Tip="Review and publish GitHub pull requests or GitLab merge requests on this node" />
