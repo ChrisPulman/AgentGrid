@@ -31,6 +31,8 @@ Cloud consent governs the two hosted job drivers. A locally installed CLI may al
 
 ## Use and manage
 
+The Master and node CLI show the last successful data operation and its UTC time for this conversation and owner generation. Refreshing status and submitting a rejected request leave that entry unchanged. An already stored contribution counts as a successful remember. The node saves only the operation name and time alongside the generation's store. A new generation starts a fresh history. If the Master loses contact, it marks the previous status as outdated until you refresh or change tasks.
+
 In the desktop, select the task and open its memory view. **Refresh status** reports availability and record count; **Search memory** recalls matching records. To add a fact, enter it, approve storage on the selected orchestrator and select **Add approved fact**. Clearing requires a separate confirmation and deletes the selected conversation's current store, including retained journals and derived records. Clear before removing task history. Removing history alone does not securely erase the store. Backups, released generations and provider histories have separate retention policies.
 
 The CLI uses the same authenticated connection. Configure the paired owner credential file and `AGENTGRID_TASK_CONFIG` as described in [Task automation](issue-11.md), then use an existing memory-enabled task ID:
