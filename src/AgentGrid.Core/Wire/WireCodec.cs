@@ -372,6 +372,26 @@ internal static class WireCodec
         {
             buffer.WriteGuid(item.BranchSourceId);
         }
+
+        // Append an optional tail. Old readers stop at the branch identifiers.
+        if (!Array.Exists(value, static item => item.Route is not null))
+        {
+            return;
+        }
+
+        foreach (var item in value)
+        {
+            buffer.WriteBoolean(item.Route is not null);
+            if (item.Route is not { } route)
+            {
+                continue;
+            }
+
+            buffer.WriteGuid(route.HostId);
+            buffer.WriteString(route.InstallationId);
+            buffer.WriteString(route.Model);
+            buffer.WriteString(route.Effort);
+        }
     }
 
     /// <summary>Reads remembered runs.</summary>
@@ -400,6 +420,8 @@ internal static class WireCodec
         {
             items[index] = items[index] with { BranchSourceId = reader.ReadGuid() };
         }
+
+        ReadRoutes(ref reader, items);
 
         return items;
     }
@@ -495,6 +517,27 @@ internal static class WireCodec
     /// <param name="reader">The message.</param>
     /// <returns>The files, or an empty array for text-only messages.</returns>
     internal static Attachment[] ReadSteeringFiles(ref WireReader reader) => reader.HasMore ? ReadAttachments(ref reader) : [];
+
+    /// <summary>Applies the optional task routing extension.</summary>
+    /// <param name="reader">The message.</param>
+    /// <param name="items">The runs in wire order.</param>
+    private static void ReadRoutes(ref WireReader reader, RunSummary[] items)
+    {
+        if (!reader.HasMore)
+        {
+            return;
+        }
+
+        for (var index = 0; index < items.Length; index++)
+        {
+            if (!reader.ReadBoolean())
+            {
+                continue;
+            }
+
+            items[index] = items[index] with { Route = new(reader.ReadGuid(), reader.ReadString(), reader.ReadString(), reader.ReadString()) };
+        }
+    }
 
     /// <summary>Writes a project.</summary>
     /// <param name="buffer">The target.</param>

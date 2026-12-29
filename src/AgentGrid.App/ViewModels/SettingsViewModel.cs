@@ -15,6 +15,9 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Holds the settings view: which page is shown, every node of the grid, and this computer's own settings.</summary>
 internal sealed class SettingsViewModel : ViewModel
 {
+    /// <summary>The page where agents are ranked.</summary>
+    private const int OrchestratorsPage = 1;
+
     /// <summary>The page with the hosts.</summary>
     private const int HostsPage = 2;
 
@@ -170,6 +173,18 @@ internal sealed class SettingsViewModel : ViewModel
         IsOpen = true;
         CheckAccess();
         LoadFolder();
+    }
+
+    /// <summary>Goes directly to the first missing step without changing the user's agent selection.</summary>
+    internal void SetUpLeader()
+    {
+        Page = (Nodes.Count, HasLocal) switch
+        {
+            (> 0, _) => OrchestratorsPage,
+            (_, true) => LocalPage,
+            _ => HostsPage,
+        };
+        Open();
     }
 
     /// <summary>Shows the hosts.</summary>
