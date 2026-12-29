@@ -4,6 +4,14 @@ Press **Enter** to start a task. **Shift+Enter** adds a new line. You can submit
 
 Use **Ctrl+Shift+D** to [dictate a prompt](dictation.md) or **Ctrl+Shift+F** to [reference a project file or selected lines](project-references.md). On macOS, **⌘** also works in place of **Ctrl**.
 
+## Run tasks in parallel
+
+Choose **New task** while a task is running, select the same project or another project, then choose the same orchestrator and the nodes available to the new task. Use the task list to switch conversations. Check the task title and worker card before answering a question. Approvals, steering and cancellation apply to the selected task. Each task keeps its own permission rules.
+
+The orchestrator reserves worker capacity across projects before copying files. It favours eligible hosts with spare capacity and spreads assignments across providers. If the plan names a specific available node that is busy, the assignment waits for it. Each host also checks its agent limit, processor load, available memory and disk space. Work can stay queued while a connected host is busy. You can cancel a waiting task.
+
+Workers edit separate project copies. AgentGrid coordinates snapshots and returning changes to the same folder within the orchestrator process. Conflicting edits can still need review. For tasks that will edit the same lines or run commands directly in the project folder, use separate Git worktrees.
+
 ## Change direction or plan the next step
 
 While a task runs, **Enter** uses the highlighted action. Hover over an icon to see its name and shortcut.

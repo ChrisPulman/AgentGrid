@@ -458,7 +458,7 @@ internal sealed class RunScheduler(
     /// <param name="pressure">The pressure on the host.</param>
     private void Relieve(HostPressure pressure)
     {
-        var newest = _running.FindLast(static run => !run.IsOwn);
+        var newest = _running.FindLast(static run => !run.IsOwn && !run.Stopping.IsCancellationRequested);
         if (pressure != HostPressure.Critical || newest is null)
         {
             _criticalSince = 0;
@@ -533,10 +533,10 @@ internal sealed class RunScheduler(
             return null;
         }
 
-        // The load may well come from the user's own agents, so a busy host never holds back the work of the user who sits at it.
+        // Keep the interactive owner exception for direct sessions. Parallel task turns share the host budget.
         for (var item = _waiting.First; item is not null; item = item.Next)
         {
-            if (item.Value.IsOwn)
+            if (item.Value.IsOwn && item.Value.Request.TaskId == Guid.Empty)
             {
                 return item;
             }

@@ -23,6 +23,28 @@ internal static class Merging
     /// <returns>What changed, in words.</returns>
     internal static async Task<string> MergeAsync(string root, string name, string start, string result, CancellationToken cancellationToken, OriginActor? actor = null)
     {
+        var gate = ProjectFolders.Gate(root);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await MergeCoreAsync(root, name, start, result, actor, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = gate.Release();
+        }
+    }
+
+    /// <summary>Snapshots, merges and applies returned work while holding the checkout gate.</summary>
+    /// <param name="root">The checkout root.</param>
+    /// <param name="name">The temporary snapshot name.</param>
+    /// <param name="start">The worker's starting state.</param>
+    /// <param name="result">The worker's returned state.</param>
+    /// <param name="actor">The returned worker.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The merge report.</returns>
+    private static async Task<string> MergeCoreAsync(string root, string name, string start, string result, OriginActor? actor, CancellationToken cancellationToken)
+    {
         var now = await Snapshot.TakeAsync(root, name, string.Empty, cancellationToken).ConfigureAwait(false);
         var merge = await Git.RunAsync(root, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", $"--merge-base={start}", now, result], cancellationToken).ConfigureAwait(false);
         var fields = merge.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries);

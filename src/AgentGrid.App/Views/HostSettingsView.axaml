@@ -56,7 +56,7 @@
         <ComboBox Grid.Row="1" Grid.Column="3" Width="130" ItemsSource="{x:Static vm:NodeViewModel.Permissions}" SelectedItem="{Binding MaxPermission}" AutomationProperties.Name="Most access" />
       </Grid>
       <TextBlock Classes="quiet" IsVisible="{Binding IsLocal}" TextWrapping="Wrap"
-                 Text="Your own work starts here even when this computer is busy, up to the agents at a time. The limits for CPU and memory hold back the work of others." />
+                 Text="Tasks wait when this computer reaches its agent, CPU or memory limit. Direct local sessions still have priority up to the agent limit." />
       <SelectableTextBlock Text="{Binding LimitNote}" TextWrapping="Wrap" IsVisible="{Binding LimitNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <StackPanel Orientation="Horizontal" Spacing="8">
         <Button Classes="primary"
