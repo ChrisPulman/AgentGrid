@@ -12,6 +12,7 @@ using AgentGrid.Core.Contracts;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using ReactiveUI.Primitives.Concurrency;
 
@@ -48,12 +49,13 @@ internal sealed class DialogMiddleTests
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, theme);
         var project = new ProjectInfo(Guid.NewGuid(), "UX audit workspace", string.Empty, []);
-        var settings = new MasterSettings { Projects = [project], ProjectId = project.Id };
+        var settings = new MasterSettings { Theme = theme, Projects = [project], ProjectId = project.Id };
         await using var main = new MainViewModel(new(folder.Path), settings, themes, null, AvaloniaScheduler.Instance);
         var owner = new Window { Width = OwnerWidth, Height = OwnerHeight, DataContext = main };
         owner.Show();
         try
         {
+            await Assert.That(owner.ActualThemeVariant).IsEqualTo(theme == ThemeChoice.Dark ? ThemeVariant.Dark : ThemeVariant.Light);
             await BasicAsync(folder, owner, main, project, theme);
             await PreviewAsync(theme);
 

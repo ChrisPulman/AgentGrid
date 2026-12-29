@@ -13,6 +13,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Styling;
 using ReactiveUI.Primitives.Concurrency;
 
 namespace AgentGrid.Tests;
@@ -44,9 +45,10 @@ internal sealed class DictationTests
     {
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, theme);
-        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        await using var main = new MainViewModel(new(folder.Path), new() { Theme = theme }, themes, null, AvaloniaScheduler.Instance);
         var window = new MainWindow { DataContext = main };
         window.Show();
+        await Assert.That(window.ActualThemeVariant).IsEqualTo(theme == ThemeChoice.Dark ? ThemeVariant.Dark : ThemeVariant.Light);
         var view = window.FindControl<ComposerView>(ComposerName)!;
         var box = view.FindControl<TextBox>("PromptBox")!;
         var mic = view.FindControl<Button>(MicrophoneName)!;
