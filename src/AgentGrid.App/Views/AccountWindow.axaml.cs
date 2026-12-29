@@ -29,6 +29,7 @@ internal sealed partial class AccountWindow : Window
         _main = main;
         _nodes = main.AccountChoices;
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         CurrentOwner.Text = main.AccountOwner;
         Accounts.ItemsSource = Array.ConvertAll(_nodes, static node => $"{node.HostName} · {node.Name}");
         RefreshPresets();
@@ -139,12 +140,6 @@ internal sealed partial class AccountWindow : Window
             Status.Text = "Next selection cleared. Normal account routing will be used.";
         }
     }
-
-    /// <summary>Closes the editor.</summary>
-    /// <param name="sender">The button.</param>
-    /// <param name="e">The click.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void Dismiss(object? sender, RoutedEventArgs e) => Close();
 
     /// <summary>Refreshes account details and dependent selectors.</summary>
     private void UpdateAccount()

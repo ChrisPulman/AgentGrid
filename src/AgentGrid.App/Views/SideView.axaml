@@ -15,7 +15,6 @@
               ContentTemplate="{StaticResource Caption-plus-circle}" ToolTip.Tip="New task" AutomationProperties.Name="New task" Content="New task" Command="{Binding StartNew}" />
     </DockPanel>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-      <v:ThemePicker DockPanel.Dock="Right" VerticalAlignment="Center" />
       <Button Classes="plain" Command="{Binding Settings.Open}" ToolTip.Tip="{Binding SettingsHint}" AutomationProperties.Name="Settings">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <PathIcon Data="{StaticResource SettingsIcon}" Width="15" Height="15" />
@@ -30,42 +29,20 @@
         <TextBlock Text="{Binding UpdateLabel}" />
       </StackPanel>
     </Button>
-    <Button DockPanel.Dock="Bottom" Classes="plain" Command="{Binding Settings.ShowSchedule}" Margin="0,8,0,0" AutomationProperties.Name="Scheduled tasks" ToolTip.Tip="Tasks that start at set times">
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <PathIcon Data="{StaticResource ClockIcon}" Width="15" Height="15" />
-        <TextBlock Text="Scheduled tasks" />
-      </StackPanel>
-    </Button>
-    <Button DockPanel.Dock="Bottom" Classes="plain" Click="OpenWorkflows" AutomationProperties.Name="Workflows" ToolTip.Tip="Run multi-step tasks with checkpoints, approvals and retries">
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <PathIcon Data="M2,2 H8 V8 H2 Z M16,16 H22 V22 H16 Z M9,4 H20 V15 H18 V6 H9 Z" Width="15" Height="15" />
-        <TextBlock Text="Workflows" />
-      </StackPanel>
-    </Button>
-    <Button DockPanel.Dock="Bottom" Classes="plain" Click="OpenAutomation" AutomationProperties.Name="Automation" ToolTip.Tip="Schedule recurring tasks and receive signed GitHub events">
+    <Button Name="TaskTools" DockPanel.Dock="Bottom" Classes="plain" Margin="0,8,0,0"
+            ToolTip.Tip="Workflows, automation and scheduled tasks" AutomationProperties.Name="Task tools">
       <StackPanel Orientation="Horizontal" Spacing="8">
         <PathIcon Data="M13,1 L4,14 H10 L9,23 L20,9 H13 Z" Width="15" Height="15" />
-        <TextBlock Text="Automation" />
+        <TextBlock Text="Task tools" />
+        <PathIcon Data="M1,4 L6,9 L11,4 L10,3 L6,7 L2,3 Z" Width="10" Height="10" />
       </StackPanel>
-    </Button>
-    <Button Name="ShowRemotes" DockPanel.Dock="Bottom" Classes="plain" Click="OpenRemotes" ToolTip.Tip="Connect WSL distributions and SSH profiles" AutomationProperties.Name="Remote nodes">
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <PathIcon Data="M2,3 H22 V16 H14 V20 H18 V22 H6 V20 H10 V16 H2 Z M4,5 V14 H20 V5 Z" Width="15" Height="15"/>
-        <TextBlock Text="Remote nodes"/>
-      </StackPanel>
-    </Button>
-    <Button Name="ShowMobile" DockPanel.Dock="Bottom" Classes="plain" Click="OpenMobile" ToolTip.Tip="Pair a phone or revoke mobile access" AutomationProperties.Name="Mobile devices">
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <PathIcon Data="M5,1 H19 V23 H5 Z M7,3 V19 H17 V3 Z M10,20 V21 H14 V20 Z" Width="15" Height="15"/>
-        <TextBlock Text="Mobile devices"/>
-      </StackPanel>
-    </Button>
-    <Button Name="ShowMcpAccess" DockPanel.Dock="Bottom" Classes="plain" Click="OpenMcpAccess" ToolTip.Tip="Grant and revoke external assistant access for this Master session"
-            AutomationProperties.Name="Assistant MCP access">
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <PathIcon Data="M4,7 H9 V3 H15 V7 H20 V17 H15 V21 H9 V17 H4 Z M7,10 V14 H17 V10 Z" Width="15" Height="15" />
-        <TextBlock Text="Assistant access" />
-      </StackPanel>
+      <Button.Flyout>
+        <MenuFlyout>
+          <MenuItem Header="Workflows" Click="OpenWorkflows" />
+          <MenuItem Header="Automation" Click="OpenAutomation" />
+          <MenuItem Header="Scheduled tasks" Command="{Binding Settings.ShowSchedule}" />
+        </MenuFlyout>
+      </Button.Flyout>
     </Button>
     <Button Name="ShowInbox" DockPanel.Dock="Top" HorizontalAlignment="Stretch" Margin="0,8,0,0"
             ContentTemplate="{StaticResource Caption-inbox}" Content="{Binding Inbox.Label}" Command="{Binding Inbox.Show}" AutomationProperties.Name="Activity inbox" ToolTip.Tip="{Binding Inbox.Summary}" />

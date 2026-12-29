@@ -19,7 +19,7 @@ namespace AgentGrid.Tests;
 internal sealed class MobileMasterTests
 {
     /// <summary>Reopening mobile settings must preserve the current editor and ticket.</summary>
-    /// <returns>The sidebar checks.</returns>
+    /// <returns>The settings checks.</returns>
     [Test]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Task SinglePairingEditor() => HeadlessApp.RunAsync(static async () =>
@@ -27,7 +27,7 @@ internal sealed class MobileMasterTests
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
         await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
-        var side = new SideView { DataContext = main };
+        var side = new SettingsView { DataContext = main };
         var owner = new Window { Content = side };
         owner.Show();
         try

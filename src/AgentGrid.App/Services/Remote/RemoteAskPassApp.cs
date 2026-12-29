@@ -58,26 +58,9 @@ internal sealed class RemoteAskPassApp(string profile, string prompt) : Applicat
         base.OnFrameworkInitializationCompleted();
     }
 
-    /// <summary>Builds an action without loading the full Master theme.</summary>
-    /// <param name="text">The visible label.</param>
-    /// <param name="path">The action symbol.</param>
-    /// <returns>The labelled button.</returns>
-    private static Button PromptAction(string text, string path)
-    {
-        const int size = 16;
-        const int gap = 8;
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = gap };
-        panel.Children.Add(new PathIcon { Width = size, Height = size, Data = Geometry.Parse(path) });
-        panel.Children.Add(new TextBlock { Text = text });
-        var button = new Button { Content = panel };
-        AutomationProperties.SetName(button, text);
-        ToolTip.SetTip(button, text);
-        return button;
-    }
-
     /// <summary>Builds the accessible, masked response form.</summary>
     /// <returns>The short-lived authentication window.</returns>
-    private Window CreateDialog()
+    internal Window CreateDialog()
     {
         var secret = new TextBox { PasswordChar = '●', MaxLength = MaximumSecret, PlaceholderText = "Password or key passphrase" };
         AutomationProperties.SetName(secret, "SSH password or key passphrase");
@@ -117,5 +100,22 @@ internal sealed class RemoteAskPassApp(string profile, string prompt) : Applicat
         window.Closed += (_, _) => secret.Text = string.Empty;
         window.Opened += (_, _) => secret.Focus();
         return window;
+    }
+
+    /// <summary>Builds an action without loading the full Master theme.</summary>
+    /// <param name="text">The visible label.</param>
+    /// <param name="path">The action symbol.</param>
+    /// <returns>The labelled button.</returns>
+    private static Button PromptAction(string text, string path)
+    {
+        const int size = 16;
+        const int gap = 8;
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = gap };
+        panel.Children.Add(new PathIcon { Width = size, Height = size, Data = Geometry.Parse(path) });
+        panel.Children.Add(new TextBlock { Text = text });
+        var button = new Button { Content = panel };
+        AutomationProperties.SetName(button, text);
+        ToolTip.SetTip(button, text);
+        return button;
     }
 }

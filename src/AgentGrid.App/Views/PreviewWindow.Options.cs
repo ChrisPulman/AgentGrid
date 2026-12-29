@@ -31,6 +31,61 @@ internal sealed partial class PreviewWindow
     /// <summary>Serializes actions across buttons.</summary>
     private int _busy;
 
+    /// <summary>Displays all captured data, with no default inclusion.</summary>
+    /// <param name="kind">The item label.</param>
+    /// <param name="data">The exact bytes.</param>
+    /// <param name="images">Whether to display PNG files.</param>
+    /// <returns>Explicit inclusion only.</returns>
+    internal async Task<bool> InspectAsync(string kind, byte[][] data, bool images)
+    {
+        var dialog = new Window
+        {
+            Title = $"Review {kind}",
+            Width = WindowWidth,
+            MaxHeight = WindowWidth,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        var content = new StackPanel { Margin = new(OuterMargin), Spacing = Gap };
+        var pictures = new List<Bitmap>();
+        try
+        {
+            foreach (var bytes in data)
+            {
+                if (images)
+                {
+                    await using var stream = new MemoryStream(bytes);
+                    var bitmap = new Bitmap(stream);
+                    pictures.Add(bitmap);
+                    content.Children.Add(new TextBlock { Text = $"Frame {pictures.Count} of {data.Length}" });
+                    content.Children.Add(new Image { Source = bitmap, Stretch = Stretch.Uniform });
+                }
+                else
+                {
+                    content.Children.Add(new SelectableTextBlock { Text = Encoding.UTF8.GetString(bytes), TextWrapping = TextWrapping.Wrap });
+                }
+            }
+
+            var include = ButtonPresentation.Create($"Include {kind}", "Caption-plus");
+            include.Classes.Add("primary");
+            var exclude = ButtonPresentation.Create("Exclude", "Caption-minus");
+            include.Click += (_, _) => dialog.Close(true);
+            exclude.Click += (_, _) => dialog.Close(false);
+            exclude.IsCancel = true;
+            var actions = new WrapPanel { Margin = new(OuterMargin), ItemSpacing = SmallGap, Children = { exclude, include } };
+            DockPanel.SetDock(actions, Dock.Bottom);
+            dialog.Content = new DockPanel { Children = { actions, new ScrollViewer { Content = content } } };
+            return await dialog.ShowDialog<bool>(this);
+        }
+        finally
+        {
+            foreach (var picture in pictures)
+            {
+                picture.Dispose();
+            }
+        }
+    }
+
     /// <summary>Builds the opt-in capture controls.</summary>
     /// <returns>The controls in a collapsed section.</returns>
     private Expander Options()
@@ -140,58 +195,5 @@ internal sealed partial class PreviewWindow
         var text = selection.Review(_note.Text ?? string.Empty, _share.IsChecked == true);
         add(text, _extras);
         Close();
-    }
-
-    /// <summary>Displays all captured data, with no default inclusion.</summary>
-    /// <param name="kind">The item label.</param>
-    /// <param name="data">The exact bytes.</param>
-    /// <param name="images">Whether to display PNG files.</param>
-    /// <returns>Explicit inclusion only.</returns>
-    private async Task<bool> InspectAsync(string kind, byte[][] data, bool images)
-    {
-        var dialog = new Window
-        {
-            Title = $"Review {kind}",
-            Width = WindowWidth,
-            MaxHeight = WindowWidth,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-        };
-        var content = new StackPanel { Margin = new(OuterMargin), Spacing = Gap };
-        var pictures = new List<Bitmap>();
-        try
-        {
-            foreach (var bytes in data)
-            {
-                if (images)
-                {
-                    await using var stream = new MemoryStream(bytes);
-                    var bitmap = new Bitmap(stream);
-                    pictures.Add(bitmap);
-                    content.Children.Add(new TextBlock { Text = $"Frame {pictures.Count} of {data.Length}" });
-                    content.Children.Add(new Image { Source = bitmap, Stretch = Stretch.Uniform });
-                }
-                else
-                {
-                    content.Children.Add(new SelectableTextBlock { Text = Encoding.UTF8.GetString(bytes), TextWrapping = TextWrapping.Wrap });
-                }
-            }
-
-            var include = ButtonPresentation.Create($"Include {kind}", "Caption-plus");
-            include.Classes.Add("primary");
-            var exclude = ButtonPresentation.Create("Exclude", "Caption-minus");
-            include.Click += (_, _) => dialog.Close(true);
-            exclude.Click += (_, _) => dialog.Close(false);
-            content.Children.Add(new WrapPanel { ItemSpacing = SmallGap, Children = { exclude, include } });
-            dialog.Content = new ScrollViewer { Content = content };
-            return await dialog.ShowDialog<bool>(this);
-        }
-        finally
-        {
-            foreach (var picture in pictures)
-            {
-                picture.Dispose();
-            }
-        }
     }
 }

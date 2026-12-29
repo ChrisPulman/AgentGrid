@@ -22,6 +22,7 @@ internal sealed partial class GitReviewWindow : Window
     internal GitReviewWindow(GitReviewManager model)
     {
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         _model = model;
         DataContext = model;
         _actions = new()
@@ -37,7 +38,6 @@ internal sealed partial class GitReviewWindow : Window
             ["inspect"] = () => _ = model.InspectLeaseAsync(),
             ["push"] = model.Push,
             ["cancel"] = model.Cancel,
-            ["close"] = Close,
         };
         Pair.DetachedFromVisualTree += (_, _) => model.ShowText();
         Opened += (_, _) => _ = model.RefreshAsync();

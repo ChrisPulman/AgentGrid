@@ -178,8 +178,6 @@
       </TabControl>
       <DockPanel Grid.Row="2">
         <Button DockPanel.Dock="Right" Classes="small"
-                ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" Tag="close" Click="OnAction" Margin="8,0,0,0" IsEnabled="{Binding !Busy}" />
-        <Button DockPanel.Dock="Right" Classes="small"
                 ContentTemplate="{StaticResource Glyph-cancel}" ToolTip.Tip="Cancel operation" AutomationProperties.Name="Cancel operation" Content="Cancel operation" Tag="cancel" Click="OnAction" Margin="8,0,0,0" IsVisible="{Binding Busy}" />
         <TextBlock Text="{Binding Status}" MaxLines="3" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" AutomationProperties.LiveSetting="Polite" />
       </DockPanel>

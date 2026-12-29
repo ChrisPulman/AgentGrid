@@ -85,7 +85,7 @@
     </StackPanel>
     <WrapPanel Grid.Row="3" HorizontalAlignment="Right">
       <Button Name="CancelButton"
-              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" Content="Cancel" IsCancel="True" Margin="0,0,10,8" AutomationProperties.Name="Cancel voice input" />
+              ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Cancel" Content="Cancel" IsCancel="True" Margin="0,0,10,8" AutomationProperties.Name="Cancel voice input" />
       <Button Name="AttachButton"
               ContentTemplate="{StaticResource Glyph-paperclip}" ToolTip.Tip="Attach WAV" Content="Attach WAV" IsVisible="{Binding SupportsAttachments}" IsEnabled="{Binding CanAttach}" Margin="0,0,10,8" AutomationProperties.Name="Attach reviewed WAV clip to the unsent message" />
       <Button Name="InsertButton"

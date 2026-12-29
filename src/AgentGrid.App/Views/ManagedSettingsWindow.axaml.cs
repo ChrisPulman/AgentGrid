@@ -15,9 +15,9 @@ internal sealed partial class ManagedSettingsWindow : Window
     internal ManagedSettingsWindow(ManagedSettingsViewModel model)
     {
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         DataContext = model;
         RefreshButton.Click += async (_, _) => await model.RefreshAsync();
-        CloseButton.Click += (_, _) => Close();
         Closed += (_, _) => model.Dispose();
     }
 }

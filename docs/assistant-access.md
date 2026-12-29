@@ -5,7 +5,7 @@ AgentGrid offers a local MCP server over standard input and output. It is off un
 ## Try a read-only client
 
 1. Open a project with a connected orchestrator and a folder on its host. Select a task from that project on the same host.
-2. Open **Assistant access** in the Master sidebar. Give the client a recognizable name and select **Use read-only access**.
+2. Open **Settings → General → Connections → Assistant access**. Give the client a recognizable name and select **Use read-only access**.
 3. Review the target. Enable sharing of the selected conversation only if the assistant may read its public status and final answer. Confirm the session permissions and create the grant.
 4. Copy the generated configuration into the intended assistant's private MCP settings and hide it. If needed, set the command to the absolute path of your installed `agentgrid-node` executable. The executable must run as the same OS user on the same computer as the Master.
 5. Start the client, initialize MCP and list tools. Only `projects_list` and `tasks_events` appear. Call `projects_list` with `{}`. Use the returned `sharedTaskId` as `taskId` in `tasks_events`. An unshared task or a launch request will be refused.

@@ -62,7 +62,7 @@
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <TextBlock Name="Status" TextWrapping="Wrap" VerticalAlignment="Center" />
       <Button Grid.Column="1"
-              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel" Content="Cancel" Click="Cancel" />
+              ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel" Content="Cancel" IsCancel="True" Click="Cancel" />
       <Button Grid.Column="2" Name="UseProfileButton"
               ContentTemplate="{StaticResource Caption-account-check}" ToolTip.Tip="Use profile" AutomationProperties.Name="Use profile" Content="Use profile" Click="UseProfile" />
     </Grid>

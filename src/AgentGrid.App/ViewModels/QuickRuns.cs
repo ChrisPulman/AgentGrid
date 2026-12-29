@@ -22,8 +22,9 @@ internal sealed class QuickRuns
     /// <param name="node">The agent.</param>
     /// <param name="prompt">The question.</param>
     /// <param name="masterHostId">The host at which the user sits.</param>
+    /// <param name="token">Cancels this isolated question.</param>
     /// <returns>The answer, or an empty string.</returns>
-    internal async Task<string> AskAsync(NodeLink link, NodeProfile node, string prompt, Guid masterHostId)
+    internal async Task<string> AskAsync(NodeLink link, NodeProfile node, string prompt, Guid masterHostId, CancellationToken token = default)
     {
         var id = Guid.NewGuid();
         var run = new QuickRun();
@@ -31,7 +32,13 @@ internal sealed class QuickRuns
         try
         {
             var request = new RunRequest(id, node.InstallationId, node.Name, node.Model, node.Effort, node.Permission, node.WorkingDirectory, string.Empty, prompt, string.Empty, Guid.Empty, 0);
-            return link.StartRun(request with { MasterHostId = masterHostId }) ? await run.Answer.WaitAsync(_patience) : string.Empty;
+            token.ThrowIfCancellationRequested();
+            return link.StartRun(request with { MasterHostId = masterHostId }) ? await run.Answer.WaitAsync(_patience, token) : string.Empty;
+        }
+        catch (OperationCanceledException)
+        {
+            link.CancelRun(id);
+            throw;
         }
         catch (TimeoutException)
         {

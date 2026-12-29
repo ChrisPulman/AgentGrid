@@ -78,8 +78,6 @@
     </Border>
     <DockPanel Grid.Row="4">
       <Button DockPanel.Dock="Right"
-              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" Name="CloseButton" Margin="12,0,0,0" />
-      <Button DockPanel.Dock="Right"
               ContentTemplate="{StaticResource Glyph-stop-circle}" ToolTip.Tip="Stop control" Content="Stop control" Name="StopButton" IsEnabled="{Binding Active}" Margin="12,0,0,0" AutomationProperties.Name="Stop desktop control immediately" />
       <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
     </DockPanel>

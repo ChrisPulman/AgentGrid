@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -28,6 +27,7 @@ internal sealed partial class WorktreeWindow : Window
     internal WorktreeWindow(WorktreeManager model)
     {
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         _model = model;
         DataContext = model;
         _actions = new()
@@ -83,12 +83,6 @@ internal sealed partial class WorktreeWindow : Window
 
         action();
     }
-
-    /// <summary>Closes the modal after its current operation has finished.</summary>
-    /// <param name="sender">The close button.</param>
-    /// <param name="args">The click.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void OnClose(object? sender, RoutedEventArgs args) => Close();
 
     /// <summary>Reads the selected checkout's details without changing its files.</summary>
     /// <param name="sender">The inspect button.</param>

@@ -22,6 +22,7 @@ internal sealed partial class DesktopWindow : Window
     internal DesktopWindow(DesktopViewModel model)
     {
         InitializeComponent();
+        KeyDown += DialogKeys.Dismiss;
         _model = model;
         DataContext = model;
         Opened += OnOpened;
@@ -31,7 +32,6 @@ internal sealed partial class DesktopWindow : Window
         GrantButton.Click += OnGrant;
         StopButton.Click += OnStop;
         ApproveButton.Click += OnApprove;
-        CloseButton.Click += OnClose;
         CopyKeyButton.Click += OnCopyKey;
         DenyAction.Click += OnDeny;
         model.PropertyChanged += OnModelChanged;
@@ -109,12 +109,6 @@ internal sealed partial class DesktopWindow : Window
     /// <param name="args">The event details.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void OnApprove(object? sender, RoutedEventArgs args) => _model.Decide(true);
-
-    /// <summary>Closes and disposes the session.</summary>
-    /// <param name="sender">The event source.</param>
-    /// <param name="args">The event details.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void OnClose(object? sender, RoutedEventArgs args) => Close();
 
     /// <summary>Copies the credential only after an explicit user action.</summary>
     /// <param name="sender">The event source.</param>

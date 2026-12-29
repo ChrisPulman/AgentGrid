@@ -81,6 +81,14 @@ The orchestrator card appears first. Worker cards appear as work is assigned. Sc
 
 Select **Enable shared local task memory** before submitting. The selected orchestrator automatically installs ReactiveMemory on first use and hosts the conversation’s store. The Master and workers use that owner. Open **Memory** to inspect the route and recorded operations. Read-only runs can recall facts. Cloud recall needs separate export consent. Enable memory again for follow-ups and plan a handoff before changing hosts. See [setup, permissions and recovery](https://github.com/ChrisPulman/AgentGrid/wiki/Reactive-memory).
 
+## Navigate the Master
+
+In the development build, open **Task tools** for workflows, automation and scheduled tasks. Use **More options** under the prompt for drafts, skills, memory, budget, goals and audio. In **Project**, open **Project tools** for less frequent actions. **Suggest title** asks the task’s orchestrator once. Edit the result and select **Use title**, or leave the current title unchanged.
+
+**Settings → General → Connections** groups remote nodes, mobile devices, assistant access and Teams. **Setup help** gives a local tip for the current page. **Ask agent for steps** sends that built-in tip to the displayed agent in a separate read-only request. It can consume provider quota. Review the advice and make any changes yourself.
+
+For keyboard navigation, press **F6** or **Shift+F6** to cycle between regions, **Ctrl+P** to find a file or tab, and **Ctrl+Shift+O** in the composer to toggle more options. Use **⌘** on macOS. See [keyboard navigation](docs/keyboard-and-accessibility.md) for remappable shortcuts and [project terminals](docs/project-terminals.md) for terminal input and limitations.
+
 ## Find a feature
 
 The [complete guide index](docs/README.md) groups the detailed instructions by workflow. The [Wiki](https://github.com/ChrisPulman/AgentGrid/wiki) includes screenshots, troubleshooting and worked examples.

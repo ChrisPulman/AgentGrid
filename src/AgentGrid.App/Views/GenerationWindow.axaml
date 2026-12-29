@@ -95,7 +95,7 @@
     </StackPanel>
     <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
       <Button Name="CancelButton"
-              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" Content="Cancel" IsCancel="True" IsDefault="True" AutomationProperties.Name="Cancel draft generation" />
+              ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Cancel" Content="Cancel" IsCancel="True" IsDefault="True" AutomationProperties.Name="Cancel draft generation" />
       <Button Name="UseButton"
               ContentTemplate="{StaticResource Caption-note-check}" ToolTip.Tip="Use draft" Content="Use draft" Classes="primary" IsEnabled="{Binding CanApply}" IsVisible="{Binding !Busy}"
               AutomationProperties.Name="Accept edited draft" />

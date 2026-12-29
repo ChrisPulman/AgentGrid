@@ -1,6 +1,6 @@
 # Automation routes
 
-Open **Automation → Create automation** in the Master sidebar. Select the project, primary orchestrator and permitted workers first. Each route captures the same task settings used for workflows, including permissions, memory and per-task budget. Use a dedicated least-privilege node and a trusted project for unattended work. Only the configured instructions and validated event metadata are included in the prompt. Treat any repository or service content an agent reads as untrusted.
+Open **Task tools → Automation → Create automation** in the Master sidebar. Select the project, primary orchestrator and permitted workers first. Each route captures the same task settings used for workflows, including permissions, memory and per-task budget. Use a dedicated least-privilege node and a trusted project for unattended work. Only the configured instructions and validated event metadata are included in the prompt. Treat any repository or service content an agent reads as untrusted.
 
 ## Recurring tasks
 

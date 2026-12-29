@@ -98,8 +98,6 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
           <Button Classes="small"
                   ContentTemplate="{StaticResource Glyph-cancel}" ToolTip.Tip="Cancel operation" AutomationProperties.Name="Cancel operation" Content="Cancel operation" Tag="cancel" Click="OnAction" IsVisible="{Binding Busy}" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" Click="OnClose" IsEnabled="{Binding !Busy}" />
         </StackPanel>
       </Grid>
     </Grid>

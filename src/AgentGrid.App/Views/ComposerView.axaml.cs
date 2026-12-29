@@ -25,6 +25,7 @@ internal sealed partial class ComposerView : UserControl
     public ComposerView()
     {
         InitializeComponent();
+        AddHandler(KeyDownEvent, OnOptionsKey, RoutingStrategies.Tunnel);
         DesktopButton.IsVisible = OperatingSystem.IsWindows();
         DesktopButton.Click += OnDesktopClick;
         InitializeDictation();
@@ -331,7 +332,32 @@ internal sealed partial class ComposerView : UserControl
 
         composer.PromptLink = text;
         composer.PreviewLink();
+        ComposerOptions.IsChecked = true;
+        UpdateLayout();
         DraftsButton.Flyout?.ShowAt(DraftsButton);
         return true;
+    }
+
+    /// <summary>Toggles secondary composer controls without changing the draft.</summary>
+    /// <param name="sender">The composer.</param>
+    /// <param name="args">The key.</param>
+    private void OnOptionsKey(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.O || args.KeyModifiers is not ((KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift)))
+        {
+            return;
+        }
+
+        args.Handled = true;
+        ComposerOptions.IsChecked = !ComposerOptions.IsChecked;
+        if (ComposerOptions.IsChecked == true)
+        {
+            UpdateLayout();
+            _ = DraftsButton.Focus();
+        }
+        else
+        {
+            _ = PromptBox.Focus();
+        }
     }
 }

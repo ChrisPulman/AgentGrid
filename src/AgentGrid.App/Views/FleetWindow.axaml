@@ -105,10 +105,8 @@
         </ScrollViewer>
       </TabItem>
     </TabControl>
-    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+    <Grid Grid.Row="2">
       <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-      <Button Name="CloseButton" Grid.Column="1"
-              ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" AutomationProperties.Name="Close" Content="Close" IsCancel="True" />
     </Grid>
   </Grid>
 </Window>

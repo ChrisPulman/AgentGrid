@@ -10,7 +10,6 @@ using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Drivers;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
-using Avalonia.Controls;
 using Avalonia.VisualTree;
 using ReactiveUI.Primitives.Concurrency;
 
@@ -134,8 +133,22 @@ internal sealed class NativeChildTests
         {
             var panel = window.FindDescendantOfType<NativeChildrenView>()!;
             await Assert.That(panel.IsVisible).IsTrue();
-            panel.FindDescendantOfType<Expander>()!.IsExpanded = true;
+            const int CompactHeight = 48;
+            const int MaxHeight = 300;
+            window.UpdateLayout();
+            await Assert.That(panel.ChildDetails.IsVisible).IsFalse();
+            await Assert.That(panel.Bounds.Height).IsGreaterThan(0).And.IsLessThanOrEqualTo(CompactHeight);
+            await Pictures.SaveAsync(window, "native-compact");
+            panel.InspectChild.IsChecked = true;
+            window.UpdateLayout();
+            await Assert.That(panel.ChildDetails.IsVisible).IsTrue();
+            await Assert.That(panel.Bounds.Height).IsLessThanOrEqualTo(MaxHeight);
             await Pictures.SaveAsync(window, "native-children");
+            panel.ChildPicker.SelectedIndex = 1;
+            window.UpdateLayout();
+            await Assert.That(ReferenceEquals(panel.ChildDetails.DataContext, panel.ChildPicker.SelectedItem)).IsTrue();
+            await Pictures.SaveAsync(window, "native-observer");
+            panel.ChildPicker.SelectedIndex = 0;
         }
         finally
         {

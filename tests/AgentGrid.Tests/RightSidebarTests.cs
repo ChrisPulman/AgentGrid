@@ -47,12 +47,17 @@ internal sealed class RightSidebarTests
         window.UpdateLayout();
         await Assert.That((side.IsPaneOpen, side.PanePlacement, side.DisplayMode)).IsEqualTo((true, SplitViewPanePlacement.Right, SplitViewDisplayMode.CompactInline));
         await Assert.That((tabs.IsEffectivelyVisible, rail.IsEffectivelyVisible)).IsEqualTo((true, false));
+        var heading = window.FindControl<TextBlock>("DetailsHeading")!;
+        await Assert.That(heading.IsEffectivelyVisible).IsTrue();
+        await Assert.That(tabs.Bounds.Top > pin.Bounds.Bottom).IsTrue();
         await Pictures.SaveAsync(window, $"right-panel-open-{choice}");
 
         tabs.SelectedIndex = MemoryTab;
         ClickCenter(window, pin);
         await Assert.That((main.RightPanel.IsPinned, main.RightPanel.IsOpen, side.IsPaneOpen)).IsEqualTo((false, false, false));
         await Assert.That((tabs.IsEffectivelyVisible, rail.IsEffectivelyVisible)).IsEqualTo((false, true));
+        await Assert.That((heading.IsEffectivelyVisible, pin.IsEffectivelyVisible)).IsEqualTo((false, false));
+        await Assert.That(expand.Focusable && window.ShowProjectTab.Focusable).IsTrue();
         await Assert.That((store.Load().IsPanelPinned, store.Load().IsRightPanelPinned)).IsEqualTo((true, false));
         await Pictures.SaveAsync(window, $"right-panel-folded-{choice}");
 

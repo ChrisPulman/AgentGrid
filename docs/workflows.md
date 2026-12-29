@@ -1,6 +1,6 @@
 # Workflows in the Master
 
-Choose the project, orchestrator, workers and task settings as for an ordinary prompt. Open **Workflows** in the sidebar and choose **Create workflow**. Give the workflow and each step a name. Enter the instructions for each child task. Use the arrows to reorder steps, then choose **Start workflow**. Unstarted drafts live only in the editor.
+Choose the project, orchestrator, workers and task settings as for an ordinary prompt. Open **Task tools → Workflows** in the sidebar and choose **Create workflow**. Give the workflow and each step a name. Enter the instructions for each child task. Use the arrows to reorder steps, then choose **Start workflow**. Unstarted drafts live only in the editor.
 
 For example, start with a read-only review, wait for the signal `reviewed` before drafting the release notes, then require approval for a final validation step. Mark any final housekeeping prompts as cleanup. Scope cleanup to files created by this workflow. A cleanup prompt is a real agent task and can use credits.
 
