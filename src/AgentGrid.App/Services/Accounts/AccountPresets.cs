@@ -65,7 +65,13 @@ internal static class AccountPresets
 
         var profile = node.ToProfile();
         var model = FindModel(node.Agent.Models, preset.Model);
-        return profile with { Model = preset.Model, Effort = preset.Effort, IsUltracode = profile.IsUltracode && model?.HasUltracode == true };
+        return profile with
+        {
+            Model = preset.Model,
+            Effort = preset.Effort,
+            EconomyModel = profile.Model == preset.Model ? profile.EconomyModel : string.Empty,
+            IsUltracode = profile.IsUltracode && model?.HasUltracode == true,
+        };
     }
 
     /// <summary>Checks choices using only the models advertised by this provider.</summary>

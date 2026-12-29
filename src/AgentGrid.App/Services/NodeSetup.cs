@@ -27,6 +27,9 @@ internal sealed record NodeSetup(
     bool IsWorker,
     int Rank)
 {
+    /// <summary>Gets the user-selected lower-cost model, or empty when disabled.</summary>
+    public string EconomyModel { get; init; } = string.Empty;
+
     /// <summary>Gets the optional weekly availability window.</summary>
     public NodeAvailability? Availability { get; init; }
 

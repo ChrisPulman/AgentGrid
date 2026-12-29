@@ -137,6 +137,7 @@ internal static class PlanParser
             After = item.After ?? [],
             Tools = item.Tools ?? [],
             EstimatedMinutes = item.EstimatedMinutes,
+            UseLowerCostModel = item.UseLowerCostModel,
         };
     }
 

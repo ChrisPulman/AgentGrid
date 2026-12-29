@@ -30,6 +30,8 @@ You need one computer and a [supported coding agent](https://github.com/ChrisPul
 3. **Choose a leader.** In **Settings → Nodes**, set the agent’s access to `ReadOnly` for this walkthrough. In **Settings → Orchestrators**, add that agent as the first entry.
 4. **Open a project folder**, paste the prompt below and press **Enter** or choose **Start**. Use **Shift+Enter** for a new line.
 
+In **Settings → Nodes**, you can [choose a lower-cost alternative](docs/remote-nodes.md#choose-a-lower-cost-model-for-routine-work) for routine subtasks. The orchestrator keeps your normal model for other work.
+
 To reserve a computer for other uses, set [weekly availability](docs/remote-nodes.md#set-weekly-availability) for its agents in **Settings → Nodes**. The orchestrator plans work around the remaining time.
 
 > Where does this project start? Trace one request or user action through the code. Show me the files I should read first and explain how they fit together. Leave the files unchanged.

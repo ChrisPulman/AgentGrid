@@ -41,6 +41,9 @@ internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
         - List ids in "after" when a sub-task needs the results of others. AgentGrid adds those results to its prompt.
         - A node knows nothing about this conversation. Its prompt must contain everything it needs, including what to answer.
         - Nodes differ in their skills and MCP servers. Name the ones a sub-task needs in "tools" and AgentGrid prefers a node that has them.
+        - Set "useLowerCostModel":true on an individual sub-task only for routine, clearly bounded work with an easy check,
+          such as formatting or running a known test. AgentGrid can then use the assigned node's listed lower-cost option.
+          Omit this flag for complex reasoning, security, design, uncertain tasks or a user-requested model. Never supply a model ID.
         - Give each sub-task a realistic positive whole number of estimatedMinutes including setup, validation and cleanup.
           Respect weekly availability, including your own. Allow an extra minute for handoff before closing. If work will not fit,
           choose another ready node or split it into independently verifiable steps. Never shorten an estimate just to fit.
@@ -331,6 +334,22 @@ internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
         return nodes;
     }
 
+    /// <summary>Describes the normal model and any approved alternative for the current installation.</summary>
+    /// <param name="text">The target.</param>
+    /// <param name="node">The node.</param>
+    private void WriteModels(StringBuilder text, NodeProfile node)
+    {
+        if (node.Model.Length > 0)
+        {
+            _ = text.Append(CultureInfo.InvariantCulture, $", model {node.Model}");
+        }
+
+        if (!node.IsSameNode(state.Leader) && WorkerModel.Alternative(node, FindAgent(node)) is { } alternative)
+        {
+            _ = text.Append(CultureInfo.InvariantCulture, $", lower-cost option {alternative.Id}");
+        }
+    }
+
     /// <summary>Writes one node.</summary>
     /// <param name="text">The target.</param>
     /// <param name="label">The label the plan uses.</param>
@@ -341,10 +360,7 @@ internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
         var problem = host is null ? "its host is not part of this grid" : host.DescribeProblem(node.InstallationId);
         var place = $"{(node.HostId == state.Leader.HostId ? "this computer" : "another computer")}, {host?.Member.Name}";
         _ = text.Append(CultureInfo.InvariantCulture, $"- {label}: {node.Name} on {place}, access {node.Permission}");
-        if (node.Model.Length > 0)
-        {
-            _ = text.Append(CultureInfo.InvariantCulture, $", model {node.Model}");
-        }
+        WriteModels(text, node);
 
         if (!HasCopies && state.FindFolder(node) is { Length: > 0 } folder)
         {

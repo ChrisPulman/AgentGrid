@@ -2,6 +2,17 @@
 
 Open **Settings → General → Connections → Remote nodes** to add an existing WSL distribution or an SSH host. Each approval creates a separate AgentGrid profile under the target user's account. Remote paths, agents, Git and terminal processes belong to that computer. Use native absolute project paths such as `/home/dev/src/project`.
 
+## Choose a lower-cost model for routine work
+
+In **Settings → Nodes**, select a worker and set **Lower-cost alternative** to a model that costs less on your account. The default is **Off**. Check your provider’s rates when choosing. AgentGrid uses your designation and does not infer prices from model names or the reporting budget.
+
+For example, the orchestrator can assign a known test command to the alternative model and leave diagnosis of a failure to the usual model. It opts in separately for each routine subtask with `"useLowerCostModel":true`. The plan cannot supply an arbitrary model ID. The scheduler still chooses among enabled nodes using the usual permissions, capacity and availability checks.
+
+- The orchestrator itself keeps its selected model. Work without the flag, Ultracode workflows and retries after a counted worker failure use the normal model.
+- AgentGrid checks the assigned installation’s catalog before starting. Missing or unrecognized choices keep the normal model. A replacement worker uses its own settings.
+- The alternative keeps the selected reasoning effort if supported. Otherwise the provider chooses its default effort. The activity lane and usage history record the model requested for that run.
+- Changing the primary model clears the alternative. Choose **Off** to disable switching for future tasks. Existing tasks keep their original settings.
+
 ## Set weekly availability
 
 Open **Settings → Nodes**, select the agent, expand **Weekly availability** and enable **Only use this agent during weekly hours**. Choose the weekdays and set **From** and **To** using the displayed Master time zone. Existing Nodes are unrestricted by default. Configure each agent that shares a computer you want to keep idle. The schedule also applies to hosted providers.

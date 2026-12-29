@@ -28,6 +28,9 @@ internal sealed partial class NodeViewModel : ViewModel
     /// <summary>The chosen effort, or an empty string for the agent's own choice.</summary>
     private string _effort;
 
+    /// <summary>The optional user-selected lower-cost model.</summary>
+    private string _economyModel;
+
     /// <summary>Whether the host is connected.</summary>
     private bool _isOnline = true;
 
@@ -54,6 +57,7 @@ internal sealed partial class NodeViewModel : ViewModel
         IsUltracode = setup.IsUltracode;
         Rank = setup.Rank;
         (_model, _effort) = (setup.Model, setup.Effort);
+        _economyModel = setup.EconomyModel;
         _isLoading = false;
         Update(agent);
     }
@@ -119,6 +123,29 @@ internal sealed partial class NodeViewModel : ViewModel
 
     /// <summary>Gets the models to choose from.</summary>
     public Choice[] Models { get; private set => Set(ref field, value); } = [];
+
+    /// <summary>Gets a value indicating whether this provider offers a distinct alternative.</summary>
+    public bool HasEconomyModels => EconomyModels.Length > 1;
+
+    /// <summary>Gets the available alternatives, starting with Off.</summary>
+    public Choice[] EconomyModels { get; private set => Set(ref field, value); } = [];
+
+    /// <summary>Gets or sets the user-selected lower-cost alternative.</summary>
+    public Choice? EconomyModel
+    {
+        get;
+        set
+        {
+            if (value is null || value.Value == _economyModel)
+            {
+                _ = Set(ref field, value);
+                return;
+            }
+
+            _economyModel = Array.Exists(EconomyModels, item => item.Value == value.Value) ? value.Value : string.Empty;
+            Change(ref field, Array.Find(EconomyModels, item => item.Value == _economyModel));
+        }
+    }
 
     /// <summary>Gets the efforts to choose from.</summary>
     public Choice[] Efforts { get; private set => Set(ref field, value); } = [];
@@ -309,11 +336,19 @@ internal sealed partial class NodeViewModel : ViewModel
     internal void Update(AgentInstallation agent)
     {
         _isLoading = true;
+        var previousPrimary = NodeChoices.Find(_agent.Models, _model);
         _agent = agent;
+        var primary = NodeChoices.Find(agent.Models, _model);
+        if (previousPrimary is not null && primary is not null && !primary.Is(previousPrimary.FullId.Length > 0 ? previousPrimary.FullId : previousPrimary.Id))
+        {
+            _economyModel = string.Empty;
+        }
+
         ObservedAt = TimeProvider.System.GetUtcNow();
         _model = NodeChoices.Normalize(agent.Models, _model);
         Models = NodeChoices.ListModels(agent.Models, _model);
         Model = Array.Find(Models, item => item.Value == _model);
+        UpdateEconomyModels();
         UpdateEfforts();
         _isLoading = false;
         Raise(nameof(Heading));
@@ -380,7 +415,7 @@ internal sealed partial class NodeViewModel : ViewModel
         var effort = model is null || model.Efforts.Contains(_effort) ? _effort : string.Empty;
         var permission = Permission > MaxPermission ? MaxPermission : Permission;
         return new(HostId, _agent.Id, _agent.Name, _model, effort, permission, WorkingDirectory, Instructions)
-        { IsUltracode = IsUltracode && HasUltracode, CloudPlatform = CloudPlatform, Availability = _availability };
+        { IsUltracode = IsUltracode && HasUltracode, CloudPlatform = CloudPlatform, Availability = _availability, EconomyModel = _economyModel };
     }
 
     /// <summary>Creates the profile for a short question. The agent only reads, and does not think longer than it has to.</summary>
@@ -397,7 +432,8 @@ internal sealed partial class NodeViewModel : ViewModel
     /// <summary>Creates what the master remembers.</summary>
     /// <returns>How the grid uses the node.</returns>
     internal NodeSetup ToSetup() =>
-        new(HostId, _agent.Id, _model, _effort, Permission, WorkingDirectory, Instructions, IsWorker, Rank) { IsUltracode = IsUltracode, CloudPlatform = CloudPlatform, Availability = _availability };
+        new(HostId, _agent.Id, _model, _effort, Permission, WorkingDirectory, Instructions, IsWorker, Rank)
+        { IsUltracode = IsUltracode, CloudPlatform = CloudPlatform, Availability = _availability, EconomyModel = _economyModel };
 
     /// <summary>Describes what the user has chosen.</summary>
     /// <returns>The words.</returns>
@@ -407,6 +443,30 @@ internal sealed partial class NodeViewModel : ViewModel
         var name = _model.Length > 0 ? Model?.Name ?? _model : "Default model";
         var effort = _effort.Length > 0 && model?.Efforts.Contains(_effort) != false ? $", {NodeChoices.NameEffort(_effort).ToLowerInvariant()} effort" : string.Empty;
         return $"{name}{effort}{(IsUltracode && HasUltracode ? ", Ultracode" : string.Empty)}";
+    }
+
+    /// <summary>Offers only currently advertised alternatives to a known primary model.</summary>
+    private void UpdateEconomyModels()
+    {
+        var primary = NodeChoices.Find(_agent.Models, _model);
+        List<Choice> choices = [new(string.Empty, "Off", "Always use the primary model.")];
+        if (primary is not null && primary.Id != "default")
+        {
+            foreach (var model in _agent.Models)
+            {
+                var value = NodeChoices.Normalize(_agent.Models, model.Id);
+                if (model.Id != "default" && !primary.Is(value) && !model.Is(primary.Id) && !choices.Exists(choice => choice.Value == value))
+                {
+                    choices.Add(new(value, model.Name, model.Description));
+                }
+            }
+        }
+
+        EconomyModels = [.. choices];
+        Raise(nameof(HasEconomyModels));
+        var normalized = NodeChoices.Normalize(_agent.Models, _economyModel);
+        _economyModel = choices.Exists(choice => choice.Value == normalized) ? normalized : string.Empty;
+        EconomyModel = Array.Find(EconomyModels, choice => choice.Value == _economyModel);
     }
 
     /// <summary>Lists the efforts of the chosen model.</summary>
@@ -435,6 +495,8 @@ internal sealed partial class NodeViewModel : ViewModel
             // The new model may not have the effort of the last one.
             _isLoading = true;
             _effort = NodeChoices.Find(_agent.Models, _model)?.Efforts.Contains(_effort) == false ? string.Empty : _effort;
+            _economyModel = string.Empty;
+            UpdateEconomyModels();
             UpdateEfforts();
             _isLoading = false;
         }

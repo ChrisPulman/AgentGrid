@@ -21,4 +21,7 @@ internal sealed record PlannedTask(
 {
     /// <summary>Gets the expected duration including setup and verification.</summary>
     public int EstimatedMinutes { get; init; }
+
+    /// <summary>Gets a value indicating whether the orchestrator considers a cheaper model suitable for this step.</summary>
+    public bool UseLowerCostModel { get; init; }
 }

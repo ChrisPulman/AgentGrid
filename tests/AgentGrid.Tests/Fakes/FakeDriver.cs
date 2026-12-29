@@ -84,6 +84,9 @@ internal sealed class FakeDriver : IAgentDriver
     /// <summary>Gets the skills to publish.</summary>
     public List<SkillInfo> Skills { get; } = [];
 
+    /// <summary>Gets the model catalog published by this installation.</summary>
+    public List<ModelInfo> Models { get; } = [new(Model, Model, string.Empty, IsDefault: true, ["low"])];
+
     /// <summary>Gets or sets how every turn fails.</summary>
     public RunFailure Failure { get; set; }
 
@@ -99,7 +102,7 @@ internal sealed class FakeDriver : IAgentDriver
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Task<AgentInstallation> ProbeAsync(AgentSpec agent, CancellationToken cancellationToken) =>
-        Task.FromResult(new AgentInstallation(agent.Id, agent.Kind, agent.Name, "1.0", string.Empty, [new(Model, Model, string.Empty, IsDefault: true, ["low"])], default)
+        Task.FromResult(new AgentInstallation(agent.Id, agent.Kind, agent.Name, "1.0", string.Empty, [.. Models], default)
         { Skills = [.. Skills], Commands = [.. Skills] });
 
     /// <inheritdoc/>
