@@ -2,6 +2,8 @@
 
 Choose **Activity inbox** in the Master sidebar or use the tray-shaped button on the collapsed rail. The inbox collects one row per retained conversation across computers and projects. Closing it returns to your current task and draft.
 
+When the sidebar is unpinned, choose **Show projects and tasks** to expand it over the workspace. Click outside the sidebar, including in the prompt area, to return to the compact rail. Pin the sidebar to keep it open while you work.
+
 ## Find an event
 
 The Host, Project, Agent and State filters work together. Host and Agent describe the lane that raised the pending question or most recent task transition. Project describes the inbox group. Select **Reset filters** to restore the default inbox. The timestamp shows when this Master received the latest tracked event, in local time. A conversation imported from an earlier version may lack a timestamp until its next event.

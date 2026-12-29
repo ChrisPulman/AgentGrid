@@ -2,6 +2,8 @@
 
 The desktop Master owns the browser. The worker runs commands on a paired AgentGrid node. Both computers need versions that support browser control. Start with a dedicated profile and a test site you trust.
 
+The node reserves a local endpoint and finishes sending the readiness message before processing browser requests. If setup fails, create a fresh grant and use its new key.
+
 1. In **Browser → Open workspace browser**, open the page and select its tab.
 2. Expand **Agent control**, choose an online node, enter a short agent label and select **Grant for 10 min**. Reopen the window to refresh the node list after pairing.
 3. Choose **Copy key**. Set the **value** of `AGENTGRID_BROWSER` in the intended agent process on that node using a private environment setting. Avoid chat, command arguments, shell history and persistent configuration. Clear the clipboard after transfer.

@@ -101,7 +101,12 @@ internal sealed class CopilotCloudDriver(Func<AgentSpec, string, string[], strin
         sink.Started();
         sink.Activity(new("Task in the cloud", created.Output.Trim()));
         var (state, address) = await FollowAsync(agent, project.Root, task, sink, cancellationToken).ConfigureAwait(false);
-        return state is "failed" or "timed_out" or "cancelled"
+        if (!MatchesSession(created.Output, address, task, state))
+        {
+            return RunOutcome.Failure("GitHub did not confirm the expected Copilot task identity.");
+        }
+
+        return state != "completed"
             ? RunOutcome.Failure($"The task ended in the cloud with the state {state.Replace('_', ' ')}. {created.Output.Trim()}")
             : await CollectAsync(agent, project, address, sink, cancellationToken).ConfigureAwait(false);
     }
@@ -114,10 +119,46 @@ internal sealed class CopilotCloudDriver(Func<AgentSpec, string, string[], strin
         var found = string.Empty;
         foreach (var part in output.Split(['/', ' ', '\n', '\r', '?', '#'], StringSplitOptions.RemoveEmptyEntries))
         {
-            found = Guid.TryParse(part, out _) ? part : found;
+            if (!Guid.TryParseExact(part, "D", out var id))
+            {
+                continue;
+            }
+
+            if (id == Guid.Empty || (found.Length > 0 && !string.Equals(found, part, StringComparison.OrdinalIgnoreCase)))
+            {
+                return string.Empty;
+            }
+
+            found = part;
         }
 
         return found;
+    }
+
+    /// <summary>Checks the final pull request against the session link when GitHub provided one.</summary>
+    /// <param name="output">Creation output from the GitHub CLI.</param>
+    /// <param name="address">Reported pull request.</param>
+    /// <param name="task">Expected job identity.</param>
+    /// <param name="state">Reported session status.</param>
+    /// <returns>Whether the session link agrees with the final poll.</returns>
+    private static bool MatchesSession(string output, string address, string task, string state)
+    {
+        if (state != "completed")
+        {
+            return state != "unverified";
+        }
+
+        const string Route = "/agent-sessions/";
+        var start = output.IndexOf(Route, StringComparison.OrdinalIgnoreCase);
+        if (start < 0)
+        {
+            return true;
+        }
+
+        var link = output.AsSpan(0, start).TrimEnd();
+        var separator = link.LastIndexOfAny(' ', '\n', '\t');
+        return link[(separator + 1)..].Equals(address, StringComparison.OrdinalIgnoreCase)
+            && output.AsSpan(start + Route.Length).StartsWith(task, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Checks whether the agent can keep to what a run asks for.</summary>
@@ -167,11 +208,14 @@ internal sealed class CopilotCloudDriver(Func<AgentSpec, string, string[], strin
 
     /// <summary>Reads the state of a task.</summary>
     /// <param name="output">The state as the program writes it.</param>
+    /// <param name="task">The session created by this invocation.</param>
     /// <returns>The state and the address of the pull request.</returns>
-    private static (string State, string Address) ReadState(string output)
+    private static (string State, string Address) ReadState(string output, string task)
     {
         var content = new JsonCursor(Encoding.UTF8.GetBytes(output));
-        return (content["state"u8].GetString(), content["pullRequestUrl"u8].GetString());
+        return string.Equals(task, content["id"u8].GetString(), StringComparison.OrdinalIgnoreCase)
+            ? (content["state"u8].GetString(), content["pullRequestUrl"u8].GetString())
+            : ("unverified", string.Empty);
     }
 
     /// <summary>Reads a pull request.</summary>
@@ -201,14 +245,14 @@ internal sealed class CopilotCloudDriver(Func<AgentSpec, string, string[], strin
         var failures = 0;
         while (true)
         {
-            var result = await _run(agent, folder, [TaskCommand, "view", task, Fields, "state,pullRequestUrl"], string.Empty, cancellationToken).ConfigureAwait(false);
+            var result = await _run(agent, folder, [TaskCommand, "view", task, Fields, "id,state,pullRequestUrl"], string.Empty, cancellationToken).ConfigureAwait(false);
             failures = result.IsSuccess ? 0 : failures + 1;
             if (failures > MaxFailures)
             {
                 _ = result.Require();
             }
 
-            var (state, address) = result.IsSuccess ? ReadState(result.Output) : (string.Empty, string.Empty);
+            var (state, address) = result.IsSuccess ? ReadState(result.Output, task) : (string.Empty, string.Empty);
             if (state is not ("" or "queued" or "in_progress"))
             {
                 return (state, address);
@@ -231,6 +275,14 @@ internal sealed class CopilotCloudDriver(Func<AgentSpec, string, string[], strin
         if (address.Length == 0)
         {
             return RunOutcome.Failure("The agent ended in the cloud without a pull request.");
+        }
+
+        var prefix = $"https://github.com/{project.Repository}/pull/";
+        if (!address.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            || !int.TryParse(address.AsSpan(prefix.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number)
+            || number <= 0)
+        {
+            return RunOutcome.Failure("GitHub returned a pull request outside the expected repository.");
         }
 
         var output = (await _run(agent, project.Root, ["pr", "view", address, Fields, "title,body,headRefName"], string.Empty, cancellationToken).ConfigureAwait(false)).Require();

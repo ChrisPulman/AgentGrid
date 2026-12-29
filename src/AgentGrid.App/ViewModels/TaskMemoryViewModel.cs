@@ -15,6 +15,9 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
     /// <summary>The task whose deletion was requested.</summary>
     private Guid _confirmationTask;
 
+    /// <summary>Most recent verified status for the selected task, never a search result.</summary>
+    private (Guid Task, string Status)? _snapshot;
+
     /// <summary>Gets or sets the memory search.</summary>
     public string Search { get; set => Set(ref field, value); } = string.Empty;
 
@@ -75,6 +78,7 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
         Search = string.Empty;
         Fact = string.Empty;
         ApprovesFact = false;
+        _snapshot = null;
         Health = "The selected task changed. Refresh status to inspect its memory.";
         Status = Health;
         Raise(nameof(Result));
@@ -177,6 +181,7 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
                 Status = MemoryResults.Format(operation, response);
                 if (operation == "status")
                 {
+                    _snapshot = (thread.TaskId, response);
                     Health = response;
                 }
             }
@@ -191,12 +196,23 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
             Status = exception is OperationCanceledException
                 ? "Memory request was cancelled or timed out. Reconnect the task orchestrator, then refresh status before retrying a write."
                 : "Memory is unavailable. Reconnect the current task orchestrator and check task memory consent, owner permissions and provisioning, then refresh status.";
-            Health = "Memory is disconnected or degraded. Refresh status to verify the current owner, scope, generation and provider modes.";
+            Health = DisconnectedHealth(thread.TaskId);
         }
         finally
         {
             Raise(nameof(Result));
             IsBusy = false;
         }
+    }
+
+    /// <summary>Marks the old status as stale until the same task reconnects.</summary>
+    /// <param name="task">Selected conversation task.</param>
+    /// <returns>The recovery prompt and any prior status.</returns>
+    private string DisconnectedHealth(Guid task)
+    {
+        const string guidance = "Memory is disconnected or degraded. Reconnect the orchestrator and refresh status.";
+        return _snapshot is { } prior && prior.Task == task
+            ? $"{guidance}\nLast known status (may be outdated) · {prior.Status}"
+            : guidance;
     }
 }

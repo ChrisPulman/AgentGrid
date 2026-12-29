@@ -82,10 +82,12 @@ internal sealed class MobilePushTests
             var registration = new MobileRequest("push") { Platform = "ios", PushToken = new(suffix, AppleTokenLength) };
             var reply = await MobileTransport.SendAsync(phone, registration, deadline.Token);
             await Assert.That(reply.Error).IsEmpty();
+
+            // Begin observing with one phone, then add the second while polling is active.
+            await baseline.Task.WaitAsync(deadline.Token);
         }
 
         host.Changed += (_, _) => reported.TrySetResult(host.AlertStatus);
-        await baseline.Task.WaitAsync(deadline.Token);
         paired = true;
         await observed.Task.WaitAsync(deadline.Token);
         _ = handler.Release.TrySetResult();

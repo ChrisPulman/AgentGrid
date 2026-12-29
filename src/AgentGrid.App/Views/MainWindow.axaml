@@ -11,7 +11,7 @@
         Width="1340" Height="860" MinWidth="900" MinHeight="520"
         WindowStartupLocation="CenterScreen">
   <Panel>
-    <SplitView Name="Side" IsVisible="{Binding !Settings.IsOpen}" OpenPaneLength="260" CompactPaneLength="52" IsPaneOpen="{Binding Panel.IsOpen}"
+    <SplitView Name="Side" IsVisible="{Binding !Settings.IsOpen}" OpenPaneLength="260" CompactPaneLength="52" IsPaneOpen="{Binding Panel.IsOpen, Mode=TwoWay}"
                DisplayMode="{Binding Panel.IsPinned, Converter={x:Static v:MainWindow.PanelMode}}">
       <SplitView.Pane>
         <Border Classes="panel" BorderThickness="0,0,1,0">

@@ -105,7 +105,15 @@ internal sealed partial class MobileHost
         using var timer = new PeriodicTimer(PollInterval);
         while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
         {
-            var registrations = AlertRegistrations();
+            // Take both snapshots on the same dispatcher turn. A device may pair while the poll waits for the UI.
+            var (registrations, tasks) = await Dispatcher.UIThread.InvokeAsync(
+                () =>
+                {
+                    var devices = AlertRegistrations();
+                    return (devices, devices.Length == 0 ? Array.Empty<MobileTask>() : _tasks());
+                },
+                DispatcherPriority.Background,
+                token);
             if (registrations.Length == 0)
             {
                 previous.Clear();
@@ -113,7 +121,6 @@ internal sealed partial class MobileHost
                 continue;
             }
 
-            var tasks = await Dispatcher.UIThread.InvokeAsync(_tasks, DispatcherPriority.Background, token);
             var current = new Dictionary<Guid, (bool Active, bool NeedsAnswer)>();
             foreach (var task in tasks)
             {
