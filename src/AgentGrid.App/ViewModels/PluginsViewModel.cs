@@ -136,7 +136,7 @@ internal sealed partial class PluginsViewModel : ViewModel, IDisposable
                 return;
             }
 
-            Pending(null);
+            CancelReview();
             Raise(nameof(Details));
             Raise(nameof(CanRevoke));
             Raise(nameof(CanRollback));
@@ -201,6 +201,18 @@ internal sealed partial class PluginsViewModel : ViewModel, IDisposable
         _closed = true;
         _ending.Cancel();
         _ending.Dispose();
+    }
+
+    /// <summary>Discards a review without changing the installed revisions or source fields.</summary>
+    internal void CancelReview()
+    {
+        if (!CanActivate)
+        {
+            return;
+        }
+
+        Pending(null);
+        Status = "Review cancelled. No permissions changed.";
     }
 
     /// <summary>Clears the previous catalog on a source change.</summary>
