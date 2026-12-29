@@ -76,7 +76,9 @@ internal static class BrowserRelay
         {
             while (true)
             {
-                var request = await next.ConfigureAwait(false);
+                // Some transports only finish a pending read once disposed in the finally block.
+                var request = await next.WaitAsync(ending.Token).ConfigureAwait(false);
+                ending.Token.ThrowIfCancellationRequested();
                 next = McpPipeFrame.ReadAsync(stream, MaximumRequest, ending.Token);
                 var reply = dispatch(request, ending.Token).WaitAsync(ending.Token);
                 if (await Task.WhenAny(reply, next).ConfigureAwait(false) == next)
@@ -131,7 +133,7 @@ internal static class BrowserRelay
             }
 
             await Handshake.SendAsync(stream, MessageKind.PreviewReady, 0, static (_, _) => { }, ending.Token).ConfigureAwait(false);
-            _ = await Task.WhenAny(listener, receive).ConfigureAwait(false);
+            _ = await Task.WhenAny(listener, receive).WaitAsync(ending.Token).ConfigureAwait(false);
         }
         finally
         {
