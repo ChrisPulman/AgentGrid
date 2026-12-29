@@ -29,6 +29,9 @@ internal sealed class MobilePhoneTests
     /// <summary>Action on the pairing screen.</summary>
     private const string PairAction = "Pair this device";
 
+    /// <summary>The explicit permission action.</summary>
+    private const string AllowAction = "Allow this request";
+
     /// <summary>A compact phone viewport.</summary>
     private const int Width = 390;
 
@@ -71,7 +74,7 @@ internal sealed class MobilePhoneTests
             window.UpdateLayout();
             await Assert.That(session.Detail?.Task.TaskId).IsEqualTo(task.TaskId);
             await CheckActions(view);
-            var allowIcon = (ShapePath)((Grid)FindAction(view, "Allow this request").Content!).Children[0];
+            var allowIcon = (ShapePath)((Grid)FindAction(view, AllowAction).Content!).Children[0];
             var denyIcon = (ShapePath)((Grid)FindAction(view, "Deny this request").Content!).Children[0];
             await Assert.That(allowIcon.Data!.Bounds).IsNotEqualTo(denyIcon.Data!.Bounds);
             foreach (var control in view.GetVisualDescendants())
@@ -82,7 +85,7 @@ internal sealed class MobilePhoneTests
                 }
             }
 
-            Click(view, "Allow this request");
+            Click(view, AllowAction);
             await Assert.That(submitted).IsNotNull();
             await Assert.That(submitted!.Revision).IsEqualTo(detail.Revision);
             await Assert.That(submitted.Allow).IsTrue();
@@ -239,6 +242,59 @@ internal sealed class MobilePhoneTests
         }
     });
 
+    /// <summary>Cached summaries can queue offline without copying another task's private detail.</summary>
+    /// <param name="cacheDetail">Whether a different task detail was cached before disconnecting.</param>
+    /// <returns>The offline editor and reconnect delivery checks.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task QueuesFromCachedSummary(bool cacheDetail) => HeadlessApp.RunAsync(async () =>
+    {
+        using var folder = new TestFolder();
+        var first = new MobileTask(Guid.NewGuid(), "First cached task", "Ready", false, true);
+        var second = first with { TaskId = Guid.NewGuid(), Title = "Second cached task" };
+        var detail = new MobileDetail(first, "Private first answer", "first-revision", [new("Allow checks", "Run checks?", true, [])], ["private.txt"]);
+        var online = true;
+        var queued = new List<MobileRequest>();
+        using var session = CachedSession(folder.Path, [first, second], detail, () => online, queued);
+        await session.PairAsync(Ticket, PhoneName, default);
+        await session.RefreshAsync(cacheDetail ? first.TaskId : Guid.Empty, default);
+        online = false;
+        using var view = new PhoneView(session);
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            window.Show();
+            view.OpenTask(second.TaskId);
+            window.UpdateLayout();
+            await Assert.That(session.Online).IsFalse();
+            await Assert.That(session.Detail?.Task.TaskId).IsEqualTo(cacheDetail ? first.TaskId : (Guid?)null);
+            await Assert.That(view.FindDescendantOfType<SelectableTextBlock>()).IsNull();
+            await CheckSummaryActionsAsync(view);
+            var editor = FollowUpEditor(view);
+            editor.Text = "Only for the second cached task";
+            Click(view, "Send or queue follow-up");
+            await Assert.That(session.Pending).IsEqualTo(1);
+            await Assert.That(editor.Text).IsEqualTo(string.Empty);
+            await Assert.That(queued.Count).IsEqualTo(0);
+            view.OpenTask(Guid.NewGuid());
+            window.UpdateLayout();
+            await Assert.That(FollowUpEditor(view)).IsSameReferenceAs(editor);
+            online = true;
+            await session.RefreshAsync(Guid.Empty, default);
+            await Assert.That(session.Pending).IsEqualTo(0);
+            await Assert.That(queued.Count).IsEqualTo(1);
+            await Assert.That(queued[0].TaskId).IsEqualTo(second.TaskId);
+            await Assert.That(queued[0].Text).IsEqualTo("Only for the second cached task");
+            await Assert.That(queued[0].OrderId).IsNotEqualTo(Guid.Empty);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>A rejected background push registration removes the visible task, draft and confirmation state.</summary>
     /// <param name="blockDelete">Whether the operating system refuses cache deletion.</param>
     /// <returns>The loss of access and clean re-pairing checks.</returns>
@@ -360,6 +416,66 @@ internal sealed class MobilePhoneTests
             Directory.Delete(folder, true);
         }
     });
+
+    /// <summary>Checks that a summary does not expose review actions from another cached detail.</summary>
+    /// <param name="view">The summary screen.</param>
+    /// <returns>The action checks.</returns>
+    private static async Task CheckSummaryActionsAsync(PhoneView view)
+    {
+        foreach (var control in view.GetVisualDescendants())
+        {
+            if (control is not Button button)
+            {
+                continue;
+            }
+
+            await Assert.That(AutomationProperties.GetName(button)).IsNotEqualTo(AllowAction);
+            await Assert.That(AutomationProperties.GetName(button)).IsNotEqualTo("View changes");
+        }
+    }
+
+    /// <summary>Finds the follow-up editor without relying on task detail controls.</summary>
+    /// <param name="view">The summary screen.</param>
+    /// <returns>The follow-up editor.</returns>
+    /// <exception cref="InvalidOperationException">The editor is missing.</exception>
+    private static TextBox FollowUpEditor(PhoneView view)
+    {
+        foreach (var control in view.GetVisualDescendants())
+        {
+            if (control is TextBox { PlaceholderText: "What should happen next?" } input)
+            {
+                return input;
+            }
+        }
+
+        throw new InvalidOperationException("Missing follow-up editor.");
+    }
+
+    /// <summary>Creates an initially online session with cached summaries and optional task detail.</summary>
+    /// <param name="folder">Private storage.</param>
+    /// <param name="tasks">Task summaries.</param>
+    /// <param name="detail">The first task detail.</param>
+    /// <param name="online">Current simulated connectivity.</param>
+    /// <param name="queued">Accepted follow-ups.</param>
+    /// <returns>The isolated session.</returns>
+    private static MobileSession CachedSession(string folder, MobileTask[] tasks, MobileDetail detail, Func<bool> online, List<MobileRequest> queued) => new(
+        folder,
+        new byte[KeySize],
+        static (_, _, _) => TestEndpointAsync(),
+        (_, request, _) =>
+        {
+            if (!online())
+            {
+                throw new IOException("Offline");
+            }
+
+            if (request.Action == "queue")
+            {
+                queued.Add(request);
+            }
+
+            return Task.FromResult(new MobileReply { Tasks = tasks, Detail = request.Action == "task" ? detail : null });
+        });
 
     /// <summary>Ensures old content is no longer attached to the visual tree.</summary>
     /// <param name="view">The unpaired phone screen.</param>
