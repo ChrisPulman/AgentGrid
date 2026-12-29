@@ -42,6 +42,7 @@ internal sealed class MobileQrTests
             var model = (MobileAccessViewModel)window.DataContext!;
             await Assert.That(window.FindControl<TextBlock>("MobileTarget")!.Text).Contains("Local testing only");
             model.MayReview = true;
+            await CheckFramesAsync(window, model);
             model.Offer();
             await Assert.That(model.TicketQr).IsNull();
             var image = window.FindControl<Image>("MobileQr")!;
@@ -141,6 +142,33 @@ internal sealed class MobileQrTests
         await Assert.That(editor.TicketQr).IsNull();
         await Assert.That(editor.Ticket).IsEmpty();
     });
+
+    /// <summary>Exercises independent payloads and distinguishes source-image from window decoding failures.</summary>
+    /// <param name="window">The rendered pairing window.</param>
+    /// <param name="model">The temporary listener.</param>
+    /// <returns>The decoding checks.</returns>
+    private static async Task CheckFramesAsync(MobileWindow window, MobileAccessViewModel model)
+    {
+        const int samples = 96;
+        var missed = 0;
+        var sourceMissed = 0;
+        for (var sample = 0; sample < samples; sample++)
+        {
+            model.Offer();
+            model.RevealTicket = true;
+            window.UpdateLayout();
+            using var capture = window.CaptureRenderedFrame();
+            if (Decode(capture!) == model.Ticket)
+            {
+                continue;
+            }
+
+            missed++;
+            sourceMissed += Decode(model.TicketQr!) == model.Ticket ? 0 : 1;
+        }
+
+        await Assert.That((missed, sourceMissed)).IsEqualTo((0, 0));
+    }
 
     /// <summary>Reads the generated bitmap with an independent QR decoder.</summary>
     /// <param name="bitmap">The locally rendered QR bitmap.</param>

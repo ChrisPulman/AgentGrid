@@ -120,9 +120,7 @@ internal sealed class MobileAccessViewModel : ViewModel
                 return;
             }
 
-            var previous = TicketQr;
-            TicketQr = value ? MobilePairingQr.Create(Ticket) : null;
-            previous?.Dispose();
+            UpdateQr(value);
         }
     }
 
@@ -272,4 +270,17 @@ internal sealed class MobileAccessViewModel : ViewModel
     /// <param name="copied">Whether the clipboard accepted the ticket.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void ReportCopy(bool copied) => Status = copied ? "Pairing ticket copied." : "Clipboard is unavailable.";
+
+    /// <summary>Disposes the previous code and keeps manual pairing available if scanning fails.</summary>
+    /// <param name="value">Whether to show the ticket.</param>
+    private void UpdateQr(bool value)
+    {
+        var previous = TicketQr;
+        TicketQr = value ? MobilePairingQr.Create(Ticket) : null;
+        previous?.Dispose();
+        if (value && TicketQr is null)
+        {
+            Status = "The QR code could not be verified. Copy the one-time ticket or create a new one.";
+        }
+    }
 }
