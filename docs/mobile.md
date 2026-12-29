@@ -4,7 +4,7 @@ The Android and iOS clients connect to a running Master over a reachable private
 
 ## Pair a phone
 
-1. Open **Mobile devices** on the Master. Choose the private interface reachable by the phone and an available TCP port. Loopback is for local testing. Keep the port private.
+1. Open **Mobile devices** on the Master. Choose the private interface reachable by the phone and an available TCP port. If the pairing panel says **Local testing only**, a phone cannot reach that listener. Cancel any active ticket, stop the listener and select a private network address before enabling it again. Keep the port private.
 2. Select **Enable listener**. The Master saves the address for the next startup. Every paired device can see titles, status, pending questions and answers for current and retained tasks. Check which projects are open before sharing.
 3. Grant only the additional capabilities the device needs. Changed files and diffs, answering requests, follow-ups and push alerts have independent switches.
 4. Select **Create pairing ticket**, then the eye button to show the one-time QR code in private.

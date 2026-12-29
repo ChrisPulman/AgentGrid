@@ -13,6 +13,9 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Edits explicit mobile listener and device permissions.</summary>
 internal sealed class MobileAccessViewModel : ViewModel
 {
+    /// <summary>Address reserved for same-computer pairing tests.</summary>
+    private const string Loopback = "127.0.0.1";
+
     /// <summary>The normal mobile listener port.</summary>
     private const int DefaultPort = 47_831;
 
@@ -32,7 +35,7 @@ internal sealed class MobileAccessViewModel : ViewModel
         AndroidSetup = host.AndroidSetup;
         _clock = clock ?? TimeProvider.System;
         Addresses = MobileHost.Addresses;
-        var fallback = Addresses.Length > 0 ? Addresses[0] : "127.0.0.1";
+        var fallback = Addresses.Length > 0 ? Addresses[0] : Loopback;
         Address = host.Address.Length > 0 ? host.Address : fallback;
         Port = (host.Port > 0 ? host.Port : DefaultPort).ToString(CultureInfo.InvariantCulture);
         Refresh();
@@ -49,6 +52,27 @@ internal sealed class MobileAccessViewModel : ViewModel
 
     /// <summary>Gets whether the listener is enabled.</summary>
     public bool Enabled => _host.Enabled;
+
+    /// <summary>Gets guidance for the active listener even when settings are scrolled out of view.</summary>
+    public string PairingTarget
+    {
+        get
+        {
+            if (!Enabled)
+            {
+                return "Pair a device";
+            }
+
+            return _host.Address == Loopback
+                ? "Local testing only. To pair a phone, stop the listener and select a private network address."
+                : $"Pair with {_host.Address}:{_host.Port}";
+        }
+    }
+
+    /// <summary>Gets guidance for the currently displayed invitation.</summary>
+    public string ScanInstructions => _host.Address == Loopback
+        ? "This ticket only works on this computer. Cancel it and change the listener address to connect a phone."
+        : "Scan this code in AgentGrid on your phone, or copy the ticket. Keep both private.";
 
     /// <summary>Gets paired devices.</summary>
     public MobileDevice[] Devices { get; private set; } = [];
@@ -138,7 +162,7 @@ internal sealed class MobileAccessViewModel : ViewModel
         try
         {
             _host.Start(Address, port);
-            Status = "Mobile listener enabled. Generate a ticket to pair a device.";
+            Status = _host.Address == Loopback ? "Local listener enabled." : "Mobile listener enabled. Generate a ticket to pair a device.";
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.IO.IOException or System.Net.Sockets.SocketException)
         {
@@ -238,7 +262,7 @@ internal sealed class MobileAccessViewModel : ViewModel
             Ticket = string.Empty;
         }
 
-        foreach (var name in new[] { nameof(Devices), nameof(IsEmpty), nameof(Enabled), nameof(HasTicket), nameof(Expiry), nameof(AlertStatus) })
+        foreach (var name in new[] { nameof(Devices), nameof(IsEmpty), nameof(Enabled), nameof(PairingTarget), nameof(ScanInstructions), nameof(HasTicket), nameof(Expiry), nameof(AlertStatus) })
         {
             Raise(name);
         }

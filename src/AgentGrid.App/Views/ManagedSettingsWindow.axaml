@@ -9,46 +9,55 @@
   <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="14">
     <StackPanel Spacing="6">
       <TextBlock Classes="title" Text="Effective settings" />
-      <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProjectName}" />
       <TextBlock Classes="quiet" Text="Choose a host to see which settings apply to this project." TextWrapping="Wrap" />
     </StackPanel>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
-      <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding Host}" PlaceholderText="Choose an online host" HorizontalAlignment="Stretch" AutomationProperties.Name="Host for effective settings" />
+      <ComboBox Name="PolicyHost"
+                ItemsSource="{Binding Hosts}" SelectedItem="{Binding Host}" PlaceholderText="Choose an online host" HorizontalAlignment="Stretch" AutomationProperties.Name="Host for effective settings" />
       <CheckBox Grid.Column="1" Content="Machine scope" IsChecked="{Binding Machine}" IsEnabled="{Binding HasProject}" VerticalAlignment="Center" ToolTip.Tip="Inspect machine defaults without a project folder" />
       <Button Grid.Column="2" Name="RefreshButton"
               ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh" Content="Refresh" IsEnabled="{Binding !Busy}" />
     </Grid>
     <Grid Grid.Row="2" RowDefinitions="*,Auto" RowSpacing="14">
       <Border Classes="box" Padding="12">
-        <Grid RowDefinitions="Auto,*" RowSpacing="8">
-          <Grid ColumnDefinitions="2*,1.4*,1.3*,1.2*" ColumnSpacing="10">
-            <TextBlock Classes="quiet" Text="Setting" />
-            <TextBlock Grid.Column="1" Classes="quiet" Text="Effective value" />
-            <TextBlock Grid.Column="2" Classes="quiet" Text="Source" />
-            <TextBlock Grid.Column="3" Classes="quiet" Text="Policy lock" />
-          </Grid>
-          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding Settings}" AutomationProperties.Name="Effective managed settings">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="contracts:ManagedSetting">
-                  <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}" Padding="0,6">
-                    <StackPanel Spacing="2">
-                      <Grid ColumnDefinitions="2*,1.4*,1.3*,1.2*" ColumnSpacing="10">
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
-                        <SelectableTextBlock Grid.Column="2" Text="{Binding Source}" TextWrapping="Wrap" />
-                        <TextBlock Grid.Column="3" IsVisible="{Binding Locked}" Text="Locked" FontWeight="SemiBold" AutomationProperties.Name="Setting locked by policy" />
-                      </Grid>
-                      <SelectableTextBlock Classes="quiet" Text="{Binding Detail}" TextWrapping="Wrap" />
-                    </StackPanel>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+        <Panel>
+          <ScrollViewer Name="PolicyMessage" IsVisible="{Binding !Settings.Count}" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel MaxWidth="480" Spacing="12" VerticalAlignment="Center" Margin="12">
+              <TextBlock Text="{Binding Host}" FontWeight="SemiBold" TextWrapping="Wrap" HorizontalAlignment="Center" />
+              <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
           </ScrollViewer>
-        </Grid>
+          <Grid Name="PolicyTable" IsVisible="{Binding !!Settings.Count}" RowDefinitions="Auto,*" RowSpacing="8">
+            <Grid ColumnDefinitions="2*,1.4*,1.3*,1.2*" ColumnSpacing="10">
+              <TextBlock Classes="quiet" Text="Setting" />
+              <TextBlock Grid.Column="1" Classes="quiet" Text="Effective value" />
+              <TextBlock Grid.Column="2" Classes="quiet" Text="Source" />
+              <TextBlock Grid.Column="3" Classes="quiet" Text="Policy lock" />
+            </Grid>
+            <ScrollViewer Name="PolicyDetails" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl ItemsSource="{Binding Settings}" AutomationProperties.Name="Effective managed settings">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="contracts:ManagedSetting">
+                    <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}" Padding="0,6">
+                      <StackPanel Spacing="2">
+                        <Grid ColumnDefinitions="2*,1.4*,1.3*,1.2*" ColumnSpacing="10">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                          <SelectableTextBlock Grid.Column="2" Text="{Binding Source}" TextWrapping="Wrap" />
+                          <TextBlock Grid.Column="3" IsVisible="{Binding Locked}" Text="Locked" FontWeight="SemiBold" AutomationProperties.Name="Setting locked by policy" />
+                        </Grid>
+                        <SelectableTextBlock Classes="quiet" Text="{Binding Detail}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Grid>
+        </Panel>
       </Border>
-      <Border Grid.Row="1" Classes="box" Padding="12">
+      <Border Name="PolicySources" IsVisible="{Binding !!Sources.Count}" Grid.Row="1" Classes="box" Padding="12">
         <DockPanel>
           <TextBlock Text="Source order" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" />
           <ItemsControl ItemsSource="{Binding Sources}" AutomationProperties.Name="Active settings source order">
@@ -66,8 +75,10 @@
     </Grid>
     <StackPanel Grid.Row="3" Spacing="8">
       <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" Height="3" />
-      <Border Classes="box" Padding="12">
-        <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Effective settings status" AutomationProperties.LiveSetting="Polite" />
+      <Border Classes="box" Padding="12" IsVisible="{Binding !!Settings.Count}">
+        <ScrollViewer MaxHeight="72" HorizontalScrollBarVisibility="Disabled">
+          <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Effective settings status" AutomationProperties.LiveSetting="Polite" />
+        </ScrollViewer>
       </Border>
     </StackPanel>
     <Button Grid.Row="4" Name="CloseButton"

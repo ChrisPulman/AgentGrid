@@ -11,6 +11,7 @@ using AgentGrid.Core.Mobile;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using SkiaSharp;
 using ZXing;
@@ -39,6 +40,7 @@ internal sealed class MobileQrTests
         try
         {
             var model = (MobileAccessViewModel)window.DataContext!;
+            await Assert.That(window.FindControl<TextBlock>("MobileTarget")!.Text).Contains("Local testing only");
             model.MayReview = true;
             model.Offer();
             await Assert.That(model.TicketQr).IsNull();
@@ -47,7 +49,12 @@ internal sealed class MobileQrTests
             model.RevealTicket = true;
             window.UpdateLayout();
             await Assert.That(image.IsEffectivelyVisible).IsTrue();
-            var decoded = Decode(model.TicketQr!);
+            await Assert.That(window.FindControl<TextBlock>("MobileScanInstructions")!.Text).Contains("only works on this computer");
+
+            // Decode the actual minimum-size window in memory without saving the ticket to disk.
+            using var frame = window.CaptureRenderedFrame();
+            await Assert.That(frame).IsNotNull();
+            var decoded = Decode(frame!);
             await Assert.That(decoded == model.Ticket).IsTrue();
             await Assert.That(image.Source).IsEqualTo(model.TicketQr);
             var settings = window.FindControl<ScrollViewer>("MobileSettings")!;

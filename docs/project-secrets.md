@@ -4,7 +4,7 @@ Use a named reference when a local provider needs a credential. AgentGrid stores
 
 ## Register a reference
 
-In a saved project, open **Skills and MCP → Request a project secret…**. Enter a public suffix such as `DOCS`. Expand **Node owner setup** to see a command with the project identifier. Run the command on each intended execution host, using the same node profile as AgentGrid.
+In a saved project, open **Skills and MCP → Request a project secret…**. Enter a public suffix such as `DOCS`. In a small window, scroll the setup instructions above the fixed Cancel and Insert reference buttons. Expand **Node owner setup** to see a command with the project identifier. Run the command on each intended execution host, using the same node profile as AgentGrid.
 
 Choose one of these examples and replace the project ID and reference. Keep the value out of command lines and chat.
 
