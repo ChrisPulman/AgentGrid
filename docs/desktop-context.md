@@ -27,6 +27,6 @@ Select a reviewed button and choose **Invoke once**. This confirms a real action
 
 Master installers include a pinned, restricted build of [CodexComputerRunMCPServer](https://github.com/ChrisPulman/CodexComputerRunMCPServer). It runs on demand over private standard input and output with only six operations for listing, capturing and invoking on windows and tabs. No separate MCP setup or .NET installation is required. Developers should publish for a desktop runtime to include the bundle. Ordinary development builds retain the older Windows adapter.
 
-* Windows inspection uses Windows PowerShell 5.1, UI Automation and PrintWindow with your permissions. Only visible, enabled buttons supporting Invoke are eligible. Elevated apps, protected content, custom surfaces or a locked desktop can prevent testing.
+* Windows inspection runs a self-contained C# helper with your permissions. It uses UI Automation and PrintWindow. Only visible, enabled buttons supporting Invoke are eligible. Elevated apps, protected content, custom surfaces or a locked desktop can prevent testing.
 * Browser inspection supports loopback HTTP(S) test pages. Use a named `<button type="button">` outside forms. Navigation, frames, editable or sensitive controls and changed targets can prevent an action. Browser debugging is powerful. Use only trusted local test apps and disposable data.
 * The testing interface offers no arbitrary typing, coordinate clicks, scripting or elevation. Apps can draw secrets the inspector cannot detect. Always review the pixels and the text before sharing.
