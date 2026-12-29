@@ -770,6 +770,15 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         }
     }
 
+    /// <summary>Checks project reference availability without altering validation messages.</summary>
+    /// <returns>Whether a source host is attached and online.</returns>
+    internal bool CanReferenceProject() => Projects.Selected.Place is { } place && FindHost(place.HostId) is { IsOnline: true };
+
+    /// <summary>Gets available prompt suggestions without changing the current tool selection.</summary>
+    /// <returns>The available suggestions.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal IEnumerable<ToolViewModel> ListPromptTools() => ComposerViewModel.CollectTools(ListNodes(), static () => { }).Values;
+
     /// <summary>Lists the skills and MCP servers of the grid.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void ShowTools() => Composer.ShowTools(ListNodes());

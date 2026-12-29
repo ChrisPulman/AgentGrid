@@ -1,5 +1,21 @@
 # Drafts and replies
 
+## Write a prompt
+
+The Master styles Markdown in the prompt as you type. Delimiters stay editable. Try **Shift+Enter** for another line, use backticks for code or paste a Markdown document. Sent prompts and follow-ups render formatting in the conversation. Use **Copy Markdown** on your message to copy its original text.
+
+Paste an HTTP or HTTPS address to create a Markdown autolink. Select a few words first to use them as the link label. Pasting a block of Markdown preserves the original text. AgentGrid prompt links still open for review.
+
+Type **@** at the start of the prompt or after whitespace. Type to filter, use **↑** and **↓** to navigate and press **Enter** or **Tab** to choose. You can also click a result. **Escape** leaves your text as typed.
+
+- **Files** attaches files. **Folder** inserts a local path without uploading the directory. **Project reference** appears when the project host is available.
+- **Goal** enables goal mode. Select the Goal indicator again to turn it off. **Plan** inserts an editable request for a plan before changes.
+- Skills and MCP servers come from your grid. Choosing one adds it to the task. Remove it with its chip.
+
+Choosing a suggestion never sends the prompt.
+
+## Save a draft
+
 The composer’s **Drafts** menu keeps up to twelve drafts on this computer. **Stash current draft** copies the prompt, reviewed references, goal choice, budget and selected files before clearing the composer. Copies live in the Master’s private pasted-files directory. Each file can be up to 16 MB, with up to 32 files and 32 MB combined per draft. Retained prompts can contain up to 64 Ki characters and the metadata file is limited to 1 MB. The shelf removes expired entries when opened after seven days and rechecks retention before stashing or restoring. **Delete** removes the selected entry and its private copies.
 
 **Restore** puts a draft in the composer for review. It validates the retained metadata and reads bounded snapshots of all retained files before changing current work. Selected files and their directory ancestors must be regular paths without links. The recognized macOS system aliases for `/tmp` and `/var` are normalized before this check. If the composer already contains work, it is stashed first. A full shelf prevents replacement so the current draft stays available. Restoring never starts a task. Temporary attachment copies are independent of shelf files, so deleting a shelf entry does not break a restored draft. Shared memory and cloud export consent must be selected again. Provider selections and tools follow the current workspace.

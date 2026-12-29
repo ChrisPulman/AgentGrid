@@ -17,7 +17,7 @@ internal sealed class MarkdownView : StackPanel
     /// <summary>The text.</summary>
     public static readonly StyledProperty<string?> TextProperty = AvaloniaProperty.Register<MarkdownView, string?>(nameof(Text));
 
-    /// <summary>Whether the text has marks. Code and the user's own words are shown as they are.</summary>
+    /// <summary>Whether Markdown formatting is enabled.</summary>
     public static readonly StyledProperty<bool> IsFormattedProperty = AvaloniaProperty.Register<MarkdownView, bool>(nameof(IsFormatted), true);
 
     /// <summary>How far each level of a list is moved to the right.</summary>
@@ -192,6 +192,7 @@ internal sealed class MarkdownView : StackPanel
         MarkdownKind.Quote => CreateQuote(block),
         MarkdownKind.Rule => CreateRule(),
         MarkdownKind.Table => CreateTable(block),
+        MarkdownKind.Code => new RichText(block.Text, false) { FontFamily = new("Cascadia Mono,Consolas,monospace") },
         _ => CreateText(block.Text, isFormatted),
     };
 
