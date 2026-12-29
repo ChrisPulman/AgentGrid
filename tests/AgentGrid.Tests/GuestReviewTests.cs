@@ -277,7 +277,10 @@ internal sealed class GuestReviewTests
         await model.RevokeAsync();
         await Assert.That(model.IsSharing).IsFalse();
         await Assert.That(model.Link).IsEmpty();
-        await Assert.That(async () => await http.GetAsync(new Uri($"{model.Origin}/state"))).Throws<HttpRequestException>();
+        using var probe = new TcpClient();
+        var port = new Uri(model.Origin).Port;
+        var failure = await Assert.That(() => probe.ConnectAsync(IPAddress.Loopback, port)).Throws<SocketException>();
+        await Assert.That(failure!.SocketErrorCode).IsEqualTo(SocketError.ConnectionRefused);
     });
 
     /// <summary>Creates an isolated actual conversation.</summary>

@@ -42,6 +42,9 @@ internal sealed partial class GuestReviewViewModel(
     /// <summary>Clears expired invitations even when the window is closed.</summary>
     private ITimer? _expiry;
 
+    /// <summary>Shared completion for expiration, manual revocation and disposal.</summary>
+    private Task _shutdown = Task.CompletedTask;
+
     /// <summary>Gets or sets the browser's exact origin.</summary>
     public string Origin { get; set => Set(ref field, value); } = $"http://127.0.0.1:{Port}";
 
@@ -118,6 +121,12 @@ internal sealed partial class GuestReviewViewModel(
     /// <summary>Starts a separate loopback guest listener after consent.</summary>
     internal void Share()
     {
+        if (!_shutdown.IsCompleted)
+        {
+            Status = "The previous guest link is closing. Try again in a moment.";
+            return;
+        }
+
         if (!ReadyToShare())
         {
             Status = "Preview the selected thread and confirm the snapshot before sharing.";
@@ -142,15 +151,19 @@ internal sealed partial class GuestReviewViewModel(
 
     /// <summary>Immediately withdraws the link and clears pending guest data.</summary>
     /// <returns>Completion of the listener shutdown.</returns>
-    internal async Task RevokeAsync()
+    internal Task RevokeAsync()
     {
+        if (_server is null)
+        {
+            return _shutdown;
+        }
+
         var server = _server;
-        server?.Grant.Revoke();
+        server.Grant.Revoke();
         _server = null;
         _expiry?.Dispose();
         _expiry = null;
-        var lifetime = _lifetime;
-        var cancellation = lifetime?.CancelAsync();
+        _shutdown = CloseListenerAsync(server, _lifetime);
         _lifetime = null;
         Link = string.Empty;
         Preview = string.Empty;
@@ -161,16 +174,7 @@ internal sealed partial class GuestReviewViewModel(
         Raise(nameof(IsSharing));
         Raise(nameof(HasPreview));
         Status = "Guest access ended. Unaccepted submissions were discarded.";
-        if (cancellation is not null)
-        {
-            await cancellation.ConfigureAwait(false);
-            lifetime?.Dispose();
-        }
-
-        if (server is not null)
-        {
-            await server.DisposeAsync().ConfigureAwait(false);
-        }
+        return _shutdown;
     }
 
     /// <summary>Closes an expired or orphaned invitation.</summary>
@@ -179,6 +183,26 @@ internal sealed partial class GuestReviewViewModel(
         if (_server is not null && !Current())
         {
             _ = RevokeAsync();
+        }
+    }
+
+    /// <summary>Cancels outstanding submissions and releases the loopback endpoint.</summary>
+    /// <param name="server">Listener being withdrawn.</param>
+    /// <param name="lifetime">Cancellation for this invitation.</param>
+    /// <returns>Completion once the listener has closed.</returns>
+    private static async Task CloseListenerAsync(BrowserCompanion server, CancellationTokenSource? lifetime)
+    {
+        try
+        {
+            if (lifetime is not null)
+            {
+                await lifetime.CancelAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            lifetime?.Dispose();
+            await server.DisposeAsync().ConfigureAwait(false);
         }
     }
 
