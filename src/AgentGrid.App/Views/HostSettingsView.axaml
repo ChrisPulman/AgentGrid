@@ -38,7 +38,7 @@
                 <StackPanel Width="260" Spacing="8">
                   <TextBlock TextWrapping="Wrap" Text="The agents that work on this computer stop, and their tasks end unfinished." />
                   <Button
-                          ContentTemplate="{StaticResource Caption-update}" ToolTip.Tip="Stop them and update" AutomationProperties.Name="Stop them and update" Content="Stop them and update" Command="{Binding HurryAsync}" />
+                          ContentTemplate="{StaticResource Caption-close-circle-outline}" ToolTip.Tip="Stop them and update" AutomationProperties.Name="Stop them and update" Content="Stop them and update" Command="{Binding HurryAsync}" />
                 </StackPanel>
               </Flyout>
             </Button.Flyout>

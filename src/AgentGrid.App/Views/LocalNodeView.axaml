@@ -110,7 +110,7 @@
         <TextBox Grid.Column="2" Text="{Binding Home}" PlaceholderText="Settings folder" AutomationProperties.Name="Settings folder" />
         <TextBox Grid.Column="3" Text="{Binding Program}" PlaceholderText="Program, if not found" AutomationProperties.Name="Program" />
         <Button Grid.Column="4"
-                ContentTemplate="{StaticResource Glyph-plus}" ToolTip.Tip="Add" AutomationProperties.Name="Add" Content="Add" Command="{Binding Add}" />
+                ContentTemplate="{StaticResource Glyph-plus}" ToolTip.Tip="Add the configured agent" AutomationProperties.Name="Add the configured agent" Content="Add" Command="{Binding Add}" />
         <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Arguments}" IsVisible="{Binding IsOther}"
                  PlaceholderText="Arguments that make it speak ACP, such as acp" AutomationProperties.Name="Arguments" />
         <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Cloud}" IsVisible="{Binding IsCodex}"
@@ -132,7 +132,7 @@
               <DataTemplate x:DataType="vm:RegistryAgentViewModel">
                 <DockPanel Margin="0,0,14,8">
                   <Button DockPanel.Dock="Right"
-                          ContentTemplate="{StaticResource Glyph-plus}" ToolTip.Tip="Add" AutomationProperties.Name="Add" Content="Add" Command="{Binding Add}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                          ContentTemplate="{StaticResource Glyph-import}" ToolTip.Tip="Add this agent from the registry" AutomationProperties.Name="Add this agent from the registry" Content="Add" Command="{Binding Add}" VerticalAlignment="Center" Margin="12,0,0,0" />
                   <StackPanel>
                     <TextBlock Text="{Binding Name}" />
                     <TextBlock Classes="quiet" Text="{Binding Detail}" TextWrapping="Wrap" />

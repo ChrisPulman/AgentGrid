@@ -115,7 +115,7 @@
                   <DataTemplate x:DataType="vm:NodeViewModel">
                     <DockPanel IsVisible="{Binding !IsOrchestrator}" Margin="12,2,0,4">
                       <Button DockPanel.Dock="Right"
-                              ContentTemplate="{StaticResource Caption-plus}" ToolTip.Tip="Add" AutomationProperties.Name="Add" Content="Add"
+                              ContentTemplate="{StaticResource Caption-account-plus}" ToolTip.Tip="Add as an orchestrator" AutomationProperties.Name="Add as an orchestrator" Content="Add"
                               Command="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).ToggleOrchestrator}" CommandParameter="{Binding}" />
                       <v:NodeStateView />
                       <StackPanel>
@@ -143,7 +143,7 @@
                 <TextBlock Classes="section" Text="I have a pairing code" Margin="0,6,0,0" />
                 <DockPanel>
                   <Button DockPanel.Dock="Right"
-                          ContentTemplate="{StaticResource Caption-plus}" ToolTip.Tip="Add" AutomationProperties.Name="Add" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />
+                          ContentTemplate="{StaticResource Caption-link-plus}" ToolTip.Tip="Pair a computer using this code" AutomationProperties.Name="Pair a computer using this code" Content="Add" Command="{Binding PairAsync}" IsEnabled="{Binding !IsPairing}" Margin="8,0,0,0" />
                   <TextBox Text="{Binding Ticket}" PlaceholderText="agentgrid://…" AutomationProperties.Name="Pairing code" />
                 </DockPanel>
                 <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" IsVisible="{Binding PairingMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

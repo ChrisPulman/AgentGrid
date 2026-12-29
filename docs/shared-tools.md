@@ -27,6 +27,6 @@ Expand **Provider compatibility and effective tool names** to inspect the node's
 
 ## Update or revoke
 
-Select an entry, edit it and choose **Update selected**. **Roll back** swaps the current and previous versions with a fresh revision. **Remove** deletes both versions. Updates, rollback and removal invalidate the previous MCP route. Start a new run to pick up changes. Instructions already delivered to a session remain in its history.
+The test, install and update buttons stay below the editor as you scroll through the skill and provider details. Select an entry, edit it and choose **Update selected**. **Roll back** swaps the current and previous versions with a fresh revision. **Remove** deletes both versions. Updates, rollback and removal invalidate the previous MCP route. Start a new run to pick up changes. Instructions already delivered to a session remain in its history.
 
 Use `agentgrid-node shared-tools revoke` with the same Master name, if applicable, to withdraw access across projects. This preserves registrations and denies further proxy calls. It cannot reverse completed operations. Rotate credentials separately on the host if necessary.

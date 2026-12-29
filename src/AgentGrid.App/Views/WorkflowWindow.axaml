@@ -60,7 +60,7 @@
                 <TextBlock Text="The child task could not be found. Verify on the target node that it did not run before confirming. An incorrect confirmation can duplicate work." TextWrapping="Wrap"/>
                 <CheckBox IsChecked="{Binding ConfirmAbsent}" Content="I verified that this child task did not run"/>
                 <Button
-                        ContentTemplate="{StaticResource Caption-shield-check}" ToolTip.Tip="Confirm child did not run" AutomationProperties.Name="Confirm child did not run" Content="Confirm child did not run" IsEnabled="{Binding ConfirmAbsent}" Click="OnAbsent"/>
+                        ContentTemplate="{StaticResource Caption-check-circle}" ToolTip.Tip="Confirm child did not run" AutomationProperties.Name="Confirm child did not run" Content="Confirm child did not run" IsEnabled="{Binding ConfirmAbsent}" Click="OnAbsent"/>
               </StackPanel>
             </StackPanel>
             <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto,*" RowSpacing="8" IsVisible="{Binding HasRun}">

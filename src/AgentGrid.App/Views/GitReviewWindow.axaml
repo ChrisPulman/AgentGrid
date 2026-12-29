@@ -86,7 +86,7 @@
           <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,12,0,0">
             <DockPanel>
               <Button DockPanel.Dock="Right" Classes="primary small"
-                      ContentTemplate="{StaticResource Glyph-file-compare}" ToolTip.Tip="Load hunks" AutomationProperties.Name="Load hunks" Content="Load hunks" Tag="hunks" Click="OnAction" />
+                      ContentTemplate="{StaticResource Glyph-view-split-vertical}" ToolTip.Tip="Load hunks" AutomationProperties.Name="Load hunks" Content="Load hunks" Tag="hunks" Click="OnAction" />
               <CheckBox DockPanel.Dock="Right" Content="Show staged changes" IsChecked="{Binding Staged}" Margin="12,0" />
               <ComboBox ItemsSource="{Binding Files}" SelectedItem="{Binding File, Mode=TwoWay}" HorizontalAlignment="Stretch"
                         PlaceholderText="Choose a changed file" AutomationProperties.Name="File to stage or commit" />
@@ -102,7 +102,7 @@
                   </ListBox.ItemTemplate>
                 </ListBox>
                 <Button Grid.Row="2" Classes="small" HorizontalAlignment="Stretch"
-                        ContentTemplate="{StaticResource Caption-file-compare}" ToolTip.Tip="{Binding HunkAction}" AutomationProperties.Name="{Binding HunkAction}" Content="{Binding HunkAction}" Tag="apply" Click="OnAction" IsEnabled="{Binding HasHunk}" />
+                        ContentTemplate="{StaticResource Caption-file-check}" ToolTip.Tip="{Binding HunkAction}" AutomationProperties.Name="{Binding HunkAction}" Content="{Binding HunkAction}" Tag="apply" Click="OnAction" IsEnabled="{Binding HasHunk}" />
               </Grid>
               <Border Grid.Column="1" Classes="code">
                 <ListBox Classes="diff" ItemsSource="{Binding HunkLines}" ItemTemplate="{StaticResource ReviewLine}" SelectionMode="Multiple"

@@ -385,6 +385,8 @@ internal sealed class MediaPreview : IDisposable
         SetSecurityHeaders(response, _contentType != "application/pdf");
         if (!Authorizes(request, response))
         {
+            // A rejected method may leave an unread request body. Do not reuse its connection.
+            response.KeepAlive = false;
             return;
         }
 

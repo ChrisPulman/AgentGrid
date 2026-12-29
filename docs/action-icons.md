@@ -6,6 +6,12 @@ The same operation uses the same symbol across screens. In the composer, the wav
 
 Use a semantic template key independent of the translated button text. Assign a tooltip and accessible name describing the action. For code-created controls, use `ButtonPresentation` to update the template, hint and name together. Keep labels on permission choices, destructive confirmations and data-dependent actions. Phone controls pair a vector symbol with a touch-sized caption because hover may be unavailable.
 
+## Distinguishing adjacent actions
+
+In the Project sidebar, **Fetch** uses a cloud download, **Pull** uses an incoming arrow and **Push** uses a cloud upload. During a merge, the checked branch finishes the merge and the cancel symbol aborts it. Both actions keep their labels even when the sidebar is narrow.
+
+In shared project tools, the package downloads a new tool and the circular update arrow changes the selected revision. In the voice editor, the audio file imports a recording and the paperclip attaches it to the prompt.
+
 ## Artwork
 
 The Master embeds selected paths from [Material Design Icons 7.4.47](https://github.com/Templarian/MaterialDesign-SVG/tree/v7.4.47) by Pictogrammers. The paths were converted from SVG to Avalonia geometry and use the current theme foreground. See the [collection license](licenses/material-design-icons.md) and [Apache License 2.0](licenses/apache-2.0.txt). The application requires no icon font, external service or runtime download.

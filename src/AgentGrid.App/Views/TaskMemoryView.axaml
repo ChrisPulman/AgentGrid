@@ -37,7 +37,7 @@
                 <Button
                         ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel" Content="Cancel" Command="{Binding CancelClear}" />
                 <Button
-                        ContentTemplate="{StaticResource Caption-database-remove}" ToolTip.Tip="Confirm clear task memory" AutomationProperties.Name="Confirm clear task memory" Content="Confirm clear task memory" Command="{Binding ConfirmClearAsync}" />
+                        ContentTemplate="{StaticResource Caption-delete-forever}" ToolTip.Tip="Confirm clear task memory" AutomationProperties.Name="Confirm clear task memory" Content="Confirm clear task memory" Command="{Binding ConfirmClearAsync}" />
               </StackPanel>
             </StackPanel>
           </Expander>

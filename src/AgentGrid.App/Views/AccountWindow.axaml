@@ -32,7 +32,7 @@
           <ComboBox Name="Efforts" HorizontalAlignment="Stretch" AutomationProperties.Name="Reasoning effort for next turn" />
           <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Models and effort come from the selected provider. Agent's default follows that provider's advertised default." />
           <Button Name="SaveButton"
-                  ContentTemplate="{StaticResource Glyph-tune-variant}" ToolTip.Tip="Save preset" AutomationProperties.Name="Save preset" Content="Save preset" Click="SavePreset" HorizontalAlignment="Left" />
+                  ContentTemplate="{StaticResource Glyph-content-save-settings}" ToolTip.Tip="Save preset" AutomationProperties.Name="Save preset" Content="Save preset" Click="SavePreset" HorizontalAlignment="Left" />
         </StackPanel>
       </ScrollViewer>
     </Grid>

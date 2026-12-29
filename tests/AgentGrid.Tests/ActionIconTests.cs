@@ -37,6 +37,30 @@ internal sealed class ActionIconTests
         await Assert.That(ToolTip.GetTip(button) as string).IsEqualTo(stop);
     });
 
+    /// <summary>Project sync and merge actions each carry their own labelled symbol.</summary>
+    /// <returns>The rendered template checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ProjectActionsAreDistinct() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var view = new ProjectView { DataContext = main.Projects.Selected };
+        var symbols = new HashSet<object>();
+        foreach (var button in new[] { view.FetchButton, view.PullButton, view.PushButton, view.FinishMergeButton, view.AbortMergeButton })
+        {
+            var name = AutomationProperties.GetName(button);
+            await Assert.That(string.IsNullOrWhiteSpace(name)).IsFalse();
+            await Assert.That(ToolTip.GetTip(button) as string).IsEqualTo(name);
+            var caption = button.ContentTemplate?.Build(button.Content) as StackPanel;
+            await Assert.That(caption).IsNotNull();
+            var icon = caption!.Children[0] as PathIcon;
+            await Assert.That(icon?.Data).IsNotNull();
+            await Assert.That(symbols.Add(icon!.Data!)).IsTrue().Because(name!);
+        }
+    });
+
     /// <summary>A release is discoverable with one entry in each navigation mode and all update controls are named.</summary>
     /// <returns>The test.</returns>
     [Test]

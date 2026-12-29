@@ -20,7 +20,7 @@
           <Button Classes="small primary"
                   ContentTemplate="{StaticResource Caption-eye}" ToolTip.Tip="{Binding PreviewLabel}" AutomationProperties.Name="{Binding PreviewLabel}" Content="{Binding PreviewLabel}" Command="{Binding PreviewAsync}" IsVisible="{Binding CanPreview}" IsEnabled="{Binding Ready}" />
           <Button Classes="small primary"
-                  ContentTemplate="{StaticResource Glyph-web}" AutomationProperties.Name="Preview in browser" Content="Preview in browser" Click="OnPlay" IsVisible="{Binding UsesBrowser}" IsEnabled="{Binding Ready}"
+                  ContentTemplate="{StaticResource Glyph-web-box}" AutomationProperties.Name="Preview in browser" Content="Preview in browser" Click="OnPlay" IsVisible="{Binding UsesBrowser}" IsEnabled="{Binding Ready}"
                   ToolTip.Tip="Serve this file to the local browser for up to 15 minutes. Close the workspace tab to stop serving." />
           <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding EditableText}">
             <Button Classes="small primary"
@@ -79,7 +79,7 @@
                   <Button Classes="small"
                           ContentTemplate="{StaticResource Glyph-play}" ToolTip.Tip="Start" AutomationProperties.Name="Start" Content="Start" Command="{Binding StartAsync}" IsEnabled="{Binding CanStart}" />
                   <Button Classes="small"
-                          ContentTemplate="{StaticResource Glyph-connection}" ToolTip.Tip="Reconnect" AutomationProperties.Name="Reconnect" Content="Reconnect" Command="{Binding ReadAsync}" IsEnabled="{Binding CanReconnect}" />
+                          ContentTemplate="{StaticResource Glyph-lan-connect}" ToolTip.Tip="Reconnect" AutomationProperties.Name="Reconnect" Content="Reconnect" Command="{Binding ReadAsync}" IsEnabled="{Binding CanReconnect}" />
                   <Button Classes="small"
                           ContentTemplate="{StaticResource Glyph-stop}" ToolTip.Tip="End" AutomationProperties.Name="End" Content="End" Command="{Binding CloseAsync}" IsEnabled="{Binding CanReconnect}" />
                   <Button Classes="small"
