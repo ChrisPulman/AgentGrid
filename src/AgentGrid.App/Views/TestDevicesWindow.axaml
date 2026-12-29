@@ -22,7 +22,7 @@
  <DockPanel Name="Workspace">
   <Border Name="ToolRail" DockPanel.Dock="Left" Background="#151D25" Padding="4" IsVisible="{Binding Connected}">
    <StackPanel Name="Tools" Classes="deviceTools" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Center">
-    <Button Name="DeviceSettings" Content="Connection and agent access" ContentTemplate="{StaticResource Glyph-tune}" ToolTip.Tip="Connection and agent access" AutomationProperties.Name="Connection and agent access" Click="OnSettings"/>
+    <Button Name="DeviceSettings" Content="Connection, task selection and agent access" ContentTemplate="{StaticResource Glyph-tune}" ToolTip.Tip="Connection, task selection and agent access" AutomationProperties.Name="Connection, task selection and agent access" Click="OnSettings"/>
     <Button Name="DevicePortrait" Content="Portrait" ContentTemplate="{StaticResource DevicePortraitIcon}" ToolTip.Tip="Portrait" AutomationProperties.Name="Portrait" Click="OnPortrait" IsEnabled="{Binding Ready}"/>
     <Button Name="DeviceLandscape" Content="Landscape" ContentTemplate="{StaticResource DeviceLandscapeIcon}" ToolTip.Tip="Landscape" AutomationProperties.Name="Landscape" Click="OnLandscape" IsEnabled="{Binding Ready}"/>
     <Button Name="DeviceBack" Content="Android back" ContentTemplate="{StaticResource DeviceBackIcon}" ToolTip.Tip="Android back" AutomationProperties.Name="Android back" Click="OnBack" IsEnabled="{Binding Ready}" IsVisible="{Binding Android}"/>
@@ -52,6 +52,7 @@
   <ScrollViewer Name="Setup" DockPanel.Dock="Left" Width="326" HorizontalScrollBarVisibility="Disabled">
    <StackPanel Margin="12" Spacing="12">
     <TextBlock Classes="title" Text="Test devices"/>
+    <TextBlock IsVisible="{Binding HasTask}" Text="{Binding TaskName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TaskName}" Classes="quiet"/>
     <TextBlock IsVisible="{Binding Connected}" Text="{Binding Target}" TextWrapping="Wrap" FontWeight="SemiBold"/>
     <TextBlock IsVisible="{Binding Connected}" Text="{Binding Status}" TextWrapping="Wrap"/>
     <Border Classes="box" Padding="16" IsVisible="{Binding !Connected}"><StackPanel Spacing="10">
@@ -60,13 +61,28 @@
      <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding Host}" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch" AutomationProperties.Name="Test device host"/>
      <Button
              ContentTemplate="{StaticResource Caption-devices}" ToolTip.Tip="Discover devices" AutomationProperties.Name="Discover devices" Content="Discover devices" Click="OnDiscover" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch"/>
-     <TextBlock Text="Device or simulator"/>
+     <DockPanel LastChildFill="True">
+      <Button DockPanel.Dock="Right" Content="Auto" IsVisible="{Binding HasTask}" IsEnabled="{Binding CanRecommend}" Click="OnAuto" ToolTip.Tip="Ask the orchestrator to choose from multiple devices using the task description and device names" AutomationProperties.Name="Suggest a device for this task"/>
+      <TextBlock Text="Device or simulator" VerticalAlignment="Center"/>
+     </DockPanel>
      <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" ToolTip.Tip="{Binding Target}" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch" AutomationProperties.Name="Test device target"/>
      <Button
              ContentTemplate="{StaticResource Caption-lan-connect}" ToolTip.Tip="Connect" AutomationProperties.Name="Connect" Content="Connect" Classes="primary" Click="OnConnect" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch"/>
-     <TextBlock Classes="quiet" Text="On the host, enable access with agentgrid-node test-devices allow [master]. Android needs adb and an authorized device. iOS needs a macOS simulator and Appium." TextWrapping="Wrap"/>
+     <TextBlock IsVisible="{Binding HasTask}" Classes="quiet" TextWrapping="Wrap" Text="After connecting, open the settings icon and choose Use for this task."/>
+     <Expander Header="Configure devices" HorizontalAlignment="Stretch">
+      <StackPanel Spacing="8">
+       <TextBlock Classes="quiet" Text="Open tools on this computer, start a virtual device, then discover again. For a remote host, run its tools there." TextWrapping="Wrap"/>
+       <Button Content="Android device manager" Click="OnConfigure" ToolTip.Tip="Open Android Studio or Visual Studio Android Device Manager" HorizontalAlignment="Stretch"/>
+       <Button Name="ConfigureIos" Content="iOS Simulator" IsVisible="{x:Static vm:TestDevicesViewModel.SupportsIos}" Click="OnConfigure" ToolTip.Tip="Open Simulator on this Mac" HorizontalAlignment="Stretch"/>
+       <TextBlock Classes="quiet" Text="On the host, enable access with agentgrid-node test-devices allow [master]. Android needs adb and an authorized device. iOS needs a macOS simulator and Appium." TextWrapping="Wrap"/>
+      </StackPanel>
+     </Expander>
     </StackPanel></Border>
     <Border Classes="box" Padding="16" IsVisible="{Binding Connected}"><StackPanel Spacing="10">
+     <StackPanel Spacing="6" IsVisible="{Binding HasTask}">
+      <Button Content="Use for this task" IsEnabled="{Binding Ready}" Click="OnUseDevice" ToolTip.Tip="Send the device ID and host reference to the task orchestrator without granting access" HorizontalAlignment="Stretch"/>
+      <TextBlock Text="{Binding TaskStatus}" TextWrapping="Wrap" Classes="quiet"/>
+     </StackPanel>
      <TextBlock FontWeight="SemiBold" Text="Share with an agent"/>
      <TextBlock Classes="quiet" Text="Choose a paired agent node. Access lasts 10 minutes. Every requested frame and action needs your approval; the live view freezes while you review." TextWrapping="Wrap"/>
      <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding AgentNode}" IsEnabled="{Binding !Granted}" HorizontalAlignment="Stretch" AutomationProperties.Name="Agent node for device access"/>
@@ -82,9 +98,9 @@
   <Border Name="Viewport" Background="#0B0E12" ClipToBounds="True">
    <Grid>
     <StackPanel MaxWidth="340" Margin="16" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !Connected}">
-     <PathIcon Data="{StaticResource Shape-devices}" Width="44" Height="44" HorizontalAlignment="Center"/>
-     <TextBlock FontWeight="SemiBold" Text="Device preview" TextAlignment="Center" TextWrapping="Wrap"/>
-     <TextBlock Classes="quiet" Text="Connect a device to tap, swipe and capture its screen." TextAlignment="Center" TextWrapping="Wrap"/>
+     <PathIcon Foreground="#8FA8BE" Data="{StaticResource Shape-devices}" Width="44" Height="44" HorizontalAlignment="Center"/>
+     <TextBlock FontWeight="SemiBold" Foreground="#E3EDF7" Text="Device preview" TextAlignment="Center" TextWrapping="Wrap"/>
+     <TextBlock Foreground="#ADC0D0" Text="Connect a device to tap, swipe and capture its screen." TextAlignment="Center" TextWrapping="Wrap"/>
     </StackPanel>
     <Image Name="DeviceFrame" Source="{Binding Frame}" Stretch="Uniform" PointerPressed="OnFramePressed" PointerReleased="OnFrameReleased" PointerCaptureLost="OnFrameCaptureLost" AutomationProperties.Name="Live test device screen; click to tap, drag to swipe"/>
    </Grid>

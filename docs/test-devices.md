@@ -8,6 +8,14 @@ Open **Mobile devices → Test devices** in the Master. This window controls an 
 - **iOS Simulator** requires a Mac with Xcode and a booted iOS simulator listed by `xcrun simctl list devices -j`. Install Appium with the XCUITest driver and start it on loopback with `appium --address 127.0.0.1 --port 4723`. The adapter opens a session for that UDID with `noReset` and deletes its session on disconnect. The first connection can take several minutes while Xcode builds WebDriverAgent. The node allows up to seven minutes for discovery and setup, then applies its normal two-minute inactivity limit. A physical iPhone is outside this adapter's scope. Some apps lock orientation.
 - Pair the device host with the Master. On the device host run `agentgrid-node test-devices allow "Master name"` for the unique paired name. Omit the name for the local Master. This is a separate permission for **all supported test devices on this host**. Use test data and a dedicated device. Revoke it with `agentgrid-node test-devices revoke "Master name"` or omit the name for local access.
 
+## Select a device for a task
+
+Open an active task before opening **Test devices**. Its title appears above the host picker. **Configure devices** opens tools on the Master. **Android device manager** opens Android Studio or, on Windows, Visual Studio's Android Device Manager. On macOS, **iOS Simulator** opens Simulator. Create or edit a virtual device in the platform tool and boot it. For a remote host, use the tools there. Return to AgentGrid and choose **Discover devices** to refresh the running inventory.
+
+Select a device yourself or select **Auto** when the host has several devices. Auto sends the task description and numbered platform and model names to the task's orchestrator in a separate read-only request. It may use provider credits. Review or change the suggestion before connecting. If the provider cannot make a choice, the previous selection stays in place.
+
+After connecting, open the settings icon in the device toolbar and choose **Use for this task**. This sends the device identifier and short host reference to the orchestrator as a task message. The current draft, question responses and access permissions stay unchanged. When you reopen the window and rediscover devices, the Master restores the last confirmed choice for that run if it is still available. Closing the window releases the lease. Reopen Test devices after switching tasks or orchestrators. You can also use the viewer without a task.
+
 ## Use the live view
 
 Choose a host, select **Discover devices**, choose the target, then **Connect**. The host reserves the target until disconnect, permission loss or inactivity. Closing the connection during startup cancels the pending driver request and releases the reservation when the driver exits. Other AgentGrid sessions in the same login session cannot take that target. Independent tools and physical users can still interact with it.

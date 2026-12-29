@@ -36,6 +36,65 @@ internal sealed class TestDevicesViewModelTests
     /// <summary>One permitted gesture.</summary>
     private const string Gesture = "tap 1 1";
 
+    /// <summary>Recommendations are bounded by fresh inventory and never grant access.</summary>
+    /// <returns>The selection and task context checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SuggestDevice() => HeadlessApp.RunAsync(static async () =>
+    {
+        const string simulator = "ios:sample-udid";
+        await using var node = new TestNode();
+        var answer = "9";
+        var sent = string.Empty;
+        var request = string.Empty;
+        var model = new TestDevicesViewModel(new() { [Node] = node.Endpoint }, static (_, _) => { })
+        {
+            Host = Node,
+            TaskName = "Check the layout on iOS",
+            Previous = (Node, Id),
+            Discover = static (_, _) => Task.FromResult<(DeviceTarget[], string)>(([new(Id, "Pixel"), new(simulator, "iPhone")], Notice)),
+            Recommend = (text, _) =>
+            {
+                request = text;
+                return Task.FromResult(answer);
+            },
+            Open = static (_, id, _) => Task.FromResult<IDeviceConnection>(id == simulator ? new DeviceConnection() : throw new InvalidOperationException()),
+            ApplyDevice = (host, id) =>
+            {
+                sent = id;
+                return Task.FromResult(host == Node);
+            },
+        };
+        const int width = 500;
+        const int height = 580;
+        var window = new TestDevicesWindow(model) { Width = width, Height = height };
+        window.Show();
+        try
+        {
+            await model.DiscoverAsync();
+            await Assert.That(model.Android).IsTrue();
+            await model.RecommendAsync();
+            await Assert.That(model.Android).IsTrue();
+            await Assert.That(request).DoesNotContain(simulator);
+            answer = "2";
+            await model.RecommendAsync();
+            await Assert.That(model.Target).IsEqualTo(model.Targets[1]);
+            await Assert.That(model.Connected).IsFalse();
+            await Pictures.SaveAsync(window, "task-device-choice");
+            await model.ConnectAsync();
+            await Wait.UntilAsync(() => model.Ready);
+            await Assert.That(sent).IsEmpty();
+            await model.UseForTaskAsync();
+            await Assert.That(sent).IsEqualTo(simulator);
+            await Assert.That(model.Granted).IsFalse();
+            await Assert.That(model.CanRecommend).IsFalse();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Inventory belongs to one host and selection freezes during discovery.</summary>
     /// <returns>The inventory review.</returns>
     [Test]

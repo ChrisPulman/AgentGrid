@@ -83,6 +83,7 @@ internal sealed partial class TestDevicesViewModel(
             }
 
             Raise(nameof(Locked));
+            Raise(nameof(CanRecommend));
             Raise(nameof(Ready));
         }
     }
@@ -134,7 +135,18 @@ internal sealed partial class TestDevicesViewModel(
                 _targets[$"{item.Name}  ·  {item.Id}"] = item.Id;
             }
 
+            Busy = false;
             Raise(nameof(Targets));
+            if (Previous is { } saved && saved.Host == Host)
+            {
+                Target = Array.Find(Targets, label => _targets[label] == saved.Id);
+            }
+
+            if (Target is null && _targets.Count == 1 && Previous is null)
+            {
+                Target = Targets[0];
+            }
+
             Status = $"{_targets.Count} available. {notice}".Trim();
         }
         catch (Exception error) when (Handled(error))
@@ -207,6 +219,8 @@ internal sealed partial class TestDevicesViewModel(
         ReplaceFrame(null, null);
         Raise(nameof(Connected));
         Raise(nameof(Locked));
+        Raise(nameof(CanRecommend));
+        TaskStatus = string.Empty;
         Status = "Disconnected.";
         if (client is null)
         {
@@ -298,6 +312,7 @@ internal sealed partial class TestDevicesViewModel(
     {
         Target = null;
         _targets.Clear();
+        Raise(nameof(CanRecommend));
         Raise(nameof(Targets));
     }
 
