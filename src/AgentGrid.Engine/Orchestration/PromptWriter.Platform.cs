@@ -41,7 +41,7 @@ internal sealed partial class PromptWriter
         _ = text.Append(subject).Append(": ").Append(platform);
         if (agent?.IsHosted == true)
         {
-            _ = text.Append(" (expected hosted job OS; verify inside the job before platform-specific work; the registering host OS is separate)");
+            _ = text.Append(" (expected hosted job OS; verify inside the job before platform-specific work; GitHub project files only, no local workspace access)");
         }
         else if (hosts.Find(node.HostId)?.Calls.IsCloudHost == true)
         {

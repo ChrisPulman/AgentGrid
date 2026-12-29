@@ -51,7 +51,7 @@ internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
 
     /// <summary>The instructions for work in a project.</summary>
     private const string ProjectRules = """
-        - Every sub-task gets its own copy of the project as it is in your folder at that moment, on any computer. When it completes, AgentGrid merges
+        - A sub-task on a connected computer gets its own copy of the current project folder. Hosted jobs have separate access rules. AgentGrid merges
           its changes into your folder and tells you which files changed. Never ask for a patch or for the content of changed files.
         - Several nodes can change the project at the same time. Give each its own part, because changes to the same lines end as conflicts.
         - When AgentGrid reports conflicts, solve them in your folder before you go on. The usual markers show them.
@@ -61,7 +61,7 @@ internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
     /// <summary>The instructions for work without a project.</summary>
     private const string FolderRules = """
         - A node on another computer cannot see your files. Put what it needs in the prompt and ask for the full result, such as a patch.
-        - Nodes on the same computer share its files. Never let two of them change the same files at the same time.
+        - Only agents running directly on the same computer share its files. Never let two of them change the same files at the same time.
         """;
 
     /// <summary>The instructions for a goal.</summary>
@@ -266,7 +266,19 @@ internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
     private void WriteNodes(StringBuilder text)
     {
         _ = text.AppendLine("# Nodes");
-        foreach (var (label, node) in ListNodes())
+        var nodes = ListNodes();
+        if (nodes.Exists(entry => FindAgent(entry.Node)?.IsHosted == true))
+        {
+            _ = text.AppendLine("""
+                Hosted jobs only see project files on GitHub. A new job needs a GitHub repository and a clean checkout matching a pushed branch tip.
+                Local edits, untracked files, unpushed commits and changes from earlier sub-tasks are invisible until published.
+                If the required state is unpublished or uncertain, choose a ready selected agent on a connected computer with access to it.
+                If none is available, ask the user to commit and push or enable a suitable agent. Never publish just to make a job eligible.
+                If a hosted job is rejected, check whether another node has taken over before delegating again.
+                """);
+        }
+
+        foreach (var (label, node) in nodes)
         {
             WriteNode(text, label, node);
         }

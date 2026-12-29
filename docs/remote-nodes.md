@@ -2,6 +2,12 @@
 
 Open **Settings → General → Connections → Remote nodes** to add an existing WSL distribution or an SSH host. Each approval creates a separate AgentGrid profile under the target user's account. Remote paths, agents, Git and terminal processes belong to that computer. Use native absolute project paths such as `/home/dev/src/project`.
 
+## Choose a Node for unpublished work
+
+Hosted jobs can only see project files on GitHub. A new job needs a clean project matching the tip of a pushed branch. The orchestrator sees this restriction alongside the Node list and is instructed to use an eligible connected computer for local edits, untracked files, unpushed commits and changes from earlier sub-tasks. This also applies when the hosted provider is registered on the Master.
+
+If no suitable computer is available, enable one or commit and push the work you want the job to see. AgentGrid does not publish changes to make a job eligible. If a job fails the project check, look for a reassignment in task activity before starting another copy.
+
 ## Choose a Node by operating system
 
 The **Grid** shows computers with at least one enabled worker or orchestrator. Each Windows, Linux or macOS icon uses the Node’s readiness color. A cloud badge marks hosted execution. **Unknown** means the OS has not been confirmed. A WSL Node reports Linux even when the Master runs on Windows.

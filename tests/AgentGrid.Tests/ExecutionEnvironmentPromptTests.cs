@@ -27,6 +27,7 @@ internal sealed class ExecutionEnvironmentPromptTests
         await Assert.That(leader.Prompt).Contains($"Execution environment: {ExecutionPlatform.Current}");
         await Assert.That(worker.Instructions).Contains($"Your execution environment: {ExecutionPlatform.Current}");
         await Assert.That(worker.Prompt).IsEqualTo("alpha");
+        await Assert.That(leader.Prompt).DoesNotContain("Hosted jobs only see");
     }
 
     /// <summary>The selected cloud runner survives task transport to the leader.</summary>
@@ -51,6 +52,9 @@ internal sealed class ExecutionEnvironmentPromptTests
         await grid.Masters[0].ReachAsync(request.TaskId, RunPhase.Completed);
         var leader = grid.Nodes[0].Driver.Requests.ToArray()[0];
         await Assert.That(leader.Prompt).Contains("Execution environment: Windows (expected hosted job OS");
+        await Assert.That(leader.Prompt).Contains("GitHub project files only").And.Contains("matching a pushed branch tip");
+        await Assert.That(leader.Prompt).Contains("unpushed commits").And.Contains("ready selected agent on a connected computer");
+        await Assert.That(leader.Prompt).Contains("Never publish").And.Contains("another node has taken over");
     }
 
     /// <summary>A disconnected remote host must not inherit the local OS, and worker labels remain stable.</summary>
