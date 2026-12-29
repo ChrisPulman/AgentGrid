@@ -212,6 +212,27 @@ internal sealed class EmulatorAwarenessTests
         await Assert.That(result.Instructions.Contains("private", StringComparison.Ordinal)).IsFalse();
     }
 
+    /// <summary>Absent and foreign device selections must never suggest using a different device.</summary>
+    /// <returns>The assertions.</returns>
+    [Test]
+    internal async Task UnavailableOrForeignDevice()
+    {
+        var host = Guid.NewGuid();
+        var request = Request(host) with { Device = new(host, AndroidTarget) };
+        var missing = await EmulatorAwareness.AddAsync(request, host, false, Driver(string.Empty).DiscoverAsync, static () => true, CancellationToken.None);
+        await Assert.That(missing.Instructions).Contains("could not be confirmed");
+        await Assert.That(missing.Instructions).DoesNotContain(AndroidTarget);
+        var foreign = await EmulatorAwareness.AddAsync(
+            request,
+            Guid.NewGuid(),
+            false,
+            static _ => throw new InvalidOperationException("No probe."),
+            static () => true,
+            CancellationToken.None);
+        await Assert.That(foreign.Instructions).Contains("belongs to another host");
+        await Assert.That(foreign.Instructions).DoesNotContain(AndroidTarget);
+    }
+
     /// <summary>Missing explicit selections cannot silently fall back to another connected emulator.</summary>
     /// <returns>The assertions.</returns>
     [Test]
