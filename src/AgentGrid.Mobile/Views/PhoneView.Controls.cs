@@ -108,6 +108,15 @@ internal sealed partial class PhoneView
 
         /// <summary>Open a file.</summary>
         File = 13,
+
+        /// <summary>Read a one-use QR code.</summary>
+        Scan = 14,
+
+        /// <summary>Choose a saved Master.</summary>
+        Master = 15,
+
+        /// <summary>Add another Master.</summary>
+        AddMaster = 16,
     }
 
     /// <summary>Shows streamed output or an explicit empty-state explanation.</summary>
@@ -176,6 +185,9 @@ internal sealed partial class PhoneView
     private static string ActionGeometry(PhoneAction kind) => kind switch
     {
         PhoneAction.Alerts => "M4,14 L5,12 5,8 C5,1 15,1 15,8 L15,12 16,14 Z M8,17 L12,17",
+        PhoneAction.Scan => "M2,7 V2 H7 M13,2 H18 V7 M18,13 V18 H13 M7,18 H2 V13 M6,6 H9 V9 H6 Z M12,6 H14 V8 H12 Z M6,12 H8 V14 H6 Z M11,11 H14 V14",
+        PhoneAction.Master => "M2,3 H18 V14 H2 Z M10,14 V17 M6,17 H14",
+        PhoneAction.AddMaster => "M3,10 H17 M10,3 V17",
         PhoneAction.Pair => "M7,12 L5,14 C2,17 0,14 3,11 L7,7 M13,8 L15,6 C18,3 20,6 17,9 L13,13 M6,10 L14,10",
         PhoneAction.Task => "M4,3 L16,3 16,17 4,17 Z M7,7 L13,7 M7,10 L13,10 M7,13 L11,13",
         PhoneAction.Refresh => "M16,8 A6,6 0 1 0 16,12 M16,3 L16,8 11,8",

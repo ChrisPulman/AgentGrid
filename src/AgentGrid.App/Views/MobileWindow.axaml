@@ -64,11 +64,11 @@
    <StackPanel Name="MobileTicketPanel" IsVisible="{Binding HasTicket}" Spacing="8">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
      <StackPanel Spacing="3" VerticalAlignment="Center">
-      <TextBlock Text="Pairing ticket" FontWeight="SemiBold"/>
+      <TextBlock Text="One-time QR code and ticket" FontWeight="SemiBold"/>
       <TextBlock Text="{Binding Expiry}" Classes="quiet" TextWrapping="Wrap"/>
      </StackPanel>
      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-      <ToggleButton Name="MobileReveal" IsChecked="{Binding RevealTicket}" ToolTip.Tip="Show or hide ticket" AutomationProperties.Name="Show or hide ticket">
+      <ToggleButton Name="MobileReveal" IsChecked="{Binding RevealTicket}" ToolTip.Tip="Show or hide QR code and ticket" AutomationProperties.Name="Show or hide QR code and ticket">
        <Grid>
         <PathIcon Data="{StaticResource Shape-eye}" Width="16" Height="16" IsVisible="{Binding !RevealTicket}"/>
         <PathIcon Data="{StaticResource Shape-eye-off}" Width="16" Height="16" IsVisible="{Binding RevealTicket}"/>
@@ -78,7 +78,15 @@
       <Button Name="MobileCancel" ContentTemplate="{StaticResource Glyph-cancel}" ToolTip.Tip="Cancel ticket" AutomationProperties.Name="Cancel ticket" Content="Cancel ticket" Click="OnCancel"/>
      </StackPanel>
     </Grid>
-    <TextBox Name="MobileTicket" IsVisible="{Binding RevealTicket}" Text="{Binding Ticket, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="108" AutomationProperties.Name="One-time mobile pairing ticket"/>
+    <Grid IsVisible="{Binding RevealTicket}" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+     <Border Background="White" Padding="4" Width="184" Height="184" VerticalAlignment="Top">
+      <Image Name="MobileQr" Source="{Binding TicketQr}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="None" AutomationProperties.Name="One-time mobile pairing QR code"/>
+     </Border>
+     <StackPanel Grid.Column="1" Spacing="8">
+      <TextBlock Text="Scan this code in AgentGrid on your phone, or copy the ticket. Keep both private." TextWrapping="Wrap"/>
+      <TextBox Name="MobileTicket" IsVisible="{Binding RevealTicket}" Text="{Binding Ticket, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="108" AutomationProperties.Name="One-time mobile pairing ticket"/>
+     </StackPanel>
+    </Grid>
    </StackPanel>
    <TextBlock Name="MobileStatus" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Mobile access status"/>
   </StackPanel>

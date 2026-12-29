@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Headless" />
     <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="ZXing.Net" />
     <PackageReference Include="TUnit" />
     <ProjectReference Include="../../src/AgentGrid.App/AgentGrid.App.csproj" />
     <ProjectReference Include="../../src/AgentGrid.Mobile/AgentGrid.Mobile.csproj" />

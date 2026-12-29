@@ -53,6 +53,19 @@ internal sealed partial class MobileHost
         }
     }
 
+    /// <summary>Checks whether the editor still holds the outstanding invitation.</summary>
+    /// <param name="ticket">The ticket held in memory by the editor.</param>
+    /// <returns>Whether the ticket is still live and has not been replaced.</returns>
+    internal bool IsCurrentOffer(string ticket)
+    {
+        lock (_gate)
+        {
+            return Enabled && _offer is not null && _clock.GetUtcNow() < Expires
+                && PairingTicket.TryParse(ticket, out var parsed)
+                && Secrets.AreEqual(_offer.Hash, Secrets.Hash(parsed.Code));
+        }
+    }
+
     /// <summary>Removes a registration and its delivery history.</summary>
     /// <param name="deviceId">Device selected by the owner.</param>
     internal void Revoke(string deviceId)

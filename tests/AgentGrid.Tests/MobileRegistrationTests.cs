@@ -44,6 +44,9 @@ internal sealed class MobileRegistrationTests
         await Assert.That(reopened.AlertDevice).IsEmpty();
         await Assert.That(reopened.ConfirmAlerts(Second)).IsTrue();
         reopened.Forget();
+        await Assert.That(reopened.AlertDevice).IsEqualTo(First);
+        await Assert.That(reopened.ConfirmAlerts(Second)).IsFalse();
+        reopened.Forget();
         await Assert.That(reopened.AlertDevice).IsEmpty();
     }
 

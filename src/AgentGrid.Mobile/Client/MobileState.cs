@@ -9,6 +9,9 @@ namespace AgentGrid.Mobile.Client;
 /// <summary>The complete encrypted phone snapshot.</summary>
 internal sealed record MobileState
 {
+    /// <summary>Gets inactive Master snapshots, each without nested snapshots.</summary>
+    public MobileState[] OtherMasters { get; init; } = [];
+
     /// <summary>Gets the paired endpoint.</summary>
     public MobileEndpoint? Endpoint { get; init; }
 

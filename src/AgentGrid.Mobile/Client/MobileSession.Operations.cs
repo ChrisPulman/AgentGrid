@@ -10,11 +10,12 @@ namespace AgentGrid.Mobile.Client;
 /// <summary>Network operations for the durable phone session.</summary>
 internal sealed partial class MobileSession
 {
-    /// <summary>Replaces this device's pairing after successful ticket exchange.</summary>
+    /// <summary>Adds and selects a Master after successful ticket exchange.</summary>
     /// <param name="ticket">The one-time pairing ticket.</param>
     /// <param name="name">The device name.</param>
     /// <param name="token">Cancellation token.</param>
     /// <returns>The pairing operation.</returns>
+    /// <exception cref="InvalidOperationException">The registration identifier already belongs to a saved Master.</exception>
     internal async Task PairAsync(string ticket, string name, CancellationToken token)
     {
         long generation;
@@ -28,7 +29,13 @@ internal sealed partial class MobileSession
         lock (_sync)
         {
             Check(generation);
-            Commit(new() { Endpoint = endpoint });
+            var others = _state.Endpoint is null ? _state.OtherMasters : [.. _state.OtherMasters, _state with { OtherMasters = [] }];
+            if (Array.Exists(others, state => state.Endpoint?.DeviceId == endpoint.DeviceId))
+            {
+                throw new InvalidOperationException("This registration is already saved. Select the existing Master.");
+            }
+
+            Commit(new() { Endpoint = endpoint, OtherMasters = others });
             Online = true;
             Status = "Paired. Refresh to load tasks.";
         }
@@ -40,18 +47,26 @@ internal sealed partial class MobileSession
     /// <returns>The refresh operation.</returns>
     internal async Task RefreshAsync(Guid taskId, CancellationToken token)
     {
+        long operationGeneration;
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            operationGeneration = _generation;
+        }
+
         await _operations.WaitAsync(token).ConfigureAwait(false);
         try
         {
             long generation;
             lock (_sync)
             {
-                generation = _generation;
+                Check(operationGeneration);
+                generation = operationGeneration;
             }
 
-            await DrainAsync(token).ConfigureAwait(false);
-            var list = await RequestAsync(new("list"), token).ConfigureAwait(false);
-            var detail = taskId == Guid.Empty ? null : await RequestAsync(new("task") { TaskId = taskId }, token).ConfigureAwait(false);
+            await DrainAsync(generation, token).ConfigureAwait(false);
+            var list = await RequestAsync(new("list"), token, expectedGeneration: generation).ConfigureAwait(false);
+            var detail = taskId == Guid.Empty ? null : await RequestAsync(new("task") { TaskId = taskId }, token, expectedGeneration: generation).ConfigureAwait(false);
             lock (_sync)
             {
                 Check(generation);
@@ -60,7 +75,11 @@ internal sealed partial class MobileSession
         }
         catch (IOException)
         {
-            Offline();
+            lock (_sync)
+            {
+                Check(operationGeneration);
+                Offline();
+            }
         }
         finally
         {
@@ -76,11 +95,19 @@ internal sealed partial class MobileSession
     internal async Task SaveFollowUpAsync(Guid taskId, string text, CancellationToken token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        long operationGeneration;
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            operationGeneration = _generation;
+        }
+
         await _operations.WaitAsync(token).ConfigureAwait(false);
         try
         {
             lock (_sync)
             {
+                Check(operationGeneration);
                 _ = RequireEndpoint();
                 Commit(_state with { Outbox = [.. _state.Outbox, new("queue") { TaskId = taskId, OrderId = Guid.NewGuid(), Text = text }] });
             }
@@ -98,10 +125,17 @@ internal sealed partial class MobileSession
     /// <returns>The host reply.</returns>
     internal async Task<MobileReply> SendAsync(MobileRequest request, CancellationToken token, string? alertDevice = null)
     {
+        long operationGeneration;
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            operationGeneration = _generation;
+        }
+
         await _operations.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            return await RequestAsync(request, token, alertDevice).ConfigureAwait(false);
+            return await RequestAsync(request, token, alertDevice, operationGeneration).ConfigureAwait(false);
         }
         finally
         {
@@ -137,15 +171,17 @@ internal sealed partial class MobileSession
     private MobileEndpoint RequireEndpoint() => _state.Endpoint ?? throw new InvalidOperationException("Pair this device first.");
 
     /// <summary>Drains the durable queue in order, stopping on a refusal.</summary>
+    /// <param name="generation">The original pairing generation.</param>
     /// <param name="token">Cancellation token.</param>
     /// <returns>The delivery operation.</returns>
-    private async Task DrainAsync(CancellationToken token)
+    private async Task DrainAsync(long generation, CancellationToken token)
     {
         while (true)
         {
             MobileRequest pending;
             lock (_sync)
             {
+                Check(generation);
                 if (_state.Outbox.Length == 0)
                 {
                     return;
@@ -154,9 +190,10 @@ internal sealed partial class MobileSession
                 pending = _state.Outbox[0];
             }
 
-            _ = await RequestAsync(pending, token).ConfigureAwait(false);
+            _ = await RequestAsync(pending, token, expectedGeneration: generation).ConfigureAwait(false);
             lock (_sync)
             {
+                Check(generation);
                 if (_state.Outbox.Length > 0 && _state.Outbox[0].OrderId == pending.OrderId)
                 {
                     Commit(_state with { Outbox = _state.Outbox[1..] });
@@ -169,16 +206,22 @@ internal sealed partial class MobileSession
     /// <param name="request">The operation.</param>
     /// <param name="token">Cancellation token.</param>
     /// <param name="alertDevice">Expected push registration identity after waiting for other operations.</param>
+    /// <param name="expectedGeneration">The original operation pairing generation.</param>
     /// <returns>The successful reply.</returns>
     /// <exception cref="InvalidOperationException">The host refused the request.</exception>
     /// <exception cref="OperationCanceledException">A deferred registration belongs to a different pairing.</exception>
-    private async Task<MobileReply> RequestAsync(MobileRequest request, CancellationToken token, string? alertDevice = null)
+    private async Task<MobileReply> RequestAsync(MobileRequest request, CancellationToken token, string? alertDevice = null, long? expectedGeneration = null)
     {
         MobileEndpoint endpoint;
         long generation;
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (expectedGeneration is { } expected)
+            {
+                Check(expected);
+            }
+
             if (alertDevice is not null && (alertDevice.Length == 0 || alertDevice != AlertDevice))
             {
                 throw new OperationCanceledException("Pairing changed before notification registration.");
@@ -234,16 +277,16 @@ internal sealed partial class MobileSession
     /// <summary>Drops active access even if local storage cannot remove the encrypted snapshot.</summary>
     private void Revoke()
     {
-        _state = new();
         _generation++;
         Online = false;
         try
         {
-            _store.Clear();
-            Status = "Device access was revoked. Cached data and credentials were cleared. Pair again.";
+            RemoveActive();
+            Status = Paired ? "Previous Master revoked access. Its cached data and credentials were cleared." : "Device access was revoked. Cached data and credentials were cleared. Pair again.";
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
+            _state = new();
             Status = "Device access was revoked. Clear this app's local data before reopening it. The encrypted cache could not be removed.";
         }
     }

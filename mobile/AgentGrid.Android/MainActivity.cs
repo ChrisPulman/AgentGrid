@@ -21,6 +21,9 @@ public sealed class MainActivity : AvaloniaMainActivity
     /// <summary>Identifies the native permission request.</summary>
     private const int AlertPermissionRequest = 70;
 
+    /// <summary>First Android API supporting modern capture sessions.</summary>
+    private const int ScannerApi = 28;
+
     /// <summary>First Android API requiring runtime notification permission.</summary>
     private const int NotificationPermissionApi = 33;
 
@@ -30,6 +33,10 @@ public sealed class MainActivity : AvaloniaMainActivity
     /// <summary>Gets whether notification permissions apply on this Android version.</summary>
     [SupportedOSPlatformGuard("android33.0")]
     private static bool RequiresNotificationPermission => OperatingSystem.IsAndroidVersionAtLeast(NotificationPermissionApi);
+
+    /// <summary>Gets whether modern camera sessions are supported.</summary>
+    [SupportedOSPlatformGuard("android28.0")]
+    private static bool SupportsScanner => OperatingSystem.IsAndroidVersionAtLeast(ScannerApi);
 
     /// <summary>Requests optional alerts from the current foreground activity.</summary>
     public static void EnableAlerts()
@@ -54,8 +61,20 @@ public sealed class MainActivity : AvaloniaMainActivity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         _current.SetTarget(this);
+        if (SupportsScanner)
+        {
+            AgentGrid.Mobile.PhoneRuntime.SetScanner(ScanPairingAsync);
+        }
+
         base.OnCreate(savedInstanceState);
     }
+
+    /// <summary>Starts a scan from the current foreground host.</summary>
+    /// <returns>The scanned pairing payload or cancellation.</returns>
+    [SupportedOSPlatform("android28.0")]
+    private static Task<string?> ScanPairingAsync() => _current.TryGetTarget(out var host)
+        ? QrScannerActivity.ScanAsync(host)
+        : Task.FromResult<string?>(null);
 
     /// <summary>Requests permission after the user opts into alerts.</summary>
     private void RequestAlerts()
