@@ -139,14 +139,29 @@ public sealed class QrScannerActivity : Activity, TextureView.ISurfaceTextureLis
     /// <inheritdoc />
     public void OnImageAvailable(ImageReader? reader)
     {
-        using var frame = reader?.AcquireLatestImage();
-        if (frame is null || Volatile.Read(ref _finished) != 0 || System.Environment.TickCount64 - _lastFrame < FrameInterval)
+        try
         {
-            return;
-        }
+            using var frame = reader?.AcquireLatestImage();
+            try
+            {
+                if (frame is null || Volatile.Read(ref _finished) != 0 || System.Environment.TickCount64 - _lastFrame < FrameInterval)
+                {
+                    return;
+                }
 
-        _lastFrame = System.Environment.TickCount64;
-        ReadFrame(frame);
+                _lastFrame = System.Environment.TickCount64;
+                ReadFrame(frame);
+            }
+            finally
+            {
+                // Dispose releases the JNI reference. Close returns the camera buffer to ImageReader.
+                frame?.Close();
+            }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            RunOnUiThread(() => Fail(PreviewFailure));
+        }
     }
 
     /// <inheritdoc />

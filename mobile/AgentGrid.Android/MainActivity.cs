@@ -57,15 +57,19 @@ public sealed class MainActivity : AvaloniaMainActivity
         }
     }
 
-    /// <inheritdoc />
-    protected override void OnCreate(Bundle? savedInstanceState)
+    /// <summary>Registers capture before Avalonia constructs the first pairing view.</summary>
+    internal static void RegisterScanner()
     {
-        _current.SetTarget(this);
         if (SupportsScanner)
         {
             AgentGrid.Mobile.PhoneRuntime.SetScanner(ScanPairingAsync);
         }
+    }
 
+    /// <inheritdoc />
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        _current.SetTarget(this);
         base.OnCreate(savedInstanceState);
     }
 
