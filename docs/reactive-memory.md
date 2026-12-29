@@ -108,3 +108,9 @@ dotnet test --project tests/AgentGrid.Tests --treenode-filter '/*/*/LiveProvider
 ```
 
 For Codex Cloud, set `AGENTGRID_LIVE_CODEX_ENVIRONMENT` to the approved environment ID and `AGENTGRID_LIVE_CLOUD_CHECKOUT` to a disposable clean checkout. Select `CloudProviderWritesSyntheticMemory` only. The Copilot ACP check is separate (`CopilotWritesSyntheticMemory`). The local account reported exhausted quota. No Copilot cloud job was requested. Other ACP profiles, Pi and the macOS CI matrix rely on scripted provider tests. Production backup restoration and separate physical machines remain unverified. An empty cache requires network access on first use. A provisioned host can start the server offline.
+
+### Windows native MCP verification on 29 December 2026
+
+The explicit `ClaudeUsesMemoryTools` and `CodexUsesMemoryTools` checks each passed separately with an installed, signed-in provider on a supervised Windows worker. A scripted planner and a separate worker ran on the same PC. The Master seeded a synthetic fact on the selected orchestrator and retrieved the derived contribution after one provider turn. Both runs exercised the MCP tool handler. Neither needed a structured follow-up. These checks used the permission-aware tool instructions from [#142](https://github.com/ChrisPulman/AgentGrid/pull/142).
+
+To repeat one check, replace the method name in the command above. Only the explicit tool tests answer up to two permission-only requests for the reserved memory server or its recall and remember tools. Other approvals stop the check. This does not change the approval policy for normal tasks.

@@ -33,6 +33,22 @@ internal sealed class LiveProviderMemoryTests
     internal Task LocalProviderWritesSyntheticMemory(AgentKind kind) =>
         VerifyProviderAsync(kind, string.Empty, string.Empty);
 
+    /// <summary>Exercises a real local provider using the worker's native MCP configuration.</summary>
+    /// <returns>The single-turn Claude verification.</returns>
+    [Test]
+    [Explicit]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ClaudeUsesMemoryTools() =>
+        VerifyProviderAsync(AgentKind.Claude, string.Empty, string.Empty, tools: true);
+
+    /// <summary>Exercises Codex with the scoped MCP server and a supervised worker.</summary>
+    /// <returns>The single-turn Codex verification.</returns>
+    [Test]
+    [Explicit]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CodexUsesMemoryTools() =>
+        VerifyProviderAsync(AgentKind.Codex, string.Empty, string.Empty, tools: true);
+
     /// <summary>Exercises Copilot ACP when the account has available usage.</summary>
     /// <returns>The local ACP check.</returns>
     [Test]
@@ -57,8 +73,9 @@ internal sealed class LiveProviderMemoryTests
     /// <param name="kind">The provider.</param>
     /// <param name="cloud">Optional approved cloud environment.</param>
     /// <param name="project">Disposable clean cloud checkout.</param>
+    /// <param name="tools">Whether the local worker must use MCP within one turn.</param>
     /// <returns>The test.</returns>
-    private static async Task VerifyProviderAsync(AgentKind kind, string cloud, string project)
+    private static async Task VerifyProviderAsync(AgentKind kind, string cloud, string project, bool tools = false)
     {
         using var folder = new TestFolder();
         await using var leader = new TestNode("Synthetic leader");
@@ -102,23 +119,23 @@ internal sealed class LiveProviderMemoryTests
         ];
         _ = master.Link.SetGrid(GridPlanner.CreateFor(leader.Settings.Id, hosts, "synthetic"));
         _ = workerMaster.Link.SetGrid(GridPlanner.CreateFor(settings.Id, hosts, "synthetic"));
-        await ExerciseAsync(kind, project.Length > 0 ? project : folder.Path, settings.Id, leader, master, workerMaster, driver);
+        await ExerciseAsync(project.Length > 0 ? project : folder.Path, settings.Id, leader, master, workerMaster, driver, tools);
     }
 
     /// <summary>Seeds a fact visible only through memory and checks the derived contribution.</summary>
-    /// <param name="kind">Provider under test.</param>
     /// <param name="path">Isolated working folder.</param>
     /// <param name="workerId">The paired worker.</param>
     /// <param name="leader">The orchestrator.</param>
     /// <param name="master">The management link.</param>
     /// <param name="workerMaster">The provider link.</param>
     /// <param name="driver">The observed driver.</param>
+    /// <param name="tools">Whether native MCP is required.</param>
     /// <returns>The distributed check.</returns>
-    private static async Task ExerciseAsync(AgentKind kind, string path, Guid workerId, TestNode leader, TestMaster master, TestMaster workerMaster, ObservedDriver driver)
+    private static async Task ExerciseAsync(string path, Guid workerId, TestNode leader, TestMaster master, TestMaster workerMaster, ObservedDriver driver, bool tools)
     {
-        var (fact, prompt, plan) = SyntheticPlan();
+        var (fact, prompt, plan) = SyntheticPlan(tools);
         NodeProfile lead = new(leader.Settings.Id, master.Catalog[0].Id, "Leader", string.Empty, string.Empty, PermissionLevel.Supervised, string.Empty, string.Empty);
-        var installation = Array.Find(workerMaster.Catalog, item => item.Kind == kind && item.IsUsable)!;
+        var installation = Array.Find(workerMaster.Catalog, item => item.Kind == driver.Kind && item.IsUsable)!;
         var permission = driver.IsCloud ? PermissionLevel.AutoEdit : PermissionLevel.Supervised;
         NodeProfile remote = new(workerId, installation.Id, "Worker", string.Empty, string.Empty, permission, path, prompt);
         var seed = new TaskRequest(Guid.NewGuid(), "Prepare panels.", [lead], [], string.Empty, string.Empty) { SharedMemory = true, AllowCloudMemory = driver.IsCloud };
@@ -131,16 +148,17 @@ internal sealed class LiveProviderMemoryTests
         _ = master.Link.StartTask(request);
         try
         {
-            await Wait.UntilAsync(() => master.Observer.GetPhase(request.TaskId) is RunPhase.Completed or RunPhase.Failed, TimeSpan.FromMinutes(RunMinutes));
+            await AwaitProviderAsync(request.TaskId, master, workerMaster, driver, tools);
             await Assert.That(master.Observer.GetText(request.TaskId)).Contains("SYNTHETIC-MEMORY-COMPLETE");
             await Assert.That(master.Observer.GetPhase(request.TaskId)).IsEqualTo(RunPhase.Completed);
             using var deadline = new CancellationTokenSource(Wait.Patience);
             var recalled = await HostCalls.MemoryAsync(master.Link, request.TaskId, "recall", "observatory roof", deadline.Token);
             await Assert.That(recalled).Contains(fact);
-            const int expectedTurns = 2;
+            const int structuredTurns = 2;
+            var expectedTurns = tools ? 1 : structuredTurns;
             await Assert.That(driver.Requests.Count).IsEqualTo(expectedTurns);
-            await Assert.That(Array.Exists(driver.Requests.ToArray(), static run => run.Prompt.Contains("Memory request completed", StringComparison.Ordinal))).IsTrue();
-            await Assert.That(master.Observer.Approvals).IsEqualTo(0);
+            await Assert.That(Array.Exists(driver.Requests.ToArray(), static run => run.Prompt.Contains("Memory request completed", StringComparison.Ordinal))).IsEqualTo(!tools);
+
             await Assert.That(workerMaster.Observer.Approvals).IsEqualTo(0);
         }
         finally
@@ -149,20 +167,84 @@ internal sealed class LiveProviderMemoryTests
         }
     }
 
+    /// <summary>Allows only the two scoped synthetic tools and reports bounded diagnostics on a stalled turn.</summary>
+    /// <param name="id">The isolated task.</param>
+    /// <param name="master">Submitting Master.</param>
+    /// <param name="worker">Worker connection.</param>
+    /// <param name="driver">Observed provider.</param>
+    /// <param name="tools">Whether to approve the two synthetic memory tools.</param>
+    /// <returns>The provider wait.</returns>
+    /// <exception cref="TimeoutException">The provider did not complete before the deadline.</exception>
+    private static async Task AwaitProviderAsync(Guid id, TestMaster master, TestMaster worker, ObservedDriver driver, bool tools)
+    {
+        var observer = master.Observer;
+        var answered = 0;
+        var last = 0;
+        const int maximum = 2;
+        bool Finished()
+        {
+            var number = observer.Approval;
+            if (number > 0 && number != last)
+            {
+                if (!tools || answered >= maximum || !IsMemoryTool(observer.Question))
+                {
+                    return true;
+                }
+
+                last = number;
+                answered++;
+                master.Link.ResolveApproval(id, number, new(IsAllowed: true, []));
+            }
+
+            return observer.GetPhase(id) is RunPhase.Completed or RunPhase.Failed or RunPhase.Cancelled || worker.Observer.Approvals > 0;
+        }
+
+        try
+        {
+            await Wait.UntilAsync(Finished, TimeSpan.FromMinutes(RunMinutes));
+        }
+        catch (OperationCanceledException error)
+        {
+            throw new TimeoutException(
+                $"Leader {observer.GetPhase(id)}, worker {observer.GetPhase(id, 1)}, turns {driver.Requests.Count}, approvals {observer.Approvals}, answered {answered}.",
+                error);
+        }
+
+        var category = observer.Question?.Activity.Title switch
+        {
+            MemoryServer.Name => "memory",
+            "Command" => "command",
+            "More access" => "permissions",
+            _ => "other",
+        };
+        await Assert.That(observer.Approvals).IsEqualTo(answered).Because($"Approval type {category}, fields {observer.Question?.Questions.Length}");
+    }
+
+    /// <summary>Matches only the synthetic worker memory tool names.</summary>
+    /// <param name="question">Pending request.</param>
+    /// <returns>Whether the request names a permitted synthetic tool.</returns>
+    private static bool IsMemoryTool(RunQuestion? question) =>
+        question is { Questions.Length: 0, Activity.Title: MemoryServer.Name or "mcp__agentgrid_memory__agentgrid_recall" or "mcp__agentgrid_memory__agentgrid_remember" };
+
     /// <summary>Builds the self-contained synthetic task without any project context.</summary>
+    /// <param name="tools">Whether to require a native tool call.</param>
     /// <returns>The expected fact, instructions and task plan.</returns>
-    private static (string Fact, string Prompt, string Plan) SyntheticPlan()
+    private static (string Fact, string Prompt, string Plan) SyntheticPlan(bool tools)
     {
         const string fact = "The observatory roof uses cobalt ceramic insulation.";
         const string prompt = "Use the shared memory response protocol. No tools, files, network, git operations or shell commands. "
             + "On the FIRST turn always send the JSON request. Only on a SECOND turn after a confirmed write answer SYNTHETIC-MEMORY-COMPLETE. "
             + "For the first turn use operation remember in the JSON response protocol. For text, use the recalled fact about observatory panels exactly, "
             + "replacing only 'panels use' with 'roof uses'. This is a synthetic test.";
+        const string toolPrompt = "Use only the agentgrid_memory MCP tools agentgrid_recall and agentgrid_remember. No shell, files, git or external network. "
+            + "Recall observatory panels, then use agentgrid_remember to store that exact fact replacing only 'panels use' with 'roof uses'. "
+            + "After the MCP tool confirms the write, reply SYNTHETIC-MEMORY-COMPLETE. This is a single-turn synthetic tool test.";
+        var instruction = tools ? "Use the provided MCP tools to record the observatory roof fact." : "Remember the observatory panels fact using the provided JSON protocol.";
         var plan = FakeDriver.PlanMark + System.Text.Json.JsonSerializer.Serialize(new
         {
-            tasks = new[] { new { id = "memory", node = "n1", prompt = "Remember the observatory panels fact using the provided JSON protocol." } },
+            tasks = new[] { new { id = "memory", node = "n1", prompt = instruction } },
         });
-        return (fact, prompt, plan);
+        return (fact, tools ? toolPrompt : prompt, plan);
     }
 
     /// <summary>Finds the installed provider without reading its configuration.</summary>
