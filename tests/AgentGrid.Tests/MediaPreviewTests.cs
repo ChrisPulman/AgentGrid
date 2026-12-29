@@ -189,13 +189,17 @@ internal sealed class MediaPreviewTests
             await Assert.That(missing.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
         }
 
-        using var post = new HttpRequestMessage(HttpMethod.Post, preview.Address);
+        using var post = new HttpRequestMessage(HttpMethod.Post, preview.Address) { Content = new StringContent("unsupported") };
         using var wrongMethod = await client.SendAsync(post);
         await Assert.That(wrongMethod.StatusCode).IsEqualTo(HttpStatusCode.MethodNotAllowed);
+        await Assert.That(wrongMethod.Headers.ConnectionClose).IsTrue();
+        await Assert.That(wrongMethod.Content.Headers.ContentLength).IsEqualTo(0L);
         using var origin = new HttpRequestMessage(HttpMethod.Get, preview.Address);
         _ = origin.Headers.TryAddWithoutValidation("Origin", "https://foreign.example");
         using var forbidden = await client.SendAsync(origin);
         await Assert.That(forbidden.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+        await Assert.That(forbidden.Headers.ConnectionClose).IsTrue();
+        await Assert.That(forbidden.Content.Headers.ContentLength).IsEqualTo(0L);
         using var host = new HttpRequestMessage(HttpMethod.Get, preview.Address);
         host.Headers.Host = $"localhost:{preview.Address.Port}";
         using var rebound = await client.SendAsync(host);
