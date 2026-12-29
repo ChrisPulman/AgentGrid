@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.App.Services.Generation;
-using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.App.ViewModels;
 
@@ -17,7 +16,7 @@ internal sealed partial class MainViewModel
     {
         var taskId = thread.TaskId;
         var hostId = thread.HostId;
-        var leader = thread.Leader;
+        var leader = thread.TitleRoute;
         var source = GenerationDraft.Source(GenerationPurpose.Title, thread, thread.Prompt);
         return new(source, async (prompt, token) =>
         {
@@ -37,13 +36,13 @@ internal sealed partial class MainViewModel
                 }
             }
 
-            if (thread.TaskId != taskId || thread.HostId != hostId || thread.Leader != leader
+            if (thread.TaskId != taskId || thread.HostId != hostId || thread.TitleRoute != leader
                 || leader is null || leader.HostId != hostId || host is not { IsOnline: true } || node is not { IsReady: true })
             {
                 throw new InvalidOperationException("This task's orchestrator is unavailable. Reconnect its host and try again.");
             }
 
-            var reader = leader with { Permission = PermissionLevel.ReadOnly, Instructions = string.Empty, IsUltracode = false };
+            var reader = node.ToReader(string.Empty) with { Model = leader.Model, Effort = leader.Effort };
             return await _quick.AskAsync(host.Link, reader, prompt, FindLocalId(), token);
         });
     }

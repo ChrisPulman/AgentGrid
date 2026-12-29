@@ -526,6 +526,7 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
         {
             Project = request.Project,
             Leader = DescribeLeader(task.State),
+            Route = task.State.Active < 0 ? null : LeaderRoute.From(task.State.Leader),
             PreviousId = request.PreviousId,
             BranchSourceId = request.BranchSourceId,
             OrderId = request.OrderId,

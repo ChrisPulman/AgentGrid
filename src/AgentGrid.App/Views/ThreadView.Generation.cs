@@ -23,10 +23,10 @@ internal sealed partial class ThreadView
 
         var taskId = thread.TaskId;
         var hostId = thread.HostId;
-        var leader = thread.Leader;
+        var leader = thread.TitleRoute;
         var model = main.CreateTitleSuggestion(thread);
         var result = await new TitleSuggestionWindow(model).ShowDialog<string?>(owner);
-        if (result is not null && thread.TaskId == taskId && thread.HostId == hostId && thread.Leader == leader)
+        if (result is not null && thread.TaskId == taskId && thread.HostId == hostId && thread.TitleRoute == leader)
         {
             main.UseTitle(thread, result);
         }

@@ -158,6 +158,12 @@ internal sealed partial class ThreadViewModel : ViewModel
     /// <summary>Gets or sets a value indicating whether the task had ended before this program saw it.</summary>
     public bool IsHistory { get; set; }
 
+    /// <summary>Gets the host-reported route independently of the resumable conversation session.</summary>
+    internal LeaderRoute? ReportedRoute { get; private set; }
+
+    /// <summary>Gets the active route, falling back to the initiating profile on older hosts.</summary>
+    internal LeaderRoute? TitleRoute => ReportedRoute ?? (Leader is { } profile ? LeaderRoute.From(profile) : null);
+
     /// <summary>Gets or sets whether the latest task opted in to shared memory.</summary>
     internal bool SharedMemory { get; set; }
 
@@ -458,6 +464,7 @@ internal sealed partial class ThreadViewModel : ViewModel
     /// <param name="summary">What the host says about the task.</param>
     private void ShowLeader(RunSummary summary)
     {
+        ReportedRoute = summary.Route;
         if (summary.Leader.Length > 0)
         {
             Main.SetNode(summary.Leader);
@@ -551,6 +558,17 @@ internal sealed partial class ThreadViewModel : ViewModel
         }
     }
 
+    /// <summary>Discards the old session but retains a replacement route already announced by the host.</summary>
+    private void ChangeLeader()
+    {
+        if (Leader is { } old && ReportedRoute == LeaderRoute.From(old))
+        {
+            ReportedRoute = null;
+        }
+
+        (Leader, Session) = (null, string.Empty);
+    }
+
     /// <summary>Follows what concerns the whole task.</summary>
     /// <param name="item">The event.</param>
     /// <param name="lane">The part it belongs to.</param>
@@ -581,8 +599,7 @@ internal sealed partial class ThreadViewModel : ViewModel
 
             case FeedKind.Activity when lane == Main && item.Lane.RunId == TaskId && item.HostId == HostId && item.Value is RunActivity { Title: "New orchestrator" }:
                 {
-                    // The conversation belongs to the old leader's agent.
-                    (Leader, Session) = (null, string.Empty);
+                    ChangeLeader();
                     break;
                 }
 

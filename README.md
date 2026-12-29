@@ -83,7 +83,7 @@ Select **Enable shared local task memory** before submitting. The selected orche
 
 ## Navigate the Master
 
-In the development build, open **Task tools** for workflows, automation and scheduled tasks. Use **More options** under the prompt for drafts, skills, memory, budget, goals and audio. In **Project**, open **Project tools** for less frequent actions. **Suggest title** asks the task’s orchestrator once. Edit the result and select **Use title**, or leave the current title unchanged.
+In the development build, **Set up an orchestrator** takes you to the next setup step when no agent leads your tasks. You can draft your first prompt before connecting. Open **Task tools** for workflows, automation and scheduled tasks. Use **More options** under the prompt for drafts, skills, memory, budget, goals and audio. In **Project**, open **Project tools** for less frequent actions. **Suggest title** asks the task’s orchestrator once. Edit the result and select **Use title**, or leave the current title unchanged.
 
 **Settings → General → Connections** groups remote nodes, mobile devices, assistant access and Teams. **Setup help** gives a local tip for the current page. **Ask agent for steps** sends that built-in tip to the displayed agent in a separate read-only request. It can consume provider quota. Review the advice and make any changes yourself.
 

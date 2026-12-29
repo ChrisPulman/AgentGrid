@@ -57,6 +57,23 @@ internal sealed class WireTests
         await Assert.That(buffer.Length).IsEqualTo(length);
     }
 
+    /// <summary>Optional routes preserve the previous wire prefix and match the correct run.</summary>
+    /// <returns>The compatibility checks.</returns>
+    [Test]
+    internal async Task LeaderRouteRoundTrip()
+    {
+        var task = new RunSummary(Guid.NewGuid(), true, Guid.NewGuid(), 0, RunPhase.Running, "Review");
+        var other = task with { RunId = Guid.NewGuid() };
+        var route = new LeaderRoute(Guid.NewGuid(), "agent-a", "example", "low");
+        var previous = Encode(new[] { other, task }, WireCodec.WriteRuns);
+        var current = Encode(new[] { other, task with { Route = route } }, WireCodec.WriteRuns);
+        await Assert.That(current.AsSpan().StartsWith(previous)).IsTrue();
+        await Assert.That(WireCodec.ReadRuns(previous)[1].Route).IsNull();
+        var restored = WireCodec.ReadRuns(current);
+        await Assert.That(restored[0].Route).IsNull();
+        await Assert.That(restored[1].Route).IsEqualTo(route);
+    }
+
     /// <summary>Messages survive a round trip.</summary>
     /// <returns>The test.</returns>
     [Test]

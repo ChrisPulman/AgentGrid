@@ -131,9 +131,16 @@
         <!-- The task that is shown -->
         <Grid Name="Workspace" RowDefinitions="*,Auto">
           <StackPanel IsVisible="{Binding IsStart}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520" Spacing="10" Margin="24">
-            <TextBlock Text="What should the grid do?" TextWrapping="Wrap" FontSize="24" FontWeight="SemiBold" TextAlignment="Center" />
-            <TextBlock Classes="quiet" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
-                       Text="The first orchestrator plans the task, hands parts of it to the other nodes and gives you the result. If it is lost or out of usage, the next one takes over." />
+            <TextBlock IsVisible="{Binding !!Orchestrators.Count}" Text="What should the grid do?" TextWrapping="Wrap" FontSize="24" FontWeight="SemiBold" TextAlignment="Center" />
+            <TextBlock IsVisible="{Binding !!Orchestrators.Count}" Classes="quiet" TextWrapping="Wrap" TextAlignment="Center"
+                       Text="Describe the result you want. Your orchestrator plans the work, delegates to available nodes and reports back." />
+            <StackPanel IsVisible="{Binding !Orchestrators.Count}" Spacing="12">
+              <TextBlock Text="Choose an orchestrator" TextWrapping="Wrap" FontSize="24" FontWeight="SemiBold" TextAlignment="Center" />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" TextAlignment="Center"
+                         Text="Connect an agent to lead your tasks. Your draft stays here during setup." />
+              <Button Name="SetUpLeader" Content="Set up an orchestrator" Command="{Binding Settings.SetUpLeader}" HorizontalAlignment="Center"
+                      Classes="primary" ContentTemplate="{StaticResource Caption-robot}" ToolTip.Tip="Open the next setup step in Settings" AutomationProperties.Name="Set up an orchestrator" />
+            </StackPanel>
           </StackPanel>
           <v:ThreadView Name="Conversation" DataContext="{Binding Selected}" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsStart}" />
 

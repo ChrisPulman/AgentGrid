@@ -59,6 +59,65 @@ internal sealed class UiTests
     /// <summary>The task the tests use.</summary>
     private const string Task = $"Add a health check to the service\n{FakeDriver.PlanMark}{{\"tasks\":[{Api},{Docs}]}}\n";
 
+    /// <summary>A new Master goes straight to pairing and preserves the draft.</summary>
+    /// <returns>The empty-state checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task FirstRunSetup() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        try
+        {
+            main.Composer.Prompt = "Review search";
+            await Pictures.SaveAsync(window, "setup-first-run");
+            await Assert.That(window.SetUpLeader.IsEffectivelyVisible).IsTrue();
+            window.SetUpLeader.Command!.Execute(null);
+            window.UpdateLayout();
+            await Assert.That(main.Settings.IsOpen).IsTrue();
+            await Assert.That(((TabItem)window.Settings.Sections.SelectedItem!).Header as string).IsEqualTo("Computers");
+            main.Settings.Close();
+            await Assert.That(main.Composer.Prompt).IsEqualTo("Review search");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>After a handover only the new installation can receive a title request.</summary>
+    /// <returns>The routing checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task TitleAfterHandover() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new TestNode(Studio);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, CreateLocal(node, node.Endpoint), AvaloniaScheduler.Instance);
+        await Wait.UntilAsync(() => main.FindSetupReader() is not null);
+        var replacement = main.FindSetupReader()!.ToProfile();
+        var previous = replacement with { InstallationId = "previous" };
+        var host = replacement.HostId;
+        var summary = new RunSummary(Guid.NewGuid(), true, Guid.NewGuid(), 0, RunPhase.Running, "Review the parser") { Route = LeaderRoute.From(previous) };
+        var thread = new ThreadViewModel(summary, host, static (_, _) => { }, new NoQueues()) { Leader = previous };
+        var pending = main.CreateTitleSuggestion(thread);
+        thread.Apply(new(host, FeedKind.Activity, new(summary.RunId, 0), 0, null, new RunActivity("New orchestrator", "Handover")));
+        await Assert.That(thread.TitleRoute).IsNull();
+        _ = thread.Learn(summary with { Route = LeaderRoute.From(replacement) });
+        await pending.GenerateAsync();
+        await Assert.That(node.Driver.Requests.IsEmpty).IsTrue();
+        node.Driver.Answers.Enqueue("Review parser");
+        var model = main.CreateTitleSuggestion(thread);
+        await model.GenerateAsync();
+        await Assert.That(model.Output).IsEqualTo("Review parser");
+        await Assert.That(node.Driver.Requests.ToArray()[0].InstallationId).IsEqualTo(replacement.InstallationId);
+        await Assert.That(thread.Leader).IsNull();
+    });
+
     /// <summary>The task tools menu opens from the keyboard and the title request reuses the task leader.</summary>
     /// <returns>The navigation and routing checks.</returns>
     [Test]
