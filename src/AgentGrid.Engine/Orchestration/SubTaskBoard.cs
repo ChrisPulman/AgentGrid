@@ -401,7 +401,7 @@ internal sealed class SubTaskBoard(
     {
         Attachments = state.Request.Attachments,
         MasterHostId = state.Request.MasterHostId,
-        Device = TaskDeviceRouting.Select(state.Request.Device, worker.HostId, hosts.Find(worker.HostId)?.FindAgent(worker.InstallationId)?.IsHosted == true),
+        Device = TaskDeviceRouting.Select(state.EffectiveDevice, worker.HostId, hosts.Find(worker.HostId)?.FindAgent(worker.InstallationId)?.IsHosted == true),
         IsUltracode = worker.IsUltracode,
         StartByUtc = task.StartBy(worker, timeProvider.GetUtcNow()),
         ToolProjectId = state.Request.Project?.Id ?? Guid.Empty,

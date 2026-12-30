@@ -21,6 +21,27 @@ internal static class HostCalls
     /// <summary>What a host says to a call that its version does not have yet.</summary>
     internal const string UnknownCall = "This host does not answer such a call.";
 
+    /// <summary>Asks the leading host to route future turns to a confirmed emulator.</summary>
+    /// <param name="link">The task's authenticated link.</param>
+    /// <param name="task">The current run.</param>
+    /// <param name="device">The host and virtual device, without credentials.</param>
+    /// <param name="token">Stops waiting for the receipt.</param>
+    /// <returns>Whether the owner and selection were accepted.</returns>
+    internal static async Task<bool> SelectTaskDeviceAsync(NodeLink link, Guid task, TaskDevice device, CancellationToken token)
+    {
+        var reply = await link.CallAsync(
+            HostCall.SelectTaskDevice,
+            (task, device),
+            static (buffer, state) =>
+            {
+                buffer.WriteGuid(state.task);
+                buffer.WriteGuid(state.device.HostId);
+                buffer.WriteString(state.device.TargetId);
+            },
+            token).ConfigureAwait(false);
+        return reply is [1];
+    }
+
     /// <summary>Runs, polls or closes one host-authorized notebook session.</summary>
     /// <param name="link">The authenticated host link.</param>
     /// <param name="request">The approved execution or session operation.</param>

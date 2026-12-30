@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.Core.Contracts;
+using AgentGrid.Engine.Orchestration;
 using AgentGrid.Engine.TestDevices;
 
 namespace AgentGrid.Tests;
@@ -37,6 +38,8 @@ internal sealed class TaskDeviceRelayTests
         await Assert.That(Resolve(request, host, true, node, Owner).Count).IsEqualTo(0);
         await Assert.That(Resolve(request, host, false, node, Owner, false).Count).IsEqualTo(0);
         await Assert.That(Resolve(request with { Device = device with { TargetId = "android:emulator-5556" } }, host, false, node, Owner).Count).IsEqualTo(0);
+        var moved = TaskDeviceRouting.Select(device with { HostId = Guid.NewGuid() }, host, false);
+        await Assert.That(Resolve(request with { Device = moved }, host, false, node, Owner).Count).IsEqualTo(0);
         await lifetime.CancelAsync();
         await Assert.That(Resolve(request, host, false, node, Owner).Count).IsEqualTo(0);
     }

@@ -167,6 +167,9 @@ internal sealed partial class ThreadViewModel : ViewModel
     /// <summary>Gets or sets the original execution constraint for the current run.</summary>
     internal (Guid Run, TaskDevice Device)? DeviceConstraint { get; set; }
 
+    /// <summary>Gets or sets the owner's latest live virtual device preference.</summary>
+    internal TaskDevice? ConfirmedDevice { get; set; }
+
     /// <summary>Gets the active route, falling back to the initiating profile on older hosts.</summary>
     internal LeaderRoute? TitleRoute => ReportedRoute ?? (Leader is { } profile ? LeaderRoute.From(profile) : null);
 
@@ -285,6 +288,7 @@ internal sealed partial class ThreadViewModel : ViewModel
         if (TaskId != summary.RunId)
         {
             DeviceConstraint = null;
+            ConfirmedDevice = null;
             DeviceChoice = null;
         }
 
@@ -479,6 +483,11 @@ internal sealed partial class ThreadViewModel : ViewModel
         if (summary.RunId == TaskId && summary.Device is { } device)
         {
             DeviceConstraint = (TaskId, device);
+        }
+
+        if (summary.RunId == TaskId && summary.ConfirmedDevice is { } confirmed)
+        {
+            ConfirmedDevice = confirmed;
         }
 
         ReportedRoute = summary.Route;

@@ -7,6 +7,7 @@ using AgentGrid.Engine.Bundles;
 using AgentGrid.Engine.Credentials;
 using AgentGrid.Engine.Drivers;
 using AgentGrid.Engine.Managed;
+using AgentGrid.Engine.Orchestration;
 using AgentGrid.Engine.Projects;
 using AgentGrid.Engine.SharedTools;
 using AgentGrid.Engine.TestDevices;
@@ -60,8 +61,7 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
                 request = tools.Prepare(request, installed, driver.IsCloud);
             }
 
-            request = await EmulatorAwareness.AddAsync(request, run.HostId, driver.IsCloud, node, run.DeviceOwner, run.Stopping).ConfigureAwait(false);
-            agent = PrepareDeviceAgent(agent, request, run);
+            (agent, request) = await PrepareDeviceAsync(agent, request, run).ConfigureAwait(false);
             var outcome = await SecretTurn.RunAsync(node, driver, agent, request, run).ConfigureAwait(false);
 
             FinishProvider(request, run, outcome);
@@ -126,6 +126,22 @@ internal sealed class RunLauncher(AgentCatalog catalog, Workspaces workspaces, P
         {
             run.DeferredCompletion = completion;
         }
+    }
+
+    /// <summary>Skips discovery and existing grants when the task selected another execution host.</summary>
+    /// <param name="agent">Installed provider.</param>
+    /// <param name="request">The routed turn.</param>
+    /// <param name="run">Authenticated execution.</param>
+    /// <returns>The agent and request ready for the provider.</returns>
+    private async Task<(AgentSpec Agent, RunRequest Request)> PrepareDeviceAsync(AgentSpec agent, RunRequest request, RunExecution run)
+    {
+        if (request.Device == TaskDeviceRouting.Elsewhere)
+        {
+            return (agent, request with { Device = null });
+        }
+
+        request = await EmulatorAwareness.AddAsync(request, run.HostId, run.IsCloud, node, run.DeviceOwner, run.Stopping).ConfigureAwait(false);
+        return (PrepareDeviceAgent(agent, request, run), request);
     }
 
     /// <summary>Places approved task device access only on the private runtime agent clone.</summary>

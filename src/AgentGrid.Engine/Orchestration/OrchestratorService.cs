@@ -269,6 +269,34 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
         }
     }
 
+    /// <summary>Applies an owner-confirmed device to future turns without issuing access.</summary>
+    /// <param name="master">Authenticated pairing hash.</param>
+    /// <param name="id">The live task.</param>
+    /// <param name="device">The selected local virtual device.</param>
+    /// <returns>Whether the running task accepted the choice.</returns>
+    internal bool SelectTaskDevice(string master, Guid id, TaskDevice device)
+    {
+        if (Find(id) is not { IsDone: false, End: TaskEnd.None } task || !SameMaster(master, task.State.MemoryMaster)
+            || task.State.IsFinished || !CanSelectDevice(task.State, device))
+        {
+            return false;
+        }
+
+        const string message = "Use the confirmed emulator on its selected host for this task. Device access still requires approval.";
+        if (!task.State.Messages.Add(message, () =>
+        {
+            task.State.ConfirmedDevice = device;
+            task.Log.Activity(0, new(RunActivity.UserMessage, message));
+        }))
+        {
+            return false;
+        }
+
+        Save(task);
+        Announce();
+        return true;
+    }
+
     /// <summary>Passes a message of the user to a task that works. The orchestrator reads it before its next turn.</summary>
     /// <param name="taskId">The task.</param>
     /// <param name="text">The message.</param>
@@ -392,7 +420,7 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
             {
                 if (task.End != TaskEnd.TakenOver && BotGuard.Allows(task.State, master))
                 {
-                    items.Add(Describe(task));
+                    items.Add(Describe(task) with { ConfirmedDevice = SameMaster(master, task.State.MemoryMaster) ? task.State.ConfirmedDevice : null });
                 }
             }
 
@@ -526,6 +554,30 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
 
         task.Log.SetPhase(0, state.End);
         task.Work = Task.CompletedTask;
+    }
+
+    /// <summary>Checks the original task scope and the current host catalogue.</summary>
+    /// <param name="state">The active task.</param>
+    /// <param name="device">Proposed target.</param>
+    /// <returns>Whether an eligible local provider participates.</returns>
+    private bool CanSelectDevice(TaskState state, TaskDevice device)
+    {
+        var request = state.Request;
+        if (request.BotId != Guid.Empty || request.ExternalClient != Guid.Empty || !TaskDevice.IsVirtual(device.TargetId)
+            || state.Active < 0 || state.Leader.HostId != _selfId)
+        {
+            return false;
+        }
+
+        if (request.Device is { } original && original != device && original != new TaskDevice(device.HostId, "auto"))
+        {
+            return false;
+        }
+
+        var host = _hosts.Find(device.HostId);
+        return Array.Exists(request.Orchestrators, Local) || Array.Exists(request.Workers, Local);
+
+        bool Local(NodeProfile profile) => profile.HostId == device.HostId && host?.FindAgent(profile.InstallationId) is { IsHosted: false };
     }
 
     /// <summary>Describes a task, with its project and leader, so that a master that was started later knows them too.</summary>

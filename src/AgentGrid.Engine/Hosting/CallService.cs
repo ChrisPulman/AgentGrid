@@ -160,7 +160,7 @@ internal sealed class CallService(
     /// <param name="call">The call.</param>
     /// <returns>Whether it is.</returns>
     private static bool IsMasterCall(HostCall call) =>
-        call is HostCall.StartExternal or HostCall.ContinueThread or HostCall.Bots or HostCall.Terminal or HostCall.Notebook or HostCall.Memory or HostCall.NativeChild
+        call is HostCall.SelectTaskDevice or HostCall.StartExternal or HostCall.ContinueThread or HostCall.Bots or HostCall.Terminal or HostCall.Notebook or HostCall.Memory or HostCall.NativeChild
             || IsSetupCall(call);
 
     /// <summary>Checks Master-only installation and network operations.</summary>
@@ -425,6 +425,9 @@ internal sealed class CallService(
                     return Write(result, ControlJsonContext.Default.TerminalReply);
                 }
 
+            case HostCall.SelectTaskDevice:
+                return SelectTaskDevice(access.Hash, body);
+
             case HostCall.ContinueThread:
                 return ContinueThread(access.Hash, body);
 
@@ -444,6 +447,18 @@ internal sealed class CallService(
             default:
                 return await AnswerSetupAsync(call, body, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Reads a device selection from the authenticated Master only.</summary>
+    /// <param name="master">Authenticated owner.</param>
+    /// <param name="body">Task and device identities.</param>
+    /// <returns>A single acceptance flag.</returns>
+    private byte[] SelectTaskDevice(string master, byte[] body)
+    {
+        var reader = new WireReader(body);
+        var task = reader.ReadGuid();
+        var device = new TaskDevice(reader.ReadGuid(), reader.ReadString());
+        return !reader.HasMore && Conversations?.SelectTaskDevice(master, task, device) == true ? [1] : [0];
     }
 
     /// <summary>Requires current project authorization before the fixed policy is applied.</summary>

@@ -379,7 +379,7 @@ internal sealed partial class TaskRunner(
             ProviderCommand = _writer.Command,
             Attachments = [.. state.IsBriefed ? [] : state.Request.Attachments, .. state.SteeringAttachments],
             MasterHostId = state.Request.MasterHostId,
-            Device = TaskDeviceRouting.Select(state.Request.Device, leader.HostId, hosts.Find(leader.HostId)?.FindAgent(leader.InstallationId)?.IsHosted == true),
+            Device = TaskDeviceRouting.Select(state.EffectiveDevice, leader.HostId, hosts.Find(leader.HostId)?.FindAgent(leader.InstallationId)?.IsHosted == true),
             IsUltracode = leader.IsUltracode,
             ToolProjectId = state.Request.Project?.Id ?? Guid.Empty,
             MemoryBinding = state.Binding,

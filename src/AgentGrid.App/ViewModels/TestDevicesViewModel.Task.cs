@@ -4,6 +4,7 @@
 
 using System.Globalization;
 using System.Text;
+using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
 
@@ -135,8 +136,14 @@ internal sealed partial class TestDevicesViewModel
             var sent = await ApplyDevice(Host, id);
             if (connection == _client)
             {
-                TaskStatus = sent ? "Selection sent. Access still requires approval." : "Check the current task and try again.";
+                TaskStatus = sent
+                    ? "Selection sent. Access still requires approval."
+                    : "Selection not confirmed. Use the Master that started this task and a participating local node.";
             }
+        }
+        catch (InvalidOperationException error) when (error.Message == HostCalls.UnknownCall)
+        {
+            TaskStatus = "Update the node leading this task to enable live emulator selection.";
         }
         catch (Exception error) when (Handled(error) || error is TimeoutException)
         {
