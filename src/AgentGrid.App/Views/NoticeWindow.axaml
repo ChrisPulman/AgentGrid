@@ -10,35 +10,38 @@
         Width="440" SizeToContent="Height" CanResize="False"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" WindowDecorations="None"
         WindowStartupLocation="Manual">
-  <ItemsControl Name="List" Margin="0,0,0,2">
-    <ItemsControl.ItemTemplate>
-      <DataTemplate x:DataType="s:Notice">
-        <Border Classes="notice" Margin="2,2,2,4">
-          <DockPanel>
-            <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,0" IsVisible="{Binding Questions, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <ContentControl Content="{Binding Questions}">
-                <ContentControl.ContentTemplate>
-                  <DataTemplate x:DataType="vm:QuestionDeckViewModel">
-                    <v:QuestionView />
-                  </DataTemplate>
-                </ContentControl.ContentTemplate>
-              </ContentControl>
-              <Button Classes="plain"
-                      ContentTemplate="{StaticResource Glyph-open-in-app}" ToolTip.Tip="Open AgentGrid to see more" AutomationProperties.Name="Open AgentGrid to see more" Content="Open AgentGrid to see more" Command="{Binding $parent[v:NoticeWindow].Open}" CommandParameter="{Binding}" />
-            </StackPanel>
-            <Button DockPanel.Dock="Right" Classes="close" VerticalAlignment="Top"
-                    ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" Content="×" AutomationProperties.Name="Close"
-                    Command="{Binding $parent[v:NoticeWindow].Remove}" CommandParameter="{Binding}" />
-            <Button Classes="plain" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}" ToolTip.Tip="Show it in AgentGrid"
-                    Command="{Binding $parent[v:NoticeWindow].Open}" CommandParameter="{Binding}">
-              <StackPanel Spacing="4">
-                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock Classes="quiet" Text="{Binding Text}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-            </Button>
-          </DockPanel>
-        </Border>
-      </DataTemplate>
-    </ItemsControl.ItemTemplate>
-  </ItemsControl>
+  <Expander Name="Stack" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+            Padding="0" AutomationProperties.Name="{Binding #Stack.Header}">
+    <ScrollViewer Name="Viewport" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" MaxHeight="540">
+      <ItemsControl Name="List" Margin="0,0,0,2">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="s:Notice">
+            <Border Classes="notice" Margin="2,2,2,4">
+              <DockPanel>
+                <ContentControl DockPanel.Dock="Bottom" Margin="0,8,0,0" Content="{Binding Questions}"
+                                IsVisible="{Binding Questions, Converter={x:Static ObjectConverters.IsNotNull}}">
+                  <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:QuestionDeckViewModel">
+                      <v:QuestionView />
+                    </DataTemplate>
+                  </ContentControl.ContentTemplate>
+                </ContentControl>
+                <Button DockPanel.Dock="Right" Classes="close" VerticalAlignment="Top"
+                        ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close" Content="×" AutomationProperties.Name="Close"
+                        Command="{Binding $parent[v:NoticeWindow].Remove}" CommandParameter="{Binding}" />
+                <Button Classes="plain" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding OpenLabel}" ToolTip.Tip="Show it in AgentGrid"
+                        Command="{Binding $parent[v:NoticeWindow].Open}" CommandParameter="{Binding}">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding Questions, Converter={x:Static ObjectConverters.IsNull}}" />
+                    <TextBlock Text="{Binding Questions.NoticeTitle, FallbackValue=''}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding Questions, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Classes="quiet" Text="{Binding Text}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Button>
+              </DockPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Expander>
 </Window>

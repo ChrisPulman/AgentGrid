@@ -10,6 +10,7 @@ using AgentGrid.App.Views;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
+using Avalonia.Controls;
 using ReactiveUI.Primitives.Concurrency;
 
 namespace AgentGrid.Tests;
@@ -160,6 +161,67 @@ internal sealed class AttentionTests
         await Assert.That(notices.IsVisible).IsFalse();
     });
 
+    /// <summary>Pending questions fit the work area and survive collapse and status turnover.</summary>
+    /// <returns>The layout checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task StackedNotices() => HeadlessApp.RunAsync(static async () =>
+    {
+        const int decks = 4;
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var owner = new Window();
+        var notices = new NoticeWindow(owner);
+        var sent = false;
+        var lane = new LaneViewModel(new(Guid.NewGuid(), 1), new("Build", "Agent", Studio, string.Empty, "Compile"));
+        var pending = new List<QuestionDeckViewModel>();
+        notices.Show();
+        try
+        {
+            for (var index = 0; index < decks; index++)
+            {
+                var deck = new QuestionDeckViewModel(_ => sent = true);
+                deck.Add(new(lane, 1, new(new("Question", "Which color?"), FakeDriver.Questions)));
+                pending.Add(deck);
+                notices.Add(new(deck.NoticeTitle, $"Build {index}", static () => { }, IsUrgent: true) { Questions = deck });
+            }
+
+            var viewport = notices.FindControl<ScrollViewer>("Viewport")!;
+            var stack = notices.FindControl<Expander>("Stack")!;
+            var list = notices.FindControl<ItemsControl>("List")!;
+            await Pictures.SaveAsync(notices, "notice-stack");
+            await Assert.That(viewport.Extent.Height).IsGreaterThan(viewport.Viewport.Height);
+            await Assert.That(notices.Position.Y).IsGreaterThanOrEqualTo(0);
+            await Assert.That(notices.ClientSize.Height).IsLessThanOrEqualTo(notices.MaxHeight);
+            pending[0].Current!.Own = "Keep this reply";
+            stack.IsExpanded = false;
+            for (var index = 0; index <= decks; index++)
+            {
+                notices.Add(new("Build complete", $"Result {index}", static () => { }, IsUrgent: false));
+            }
+
+            await Assert.That(stack.IsExpanded).IsFalse();
+            await Assert.That(stack.Header).IsEqualTo("AgentGrid · 8 notifications");
+            await Assert.That(list.ItemCount).IsEqualTo(decks + decks);
+            stack.IsExpanded = true;
+            viewport.ScrollToEnd();
+            await Pictures.SaveAsync(notices, "notice-stack-end");
+            await Assert.That(viewport.Offset.Y).IsGreaterThan(0);
+            await Assert.That(pending[0].Current!.Own).IsEqualTo("Keep this reply");
+            foreach (var deck in pending)
+            {
+                deck.Clear();
+            }
+
+            await Assert.That(list.ItemCount).IsEqualTo(decks);
+            await Assert.That(sent).IsFalse();
+        }
+        finally
+        {
+            notices.Close();
+            owner.Close();
+        }
+    });
+
     /// <summary>The user answers a question in the notice while the window is hidden. The notice goes away then.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -191,6 +253,11 @@ internal sealed class AttentionTests
         notices.Add(notifier.Notices[0]);
         await Pictures.SaveAsync(notices, "guide-question");
         await Assert.That(window.IsVisible).IsFalse();
+        var extra = new ApprovalViewModel(questions.Current!.Approval.Lane, 1, new(new("Question", "Choose a target"), FakeDriver.Questions));
+        questions.Add(extra);
+        await Assert.That(questions.NoticeTitle).IsEqualTo("4 questions for you");
+        questions.Remove(extra);
+        await Assert.That(questions.NoticeTitle).IsEqualTo(Asks);
         await Assert.That(questions.Current!.Options[0].Label).IsEqualTo("PostgreSQL");
         questions.Current.Options[1].IsChosen = true;
         questions.Accept();

@@ -15,7 +15,13 @@ namespace AgentGrid.App.Views;
 /// <summary>Shows notices in the corner of the screen. It never takes the keyboard from what the user is doing.</summary>
 internal sealed partial class NoticeWindow : Window
 {
-    /// <summary>The most notices to show together.</summary>
+    /// <summary>The preferred width before accounting for display scaling.</summary>
+    private const int PreferredWidth = 440;
+
+    /// <summary>The tallest scrollable stack in logical pixels.</summary>
+    private const int StackHeight = 540;
+
+    /// <summary>The most status notices to retain alongside pending questions.</summary>
     private const int MaxCount = 4;
 
     /// <summary>The distance to the edge of the screen.</summary>
@@ -65,12 +71,13 @@ internal sealed partial class NoticeWindow : Window
             questions.PropertyChanged += OnAnswered;
         }
 
-        if (_notices.Count == MaxCount)
+        if (notice.Questions is null)
         {
-            Forget(_notices[0]);
+            MakeRoom();
         }
 
         _notices.Add(notice);
+        UpdateHeading();
         if (!notice.IsUrgent)
         {
             _ = ExpireAsync(notice);
@@ -96,6 +103,31 @@ internal sealed partial class NoticeWindow : Window
         notice.Open();
         Remove(notice);
     }
+
+    /// <summary>Bounds the status history without discarding an unanswered question.</summary>
+    private void MakeRoom()
+    {
+        Notice? oldest = null;
+        var count = 0;
+        foreach (var item in _notices)
+        {
+            if (item.Questions is not null)
+            {
+                continue;
+            }
+
+            oldest ??= item;
+            count++;
+        }
+
+        if (count >= MaxCount && oldest is not null)
+        {
+            Forget(oldest);
+        }
+    }
+
+    /// <summary>Shows the number of notices even when the window is collapsed.</summary>
+    private void UpdateHeading() => Stack.Header = _notices.Count == 1 ? "AgentGrid · 1 notification" : $"AgentGrid · {_notices.Count} notifications";
 
     /// <summary>Finds the notice with some questions.</summary>
     /// <param name="questions">The questions.</param>
@@ -123,6 +155,7 @@ internal sealed partial class NoticeWindow : Window
         }
 
         _ = _notices.Remove(notice);
+        UpdateHeading();
     }
 
     /// <summary>Removes a notice once all of its questions have an answer, no matter where the user gave it.</summary>
@@ -159,9 +192,14 @@ internal sealed partial class NoticeWindow : Window
         }
 
         var area = screen.WorkingArea;
+        const int headerAllowance = 64;
+        MaxWidth = Math.Max(1, (area.Width / screen.Scaling) - (Distance + Distance));
+        Width = Math.Min(PreferredWidth, MaxWidth);
+        MaxHeight = Math.Max(1, (area.Height / screen.Scaling) - (Distance + Distance));
+        Viewport.MaxHeight = Math.Clamp(MaxHeight - headerAllowance, 1, StackHeight);
         var size = PixelSize.FromSize(ClientSize, screen.Scaling);
         var distance = (int)(Distance * screen.Scaling);
-        Position = new(area.Right - size.Width - distance, area.Bottom - size.Height - distance);
+        Position = new(Math.Max(area.X, area.Right - size.Width - distance), Math.Max(area.Y, area.Bottom - size.Height - distance));
     }
 
     /// <summary>Closes with the program.</summary>

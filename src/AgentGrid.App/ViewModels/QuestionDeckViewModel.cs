@@ -23,6 +23,9 @@ internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer) : 
     /// <summary>Gets the number of questions.</summary>
     public int Count => _questions.Count;
 
+    /// <summary>Gets the current desktop notification heading.</summary>
+    public string NoticeTitle => Count > 1 ? $"{Count} questions for you" : "A question for you";
+
     /// <summary>Gets a value indicating whether there is more than one.</summary>
     public bool IsStack => _questions.Count > 1;
 
@@ -189,6 +192,7 @@ internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer) : 
     private void Show()
     {
         Raise(nameof(HasQuestions));
+        Raise(nameof(NoticeTitle));
         Raise(nameof(IsStack));
         Raise(nameof(CanGoBack));
         Raise(nameof(Position));

@@ -13,6 +13,9 @@ namespace AgentGrid.App.Services;
 /// <param name="IsUrgent">Whether work stands still until the user does something. Such a notice stays on the screen.</param>
 internal sealed record Notice(string Title, string Text, Action Open, bool IsUrgent)
 {
+    /// <summary>Gets the destination for users navigating between notifications with a screen reader.</summary>
+    public string OpenLabel => Questions is null ? $"{Title} · {Text}" : $"Open questions for {Text}";
+
     /// <summary>Gets the questions that the user can answer in the notice, or <see langword="null"/>.</summary>
     public QuestionDeckViewModel? Questions { get; init; }
 }
