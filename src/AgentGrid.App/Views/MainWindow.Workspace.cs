@@ -209,6 +209,13 @@ internal sealed partial class MainWindow
     /// <param name="args">The key.</param>
     private async void OnBoardKey(object? sender, KeyEventArgs args)
     {
+        if (ShouldDismissVoice(args))
+        {
+            Composer.DismissVoice();
+            args.Handled = true;
+            return;
+        }
+
         if (DataContext is not MainViewModel { Settings.IsOpen: false, Confirm.IsOpen: false, Inbox.IsOpen: false } main)
         {
             return;
@@ -229,6 +236,13 @@ internal sealed partial class MainWindow
             await SearchKeyAsync(args);
         }
     }
+
+    /// <summary>Escape always discards active audio. Passive notices yield to search and terminal input.</summary>
+    /// <param name="args">The window key event.</param>
+    /// <returns>Whether to dismiss dictation outside the composer.</returns>
+    private bool ShouldDismissVoice(KeyEventArgs args) =>
+        args.Key == Key.Escape && Composer.HasVoicePanel && !Composer.IsKeyboardFocusWithin
+        && (Composer.IsDictating || (Composer.IsEffectivelyVisible && args.Source is not TerminalSurface && _board is not { Searching: true }));
 
     /// <summary>Moves between groups or transfers the selected tab.</summary>
     /// <param name="command">The resolved command.</param>

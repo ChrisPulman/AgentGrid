@@ -32,16 +32,16 @@ internal static class DeviceServer
             return;
         }
 
-        var allows = options?.Allows ?? (() => DeviceGrants.Allows(node, hash));
+        options ??= new(new DeviceDriver(), () => DeviceGrants.Allows(node, hash));
+        var allows = options.Allows;
         if (!allows())
         {
             return;
         }
 
-        var driver = options?.Driver ?? new DeviceDriver();
-        var requested = options?.IdleTimeout;
-        var idle = requested ?? _idleTimeout;
-        ending.CancelAfter(StartupTimeout(id, requested));
+        var driver = options.Driver;
+        var idle = options.IdleTimeout ?? _idleTimeout;
+        ending.CancelAfter(StartupTimeout(id, options.StartupTimeout));
         var watch = WatchAsync(allows, ending);
         try
         {
@@ -106,8 +106,8 @@ internal static class DeviceServer
                 return;
             }
 
-            ending.CancelAfter(idle);
             await Handshake.SendAsync(stream, MessageKind.PreviewReady, 0, static (_, _) => { }, ending.Token).ConfigureAwait(false);
+            ending.CancelAfter(idle);
             while (true)
             {
                 var command = await next.ConfigureAwait(false);
