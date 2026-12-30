@@ -5,8 +5,7 @@
 using System.ComponentModel;
 using AgentGrid.App.Services.Dictation;
 using AgentGrid.App.ViewModels;
-using Avalonia.Input;
-using Avalonia.Interactivity;
+using Avalonia.Controls;
 using Avalonia.Threading;
 
 namespace AgentGrid.App.Views;
@@ -23,8 +22,11 @@ internal sealed partial class ComposerView
     /// <summary>Discards the current recording or pending transcription.</summary>
     private CancellationTokenSource? _discardRecording;
 
-    /// <summary>Prevents a held shortcut from accepting the privacy prompt.</summary>
-    private bool _shortcutDown;
+    /// <summary>The window from which this recording started.</summary>
+    private Window? _voiceSource;
+
+    /// <summary>Gets the non-activating recording or setup notice.</summary>
+    internal DictationIndicator? Indicator { get; private set; }
 
     /// <summary>Gets or sets the local speech provider.</summary>
     internal Func<Action, Action, CancellationToken, CancellationToken, Task<string>> Recognize { get; set; } = LocalDictation.RunAsync;
@@ -33,18 +35,14 @@ internal sealed partial class ComposerView
     internal bool IsDictating => _discardRecording is not null;
 
     /// <summary>Gets a value indicating whether the notice, capture or retry controls are open.</summary>
-    internal bool HasVoicePanel => VoicePanel.IsVisible;
+    internal bool HasVoicePanel => IsDictating || VoicePanel.IsVisible || Indicator is not null;
 
     /// <summary>Closes the voice controls and discards any pending result.</summary>
     internal void DismissVoice()
     {
-        if (!VoicePanel.IsVisible)
-        {
-            return;
-        }
-
-        var restoreFocus = IsKeyboardFocusWithin;
+        var restoreFocus = VoicePanel.IsKeyboardFocusWithin;
         _discardRecording?.Cancel();
+        CloseIndicator();
         VoicePanel.IsVisible = false;
         if (restoreFocus && IsEffectivelyVisible)
         {
@@ -52,91 +50,102 @@ internal sealed partial class ComposerView
         }
     }
 
-    /// <summary>Connects voice actions to the composer without accessing the microphone.</summary>
-    private void InitializeDictation()
-    {
-        Dictate.Click += (_, _) => ToggleVoice();
-        VoiceAction.Click += (_, _) => ToggleVoice();
-        VoiceCancel.Click += (_, _) => DismissVoice();
-        AddHandler(KeyDownEvent, OnVoiceKey, RoutingStrategies.Tunnel);
-        AddHandler(
-            KeyUpEvent,
-            (_, args) =>
-            {
-                if (args.Key == Key.D)
-                {
-                    _shortcutDown = false;
-                }
-            },
-            RoutingStrategies.Tunnel);
-        LostFocus += (_, _) =>
-        {
-            if (!IsKeyboardFocusWithin)
-            {
-                _shortcutDown = false;
-            }
-        };
-        DataContextChanged += (_, _) => DismissVoice();
-        DetachedFromVisualTree += (_, _) => DismissVoice();
-    }
-
-    /// <summary>Handles the shortcut while focus is inside the composer.</summary>
-    /// <param name="sender">The composer.</param>
-    /// <param name="args">The pressed key.</param>
-    private void OnVoiceKey(object? sender, KeyEventArgs args)
-    {
-        if (args.Key == Key.Escape && VoicePanel.IsVisible)
-        {
-            args.Handled = true;
-            DismissVoice();
-        }
-        else if (args.Key == Key.D && args.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift))
-        {
-            args.Handled = true;
-            if (!_shortcutDown)
-            {
-                _shortcutDown = true;
-                ToggleVoice();
-            }
-        }
-    }
-
-    /// <summary>Shows the privacy notice before starting capture, or finishes an active recording.</summary>
-    private void ToggleVoice()
+    /// <summary>Starts from a single press, or stops the current recording.</summary>
+    /// <param name="source">Window receiving the command.</param>
+    internal void ToggleVoice(Window source)
     {
         if (IsDictating)
         {
-            if (_stopRecording is { IsCancellationRequested: false } stop && VoiceAction.IsEnabled)
-            {
-                VoiceAction.IsEnabled = false;
-                VoiceStatus.Text = "Stopping microphone…";
-                stop.Cancel();
-            }
-
+            StopVoice();
             return;
         }
 
-        if (!VoicePanel.IsVisible)
-        {
-            ShowVoice("Record up to two minutes locally. Whisper turns speech into text on this computer. Audio stays in memory. Review the text before sending.", "Start recording");
-            return;
-        }
-
+        CloseIndicator();
+        _voiceSource = source;
         _ = RecordAsync();
     }
 
-    /// <summary>Presents a prompt or a recoverable error.</summary>
-    /// <param name="message">What will happen or went wrong.</param>
-    /// <param name="action">The next step.</param>
-    private void ShowVoice(string message, string action)
+    /// <summary>Connects voice actions without accessing the microphone.</summary>
+    private void InitializeDictation()
     {
+        Dictate.Click += (_, _) => StartOrStop();
+        VoiceAction.Click += (_, _) => StartOrStop();
+        VoiceCancel.Click += (_, _) => DismissVoice();
+        DataContextChanged += (_, _) => DismissVoice();
+        DetachedFromVisualTree += (_, _) => DismissVoice();
+
+        void StartOrStop()
+        {
+            if (TopLevel.GetTopLevel(this) is Window window)
+            {
+                ToggleVoice(window);
+            }
+        }
+    }
+
+    /// <summary>Stops capture without discarding samples or starting another transcription.</summary>
+    private void StopVoice()
+    {
+        if (_stopRecording is not { IsCancellationRequested: false } stop || VoicePanel.IsVisible)
+        {
+            return;
+        }
+
+        CloseIndicator();
+        VoiceStatus.Text = "Stopping microphone…";
+        stop.Cancel();
+    }
+
+    /// <summary>Displays instructions or an error without taking focus.</summary>
+    /// <param name="message">Recovery instructions.</param>
+    /// <param name="setup">Whether the recognizer needs setup.</param>
+    private void ShowVoice(string message, bool setup = false)
+    {
+        CloseIndicator();
         VoiceStatus.Text = message;
-        RecordingDot.IsVisible = false;
-        VoicePanel.IsVisible = true;
-        ButtonPresentation.Set(VoiceAction, action, action == RetryVoice ? "Glyph-reload" : "Glyph-record");
-        VoiceAction.IsEnabled = true;
+        VoiceAction.IsVisible = !setup;
+        VoiceAction.IsEnabled = !setup;
         VoiceHelp.IsVisible = true;
-        _ = VoiceAction.Focus();
+        ButtonPresentation.Set(VoiceAction, RetryVoice, "Glyph-reload");
+        VoicePanel.IsVisible = !setup && IsEffectivelyVisible && ReferenceEquals(_voiceSource, TopLevel.GetTopLevel(this));
+        if (!VoicePanel.IsVisible)
+        {
+            PresentIndicator(message, recording: false, setup: setup);
+        }
+    }
+
+    /// <summary>Shows one compact status window on the initiating screen.</summary>
+    /// <param name="message">Status or setup instructions.</param>
+    /// <param name="recording">Whether to offer Stop.</param>
+    /// <param name="setup">Whether the local recognizer needs configuration.</param>
+    private void PresentIndicator(string message, bool recording, bool setup = false)
+    {
+        if ((_voiceSource is { IsVisible: true } ? _voiceSource : TopLevel.GetTopLevel(this) as Window) is not { } active)
+        {
+            return;
+        }
+
+        var notice = new DictationIndicator();
+        Indicator = notice;
+        notice.CancelRequested += (_, _) => DismissVoice();
+        notice.StopRequested += (_, _) => StopVoice();
+        notice.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(Indicator, notice))
+            {
+                Indicator = null;
+                DismissVoice();
+            }
+        };
+        notice.Present(active, message, recording, setup);
+    }
+
+    /// <summary>Closes a notice without treating a normal stop as a cancellation.</summary>
+    private void CloseIndicator()
+    {
+        var notice = Indicator;
+        Indicator = null;
+        notice?.Close();
     }
 
     /// <summary>Records a single phrase, preserving the original draft on failure.</summary>
@@ -151,12 +160,10 @@ internal sealed partial class ComposerView
         var caret = PromptBox.CaretIndex;
         var main = DataContext as MainViewModel;
         var thread = main?.Selected;
-        VoiceStatus.Text = "Waiting for microphone access…";
-        RecordingDot.IsVisible = false;
+        VoiceStatus.Text = "Checking local speech recognition…";
+        VoicePanel.IsVisible = false;
+        VoiceAction.IsVisible = false;
         VoiceHelp.IsVisible = false;
-        ButtonPresentation.Set(VoiceAction, "Stop recording", "Glyph-stop-circle");
-        VoiceAction.IsEnabled = false;
-        _ = VoiceCancel.Focus();
         var token = cancel.Token;
         try
         {
@@ -168,17 +175,25 @@ internal sealed partial class ComposerView
         {
             // The user closed the voice controls.
         }
+        catch (DictationSetupException error)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                ShowVoice(error.Message, setup: true);
+            }
+        }
         catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception)
         {
             if (!token.IsCancellationRequested)
             {
-                ShowVoice(error is InvalidOperationException ? error.Message : "Could not run the local speech tools. Check file access and microphone permissions.", RetryVoice);
+                ShowVoice(error is InvalidOperationException ? error.Message : "Could not run the local speech tools. Check file access and microphone permissions.");
             }
         }
         finally
         {
             _discardRecording = null;
             _stopRecording = null;
+            _voiceSource = null;
         }
 
         void Recording() => UpdateVoice(cancel, recording: true);
@@ -195,12 +210,12 @@ internal sealed partial class ComposerView
     {
         if (!sameTask || !PromptBox.Text.AsSpan().SequenceEqual(draft))
         {
-            ShowVoice("The draft changed. Dictation was discarded to keep your edits.", RetryVoice);
+            ShowVoice("The draft changed. Dictation was discarded to keep your edits.");
             return;
         }
 
+        CloseIndicator();
         VoicePanel.IsVisible = false;
-        _ = PromptBox.Focus();
         speech = new VoiceInsertion(draft, caret, PromptBox.MaxLength).Format(speech);
         PromptBox.SelectionStart = caret;
         PromptBox.SelectionEnd = caret;
@@ -218,8 +233,19 @@ internal sealed partial class ComposerView
             return;
         }
 
-        VoiceStatus.Text = recording ? "Recording… Speak now. Stop to insert the text, or press Esc to discard." : "Transcribing on this computer…";
-        RecordingDot.IsVisible = recording;
-        VoiceAction.IsEnabled = recording;
+        if (recording)
+        {
+            if (_stopRecording is { IsCancellationRequested: false })
+            {
+                VoiceStatus.Text = "Recording…";
+                PresentIndicator(OperatingSystem.IsMacOS() ? "Recording · ⌘⇧D" : "Recording · Ctrl+Shift+D", recording: true);
+            }
+
+            return;
+        }
+
+        CloseIndicator();
+        VoiceStatus.Text = "Transcribing on this computer…";
+        VoicePanel.IsVisible = true;
     }
 }

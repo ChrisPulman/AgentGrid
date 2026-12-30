@@ -328,13 +328,10 @@
         </ItemsControl>
 
         <StackPanel DockPanel.Dock="Bottom" Name="VoicePanel" IsVisible="False" Margin="6,4" Spacing="6">
-          <DockPanel>
-            <Ellipse Name="RecordingDot" DockPanel.Dock="Left" Width="9" Height="9" Margin="0,0,7,0" Fill="{DynamicResource BadBrush}" IsVisible="False" />
-            <TextBlock Name="VoiceStatus" Classes="quiet" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-          </DockPanel>
+          <TextBlock Name="VoiceStatus" Classes="quiet" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           <WrapPanel>
             <Button Name="VoiceAction" Classes="small"
-                    ContentTemplate="{StaticResource Glyph-record}" ToolTip.Tip="Start recording" AutomationProperties.Name="Start recording" Content="Start recording" Margin="0,0,6,0" />
+                    ContentTemplate="{StaticResource Glyph-reload}" ToolTip.Tip="Try again" AutomationProperties.Name="Try again" Content="Try again" Margin="0,0,6,0" />
             <Button Name="VoiceCancel" Classes="plain"
                     ContentTemplate="{StaticResource Glyph-close}" AutomationProperties.Name="Cancel" Content="Cancel" ToolTip.Tip="Cancel dictation (Esc)" />
             <HyperlinkButton Name="VoiceHelp"
@@ -342,7 +339,7 @@
           </WrapPanel>
         </StackPanel>
         <Button DockPanel.Dock="Right" Name="Dictate" Classes="plain" VerticalAlignment="Top" AutomationProperties.Name="Dictate"
-                ToolTip.Tip="Dictate (Ctrl+Shift+D or ⌘+Shift+D)">
+                ToolTip.Tip="Start or stop local dictation (Ctrl+Shift+D or ⌘+Shift+D)">
           <PathIcon Width="17" Height="17" Data="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM5 11h2v1a5 5 0 0 0 10 0v-1h2v1a7 7 0 0 1-6 6.93V21h3v2H8v-2h3v-2.07A7 7 0 0 1 5 12Z" />
         </Button>
         <Grid>

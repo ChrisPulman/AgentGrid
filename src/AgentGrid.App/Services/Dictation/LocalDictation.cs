@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using AgentGrid.Engine.Drivers;
 
@@ -21,6 +22,7 @@ internal static class LocalDictation
     internal static async Task<string> RunAsync(Action started, Action transcribing, CancellationToken stop, CancellationToken cancellationToken)
     {
         var (whisper, model) = ResolveModel();
+        await WhisperSetup.CheckAsync(whisper, cancellationToken).ConfigureAwait(false);
         var audio = await Microphone.RecordAsync(started, stop, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         transcribing();
@@ -30,18 +32,12 @@ internal static class LocalDictation
     /// <summary>Finds the configured local transcription tools.</summary>
     /// <returns>The executable and local model.</returns>
     /// <exception cref="InvalidOperationException">The model is unavailable.</exception>
-    internal static (string Program, string Model) ResolveModel()
-    {
-        var whisper = Find("whisper-cli");
-        var model = Environment.GetEnvironmentVariable("AGENTGRID_WHISPER_MODEL")
-            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".agentgrid", "ggml-base.bin");
-        if (!Path.IsPathFullyQualified(model) || !File.Exists(model))
-        {
-            throw new InvalidOperationException("Set AGENTGRID_WHISPER_MODEL to the full path of a whisper.cpp model or put ggml-base.bin in .agentgrid in your home folder.");
-        }
-
-        return (whisper, model);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static (string Program, string Model) ResolveModel() =>
+        WhisperSetup.Resolve(
+            AgentLocator.FindProgram("whisper-cli"),
+            Environment.GetEnvironmentVariable("AGENTGRID_WHISPER_MODEL"),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
     /// <summary>Feeds a WAV stream to whisper.cpp without writing files.</summary>
     /// <param name="program">The local whisper-cli executable.</param>
@@ -137,11 +133,4 @@ internal static class LocalDictation
         writer.Write(length);
         return stream.ToArray();
     }
-
-    /// <summary>Finds tools only when the user wants to dictate.</summary>
-    /// <param name="name">The command name.</param>
-    /// <returns>The installed program.</returns>
-    /// <exception cref="InvalidOperationException">The program is unavailable.</exception>
-    internal static string Find(string name) =>
-        AgentLocator.FindProgram(name) ?? throw new InvalidOperationException($"Install {name} on this computer and make sure it is on PATH. Restart AgentGrid after changing PATH.");
 }
