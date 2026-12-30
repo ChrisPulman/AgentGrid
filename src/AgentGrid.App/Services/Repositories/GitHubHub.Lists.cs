@@ -9,6 +9,18 @@ namespace AgentGrid.App.Services.Repositories;
 /// <summary>Reads repository resources from GitHub.</summary>
 internal static partial class GitHubHub
 {
+    /// <summary>The collection in a GraphQL connection.</summary>
+    private const string NodesField = "nodes";
+
+    /// <summary>Requests issues independently so pull requests do not consume the page.</summary>
+    private const string IssueQuery = """
+        query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
+          issues(first:100,orderBy:{field:CREATED_AT,direction:DESC}){
+            nodes{number title state body url updatedAt}
+          }
+        }}
+        """;
+
     /// <summary>The discussion listing query.</summary>
     private const string DiscussionQuery = """
         query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
@@ -18,6 +30,28 @@ internal static partial class GitHubHub
           discussionCategories(first:100){nodes{id name}}
         }}
         """;
+
+    /// <summary>Maps the issue connection to the same account-bound details as pull requests.</summary>
+    /// <param name="repository">The selected repository.</param>
+    /// <param name="response">The provider response.</param>
+    /// <returns>Issues with their current revision.</returns>
+    /// <exception cref="InvalidOperationException">The issue connection was missing.</exception>
+    internal static IReadOnlyList<HubItem> IssueItems(HostedRepository repository, JsonNode? response)
+    {
+        if (response?["data"]?[nameof(repository)]?["issues"]?[NodesField] is not JsonArray rows)
+        {
+            throw new InvalidOperationException("GitHub did not return a list of issues.");
+        }
+
+        var result = new List<HubItem>(rows.Count);
+        foreach (var row in rows)
+        {
+            var detail = $"{Text(row, StateField)}\n{Text(row, BodyField)}";
+            result.Add(new(Text(row, "number"), Text(row, TitleField), detail, Link(row, repository), Text(row, "updatedAt")));
+        }
+
+        return result;
+    }
 
     /// <summary>Reads wiki metadata.</summary>
     /// <param name="repository">The repository.</param>
@@ -39,12 +73,12 @@ internal static partial class GitHubHub
         var response = await GraphAsync(DiscussionQuery, new() { ["owner"] = repository.Organization, ["name"] = repository.Name }, token);
         var data = response?["data"]?[nameof(repository)];
         var result = new List<HubItem>();
-        foreach (var row in Rows(data?["discussions"]?["nodes"]))
+        foreach (var row in Rows(data?["discussions"]?[NodesField]))
         {
             result.Add(DiscussionItem(row, repository));
         }
 
-        foreach (var row in Rows(data?["discussionCategories"]?["nodes"]))
+        foreach (var row in Rows(data?["discussionCategories"]?[NodesField]))
         {
             result.Add(new(
                 $"category:{Text(row, "id")}",
@@ -131,17 +165,17 @@ internal static partial class GitHubHub
     /// <returns>The issue snapshot.</returns>
     private static async Task<IReadOnlyList<HubItem>> IssuesAsync(HostedRepository repository, string section, CancellationToken token)
     {
-        var resource = section == IssuesSection ? "issues" : "pulls";
-        var response = await ApiAsync($"{RepositoryPath(repository)}/{resource}?state=all&per_page=100", GetMethod, null, token);
+        if (section == IssuesSection)
+        {
+            var data = await GraphAsync(IssueQuery, new() { ["owner"] = repository.Organization, ["name"] = repository.Name }, token);
+            return IssueItems(repository, data);
+        }
+
+        var response = await ApiAsync($"{RepositoryPath(repository)}/pulls?state=all&per_page=100", GetMethod, null, token);
         var result = new List<HubItem>();
         foreach (var row in Rows(response))
         {
-            if (section == IssuesSection && row?["pull_request"] is not null)
-            {
-                continue;
-            }
-
-            var revision = section == PullRequestsSection ? Text(row?["head"], "sha") : Text(row, "updated_at");
+            var revision = Text(row?["head"], "sha");
             result.Add(new(Text(row, "number"), Text(row, TitleField), $"{Text(row, StateField)}\n{Text(row, BodyField)}", Link(row, repository), revision));
         }
 

@@ -5,6 +5,9 @@
 using AgentGrid.App.Services.Repositories;
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 
 namespace AgentGrid.App.Views;
 
@@ -47,9 +50,13 @@ internal sealed partial class RepositoryHubWindow : Window
             RepositoryPages.GitHub,
             RepositoryPages.Azure,
         };
-        Provider.SelectedIndex = initial?.Host == "dev.azure.com" ? 1 : 0;
+        Provider.SelectedIndex = 0;
         Provider.SelectionChanged += (_, _) => ResetCatalog();
-        Query.TextChanging += (_, _) => ClearCatalog();
+        Query.TextChanging += (_, _) => QueryChanged();
+        Query.KeyDown += OnSearchKey;
+        Organization.KeyDown += OnSearchKey;
+        Repositories.AddHandler(KeyDownEvent, OnRepositoryKey, RoutingStrategies.Tunnel);
+        Repositories.SelectionChanged += (_, _) => UpdateCatalogActions();
         Organization.TextChanging += (_, _) => ClearCatalog();
         Search.Click += (_, _) => _ = DiscoverAsync(false);
         Manage.Click += (_, _) => OpenSelection();
@@ -76,6 +83,7 @@ internal sealed partial class RepositoryHubWindow : Window
             CancelRequest();
         };
         ResetCatalog();
+        UpdateCatalogActions();
         if (initial is not null)
         {
             Query.Text = initial.AbsoluteUri;
@@ -166,6 +174,68 @@ internal sealed partial class RepositoryHubWindow : Window
         }
     }
 
+    /// <summary>Uses the account for a recognized URL while retaining manual service choice for name searches.</summary>
+    private void QueryChanged()
+    {
+        ResetCatalog();
+        if (!Uri.TryCreate(Query.Text?.Trim(), UriKind.Absolute, out var address))
+        {
+            return;
+        }
+
+        var provider = address.IdnHost == "github.com" ? RepositoryPages.GitHub : RepositoryPages.Azure;
+        try
+        {
+            _ = RepositoryCatalog.ParseUrl(provider, address, string.Empty);
+            Provider.SelectedItem = provider;
+        }
+        catch (ArgumentException)
+        {
+            Hint.Text = "Enter a repository name or a complete HTTPS repository URL without credentials, query or fragment.";
+        }
+    }
+
+    /// <summary>Enables actions that require a repository only after selection.</summary>
+    private void UpdateCatalogActions()
+    {
+        Manage.IsEnabled = Repositories.SelectedItem is HostedRepository;
+        Clone.IsEnabled = Manage.IsEnabled;
+    }
+
+    /// <summary>Searches from either catalog field without triggering a write action.</summary>
+    /// <param name="sender">The active field.</param>
+    /// <param name="args">The key gesture.</param>
+    private async void OnSearchKey(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None || _pending is not null)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        await DiscoverAsync(false);
+        if (Repositories.SelectedItem is HostedRepository)
+        {
+            await Dispatcher.UIThread.InvokeAsync(
+                () => _ = (Repositories.ContainerFromIndex(0) ?? Repositories).Focus(NavigationMethod.Directional),
+                DispatcherPriority.Loaded);
+        }
+    }
+
+    /// <summary>Opens a verified result from the keyboard.</summary>
+    /// <param name="sender">The results list.</param>
+    /// <param name="args">The key gesture.</param>
+    private void OnRepositoryKey(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None || !Manage.IsEnabled)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        OpenSelection();
+    }
+
     /// <summary>Clears stale account-bound results.</summary>
     private void ClearCatalog()
     {
@@ -189,6 +259,7 @@ internal sealed partial class RepositoryHubWindow : Window
     /// <returns>The completion.</returns>
     private async Task DiscoverAsync(bool open)
     {
+        HostedRepository? verified = null;
         var provider = Provider.SelectedItem as string ?? RepositoryPages.GitHub;
         var organization = IsGitHub ? string.Empty : Organization.Text ?? string.Empty;
         var query = Query.Text ?? string.Empty;
@@ -199,9 +270,15 @@ internal sealed partial class RepositoryHubWindow : Window
             token.ThrowIfCancellationRequested();
             Repositories.ItemsSource = repositories;
             Repositories.SelectedIndex = repositories.Count == 0 ? -1 : 0;
-            Status.Text = repositories.Count == 0 ? "No accessible repositories found." : $"{repositories.Count} repositories · Account: {repositories[0].Account}";
+            verified = repositories.Count == 1 ? repositories[0] : null;
+            Status.Text = repositories.Count switch
+            {
+                0 => "No accessible repositories found.",
+                1 => $"1 repository · Account: {repositories[0].Account}",
+                _ => $"{repositories.Count} repositories · Account: {repositories[0].Account}",
+            };
         });
-        if (open && Repositories.SelectedItem is HostedRepository)
+        if (open && verified is not null && ReferenceEquals(verified, Repositories.SelectedItem))
         {
             OpenSelection();
         }
@@ -266,14 +343,14 @@ internal sealed partial class RepositoryHubWindow : Window
             Items.ItemsSource = items;
             Status.Text = items.Count == 0
                 ? "No items returned. Open the full page for additional provider options."
-                : $"{items.Count} items · Recent results (up to 100) · Account: {repository.Account}. Open full page for all results.";
+                : $"{items.Count} {(items.Count == 1 ? "item" : "items")} · Account: {repository.Account}. Open full page for all results.";
         });
     }
 
     /// <summary>Prevents text for one resource carrying over to another by accident.</summary>
     private void UpdateSelection()
     {
-        Details.Text = (Items.SelectedItem as HubItem)?.Detail ?? string.Empty;
+        Details.Text = (Items.SelectedItem as HubItem)?.Detail ?? "Select an item to see its details.";
         Review.IsEnabled = Items.SelectedItem is HubItem;
         UpdateInputs();
     }

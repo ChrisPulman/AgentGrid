@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Text.Json.Nodes;
 using AgentGrid.App.Services.Repositories;
 
 namespace AgentGrid.Tests;
@@ -29,6 +30,25 @@ internal sealed class GitHubHubTests
 
     /// <summary>The workflow and agent base branch.</summary>
     private const string Branch = "main";
+
+    /// <summary>Checks issue snapshots from the dedicated connection including the revision used for edits.</summary>
+    /// <returns>The mapped item.</returns>
+    [Test]
+    internal async Task DedicatedIssues()
+    {
+        var response = JsonNode.Parse("""
+            {"data":{"repository":{"issues":{"nodes":[
+              {"number":42,"title":"Example","state":"OPEN","body":"Details","url":"https://github.com/owner/repo/issues/42","updatedAt":"abc123"}
+            ]}}}}
+            """);
+        var items = GitHubHub.IssueItems(Repository(), response);
+        await Assert.That(items.Count).IsEqualTo(1);
+        await Assert.That(items[0].Id).IsEqualTo("42");
+        await Assert.That(items[0].Detail).IsEqualTo("OPEN\nDetails");
+        await Assert.That(items[0].Url.AbsoluteUri).IsEqualTo("https://github.com/owner/repo/issues/42");
+        await Assert.That(items[0].Revision).IsEqualTo(Revision);
+        await Assert.That(static () => GitHubHub.IssueItems(Repository(), null)).Throws<InvalidOperationException>();
+    }
 
     /// <summary>Runner operations are separate from coding agent operations.</summary>
     /// <returns>The test.</returns>

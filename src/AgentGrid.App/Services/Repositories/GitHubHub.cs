@@ -362,7 +362,7 @@ internal static partial class GitHubHub
     private static async Task<JsonNode?> GraphAsync(string query, JsonObject variables, CancellationToken token)
     {
         var response = await ApiAsync("graphql", PostMethod, new() { [nameof(query)] = query, [nameof(variables)] = variables }, token);
-        return response?["errors"] is JsonArray { Count: > 0 } ? throw new InvalidOperationException("GitHub could not complete the discussion operation. Check permissions and refresh.") : response;
+        return response?["errors"] is JsonArray { Count: > 0 } ? throw new InvalidOperationException("GitHub could not complete the repository operation. Check permissions and refresh.") : response;
     }
 
     /// <summary>Creates or updates a discussion with GraphQL variables.</summary>
