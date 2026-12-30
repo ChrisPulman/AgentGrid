@@ -91,13 +91,25 @@ internal sealed class SessionImportUiTests
         {
             HostName = "Preview computer",
         };
+        NodeViewModel[] accounts = [];
         var model = new SessionLibraryViewModel(
             [],
-            () => [account],
+            () => accounts,
             static () => Guid.Empty,
             static _ => { },
             new ManualTime(),
             static (_, _) => Task.FromResult("sent")) { Source = path };
+        await Assert.That(model.HasAccounts).IsFalse();
+        await Assert.That(model.CanPreview).IsFalse();
+        accounts = [account];
+        model.RefreshAccounts();
+        await Assert.That(model.CanPreview).IsTrue();
+        accounts = [];
+        model.RefreshAccounts();
+        await Assert.That(model.Account).IsNull();
+        await Assert.That(model.CanPreview).IsFalse();
+        accounts = [account];
+        model.RefreshAccounts();
         await model.PreviewAsync();
         var view = new SessionLibraryView { DataContext = model };
         const int width = 800;

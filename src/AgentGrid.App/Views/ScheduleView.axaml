@@ -16,7 +16,7 @@
       <TextBlock Classes="title" Text="Scheduled tasks" VerticalAlignment="Center" />
     </DockPanel>
     <TextBlock Classes="quiet" TextWrapping="Wrap"
-               Text="The computer of your first orchestrator starts these tasks, also while AgentGrid is closed. When that computer was off at the time, the task starts once as soon as it is on again." />
+               Text="Set the order in Settings → Orchestrators. The first orchestrator with the project runs the task. Check each schedule below to see which computer runs it and whether the Master needs to stay open." />
 
     <Border Classes="box" Padding="16,14" IsVisible="{Binding IsEditing}">
       <StackPanel Spacing="10">
@@ -24,7 +24,7 @@
                  AutomationProperties.Name="Task" />
         <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
           <TextBlock Text="Project" VerticalAlignment="Center" />
-          <ComboBox Grid.Column="1" ItemsSource="{Binding Projects.Items}" SelectedItem="{Binding Project}" HorizontalAlignment="Stretch" AutomationProperties.Name="Project">
+          <ComboBox Grid.Column="1" PlaceholderText="Project unavailable — select a replacement" ItemsSource="{Binding Projects.Items}" SelectedItem="{Binding Project}" HorizontalAlignment="Stretch" AutomationProperties.Name="Project">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="vm:ProjectViewModel">
                 <TextBlock Text="{Binding Name}" />
