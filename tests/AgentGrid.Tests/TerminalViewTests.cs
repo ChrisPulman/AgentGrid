@@ -175,6 +175,30 @@ internal sealed class TerminalViewTests
         }
     });
 
+    /// <summary>Output queued before the split uses cursor addresses from the original screen.</summary>
+    /// <returns>The visible lines after the resize.</returns>
+    [Test]
+    internal async Task PendingOutputDuringResize()
+    {
+        const int width = 52;
+        const int height = 13;
+        const int originalWidth = 100;
+        const int originalHeight = 24;
+        const int resultRow = 2;
+        const string prompt = @"C:\Users\guest\AppData\Local\Temp\ag-pty-mjjhqv1p.u1r\SampleProject>";
+        using var screen = new XTerm.Terminal(new XTerm.Options.TerminalOptions { Cols = originalWidth, Rows = originalHeight });
+        screen.Write(prompt);
+        TerminalPaneViewModel.ApplyFrame(
+            screen,
+            new() { Output = $"\u001b[1;69Hecho right-249\r\nright-249\r\n{prompt}" },
+            new("resize") { Columns = width, Rows = height },
+            windowsShell: true);
+        var buffer = screen.Buffer;
+        await Assert.That(buffer.GetLine(1)!.TranslateToString(true)).IsEqualTo($"{prompt[width..]}echo right-249");
+        await Assert.That(buffer.GetLine(resultRow)!.TranslateToString(true)).IsEqualTo("right-249");
+        await Assert.That(buffer.GetLine(buffer.Y)!.TranslateToString(true)).IsEqualTo(prompt[width..]);
+    }
+
     /// <summary>Replays a ConPTY prompt that moves without any repaint after the split closes.</summary>
     /// <returns>The prompt and caret checks.</returns>
     [Test]

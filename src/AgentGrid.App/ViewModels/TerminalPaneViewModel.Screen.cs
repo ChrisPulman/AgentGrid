@@ -46,6 +46,38 @@ internal sealed partial class TerminalPaneViewModel
     /// <summary>Gets the terminal emulator retained across tab switches.</summary>
     internal Terminal? Screen { get; private set; }
 
+    /// <summary>Consumes queued VT output at the width at which it was emitted.</summary>
+    /// <param name="screen">The terminal emulator.</param>
+    /// <param name="reply">Output captured before any resize.</param>
+    /// <param name="request">The operation acknowledged by the host.</param>
+    /// <param name="windowsShell">Whether to reflow a Windows shell prompt.</param>
+    internal static void ApplyFrame(Terminal screen, TerminalReply reply, TerminalRequest request, bool windowsShell)
+    {
+        if (reply.Truncated)
+        {
+            screen.Reset();
+        }
+
+        if (reply.Output.Length > 0)
+        {
+            screen.Write(reply.Output);
+        }
+
+        if (request.Operation != ResizeOperation)
+        {
+            return;
+        }
+
+        if (windowsShell)
+        {
+            ResizeWindowsShell(screen, request.Columns, request.Rows);
+        }
+        else
+        {
+            screen.Resize(request.Columns, request.Rows);
+        }
+    }
+
     /// <summary>Reflows a Windows prompt whose cursor would otherwise pin its wrapped rows.</summary>
     /// <param name="screen">The shell emulator.</param>
     /// <param name="columns">The new width.</param>
@@ -233,27 +265,7 @@ internal sealed partial class TerminalPaneViewModel
             NotifyScreen();
         }
 
-        if (request.Operation == ResizeOperation)
-        {
-            if (!LaunchProgram && ExecutionPlatform.Resolve(link.Platform) == ExecutionPlatform.Windows)
-            {
-                ResizeWindowsShell(Screen, request.Columns, request.Rows);
-            }
-            else
-            {
-                Screen.Resize(request.Columns, request.Rows);
-            }
-        }
-
-        if (reply.Truncated)
-        {
-            Screen.Reset();
-        }
-
-        if (reply.Output.Length > 0)
-        {
-            Screen.Write(reply.Output);
-        }
+        ApplyFrame(Screen, reply, request, request.Operation == ResizeOperation && !LaunchProgram && ExecutionPlatform.Resolve(link.Platform) == ExecutionPlatform.Windows);
 
         if (reply.Output.Length > 0 || request.Operation == ResizeOperation || reply.Truncated)
         {
