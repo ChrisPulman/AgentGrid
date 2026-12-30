@@ -49,23 +49,28 @@
     </ItemsControl>
    </ScrollViewer>
   </StackPanel>
-  <StackPanel Grid.Row="2" Margin="12,0,12,8" Spacing="8">
+  <ScrollViewer Name="BrowserPermissions" Grid.Row="2" MaxHeight="172" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+  <StackPanel Margin="12,0,12,8" Spacing="8">
+   <Border Name="BrowserControlDecision" Classes="box" Padding="12" IsVisible="{Binding RequestPending}">
+    <StackPanel Spacing="8">
+     <TextBlock FontWeight="SemiBold" Text="Review agent action"/>
+     <ScrollViewer MaxHeight="70" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><SelectableTextBlock Name="BrowserControlRequest" Text="{Binding RequestSummary}" TextWrapping="Wrap"/></ScrollViewer>
+     <WrapPanel ItemSpacing="8"><Button Name="BrowserAllowAction"
+        ContentTemplate="{StaticResource Caption-check-circle-outline}" ToolTip.Tip="Allow once" AutomationProperties.Name="Allow once" Content="Allow once" Click="OnAllowAction"/><Button Name="BrowserDenyAction"
+        ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Deny" AutomationProperties.Name="Deny" Content="Deny" Click="OnDenyAction"/><Button Name="BrowserRevokePending"
+        ContentTemplate="{StaticResource Caption-hand-back-right-off}" ToolTip.Tip="Revoke control" AutomationProperties.Name="Revoke control" Content="Revoke control" Click="OnRevokeControl"/></WrapPanel>
+    </StackPanel>
+   </Border>
+  <Border Name="BrowserApproval" Classes="box" Padding="12" IsVisible="{Binding NeedsApproval}">
+   <DockPanel><Button DockPanel.Dock="Right" Name="BrowserApprove"
+        ContentTemplate="{StaticResource Caption-shield-check}" ToolTip.Tip="Allow this exact origin" AutomationProperties.Name="Allow this exact origin" Content="Allow this exact origin" Click="OnApprove" Margin="12,0,0,0"/><StackPanel Spacing="3"><TextBlock FontWeight="SemiBold" Text="Navigation needs your approval"/><TextBlock Text="{Binding PendingOrigin}" TextWrapping="Wrap"/><TextBlock Classes="quiet" Text="Review the scheme, host and port before continuing. Other origins require separate approval." TextWrapping="Wrap"/></StackPanel></DockPanel>
+  </Border>
    <Border Name="BrowserControlBanner" Classes="box" Padding="12" IsVisible="{Binding Controlled}">
     <DockPanel>
      <Button DockPanel.Dock="Right" Name="BrowserRevokeControl"
              ContentTemplate="{StaticResource Caption-hand-back-right-off}" ToolTip.Tip="Revoke control" AutomationProperties.Name="Revoke control" Content="Revoke control" Click="OnRevokeControl" Margin="12,0,0,0"/>
      <StackPanel Spacing="3"><TextBlock FontWeight="SemiBold" Text="Agent control is active"/><TextBlock Text="{Binding Controller}" TextWrapping="Wrap"/><TextBlock Classes="quiet" Text="Each page action needs your approval. Revoke access at any time." TextWrapping="Wrap"/></StackPanel>
     </DockPanel>
-   </Border>
-   <Border Name="BrowserControlDecision" Classes="box" Padding="12" IsVisible="{Binding RequestPending}">
-    <StackPanel Spacing="8">
-     <TextBlock FontWeight="SemiBold" Text="Review agent action"/>
-     <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><SelectableTextBlock Name="BrowserControlRequest" Text="{Binding RequestSummary}" TextWrapping="Wrap"/></ScrollViewer>
-     <WrapPanel ItemSpacing="8"><Button Name="BrowserAllowAction"
-        ContentTemplate="{StaticResource Caption-check-circle-outline}" ToolTip.Tip="Allow once" AutomationProperties.Name="Allow once" Content="Allow once" Click="OnAllowAction"/><Button Name="BrowserDenyAction"
-        ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Deny" AutomationProperties.Name="Deny" Content="Deny" Click="OnDenyAction"/><Button Name="BrowserRevokePending"
-        ContentTemplate="{StaticResource Caption-hand-back-right-off}" ToolTip.Tip="Revoke control" AutomationProperties.Name="Revoke control" Content="Revoke control" Click="OnRevokeControl"/></WrapPanel>
-    </StackPanel>
    </Border>
    <Expander Name="BrowserAgentControl" Header="Agent control" IsVisible="{Binding !UserOnly}" IsExpanded="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
     <Border Classes="box" Padding="12">
@@ -85,38 +90,43 @@
      </StackPanel>
     </Border>
    </Expander>
-  <Border Name="BrowserApproval" Classes="box" Padding="12" IsVisible="{Binding NeedsApproval}">
-   <DockPanel><Button DockPanel.Dock="Right" Name="BrowserApprove"
-        ContentTemplate="{StaticResource Caption-shield-check}" ToolTip.Tip="Allow this exact origin" AutomationProperties.Name="Allow this exact origin" Content="Allow this exact origin" Click="OnApprove" Margin="12,0,0,0"/><StackPanel Spacing="3"><TextBlock FontWeight="SemiBold" Text="Navigation needs your approval"/><TextBlock Text="{Binding PendingOrigin}" TextWrapping="Wrap"/><TextBlock Classes="quiet" Text="Review the scheme, host and port before continuing. Other origins require separate approval." TextWrapping="Wrap"/></StackPanel></DockPanel>
-  </Border>
   </StackPanel>
-  <Grid Grid.Row="3" RowDefinitions="Auto,*,Auto">
-   <Border Name="BrowserSettings" IsVisible="{Binding #BrowserSettingsToggle.IsChecked}" Classes="panel" Padding="16" BorderThickness="0,1,0,1">
-    <StackPanel Spacing="8">
+  </ScrollViewer>
+  <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
+   <Border Grid.Column="1" Width="322" Name="BrowserSettings" IsVisible="{Binding #BrowserSettingsToggle.IsChecked}" Classes="panel" Padding="14" BorderThickness="1,1,0,0">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="0,0,10,0" Spacing="8">
      <TextBlock FontWeight="SemiBold" Text="Browser preferences"/>
+     <TextBlock Classes="quiet" Text="Browser executable (optional)"/>
      <TextBox Name="BrowserExecutable" Text="{Binding Executable}" PlaceholderText="Optional Chrome or Edge executable path" AutomationProperties.Name="Browser executable path"/>
      <CheckBox Name="BrowserHandleLinks" Content="Open workspace web links in this browser" IsChecked="{Binding HandleLinks}"/>
-     <WrapPanel ItemSpacing="8"><TextBlock Text="Viewport" VerticalAlignment="Center"/><Button
+     <TextBlock Classes="quiet" Text="Viewport"/>
+     <StackPanel Spacing="6"><Button
         ContentTemplate="{StaticResource Caption-monitor}" ToolTip.Tip="Desktop · 1280 × 800" AutomationProperties.Name="Desktop · 1280 × 800" Content="Desktop · 1280 × 800" Click="OnDesktop"/><Button
         ContentTemplate="{StaticResource Caption-tablet}" ToolTip.Tip="Tablet · 768 × 1024" AutomationProperties.Name="Tablet · 768 × 1024" Content="Tablet · 768 × 1024" Click="OnTablet"/><Button
-        ContentTemplate="{StaticResource Caption-cellphone}" ToolTip.Tip="Mobile · 390 × 844" AutomationProperties.Name="Mobile · 390 × 844" Content="Mobile · 390 × 844" Click="OnMobile"/></WrapPanel>
+        ContentTemplate="{StaticResource Caption-cellphone}" ToolTip.Tip="Mobile · 390 × 844" AutomationProperties.Name="Mobile · 390 × 844" Content="Mobile · 390 × 844" Click="OnMobile"/></StackPanel>
      <WrapPanel ItemSpacing="8"><Button Name="BrowserCookies"
         ContentTemplate="{StaticResource Caption-cookie-remove}" ToolTip.Tip="Clear profile cookies" AutomationProperties.Name="Clear profile cookies" Content="Clear profile cookies…" Click="OnCookies"/><Button Name="BrowserStop"
         ContentTemplate="{StaticResource Glyph-web-off}" ToolTip.Tip="Stop browser" AutomationProperties.Name="Stop browser" Content="Stop browser" Click="OnStop" IsEnabled="{Binding Running}"/></WrapPanel>
      <TextBlock Classes="quiet" Text="Profiles keep their own sign-ins, bookmarks and site permissions. Browser sharing is managed separately in the Grid Browser panel." TextWrapping="Wrap"/>
     </StackPanel>
+    </ScrollViewer>
    </Border>
-   <Panel Grid.Row="1" ClipToBounds="True">
+   <Grid Name="BrowserArea" RowDefinitions="*,Auto" SizeChanged="OnBrowserAreaSizeChanged">
+   <Panel Name="BrowserDisplay" ClipToBounds="True">
     <v:BrowserCanvas Name="BrowserViewport" IsVisible="{Binding Running}"/>
+    <ScrollViewer IsVisible="{Binding !Running}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel Name="BrowserWelcome" IsVisible="{Binding !Running}" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="540" Margin="32" Spacing="14">
      <TextBlock FontSize="26" FontWeight="SemiBold" Text="Your workspace, on the web" TextAlignment="Center"/>
      <TextBlock Text="Enter a web address to start Chrome or Edge in an isolated workspace profile." TextWrapping="Wrap" TextAlignment="Center"/>
      <Border Classes="box" Padding="16"><StackPanel Spacing="8"><TextBlock FontWeight="SemiBold" Text="You control access"/><TextBlock Classes="quiet" Text="Loopback pages open directly. External HTTPS origins need your approval. Your regular browser profile is never used. Saved sign-ins stay in the selected workspace profile until you clear them or delete the profile." TextWrapping="Wrap"/></StackPanel></Border>
     </StackPanel>
+    </ScrollViewer>
    </Panel>
-   <Border Grid.Row="2" Name="BrowserDevTools" IsVisible="{Binding #BrowserTools.IsChecked}" Classes="panel" BorderThickness="0,1,0,0" Height="220">
+   <Border Grid.Row="1" Name="BrowserDevTools" IsVisible="{Binding #BrowserTools.IsChecked}" Classes="panel" BorderThickness="0,1,0,0" Height="220">
     <TabControl Margin="12,0"><TabItem Header="Console"><TextBox Name="BrowserConsole" Text="{Binding ConsoleLog, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" FontFamily="monospace" TextWrapping="Wrap" AutomationProperties.Name="Browser console log"/></TabItem><TabItem Header="Network"><TextBox Name="BrowserNetwork" Text="{Binding NetworkLog, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" FontFamily="monospace" TextWrapping="Wrap" AutomationProperties.Name="Browser network log"/></TabItem></TabControl>
    </Border>
+   </Grid>
   </Grid>
   <Border Grid.Row="4" Classes="panel" BorderThickness="0,1,0,0" Padding="14,7"><DockPanel><TextBlock DockPanel.Dock="Right" Classes="quiet"><Run Text="{Binding Width}"/><Run Text=" × "/><Run Text="{Binding Height}"/></TextBlock><TextBlock Name="BrowserStatus" Text="{Binding Status}" TextTrimming="CharacterEllipsis"/></DockPanel></Border>
  </Grid>

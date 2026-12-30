@@ -66,6 +66,7 @@ internal sealed class DialogLastTests
             terminalModel.AddPane();
             await Assert.That(terminalModel.Panes.Count).IsEqualTo(SplitPanes);
             await SaveViewAsync(window, "audit-terminal-split");
+            await VerifySplitLayoutAsync(window);
         });
         await CaptureAsync(new TestDevicesWindow(new TestDevicesViewModel([], static (_, _) => { })), "test-devices");
         await CaptureAsync(new TrackerWindow(main, project), "tracker", static async window =>
@@ -91,6 +92,36 @@ internal sealed class DialogLastTests
         await CaptureAsync(new WorktreeWindow(main.ManageWorktrees(main.Projects.Selected)), "worktree");
         await Assert.That(node.Driver.Requests.Count).IsZero();
     });
+
+    /// <summary>Verifies each split pane has a reachable controls menu at minimum size.</summary>
+    /// <param name="window">Project terminal with two panes.</param>
+    /// <returns>The layout checks.</returns>
+    private static async Task VerifySplitLayoutAsync(Window window)
+    {
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        await SaveViewAsync(window, "audit-terminal-minimum");
+        var count = 0;
+        foreach (var child in window.GetVisualDescendants())
+        {
+            if (child is not Button { Content: "Terminal controls", IsEffectivelyVisible: true, Flyout: Flyout } button)
+            {
+                continue;
+            }
+
+            var pane = button.FindAncestorOfType<TerminalPaneView>()!;
+            var output = pane.FindControl<TextBox>("TerminalOutput")!;
+            var point = button.TranslatePoint(default, pane)!.Value;
+            var outputBottom = output.TranslatePoint(new(0, output.Bounds.Height), pane)!.Value.Y;
+            await Assert.That(outputBottom <= point.Y).IsTrue();
+            await Assert.That(point.Y >= 0 && point.Y + button.Bounds.Height <= pane.Bounds.Height).IsTrue();
+            await Assert.That(point.X >= 0 && point.X + button.Bounds.Width <= pane.Bounds.Width).IsTrue();
+            await Assert.That(button.DataContext).IsSameReferenceAs(pane.DataContext);
+            count++;
+        }
+
+        await Assert.That(count).IsEqualTo(SplitPanes);
+    }
 
     /// <summary>Includes the rendered theme so captures from both cases are retained.</summary>
     /// <param name="window">The visible dialog.</param>

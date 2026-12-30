@@ -1,0 +1,20 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:v="using:AgentGrid.App.Views"
+                    xmlns:vm="using:AgentGrid.App.ViewModels">
+  <DataTemplate x:Key="TerminalControls" x:DataType="vm:TerminalPaneViewModel">
+    <Button Classes="small" Content="Terminal controls" ToolTip.Tip="Navigation keys and terminal size" AutomationProperties.Name="Terminal controls"
+            ContentTemplate="{StaticResource Glyph-tune}">
+      <Button.Flyout>
+        <Flyout Placement="TopEdgeAlignedRight">
+          <StackPanel Spacing="8" Width="210">
+            <TextBlock Classes="section" Text="Send a key" />
+            <v:TerminalKeys />
+            <TextBlock Classes="section" Text="Columns × rows" />
+            <v:TerminalSize />
+          </StackPanel>
+        </Flyout>
+      </Button.Flyout>
+    </Button>
+  </DataTemplate>
+</ResourceDictionary>

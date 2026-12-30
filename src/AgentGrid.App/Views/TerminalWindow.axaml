@@ -14,7 +14,6 @@
         <TextBlock Classes="title" Text="Project terminal" VerticalAlignment="Center" />
       </DockPanel>
       <SelectableTextBlock Classes="quiet" Text="{Binding Folder}" TextWrapping="Wrap" />
-      <TextBlock Classes="quiet" Text="Choose a shell or agent CLI and press Start. Close either pane to return to one session." TextWrapping="Wrap" />
     </StackPanel>
     <ItemsControl ItemsSource="{Binding Panes}">
       <ItemsControl.ItemsPanel>

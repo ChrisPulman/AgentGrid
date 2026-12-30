@@ -14,7 +14,7 @@ Under **Settings**, optionally route clicked web links from conversation text th
 
 For a worker on a paired node, [grant one tab to an agent](browser-control.md). Each page action needs a separate decision in the Master.
 
-Choose a desktop, tablet or mobile viewport to adjust CSS dimensions for the profile. These presets do not emulate device hardware. **Developer tools** shows limited, read-only console and network history. Avoid sharing logs that may contain private page content. The window does not offer a JavaScript prompt, a debugger or a complete Chromium UI.
+Open **Settings** beside **Developer tools**. The preferences panel appears to the right of the page and scrolls independently. Choose a desktop, tablet or mobile viewport to adjust CSS dimensions for the profile. These presets do not emulate device hardware. **Developer tools** shows limited, read-only console and network history. Avoid sharing logs that may contain private page content. The window does not offer a JavaScript prompt, a debugger or a complete Chromium UI.
 
 ## Profile data and consent
 
