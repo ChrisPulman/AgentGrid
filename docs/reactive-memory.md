@@ -62,6 +62,16 @@ For disaster recovery, stop the node, preserve the current data separately, and 
 
 AgentGrid upgrades install a new pinned version beside the previous cache. Back up task state and memory before upgrading. After stopping all nodes using an account, remove obsolete version directories and abandoned staging folders from the installation cache. Removing the active cache causes automatic setup on the next use. Keep the separate node data directory intact. Rotate paired-owner credentials using the existing pairing flow and update the private CLI configuration; do not put tokens in command arguments or logs. Treat a server-version upgrade as a compatibility change requiring a backup and validation before deployment.
 
+### Rehearse recovery with disposable data
+
+Run this from the repository root to test the recovery procedure without opening a production profile or using provider credits. First use may download the pinned ReactiveMemory server.
+
+```sh
+dotnet test --project tests/AgentGrid.Tests -c Release -- --treenode-filter '/*/*/DistributedMemoryTests/StoppedNodeBackupRestoresConversation'
+```
+
+The [recovery test](../tests/AgentGrid.Tests/DistributedMemoryTests.cs) starts a real node with a scripted agent, saves a synthetic fact through the Master and stops the node. It archives the temporary node directory in memory, discards the original and restores the archive to an empty directory. The Master reconnects using its original credentials and certificate fingerprint, recalls the original fact, then writes and retrieves another one. This exercises same-account recovery on one computer. Production backups, account migration and restoration across server versions need separate verification.
+
 ## Troubleshooting and verification
 
 - **Setup fails** — check the selected service account's network, free disk space and cache permissions. Check for a stale override. For a damaged cache, stop affected nodes, remove only the affected installation version and retry.
