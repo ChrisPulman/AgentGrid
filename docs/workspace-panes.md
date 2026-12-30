@@ -2,7 +2,9 @@
 
 Select a project and choose **Workspace** below the conversation. Drag the upper divider to give the panes more height. Drag the middle divider to change the width of either group. A highlighted border marks the destination for new tabs. Click a group to activate it. When only the active group has tabs, it expands to fill the workspace. Select **Open other workspace group** beside the tab controls to bring back the empty group and open a file or terminal there. AgentGrid remembers the width split when you return to two groups.
 
-Each group has a tab selector. **Pin** adds a star and protects a tab from closing. **Move** takes the same editor or terminal to the other group, keeping its current state. Unpin before closing. **Hide panes** keeps the tabs and any running shells alive.
+Each group has a tab selector. Terminal tabs are numbered across both groups for the current project session. Choose a shell or CLI to see its name beside the number. Moving a terminal keeps its number, and quick open can find it by number or program name. **Pin** adds a star and protects a tab from closing. **Move** takes the same editor or terminal to the other group, keeping its current state. Unpin before closing. **Hide panes** keeps the tabs and any running shells alive.
+
+Switching projects keeps each workspace running. Removing a project closes its workspace terminals. Save or revert any unsaved edits first. If you reopen the project, restored terminal tabs wait for you to press **Start**.
 
 ## Quick open
 

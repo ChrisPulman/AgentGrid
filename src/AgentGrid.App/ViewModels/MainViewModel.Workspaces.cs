@@ -12,6 +12,9 @@ internal sealed partial class MainViewModel
     /// <summary>Boards opened in this Master session.</summary>
     private readonly Dictionary<Guid, WorkspaceBoard> _boards = [];
 
+    /// <summary>Tracks resource shutdown for projects removed before the Master exits.</summary>
+    private Task _removedWorkspaces = Task.CompletedTask;
+
     /// <summary>Gets the workspace for the selected project.</summary>
     public WorkspaceBoard Board
     {
@@ -27,6 +30,21 @@ internal sealed partial class MainViewModel
             }
 
             return board;
+        }
+    }
+
+    /// <summary>Checks the project being removed, including hidden editors.</summary>
+    /// <param name="id">The project identity.</param>
+    /// <returns>Whether there are unsaved changes.</returns>
+    internal bool HasWorkspaceEdits(Guid id) => _boards.TryGetValue(id, out var board) && board.Dirty;
+
+    /// <summary>Retires a removed project before another project can claim its identity.</summary>
+    /// <param name="id">The project identity.</param>
+    internal void ReleaseWorkspace(Guid id)
+    {
+        if (_boards.Remove(id, out var board))
+        {
+            _removedWorkspaces = Task.WhenAll(_removedWorkspaces, board.ShutdownAsync());
         }
     }
 
@@ -53,6 +71,7 @@ internal sealed partial class MainViewModel
     private async Task CloseBoardsAsync()
     {
         Projects.PropertyChanged -= OnWorkspaceChanged;
+        await _removedWorkspaces;
         foreach (var board in _boards.Values)
         {
             await board.ShutdownAsync();

@@ -2,7 +2,6 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 
 namespace AgentGrid.App.ViewModels;
@@ -24,6 +23,9 @@ internal sealed partial class WorkspaceBoard : ViewModel
 
     /// <summary>The local host that authorizes saves.</summary>
     private readonly HostViewModel? _local;
+
+    /// <summary>Session labels stay unique across both groups, even after closing or moving tabs.</summary>
+    private int _terminalNumber;
 
     /// <summary>Defers persistence while restoring or transferring a page.</summary>
     private bool _editing = true;
@@ -220,8 +222,17 @@ internal sealed partial class WorkspaceBoard : ViewModel
     /// <summary>Creates a page without running a shell or opening a browser.</summary>
     /// <param name="tab">The durable reference.</param>
     /// <returns>The new page.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private WorkspacePage Create(WorkspaceTab tab) => new(tab, new(tab, _project, _root, _local, text => _main.Composer.Prompt += $"\n\n{text}"));
+    private WorkspacePage Create(WorkspaceTab tab)
+    {
+        var page = new WorkspacePage(tab, new(tab, _project, _root, _local, text => _main.Composer.Prompt += $"\n\n{text}"));
+        if (page.Resource.IsTerminal)
+        {
+            _terminalNumber++;
+            page.IdentifyTerminal(_terminalNumber);
+        }
+
+        return page;
+    }
 
     /// <summary>Restores selected tabs and reloads local documents.</summary>
     /// <param name="group">The destination.</param>

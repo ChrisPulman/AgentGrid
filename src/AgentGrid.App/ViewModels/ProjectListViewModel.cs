@@ -139,6 +139,11 @@ internal sealed class ProjectListViewModel : ViewModel
             Selected = Items[0];
         }
 
+        if (_owner is MainViewModel main)
+        {
+            main.ReleaseWorkspace(project.Info.Id);
+        }
+
         _ = Items.Remove(project);
         Save();
     }

@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.ComponentModel;
 using AgentGrid.App.Services;
 
 namespace AgentGrid.App.ViewModels;
@@ -11,6 +12,9 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="resource">The resource owned by this page.</param>
 internal sealed class WorkspacePage(WorkspaceTab tab, WorkspaceResource resource) : ViewModel
 {
+    /// <summary>The window-local number of this terminal.</summary>
+    private int _terminalNumber;
+
     /// <summary>Gets the live resource.</summary>
     public WorkspaceResource Resource { get; } = resource;
 
@@ -36,7 +40,12 @@ internal sealed class WorkspacePage(WorkspaceTab tab, WorkspaceResource resource
     /// <summary>Gets the resource label.</summary>
     public string Label => Resource.Tab.Kind switch
     {
-        "terminal" => "Terminal",
+        "terminal" => Resource.Terminal?.Shell switch
+        {
+            null or "default" => $"Terminal {_terminalNumber}",
+            "powershell" => $"Terminal {_terminalNumber} · PowerShell",
+            var shell => $"Terminal {_terminalNumber} · {shell}",
+        },
         "diff" => "Changes",
         _ => Resource.Tab.Target,
     };
@@ -44,11 +53,46 @@ internal sealed class WorkspacePage(WorkspaceTab tab, WorkspaceResource resource
     /// <inheritdoc/>
     public override string ToString() => Title;
 
+    /// <summary>Names the terminal before its folder or program is available.</summary>
+    /// <param name="number">The project-wide session number.</param>
+    internal void IdentifyTerminal(int number)
+    {
+        _terminalNumber = number;
+        Resource.PropertyChanged += OnTerminalReady;
+    }
+
     /// <summary>Tracks a successfully moved resource.</summary>
     /// <param name="path">The updated relative path.</param>
     internal void Relocate(string path)
     {
         Resource.Relocate(path);
+        RefreshTitle();
+    }
+
+    /// <summary>Follows the shell selector once the project supplies its terminal.</summary>
+    /// <param name="sender">The resource.</param>
+    /// <param name="args">The property change.</param>
+    private void OnTerminalReady(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(Resource.Terminal) || Resource.Terminal is not { } pane)
+        {
+            return;
+        }
+
+        Resource.PropertyChanged -= OnTerminalReady;
+        pane.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(pane.Shell))
+            {
+                RefreshTitle();
+            }
+        };
+        RefreshTitle();
+    }
+
+    /// <summary>Updates the selector and quick-open label.</summary>
+    private void RefreshTitle()
+    {
         Raise(nameof(Label));
         Raise(nameof(Title));
     }
