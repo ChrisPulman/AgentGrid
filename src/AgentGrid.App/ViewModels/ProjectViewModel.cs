@@ -504,14 +504,14 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
         }
 
         Problem = string.Empty;
-        return new(host.Link, place.Path, draft);
+        return new(host.Link, place.Path, draft) { DraftAvailable = IsDraftAvailable };
     }
 
     /// <summary>Prepares idle controls for a known project host even while it reconnects.</summary>
     /// <param name="draft">Adds reviewed output to the prompt.</param>
     /// <returns>The terminal context, or null for an unknown host.</returns>
     internal TerminalViewModel? PrepareTerminal(Action<string> draft) =>
-        Place is { } place && owner.FindHost(place.HostId) is { } host ? new(host.Link, place.Path, draft) : null;
+        Place is { } place && owner.FindHost(place.HostId) is { } host ? new(host.Link, place.Path, draft) { DraftAvailable = IsDraftAvailable } : null;
 
     /// <summary>Reads a workspace diff without changing the main comparison selection.</summary>
     /// <param name="path">The project-relative changed file.</param>
@@ -744,4 +744,9 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
             Comparison = [];
         }
     }
+
+    /// <summary>Checks the destination before copying reviewed output from a modeless terminal.</summary>
+    /// <returns>Whether the draft still belongs to this project.</returns>
+    private bool IsDraftAvailable() => owner is not MainViewModel main
+        || (main.Projects.Selected == this && (main.Selected is null || main.Selected.Project?.Id == Info.Id));
 }

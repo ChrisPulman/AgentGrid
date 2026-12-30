@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Security.Cryptography;
 using AgentGrid.Core.Client;
@@ -15,6 +16,9 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="draft">Adds selected output to the draft without submitting it.</param>
 internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action<string> draft) : ViewModel
 {
+    /// <summary>The standard shell on the node.</summary>
+    private const string DefaultShell = "default";
+
     /// <summary>The creation operation.</summary>
     private const string CreateOperation = "create";
 
@@ -54,6 +58,12 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <summary>The incremental ANSI control sequence state.</summary>
     private readonly TerminalText _text = new();
 
+    /// <summary>Direct executable profiles offered by this pane's pinned node.</summary>
+    private readonly Dictionary<string, CliProfile> _programs = [with(StringComparer.Ordinal)];
+
+    /// <summary>Whether a discovery request is running.</summary>
+    private bool _discovering;
+
     /// <summary>The client-owned session identity, also used to retry creation safely.</summary>
     private Guid _sessionId = new(RandomNumberGenerator.GetBytes(IdentifierBytes));
 
@@ -84,8 +94,11 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <summary>Whether the host reported the process closed.</summary>
     private bool _closed;
 
-    /// <summary>Gets the supported shell identifiers.</summary>
-    public static string[] Shells { get; } = ["default", "cmd", "powershell", "sh", "bash", "zsh"];
+    /// <summary>Gets shell names and available provider CLIs on the selected node.</summary>
+    public ObservableCollection<string> Shells { get; } = [DefaultShell, "cmd", "powershell", "sh", "bash", "zsh"];
+
+    /// <summary>Gets whether this pane can be removed from a split.</summary>
+    public bool CanRemove { get; internal set => Set(ref field, value); }
 
     /// <summary>Gets whether the pane runs a specific program.</summary>
     public bool IsProgram
@@ -102,7 +115,31 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     }
 
     /// <summary>Gets or sets the shell chosen before starting.</summary>
-    public string Shell { get; set => Set(ref field, value); } = "default";
+    public string Shell
+    {
+        get;
+        set
+        {
+            if (!CanChoose || string.IsNullOrEmpty(value) || !Shells.Contains(value) || !Set(ref field, value))
+            {
+                return;
+            }
+
+            Profile = _programs.GetValueOrDefault(value);
+            Status = LaunchHint;
+            Raise(nameof(ShowQuickCommands));
+            Raise(nameof(LaunchHint));
+        }
+    } = DefaultShell;
+
+    /// <summary>Gets whether the launch target can change without an uncertain start.</summary>
+    public bool CanChoose => CanStart && !Attached;
+
+    /// <summary>Gets whether Git and build commands are appropriate for this shell.</summary>
+    public bool ShowQuickCommands => !IsProgram && Profile is null;
+
+    /// <summary>Gets the executable selected for the next launch.</summary>
+    public string LaunchHint => Profile?.Executable ?? "Choose a shell or an installed agent CLI, then Start.";
 
     /// <summary>Gets or sets the command text; changing it does not execute it.</summary>
     public string Input { get; set => Set(ref field, value); } = string.Empty;
@@ -117,7 +154,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     public string Output { get; private set => Set(ref field, value); } = string.Empty;
 
     /// <summary>Gets the current session state or actionable connection failure.</summary>
-    public string Status { get; private set => Set(ref field, value); } = "Choose a shell, then Start. Commands run only when you send them.";
+    public string Status { get; private set => Set(ref field, value); } = "Choose a shell or agent CLI, then Start. Commands run only when you send them.";
 
     /// <summary>Gets a value indicating whether the session may be started.</summary>
     public bool CanStart => Volatile.Read(ref _busy) == 0 && (!_started || _closed);
@@ -130,6 +167,9 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
 
     /// <summary>Gets a value indicating whether a read can reconnect to the same session.</summary>
     public bool CanReconnect => Volatile.Read(ref _busy) == 0 && _attempted;
+
+    /// <summary>Gets the check for the original project draft.</summary>
+    internal Func<bool>? DraftAvailable { get; init; }
 
     /// <summary>Gets whether this pane may still own a remote program.</summary>
     internal bool Attached => _attempted && !_closed;
@@ -154,15 +194,97 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         }
     }
 
+    /// <summary>Gets the shell identifier used on the wire.</summary>
+    private string ShellIdentifier => Profile is null ? Shell : DefaultShell;
+
+    /// <summary>Gets whether this selection is a program launch or resume.</summary>
+    private bool LaunchProgram => IsProgram || Profile is not null;
+
     /// <summary>Gets the specialized start operation.</summary>
     private string LaunchVerb => Profile is null ? "resume" : "launch";
+
+    /// <summary>Lists authorized programs on the project host without executing them.</summary>
+    /// <returns>The discovery request.</returns>
+    internal async Task DiscoverAsync()
+    {
+        if (IsProgram || !CanChoose || _discovering)
+        {
+            return;
+        }
+
+        _discovering = true;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TimeoutSeconds));
+            var id = new Guid(RandomNumberGenerator.GetBytes(IdentifierBytes));
+            var reply = await HostCalls.TerminalAsync(link, new("discover") { SessionId = id, Folder = folder }, timeout.Token);
+            if (!CanChoose)
+            {
+                return;
+            }
+
+            if (reply.Error.Length > 0)
+            {
+                AddPrograms([]);
+                Status = reply.Error;
+                return;
+            }
+
+            AddPrograms(reply.Programs);
+            if (!_attempted && !_closed)
+            {
+                Status = LaunchHint;
+            }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            if (CanChoose)
+            {
+                Status = $"Could not list agent CLIs. Reopen the list to retry. {error.Message}";
+            }
+        }
+        finally
+        {
+            _discovering = false;
+        }
+    }
+
+    /// <summary>Adds direct CLI profiles without changing the user's current selection.</summary>
+    /// <param name="programs">Programs discovered by the selected node.</param>
+    internal void AddPrograms(CliProfile[] programs)
+    {
+        RemoveUnavailable(programs);
+        foreach (var program in programs)
+        {
+            var label = program.Name switch
+            {
+                "claude" => "Claude CLI",
+                "codex" => "Codex CLI",
+                "copilot" => "GitHub Copilot CLI",
+                "agy" => "Antigravity CLI",
+                "opencode" => "OpenCode CLI",
+                "kiro-cli" => "Kiro CLI",
+                "cursor-agent" => "Cursor Agent CLI",
+                "gemini" => "Gemini CLI",
+                "grok" => "Grok CLI",
+                "hermes" => "Hermes CLI",
+                "pi" => "Pi CLI",
+                "muse" => "Muse CLI",
+                _ => $"{program.Name} CLI",
+            };
+            if (program.Arguments.Length == 0 && _programs.TryAdd(label, program))
+            {
+                Shells.Add(label);
+            }
+        }
+    }
 
     /// <summary>Sends a single control key to the active program.</summary>
     /// <param name="key">Terminal key sequence.</param>
     /// <returns>The input operation.</returns>
     internal async Task KeyAsync(string key)
     {
-        if (IsProgram && CanSend)
+        if (CanSend && key.Length > 0)
         {
             await CallAsync("send", key);
         }
@@ -270,10 +392,18 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <param name="text">The selected output.</param>
     internal void UseOutput(string? text)
     {
-        if (!string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(text))
         {
-            draft($"Terminal output from {folder}:\n{text}");
+            return;
         }
+
+        if (DraftAvailable?.Invoke() == false)
+        {
+            Status = "Select the original project in the Master before adding output.";
+            return;
+        }
+
+        draft($"Terminal output from {folder}:\n{text}");
     }
 
     /// <summary>Parses one bounded dimension with a safe fallback for unrelated operations.</summary>
@@ -286,6 +416,29 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     {
         var valid = int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value >= minimum && value <= maximum;
         return (valid ? value : fallback, !valid);
+    }
+
+    /// <summary>Removes obsolete entries without silently switching a selected executable.</summary>
+    /// <param name="programs">Current executable profiles on this host.</param>
+    private void RemoveUnavailable(CliProfile[] programs)
+    {
+        for (var index = Shells.Count - 1; index >= 0; index--)
+        {
+            var label = Shells[index];
+            if (!_programs.TryGetValue(label, out var previous)
+                || Array.Exists(programs, item => item.Name == previous.Name && item.Executable == previous.Executable && item.Arguments.Length == 0))
+            {
+                continue;
+            }
+
+            if (Shell == label)
+            {
+                Shell = DefaultShell;
+            }
+
+            _ = _programs.Remove(label);
+            Shells.RemoveAt(index);
+        }
     }
 
     /// <summary>Performs a bounded call and preserves input across connection failures.</summary>
@@ -339,7 +492,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         }
 
         _attempted |= operation == CreateOperation;
-        var launch = operation == CreateOperation && IsProgram;
+        var launch = operation == CreateOperation && LaunchProgram;
         var verb = operation;
         if (launch)
         {
@@ -350,7 +503,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         {
             SessionId = _sessionId,
             Folder = folder,
-            Shell = Shell,
+            Shell = ShellIdentifier,
             Input = input,
             Cursor = _cursor,
             Sequence = _sequence,
@@ -371,8 +524,10 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         _closed |= reply.Closed;
         if (reply.Error.Length > 0)
         {
-            if (operation == CreateOperation && IsProgram)
+            if (operation == CreateOperation)
             {
+                // A definitive rejection owns no shell. Polling it would hide the actual error.
+                _attempted = false;
                 _closed = true;
             }
 
@@ -389,7 +544,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         var prefix = reply.Truncated ? "\n[Older host output was truncated]\n" : string.Empty;
         var combined = $"{Output}{prefix}{_text.Append(reply.Output)}";
         Output = combined.Length > OutputLimit ? $"[Older local scrollback was trimmed]\n{combined[^RetainedOutput..]}" : combined;
-        if (IsProgram)
+        if (LaunchProgram)
         {
             Status = _closed ? "Program stopped." : "Connected to the program.";
             return true;
@@ -420,6 +575,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     private void NotifyActions()
     {
         Raise(nameof(CanStart));
+        Raise(nameof(CanChoose));
         Raise(nameof(CanSend));
         Raise(nameof(CanSubmit));
         Raise(nameof(CanReconnect));

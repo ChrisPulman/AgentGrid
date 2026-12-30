@@ -57,7 +57,7 @@
       </Button>
       <TextBlock Classes="section" Text="Project" VerticalAlignment="Center" />
     </DockPanel>
-    <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Projects.Items}" SelectedItem="{Binding Projects.Selected}" HorizontalAlignment="Stretch"
+    <ComboBox Name="ProjectSelector" DockPanel.Dock="Top" ItemsSource="{Binding Projects.Items}" SelectedItem="{Binding Projects.Selected}" HorizontalAlignment="Stretch"
               AutomationProperties.Name="Project">
       <ComboBox.ItemTemplate>
         <DataTemplate x:DataType="vm:ProjectViewModel">

@@ -18,7 +18,7 @@ Use Command in place of Ctrl and Option for Alt on macOS.
 - **Files** open in an editor for the local copy of the selected project. Editing requires a connected local node with confirmed write permission and a writable file. Save checks the original bytes against disk and verifies write access again before replacing the file. A conflicting save keeps your edits. Copy any edits you want to keep before choosing Revert and Reload.
 - **URLs** can be entered as complete HTTP or HTTPS addresses or found again by searching open tabs. The tab shows the address for review. **Open browser** launches the system browser. Addresses with credentials, queries or fragments cannot be stored.
 - **Changes** lists changes from the selected project location. Choose a file and use **Read diff** to inspect its changes beside the conversation.
-- **+ Terminal** adds a shell pane. Select **Start** to launch a shell on the selected project host. [Terminal consent and limits](project-terminals.md) apply here too.
+- **+ Terminal** adds a shell pane. If no project is selected, **+ Terminal** and **Changes** open the project picker first. Choose an existing project or open a folder on a connected computer, then press the workspace action again. Choose a shell or an installed agent CLI in the dropdown and press **Start** to launch it on the selected project host. Use **Terminal controls** beside the command input for arrows, Tab, Esc, Enter and terminal dimensions. These keys are sent directly without submitting the input draft. [Terminal consent and limits](project-terminals.md) apply here too.
 
 ## Edit local files
 

@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Engine.Terminals;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
@@ -18,6 +19,109 @@ namespace AgentGrid.Tests;
 /// <summary>Runs the Master and split terminal against an isolated node.</summary>
 internal sealed class TerminalViewTests
 {
+    /// <summary>The Claude option shown in project terminals.</summary>
+    private const string ClaudeLabel = "Claude CLI";
+
+    /// <summary>The Copilot option shown in project terminals.</summary>
+    private const string CopilotLabel = "GitHub Copilot CLI";
+
+    /// <summary>The initial shell selection.</summary>
+    private const string DefaultShell = "default";
+
+    /// <summary>Checks discovery labels and direct launch without interpreting text as a command.</summary>
+    /// <returns>The isolated session.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SelectProvider() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var project = new TestFolder();
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => master.Catalog.Length > 0);
+        var model = new TerminalViewModel(master.Link, project.Path, static _ => { });
+        model.AddPane();
+        model.AddPane();
+        var pane = model.Panes[0];
+        await pane.DiscoverAsync();
+        await Assert.That(pane.Status).Contains("node owner");
+        await Assert.That(pane.Shells).DoesNotContain(ClaudeLabel);
+        TerminalConsent.Set(node.Folder, project.Path, string.Empty, true);
+        var executable = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "cmd.exe") : "/bin/sh";
+        var profiles = CliLaunch.Discover(command => command is "codex" or "claude" or "copilot" ? executable : null);
+        pane.AddPrograms(profiles);
+        pane.AddPrograms(profiles);
+        await Assert.That(pane.Shells).Contains(ClaudeLabel);
+        await Assert.That(pane.Shells).Contains("Codex CLI");
+        await Assert.That(pane.Shells).DoesNotContain("Gemini CLI");
+        pane.Shell = CopilotLabel;
+        await Assert.That(pane.Profile?.Name).IsEqualTo("copilot");
+        await Assert.That(pane.LaunchHint).IsEqualTo(executable);
+        await Assert.That(pane.Attached).IsFalse();
+        await Assert.That(pane.ShowQuickCommands).IsFalse();
+        await Assert.That(model.Panes[1].Shell).IsEqualTo(DefaultShell);
+        try
+        {
+            await pane.StartAsync();
+            await Assert.That(pane.CanSend).IsTrue();
+            pane.Shell = DefaultShell;
+            await Assert.That(pane.Shell).IsEqualTo(CopilotLabel);
+            pane.Input = "echo ready > ready.txt";
+            await pane.SendAsync();
+            await Wait.UntilAsync(() => File.Exists(Path.Combine(project.Path, "ready.txt")));
+        }
+        finally
+        {
+            await model.CloseAsync();
+        }
+
+        pane.AddPrograms([]);
+        await Assert.That(pane.Shell).IsEqualTo(DefaultShell);
+        await Assert.That(pane.Profile).IsNull();
+        await Assert.That(pane.ShowQuickCommands).IsTrue();
+    });
+
+    /// <summary>Launches installed CLI programs through the actual project selector without sending a prompt.</summary>
+    /// <returns>The live checks.</returns>
+    [Test]
+    [Explicit]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task InstalledProviders() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var project = new TestFolder();
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => master.Catalog.Length > 0);
+        TerminalConsent.Set(node.Folder, project.Path, string.Empty, true);
+        var model = new TerminalViewModel(master.Link, project.Path, static _ => { });
+        var terminal = new TerminalWindow(model);
+        terminal.Show();
+        try
+        {
+            var pane = model.Panes[0];
+            await Wait.UntilAsync(() => pane.Shells.Contains(CopilotLabel));
+            var selector = terminal.FindDescendantOfType<ComboBox>()!;
+            selector.SelectedItem = CopilotLabel;
+            await Pictures.SaveAsync(terminal, "terminal-provider");
+            foreach (var label in new[] { ClaudeLabel, "Codex CLI", CopilotLabel })
+            {
+                selector.SelectedItem = label;
+                await Assert.That(pane.Shell).IsEqualTo(label);
+                await Assert.That(pane.Attached).IsFalse();
+                await pane.StartAsync();
+                await Assert.That(pane.Attached).IsTrue();
+                await Wait.UntilAsync(() => pane.Output.Length > 0 || !pane.Attached);
+                await Assert.That(pane.Output).IsNotEmpty();
+                await Assert.That(pane.Attached).IsTrue();
+                await pane.CloseAsync();
+            }
+        }
+        finally
+        {
+            terminal.Close();
+            await Wait.UntilAsync(() => !terminal.IsVisible);
+        }
+    });
+
     /// <summary>Runs commands in separate panes and transfers reviewed output to the prompt.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -43,6 +147,9 @@ internal sealed class TerminalViewTests
             var first = model.Panes[0];
             await first.StartAsync();
             await Assert.That(first.CanSend).IsFalse();
+            await first.ReadAsync();
+            await Assert.That(first.Status).Contains("node owner");
+            await Assert.That(first.CanReconnect).IsFalse();
             TerminalConsent.Set(node.Folder, project.Path, string.Empty, true);
             await first.StartAsync();
             await Assert.That(first.CanSend).IsTrue();
@@ -66,6 +173,7 @@ internal sealed class TerminalViewTests
             await Assert.That(main.Composer.Prompt).Contains(firstMarker);
             await Assert.That(main.Composer.Prompt).DoesNotContain("second-session");
             await Pictures.SaveAsync(terminal, nameof(terminal));
+            await CollapseAsync(terminal, model);
         }
         finally
         {
@@ -76,6 +184,113 @@ internal sealed class TerminalViewTests
             window.Close();
         }
     });
+
+    /// <summary>Opens two project windows on the same node and verifies their working directories and drafts.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ProjectWindows() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var left = new TestFolder();
+        using var right = new TestFolder();
+        await using var node = new TestNode();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var first = new ProjectInfo(Guid.NewGuid(), "Compiler", string.Empty, [new(node.Settings.Id, left.Path)]);
+        var second = new ProjectInfo(Guid.NewGuid(), "Editor", string.Empty, [new(node.Settings.Id, right.Path)]);
+        var store = new MasterStore(folder.Path);
+        store.Save(new() { Projects = [first, second], ProjectId = first.Id });
+        var local = new LocalNode(null, node.Folder, node.Settings.Id, node.Settings.Name, node.Endpoint);
+        await using var main = new MainViewModel(store, store.Load(), themes, local, AvaloniaScheduler.Instance);
+        await Wait.UntilAsync(() => main.Hosts[0].IsOnline);
+        TerminalConsent.Set(node.Folder, left.Path, string.Empty, true);
+        TerminalConsent.Set(node.Folder, right.Path, string.Empty, true);
+        var view = new ProjectView { DataContext = main.Projects.Selected };
+        var owner = new Window { DataContext = main, Content = view };
+        owner.Show();
+        try
+        {
+            view.OnTerminal(null, new());
+            var one = (TerminalWindow)owner.OwnedWindows[0];
+            var a = ((TerminalViewModel)one.DataContext!).Panes[0];
+            await a.StartAsync();
+            main.Projects.Selected = main.Projects.Items[2];
+            view.DataContext = main.Projects.Selected;
+            view.OnTerminal(null, new());
+            var two = (TerminalWindow)owner.OwnedWindows[1];
+            var b = ((TerminalViewModel)two.DataContext!).Panes[0];
+            await b.StartAsync();
+            a.Input = "echo compiler > compiler.txt";
+            b.Input = "echo editor > editor.txt";
+            await Task.WhenAll(a.SendAsync(), b.SendAsync());
+            await Wait.UntilAsync(() => File.Exists(Path.Combine(left.Path, "compiler.txt")) && File.Exists(Path.Combine(right.Path, "editor.txt")));
+            await Assert.That(File.Exists(Path.Combine(left.Path, "editor.txt"))).IsFalse();
+            await Assert.That(File.Exists(Path.Combine(right.Path, "compiler.txt"))).IsFalse();
+            a.UseOutput("wrong-project");
+            b.UseOutput("right-project");
+            await Assert.That(main.Composer.Prompt).DoesNotContain("wrong-project");
+            await Assert.That(main.Composer.Prompt).Contains("right-project");
+            one.Close();
+            await Wait.UntilAsync(() => owner.OwnedWindows.Count == 1);
+            await Assert.That(b.Attached).IsTrue();
+        }
+        finally
+        {
+            while (owner.OwnedWindows.Count > 0)
+            {
+                var count = owner.OwnedWindows.Count;
+                owner.OwnedWindows[0].Close();
+                await Wait.UntilAsync(() => owner.OwnedWindows.Count < count);
+            }
+
+            owner.Close();
+        }
+    });
+
+    /// <summary>Returns to one shell during polling and repeats with an idle split.</summary>
+    /// <param name="terminal">The project window.</param>
+    /// <param name="model">The two running panes.</param>
+    /// <returns>The checks.</returns>
+    private static async Task CollapseAsync(TerminalWindow terminal, TerminalViewModel model)
+    {
+        var first = model.Panes[0];
+        var second = model.Panes[1];
+        await second.KeyAsync("\r");
+        await Assert.That(second.CanSend).IsTrue();
+        var pending = model.ReadAsync();
+        ClickClosePane(terminal, first);
+        await Wait.UntilAsync(() => model.CanSplit);
+        await pending;
+        await Assert.That(model.CanSplit).IsTrue();
+        await Assert.That(model.Panes[0]).IsSameReferenceAs(second);
+        await Assert.That(first.Attached).IsFalse();
+        await Assert.That(second.Attached).IsTrue();
+        model.AddPane();
+        await model.RemovePaneAsync(model.Panes[1]);
+        await Assert.That(model.Panes.Count).IsEqualTo(1);
+        await Assert.That(second.CanRemove).IsFalse();
+        await Pictures.SaveAsync(terminal, "terminal-single");
+    }
+
+    /// <summary>Invokes the visible close button in the requested pane.</summary>
+    /// <param name="terminal">The project window.</param>
+    /// <param name="pane">The running pane.</param>
+    /// <exception cref="InvalidOperationException">The button was missing.</exception>
+    private static void ClickClosePane(TerminalWindow terminal, TerminalPaneViewModel pane)
+    {
+        foreach (var child in terminal.GetVisualDescendants())
+        {
+            if (child is not Button { Content: "Close pane", IsEffectivelyVisible: true, IsEffectivelyEnabled: true } button || button.DataContext != pane)
+            {
+                continue;
+            }
+
+            button.RaiseEvent(new(Button.ClickEvent));
+            return;
+        }
+
+        throw new InvalidOperationException("Missing Close pane button.");
+    }
 
     /// <summary>Checks the pane's selection, quick action and dimension controls.</summary>
     /// <param name="terminal">The running terminal.</param>

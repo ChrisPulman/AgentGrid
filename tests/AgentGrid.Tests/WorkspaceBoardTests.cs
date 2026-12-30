@@ -13,6 +13,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ReactiveUI.Primitives.Concurrency;
 
@@ -29,6 +30,54 @@ internal sealed class WorkspaceBoardTests
 
     /// <summary>An address that must never be opened by restore.</summary>
     private const string Address = "https://example.org/guide";
+
+    /// <summary>Verifies setup and cancellation before adding project-specific resources.</summary>
+    /// <returns>The running Master checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ChooseProjectBeforeTerminal() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var profile = new TestFolder();
+        using var project = new TestFolder();
+        await using var node = new TestNode();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var store = new MasterStore(profile.Path);
+        await using var main = Create(store, node, themes);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        try
+        {
+            await Wait.UntilAsync(() => main.Hosts[0].IsOnline);
+            var empty = main.Board;
+            main.Panel.IsPinned = false;
+            window.OnBoardTerminal(null, new());
+            var finder = window.Wide.OpenProject.Flyout!;
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
+            await Assert.That(finder.IsOpen).IsTrue();
+            await Assert.That(empty.Active.Pages.Count).IsEqualTo(0);
+            await Assert.That(main.Projects.Selected.IsNone).IsTrue();
+            finder.Hide();
+            await Wait.UntilAsync(() => !main.Projects.Finder.IsBusy);
+            main.Projects.Finder.Folder = project.Path;
+            await main.Projects.Finder.UseFolderAsync();
+            await Wait.UntilAsync(() => !main.Projects.Selected.IsNone);
+            var selected = main.Projects.Selected;
+            main.Projects.Selected = main.Projects.Items[0];
+            window.OnBoardDiff(null, new());
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
+            await Assert.That(window.Wide.ProjectSelector.IsDropDownOpen).IsTrue();
+            await Assert.That(empty.Active.Pages.Count).IsEqualTo(0);
+            window.Wide.ProjectSelector.IsDropDownOpen = false;
+            main.Projects.Selected = selected;
+            window.OnBoardTerminal(null, new());
+            await Wait.UntilAsync(() => main.Board.Active.Selected?.Resource.Terminal is not null);
+            await Assert.That(main.Board.Active.Selected!.Resource.Terminal!.Attached).IsFalse();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
 
     /// <summary>Checks search, live transfers, pinning and missing-resource restoration.</summary>
     /// <returns>The test.</returns>
@@ -151,6 +200,7 @@ internal sealed class WorkspaceBoardTests
             pane.Input = "echo workspace-ready";
             Execute(window, pane, "Send");
             await Wait.UntilAsync(() => pane.Output.Contains("workspace-ready", StringComparison.Ordinal));
+            await VerifyControlsAsync(window, pane);
             await Pictures.SaveAsync(window, "workspace-light");
             await board.ClosePageAsync();
             await Assert.That(board.Right.Pages.Count).IsEqualTo(0);
@@ -160,6 +210,32 @@ internal sealed class WorkspaceBoardTests
             window.Close();
         }
     });
+
+    /// <summary>Opens the compact workspace controls on the correct active session.</summary>
+    /// <param name="window">The running Master.</param>
+    /// <param name="pane">The terminal in the active group.</param>
+    /// <returns>The rendered control checks.</returns>
+    /// <exception cref="InvalidOperationException">The controls were missing.</exception>
+    private static async Task VerifyControlsAsync(MainWindow window, TerminalPaneViewModel pane)
+    {
+        foreach (var view in window.GetVisualDescendants())
+        {
+            if (view is not Button { Content: "Terminal controls", Flyout: Flyout { Content: StackPanel panel } flyout } button || button.DataContext != pane)
+            {
+                continue;
+            }
+
+            flyout.ShowAt(button);
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
+            await Assert.That(panel.FindDescendantOfType<TerminalKeys>()?.DataContext).IsSameReferenceAs(pane);
+            await Assert.That(panel.FindDescendantOfType<TerminalSize>()?.DataContext).IsSameReferenceAs(pane);
+            await Pictures.SaveAsync(window, "workspace-terminal-controls");
+            flyout.Hide();
+            return;
+        }
+
+        throw new InvalidOperationException("Missing workspace terminal controls.");
+    }
 
     /// <summary>Drags the center of the specified splitter.</summary>
     /// <param name="window">The visible Master.</param>

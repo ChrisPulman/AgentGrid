@@ -47,12 +47,14 @@ internal sealed class ProjectListViewModel : ViewModel
         set
         {
             // A list that is being rebuilt has no selection for a moment.
-            if (value is null || !Set(ref _selected, value))
+            if (value is null || _selected == value)
             {
                 return;
             }
 
+            _selected = value;
             _ = value.OpenAsync();
+            Raise(nameof(Selected));
             Save();
         }
     }

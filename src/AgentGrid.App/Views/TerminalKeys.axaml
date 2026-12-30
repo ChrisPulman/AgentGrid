@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgentGrid.App.ViewModels"
+             x:Class="AgentGrid.App.Views.TerminalKeys" x:ClassModifier="internal"
+             x:DataType="vm:TerminalPaneViewModel">
+  <WrapPanel IsEnabled="{Binding CanSend}">
+    <Button Classes="small"
+            ContentTemplate="{StaticResource Glyph-arrow-up}" ToolTip.Tip="Move up" AutomationProperties.Name="Move up" Content="↑" Click="OnKey" Margin="0,0,4,4" />
+    <Button Classes="small"
+            ContentTemplate="{StaticResource Glyph-arrow-down}" ToolTip.Tip="Move down" AutomationProperties.Name="Move down" Content="↓" Click="OnKey" Margin="0,0,4,4" />
+    <Button Classes="small"
+            ContentTemplate="{StaticResource Glyph-arrow-left}" ToolTip.Tip="Back" AutomationProperties.Name="Back" Content="←" Click="OnKey" Margin="0,0,4,4" />
+    <Button Classes="small"
+            ContentTemplate="{StaticResource Glyph-arrow-right}" ToolTip.Tip="Forward" AutomationProperties.Name="Forward" Content="→" Click="OnKey" Margin="0,0,4,4" />
+    <Button Classes="small"
+            ContentTemplate="{StaticResource Caption-keyboard-tab}" ToolTip.Tip="Tab" AutomationProperties.Name="Tab" Content="Tab" Click="OnKey" Margin="0,0,4,4" />
+    <Button Classes="small"
+            ContentTemplate="{StaticResource Caption-keyboard-esc}" ToolTip.Tip="Esc" AutomationProperties.Name="Esc" Content="Esc" Click="OnKey" Margin="0,0,4,4" />
+    <Button Classes="small"
+            ContentTemplate="{StaticResource Caption-keyboard-return}" ToolTip.Tip="Enter" AutomationProperties.Name="Enter" Content="Enter" Click="OnKey" Margin="0,0,4,4" />
+  </WrapPanel>
+</UserControl>

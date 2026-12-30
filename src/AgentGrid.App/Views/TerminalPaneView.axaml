@@ -1,49 +1,39 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AgentGrid.App.Views"
              xmlns:vm="using:AgentGrid.App.ViewModels"
              x:Class="AgentGrid.App.Views.TerminalPaneView" x:ClassModifier="internal"
              x:DataType="vm:TerminalPaneViewModel">
   <Border Classes="box" Padding="10" Margin="4,0">
     <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="8">
       <WrapPanel Orientation="Horizontal" IsVisible="{Binding !IsProgram}">
-        <ComboBox Width="130" Margin="0,0,6,6" ItemsSource="{x:Static vm:TerminalPaneViewModel.Shells}"
-                  SelectedItem="{Binding Shell}" IsEnabled="{Binding CanStart}" AutomationProperties.Name="Terminal shell" />
+        <ComboBox Width="184" Margin="0,0,6,6" ItemsSource="{Binding Shells}" Loaded="OnSelectorLoaded" DropDownOpened="OnShowPrograms"
+                  SelectedItem="{Binding Shell}" IsEnabled="{Binding CanChoose}" ToolTip.Tip="{Binding LaunchHint}" AutomationProperties.Name="Terminal shell or agent CLI" />
         <Button Classes="small"
                 ContentTemplate="{StaticResource Glyph-play}" ToolTip.Tip="Start" AutomationProperties.Name="Start" Content="Start" Click="OnStart" IsEnabled="{Binding CanStart}" Margin="0,0,6,6" />
         <Button Classes="small"
                 ContentTemplate="{StaticResource Glyph-connection}" ToolTip.Tip="Reconnect" AutomationProperties.Name="Reconnect" Content="Reconnect" Click="OnReconnect" IsEnabled="{Binding CanReconnect}" Margin="0,0,6,6" />
         <Button Classes="small"
                 ContentTemplate="{StaticResource Glyph-logout}" ToolTip.Tip="Close session" AutomationProperties.Name="Close session" Content="Close session" Click="OnCloseSession" IsEnabled="{Binding CanReconnect}" Margin="0,0,0,6" />
+        <Button Classes="small" IsVisible="{Binding CanRemove}" Margin="6,0,0,6"
+                ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close pane and stop its shell" AutomationProperties.Name="Close pane" Content="Close pane" Click="OnRemovePane" />
       </WrapPanel>
       <TextBox Grid.Row="1" Name="TerminalOutput" Text="{Binding Output, Mode=OneWay}" IsReadOnly="True"
                AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
                ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Terminal output; select text to use in prompt" />
       <StackPanel Grid.Row="2" Spacing="6">
-        <WrapPanel IsVisible="{Binding !IsProgram}">
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Glyph-source-branch}" ToolTip.Tip="Git status" AutomationProperties.Name="Git status" Content="Git status" Tag="git status" Click="OnQuickCommand" Margin="0,0,6,4" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Glyph-file-compare}" ToolTip.Tip="Git diff" AutomationProperties.Name="Git diff" Content="Git diff" Tag="git diff" Click="OnQuickCommand" Margin="0,0,6,4" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Glyph-hammer-wrench}" ToolTip.Tip="Build" AutomationProperties.Name="Build" Content="Build" Tag="dotnet build" Click="OnQuickCommand" Margin="0,0,6,4" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Caption-file-check}" ToolTip.Tip="Use selected output" AutomationProperties.Name="Use selected output" Content="Use selected output" Click="OnUseOutput" Margin="0,0,0,4" />
-        </WrapPanel>
-        <WrapPanel IsVisible="{Binding IsProgram}" IsEnabled="{Binding CanSend}">
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Glyph-arrow-up}" ToolTip.Tip="Move up" AutomationProperties.Name="Move up" Content="↑" Click="OnKey" Margin="0,0,4,4" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Glyph-arrow-down}" ToolTip.Tip="Move down" AutomationProperties.Name="Move down" Content="↓" Click="OnKey" Margin="0,0,4,4" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Glyph-arrow-left}" ToolTip.Tip="Back" AutomationProperties.Name="Back" Content="←" Click="OnKey" Margin="0,0,4,4" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Glyph-arrow-right}" ToolTip.Tip="Forward" AutomationProperties.Name="Forward" Content="→" Click="OnKey" Margin="0,0,4,4" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Caption-keyboard-tab}" ToolTip.Tip="Tab" AutomationProperties.Name="Tab" Content="Tab" Click="OnKey" Margin="0,0,4,4" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Caption-keyboard-esc}" ToolTip.Tip="Esc" AutomationProperties.Name="Esc" Content="Esc" Click="OnKey" Margin="0,0,4,4" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Caption-keyboard-return}" ToolTip.Tip="Enter" AutomationProperties.Name="Enter" Content="Enter" Click="OnKey" Margin="0,0,4,4" />
+        <WrapPanel>
+            <WrapPanel IsVisible="{Binding ShowQuickCommands}" Margin="0,0,6,0">
+              <Button Classes="small"
+                      ContentTemplate="{StaticResource Glyph-source-branch}" ToolTip.Tip="Git status" AutomationProperties.Name="Git status" Content="Git status" Tag="git status" Click="OnQuickCommand" Margin="0,0,6,4" />
+              <Button Classes="small"
+                      ContentTemplate="{StaticResource Glyph-file-compare}" ToolTip.Tip="Git diff" AutomationProperties.Name="Git diff" Content="Git diff" Tag="git diff" Click="OnQuickCommand" Margin="0,0,6,4" />
+              <Button Classes="small"
+                      ContentTemplate="{StaticResource Glyph-hammer-wrench}" ToolTip.Tip="Build" AutomationProperties.Name="Build" Content="Build" Tag="dotnet build" Click="OnQuickCommand" Margin="0,0,6,4" />
+            </WrapPanel>
+            <Button Classes="small" IsVisible="{Binding !IsProgram}"
+                    ContentTemplate="{StaticResource Caption-file-check}" ToolTip.Tip="Use selected output" AutomationProperties.Name="Use selected output" Content="Use selected output" Click="OnUseOutput" Margin="0,0,6,4" />
+            <v:TerminalKeys />
         </WrapPanel>
         <TextBox Text="{Binding Input}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="100"
                  PlaceholderText="Command (Send executes; Enter adds a line)" AutomationProperties.Name="Terminal command input" />
@@ -52,11 +42,7 @@
                   ContentTemplate="{StaticResource Glyph-send}" ToolTip.Tip="Send" AutomationProperties.Name="Send" Content="Send" Click="OnSend" IsEnabled="{Binding CanSubmit}" Margin="0,0,6,4" />
           <Button Classes="small"
                   ContentTemplate="{StaticResource Caption-keyboard-off}" ToolTip.Tip="Ctrl+C" AutomationProperties.Name="Ctrl+C" Content="Ctrl+C" Click="OnInterrupt" IsEnabled="{Binding CanSend}" Margin="0,0,10,4" />
-          <TextBox Width="52" Text="{Binding Columns}" AutomationProperties.Name="Terminal columns, 20 to 300" Margin="0,0,4,4" />
-          <TextBlock Text="×" VerticalAlignment="Center" Margin="0,0,4,4" />
-          <TextBox Width="48" Text="{Binding Rows}" AutomationProperties.Name="Terminal rows, 5 to 100" Margin="0,0,6,4" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Glyph-resize}" ToolTip.Tip="Resize" AutomationProperties.Name="Resize" Content="Resize" Click="OnResize" IsEnabled="{Binding CanSend}" Margin="0,0,0,4" />
+          <v:TerminalSize />
         </WrapPanel>
       </StackPanel>
       <TextBlock Grid.Row="3" Classes="quiet" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Terminal session status" />

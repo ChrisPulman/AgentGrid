@@ -20,12 +20,28 @@ internal static class CliLaunch
 
     /// <summary>Finds available agent commands without executing discovery probes.</summary>
     /// <returns>Profiles whose resolved files can be launched directly.</returns>
-    internal static CliProfile[] Discover()
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static CliProfile[] Discover() => Discover(static command => AgentLocator.FindProgram(command, IsExecutable));
+
+    /// <summary>Collects interactive commands without provider protocol flags or credentials.</summary>
+    /// <param name="resolve">Finds an executable on this node.</param>
+    /// <returns>The available provider profiles.</returns>
+    internal static CliProfile[] Discover(Func<string, string?> resolve)
     {
         List<CliProfile> found = [];
-        foreach (var command in new[] { "cursor-agent", "gemini", "hermes", "codex", "claude" })
+        HashSet<string> commands = [with(StringComparer.Ordinal)];
+        foreach (var driver in AgentProducts.CreateDrivers())
         {
-            if (AgentLocator.FindProgram(command) is { } executable && IsExecutable(executable))
+            if (driver.CommandName.Length > 0)
+            {
+                _ = commands.Add(driver.CommandName);
+            }
+        }
+
+        commands.UnionWith(["cursor-agent", "gemini", "hermes"]);
+        foreach (var command in commands)
+        {
+            if (resolve(command) is { } executable && IsExecutable(executable))
             {
                 found.Add(new(command, Path.GetFullPath(executable), []));
             }
@@ -44,7 +60,7 @@ internal static class CliLaunch
         Validate(profile);
         var executable = Path.IsPathFullyQualified(profile.Executable)
             ? profile.Executable
-            : AgentLocator.FindProgram(profile.Executable);
+            : AgentLocator.FindProgram(profile.Executable, IsExecutable);
         if (executable is null || !IsExecutable(executable))
         {
             throw new InvalidOperationException("Choose an installed native executable or executable Unix script. Windows batch and PowerShell shims require an explicit interpreter profile.");

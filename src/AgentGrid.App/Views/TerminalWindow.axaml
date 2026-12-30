@@ -10,11 +10,11 @@
     <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,12">
       <DockPanel>
         <Button DockPanel.Dock="Right"
-                ContentTemplate="{StaticResource Glyph-view-split-vertical}" ToolTip.Tip="Split pane" AutomationProperties.Name="Split pane" Content="Split pane" Click="OnSplit" IsEnabled="{Binding CanSplit}" />
+                ContentTemplate="{StaticResource Glyph-view-split-vertical}" ToolTip.Tip="Split pane" AutomationProperties.Name="Split pane" Content="Split pane" Click="OnSplit" IsVisible="{Binding CanSplit}" />
         <TextBlock Classes="title" Text="Project terminal" VerticalAlignment="Center" />
       </DockPanel>
       <SelectableTextBlock Classes="quiet" Text="{Binding Folder}" TextWrapping="Wrap" />
-      <TextBlock Classes="quiet" Text="Each pane starts its own shell in this folder. Quick commands fill the input; Send executes it. Selected output is added to your draft." TextWrapping="Wrap" />
+      <TextBlock Classes="quiet" Text="Choose a shell or agent CLI and press Start. Close either pane to return to one session." TextWrapping="Wrap" />
     </StackPanel>
     <ItemsControl ItemsSource="{Binding Panes}">
       <ItemsControl.ItemsPanel>
