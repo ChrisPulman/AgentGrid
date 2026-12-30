@@ -32,6 +32,9 @@ internal sealed partial class ComposerView
     /// <summary>Gets a value indicating whether capture or transcription is still in progress.</summary>
     internal bool IsDictating => _discardRecording is not null;
 
+    /// <summary>Gets a value indicating whether the notice, capture or retry controls are open.</summary>
+    internal bool HasVoicePanel => VoicePanel.IsVisible;
+
     /// <summary>Closes the voice controls and discards any pending result.</summary>
     internal void DismissVoice()
     {
@@ -40,9 +43,10 @@ internal sealed partial class ComposerView
             return;
         }
 
+        var restoreFocus = IsKeyboardFocusWithin;
         _discardRecording?.Cancel();
         VoicePanel.IsVisible = false;
-        if (IsEffectivelyVisible)
+        if (restoreFocus && IsEffectivelyVisible)
         {
             _ = PromptBox.Focus();
         }

@@ -37,8 +37,15 @@ internal static class ShortcutReserved
         var key = gesture.Key;
         return modifiers is KeyModifiers.None or KeyModifiers.Shift
             ? key is not (>= Key.F1 and <= Key.F24)
-            : _modifierKeys.Contains(key) || SystemGesture(key, modifiers) || EditingGesture(key, modifiers);
+            : _modifierKeys.Contains(key) || ComposerGesture(key, modifiers) || SystemGesture(key, modifiers) || EditingGesture(key, modifiers);
     }
+
+    /// <summary>Global commands run before the composer can handle Dictate, references and options.</summary>
+    /// <param name="key">The candidate key.</param>
+    /// <param name="modifiers">The candidate modifiers.</param>
+    /// <returns>Whether the composer owns the gesture.</returns>
+    private static bool ComposerGesture(Key key, KeyModifiers modifiers) =>
+        key is Key.D or Key.F or Key.O && modifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift);
 
     /// <summary>Protects system, window management and speech input gestures.</summary>
     /// <param name="key">The candidate key.</param>
