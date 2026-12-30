@@ -19,6 +19,9 @@
           <Button Content="Terminal" Click="OnTerminal" ToolTip.Tip="Open project terminal" AutomationProperties.Name="Open terminal in selected project folder" />
         </WrapPanel>
         <Expander Name="ProjectTools" Header="Project tools" HorizontalAlignment="Stretch" ToolTip.Tip="Planning, worktrees, groups and project settings">
+          <StackPanel Spacing="6">
+            <CheckBox Name="ShowSubagents" Content="Show native subagents" IsChecked="{Binding ShowSubagents, Mode=TwoWay}"
+                      ToolTip.Tip="Show activity from subagents started by a provider in this project. Hiding it keeps them running and leaves questions and approvals visible." />
           <WrapPanel ItemSpacing="6" LineSpacing="6">
             <Button
                     ToolTip.Tip="Effective settings" Content="Settings" Click="OnManaged" AutomationProperties.Name="Inspect effective managed settings and winning sources" />
@@ -31,6 +34,7 @@
             <Button
                     ToolTip.Tip="CLI profiles" Content="CLI profiles" Click="OnCli" AutomationProperties.Name="Discover and launch terminal programs" />
           </WrapPanel>
+          </StackPanel>
         </Expander>
         <ComboBox ItemsSource="{Binding Places}" SelectedItem="{Binding Place}" HorizontalAlignment="Stretch" AutomationProperties.Name="Folder of the project">
           <ComboBox.ItemTemplate>

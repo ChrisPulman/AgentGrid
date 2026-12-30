@@ -146,6 +146,9 @@ internal sealed partial class ThreadViewModel : ViewModel
     /// <summary>Gets the current request.</summary>
     public string Prompt { get; private set; } = string.Empty;
 
+    /// <summary>Gets the local display settings for this task's execution project.</summary>
+    public ProjectViewModel? DisplayProject => Project is { } project && _owner is MainViewModel main ? main.Projects.FindSame(project) : null;
+
     /// <summary>Gets the project of the task, or <see langword="null"/> when it has none.</summary>
     public ProjectInfo? Project { get; private set; }
 
@@ -507,6 +510,7 @@ internal sealed partial class ThreadViewModel : ViewModel
         }
 
         (Project, IsProjectKnown) = (summary.Project, true);
+        Raise(nameof(DisplayProject));
     }
 
     /// <summary>Tells the views that the state may be another one.</summary>

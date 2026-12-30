@@ -13,6 +13,12 @@ internal sealed partial class LaneViewModel
     /// <summary>Gets the provider's own children.</summary>
     public ObservableCollection<NativeChildViewModel> NativeChildren { get; } = [];
 
+    /// <summary>Gets or sets whether this lane's subagent inspector is open.</summary>
+    public bool InspectingChildren { get; set => Set(ref field, value); }
+
+    /// <summary>Gets the most important outcomes even when the inspector is closed.</summary>
+    public string ChildSummary => SummarizeChildren();
+
     /// <summary>Gets or sets the inspected child.</summary>
     public NativeChildViewModel? SelectedChild { get; set => Set(ref field, value); }
 
@@ -52,6 +58,11 @@ internal sealed partial class LaneViewModel
         }
 
         child.Apply(update);
+        if (update.State.Length > 0)
+        {
+            Raise(nameof(ChildSummary));
+        }
+
         if (update.Name.Length > 0)
         {
             foreach (var other in NativeChildren)
@@ -59,6 +70,39 @@ internal sealed partial class LaneViewModel
                 other.RefreshParent();
             }
         }
+    }
+
+    /// <summary>Counts outcomes across the entire lane, including children outside the picker selection.</summary>
+    /// <returns>The compact status.</returns>
+    private string SummarizeChildren()
+    {
+        var active = 0;
+        var failed = 0;
+        var completed = 0;
+        foreach (var child in NativeChildren)
+        {
+            if (child.Tone == Tone.Busy)
+            {
+                active++;
+            }
+            else if (child.Tone == Tone.Bad)
+            {
+                failed++;
+            }
+            else if (child.Tone == Tone.Good)
+            {
+                completed++;
+            }
+        }
+
+        return (failed, active) switch
+        {
+            (> 0, > 0) => $"{failed} failed · {active} active",
+            (> 0, _) => $"{failed} failed",
+            (_, > 0) => $"{active} active",
+            _ when completed == NativeChildren.Count => "Completed",
+            _ => NativeChildren.Count == 1 ? NativeChildren[0].State : "View activity",
+        };
     }
 
     /// <summary>Checks whether the process still accepts commands.</summary>
@@ -77,5 +121,7 @@ internal sealed partial class LaneViewModel
         {
             child.End();
         }
+
+        Raise(nameof(ChildSummary));
     }
 }

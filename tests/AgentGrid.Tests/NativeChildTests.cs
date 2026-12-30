@@ -31,6 +31,50 @@ internal sealed class NativeChildTests
     /// <summary>Script connection.</summary>
     private static readonly AgentSpec _agent = new("id", AgentKind.Codex, "Codex", "git", new Dictionary<string, string>());
 
+    /// <summary>Hiding activity affects only the task's project and leaves the live child intact.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ProjectDisplay() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new TestNode(Host);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var store = new MasterStore(folder.Path);
+        var first = new ProjectInfo(Guid.NewGuid(), "Parser", string.Empty, [new(node.Settings.Id, folder.Path)]);
+        var second = new ProjectInfo(Guid.NewGuid(), "Fixtures", string.Empty, [new(node.Settings.Id, node.Folder)]);
+        store.Save(new() { Projects = [first, second], ProjectId = first.Id });
+        await using var main = new MainViewModel(store, store.Load(), themes, new LocalNode(null, node.Folder, node.Settings.Id, Host, node.Endpoint), AvaloniaScheduler.Instance);
+        var summary = new RunSummary(Guid.NewGuid(), true, node.Settings.Id, 0, RunPhase.Running, "Check syntax") { Project = first };
+        var thread = new ThreadViewModel(summary, node.Settings.Id, static (_, _) => { }, main);
+        main.Threads.Add(thread);
+        main.Open(thread);
+        var key = new LaneKey(summary.RunId, 0);
+        var child = new NativeChildEvent("parser", nameof(RunPhase.Running));
+        thread.Main.Apply(new(node.Settings.Id, FeedKind.Activity, key, 0, null, child.ToActivity()));
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        try
+        {
+            var panel = window.FindDescendantOfType<NativeChildrenView>()!;
+            await Assert.That(panel.IsEffectivelyVisible).IsTrue();
+            main.Projects.Selected.ShowSubagents = false;
+            await Assert.That(panel.IsEffectivelyVisible).IsFalse();
+            await Assert.That(store.Load().HiddenSubagentProjects).Contains(first.Id);
+            await Assert.That(main.Projects.Find(second.Id).ShowSubagents).IsTrue();
+            var failed = new NativeChildEvent(child.Id, "Failed");
+            thread.Main.Apply(new(node.Settings.Id, FeedKind.Activity, key, 0, null, failed.ToActivity()));
+            main.Projects.Selected.ShowSubagents = true;
+            await Assert.That(panel.IsEffectivelyVisible).IsTrue();
+            await Assert.That(thread.Main.ChildSummary).IsEqualTo("1 failed");
+            await Assert.That(store.Load().HiddenSubagentProjects).IsEmpty();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Displays two nested children while routing a message only to the live one.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -137,6 +181,8 @@ internal sealed class NativeChildTests
             const int MaxHeight = 300;
             window.UpdateLayout();
             await Assert.That(panel.ChildDetails.IsVisible).IsFalse();
+            await Assert.That(panel.ChildPicker.IsEffectivelyVisible).IsFalse();
+            await Assert.That(main.Selected!.Main.ChildSummary).IsEqualTo("1 failed · 1 active");
             await Assert.That(panel.Bounds.Height).IsGreaterThan(0).And.IsLessThanOrEqualTo(CompactHeight);
             await Pictures.SaveAsync(window, "native-compact");
             panel.InspectChild.IsChecked = true;
