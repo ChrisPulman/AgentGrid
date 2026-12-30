@@ -111,7 +111,7 @@ internal sealed class BrowserCanvas : Control, IDisposable
     ];
 
     /// <summary>Remote keys that must be released when local focus leaves.</summary>
-    private readonly Dictionary<string, int> _pressedKeys = [];
+    private readonly Dictionary<InputKey, (string Key, string Code, int VirtualKey)> _pressedKeys = [];
 
     /// <summary>The currently owned frame.</summary>
     private Bitmap? _frame;
@@ -366,6 +366,7 @@ internal sealed class BrowserCanvas : Control, IDisposable
         InputKey.LeftCtrl or InputKey.RightCtrl => VkControl,
         InputKey.LeftAlt or InputKey.RightAlt => VkAlt,
         InputKey.Escape => VkEscape,
+        InputKey.Space => ' ',
         InputKey.PageUp => VkPageUp,
         InputKey.PageDown => VkPageDown,
         InputKey.End => VkEnd,
@@ -384,12 +385,49 @@ internal sealed class BrowserCanvas : Control, IDisposable
         _ => 0,
     };
 
+    /// <summary>Uses the active keyboard layout for printable keys and DOM names for shortcuts.</summary>
+    /// <param name="e">The local key event.</param>
+    /// <returns>The DOM key, or null for text-only input methods.</returns>
+    private static string? BrowserKey(KeyEventArgs e)
+    {
+        if (_specialKeys.Contains(e.Key) || e.Key is >= InputKey.F1 and <= InputKey.F24)
+        {
+            return KeyName(e.Key);
+        }
+
+        if (e.KeySymbol is { Length: 1 } symbol && !char.IsControl(symbol[0]))
+        {
+            return symbol;
+        }
+
+        return e.Key switch
+        {
+            >= InputKey.A and <= InputKey.Z => (e.KeyModifiers & KeyModifiers.Shift) == 0 ? e.Key.ToString().ToLowerInvariant() : e.Key.ToString(),
+            >= InputKey.D0 and <= InputKey.D9 => e.Key.ToString()[1..],
+            InputKey.Space => " ",
+            _ when (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0 => KeyName(e.Key),
+            _ => null,
+        };
+    }
+
+    /// <summary>Identifies the physical key independently of the typed symbol.</summary>
+    /// <param name="e">The local key event.</param>
+    /// <returns>The DOM code where available.</returns>
+    private static string BrowserCode(KeyEventArgs e) => e.PhysicalKey switch
+    {
+        >= PhysicalKey.A and <= PhysicalKey.Z => $"Key{e.PhysicalKey}",
+        PhysicalKey.None when e.Key is >= InputKey.A and <= InputKey.Z => $"Key{e.Key}",
+        PhysicalKey.None when e.Key is >= InputKey.D0 and <= InputKey.D9 => $"Digit{e.Key.ToString()[1..]}",
+        PhysicalKey.None => string.Empty,
+        _ => e.PhysicalKey.ToString(),
+    };
+
     /// <summary>Prevents held remote modifiers from surviving a local focus change.</summary>
     private void ReleaseKeys()
     {
         foreach (var pair in _pressedKeys)
         {
-            Key?.Invoke(new JsonObject { ["type"] = "keyUp", ["key"] = pair.Key, ["windowsVirtualKeyCode"] = pair.Value, [ModifiersParameter] = 0 });
+            Key?.Invoke(new JsonObject { ["type"] = "keyUp", ["key"] = pair.Value.Key, ["code"] = pair.Value.Code, ["windowsVirtualKeyCode"] = pair.Value.VirtualKey, [ModifiersParameter] = 0 });
         }
 
         _pressedKeys.Clear();
@@ -465,7 +503,7 @@ internal sealed class BrowserCanvas : Control, IDisposable
         ["clickCount"] = clicks,
     };
 
-    /// <summary>Forwards special keys and shortcuts while normal text uses text input.</summary>
+    /// <summary>Forwards keyboard events without text. Only committed text input inserts characters.</summary>
     /// <param name="e">The local key event.</param>
     /// <param name="type">The protocol event type.</param>
     private void ForwardKey(KeyEventArgs e, string type)
@@ -475,23 +513,37 @@ internal sealed class BrowserCanvas : Control, IDisposable
             return;
         }
 
-        var key = KeyName(e.Key);
-        var special = _specialKeys.Contains(e.Key);
-        if (special || (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0 || (e.Key >= InputKey.F1 && e.Key <= InputKey.F24))
+        var down = type == "keyDown";
+
+        // Windows generates TextInput only when the printable key down is left unhandled.
+        e.Handled = !down || _specialKeys.Contains(e.Key) || e.Key is >= InputKey.F1 and <= InputKey.F24
+            || (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0;
+        var repeat = false;
+        (string Key, string Code, int VirtualKey) press;
+        if (down)
         {
-            var virtualKey = VirtualKey(e.Key);
-            if (type == "keyDown")
+            var key = BrowserKey(e);
+            if (key is null)
             {
-                _pressedKeys[key] = virtualKey;
-            }
-            else
-            {
-                _ = _pressedKeys.Remove(key);
+                return;
             }
 
-            Key?.Invoke(new JsonObject { [nameof(type)] = type, [nameof(key)] = key, ["windowsVirtualKeyCode"] = virtualKey, [ModifiersParameter] = Modifiers(e.KeyModifiers) });
+            press = (key, BrowserCode(e), VirtualKey(e.Key));
+            repeat = !_pressedKeys.TryAdd(e.Key, press);
+        }
+        else if (!_pressedKeys.Remove(e.Key, out press))
+        {
+            return;
         }
 
-        e.Handled = true;
+        Key?.Invoke(new JsonObject
+        {
+            [nameof(type)] = type,
+            ["key"] = press.Key,
+            ["code"] = press.Code,
+            ["windowsVirtualKeyCode"] = press.VirtualKey,
+            ["autoRepeat"] = repeat,
+            [ModifiersParameter] = Modifiers(e.KeyModifiers),
+        });
     }
 }
