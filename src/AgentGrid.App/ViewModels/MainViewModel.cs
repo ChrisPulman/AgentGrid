@@ -1118,9 +1118,8 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             return null;
         }
 
-        var thread = Follow(summary, host.Saved.Id, shown);
+        var thread = Follow(summary with { Device = request.Device }, host.Saved.Id, shown);
         thread.Leader = line[0];
-        thread.DeviceConstraint = request.Device is { } selectedDevice ? (request.TaskId, selectedDevice) : null;
         if (request.Device is { } device && FindHost(device.HostId) is { } deviceHost)
         {
             thread.DeviceChoice = (request.TaskId, DeviceHostLabel(deviceHost), device.TargetId);

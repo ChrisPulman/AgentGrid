@@ -282,13 +282,19 @@ internal sealed partial class ThreadViewModel : ViewModel
             Origin = new(summary.BranchSourceId, summary.BranchSourceId.ToString(), hostId, string.Empty, string.Empty, string.Empty);
         }
 
+        if (TaskId != summary.RunId)
+        {
+            DeviceConstraint = null;
+            DeviceChoice = null;
+        }
+
         (TaskId, HostId, Epoch, Prompt) = (summary.RunId, hostId, summary.Epoch, summary.Prompt);
         (LogId, IsConfirmed) = (Guid.Empty, false);
         var retained = _taskIds.Remove(TaskId);
         _taskIds.Add(TaskId);
         _ = _orders.Add(summary.OrderId);
         ShowProject(summary);
-        ShowLeader(summary);
+        ApplyRouting(summary);
         var key = new LaneKey(summary.RunId, 0);
         _lanes[key] = Main;
         Main.Begin(key, retained ? null : summary.Prompt);
@@ -354,7 +360,7 @@ internal sealed partial class ThreadViewModel : ViewModel
     internal bool Learn(RunSummary summary)
     {
         RememberSummary(summary);
-        ShowLeader(summary);
+        ApplyRouting(summary);
         if (IsProjectKnown)
         {
             return false;
@@ -468,8 +474,13 @@ internal sealed partial class ThreadViewModel : ViewModel
 
     /// <summary>Shows who leads the task now. An older host does not say.</summary>
     /// <param name="summary">What the host says about the task.</param>
-    private void ShowLeader(RunSummary summary)
+    private void ApplyRouting(RunSummary summary)
     {
+        if (summary.RunId == TaskId && summary.Device is { } device)
+        {
+            DeviceConstraint = (TaskId, device);
+        }
+
         ReportedRoute = summary.Route;
         if (summary.Leader.Length > 0)
         {

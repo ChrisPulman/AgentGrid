@@ -15,6 +15,9 @@ internal sealed partial class TestDevicesViewModel(
     Dictionary<string, NodeEndpoint> nodes,
     Action<string, IReadOnlyDictionary<string, byte[][]>> attach) : ViewModel, IAsyncDisposable
 {
+    /// <summary>Guidance when no device host is reachable.</summary>
+    private const string NoHosts = "No paired host is online. Connect a node, then refresh the host list.";
+
     /// <summary>Key for a screenshot attachment.</summary>
     private const string FrameCommand = "frame";
 
@@ -119,7 +122,10 @@ internal sealed partial class TestDevicesViewModel(
 
     /// <summary>Gets setup guidance and connection state.</summary>
     public string Status { get; private set => Set(ref field, value); } =
-        nodes.Count == 0 ? "No paired host is online. Connect a node and reopen Test devices." : "Choose an online host to discover test devices.";
+        nodes.Count == 0 ? NoHosts : "Choose an online host to discover test devices.";
+
+    /// <summary>Gets a fresh snapshot of authenticated online hosts.</summary>
+    internal Func<Dictionary<string, NodeEndpoint>>? ReadHosts { get; init; }
 
     /// <summary>Gets the inventory operation.</summary>
     internal Func<NodeEndpoint, CancellationToken, Task<(DeviceTarget[] Targets, string Notice)>> Discover { get; init; } = DeviceClient.DiscoverAsync;
@@ -134,6 +140,33 @@ internal sealed partial class TestDevicesViewModel(
         await _closing.CancelAsync();
         await DisconnectAsync();
         _closing.Dispose();
+    }
+
+    /// <summary>Refreshes idle connections and discards inventory from the previous snapshot.</summary>
+    internal void RefreshHosts()
+    {
+        if (Locked || ReadHosts is null)
+        {
+            return;
+        }
+
+        var snapshot = ReadHosts();
+        var keep = Host is { } name && nodes.TryGetValue(name, out var before)
+            && snapshot.TryGetValue(name, out var after) && before.Fingerprint == after.Fingerprint ? name : null;
+        Host = null;
+        AgentNode = null;
+        nodes.Clear();
+        foreach (var entry in snapshot)
+        {
+            nodes.Add(entry.Key, entry.Value);
+        }
+
+        Raise(nameof(Hosts));
+        Host = keep;
+        if (Host is null)
+        {
+            Status = nodes.Count == 0 ? NoHosts : "Choose an online host to discover test devices.";
+        }
     }
 
     /// <summary>Requests a fresh inventory from the selected host.</summary>

@@ -47,6 +47,7 @@ internal sealed partial class MainViewModel
         var label = choice is not null && FindHost(choice.HostId) is { IsOnline: true } host ? DeviceHostLabel(host) : null;
         return new(nodes, Composer.AddPreview)
         {
+            ReadHosts = OnlineNodes,
             Host = label ?? first,
             Previous = choice is not null && label is not null ? (label, choice.TargetId) : null,
             ChooseDraft = (name, target) =>
