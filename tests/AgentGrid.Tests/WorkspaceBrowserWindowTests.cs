@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
 using AgentGrid.Tests.Fakes;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
@@ -87,14 +88,34 @@ internal sealed class WorkspaceBrowserWindowTests
             window.UpdateLayout();
             await Assert.That(window.FindControl<StackPanel>("BrowserWelcome")!.IsVisible).IsTrue();
             await Assert.That(window.FindControl<Border>("BrowserApproval")!.IsVisible).IsFalse();
-            await Assert.That(window.FindControl<Border>("BrowserDevTools")!.IsVisible).IsFalse();
+            var tools = window.FindControl<Border>("BrowserDevTools")!;
+            await Assert.That(tools.IsVisible).IsFalse();
             await Assert.That(window.FindControl<Border>("BrowserSettings")!.IsVisible).IsFalse();
             await Assert.That(window.FindControl<CheckBox>("BrowserHandleLinks")!.IsChecked).IsFalse();
             await Assert.That(model.Running).IsFalse();
             window.FindControl<ToggleButton>("BrowserTools")!.IsChecked = true;
-            await Assert.That(window.FindControl<Border>("BrowserDevTools")!.IsVisible).IsTrue();
+            await Assert.That(tools.IsVisible).IsTrue();
             await Assert.That(window.FindControl<TextBox>("BrowserConsole")!.IsReadOnly).IsTrue();
             await Assert.That(window.FindControl<TextBox>("BrowserNetwork")!.IsReadOnly).IsTrue();
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
+            window.FindControl<ToggleButton>("BrowserSettingsToggle")!.IsChecked = true;
+            await Pictures.SaveAsync(window, "browser-compact-tools");
+            var display = window.FindControl<Panel>("BrowserDisplay")!;
+            var status = window.FindControl<TextBlock>("BrowserStatus")!;
+            await Assert.That(display.Bounds.Height).IsGreaterThan(0);
+            await Assert.That(tools.Bounds.Height).IsGreaterThan(0);
+            var bottom = tools.TranslatePoint(new(0, tools.Bounds.Height), window)!.Value.Y;
+            await Assert.That(bottom <= status.TranslatePoint(default, window)!.Value.Y).IsTrue();
+            window.FindControl<Expander>("BrowserAgentControl")!.IsExpanded = true;
+            model.Address = "https://example.org/inspect";
+            await model.GoAsync();
+            await Pictures.SaveAsync(window, "browser-compact-approval");
+            var approval = window.FindControl<Border>("BrowserApproval")!;
+            var permissions = window.FindControl<ScrollViewer>("BrowserPermissions")!;
+            var top = approval.TranslatePoint(default, permissions)!.Value.Y;
+            await Assert.That(top >= 0 && top + approval.Bounds.Height <= permissions.Bounds.Height).IsTrue();
+            await Assert.That(model.Running).IsFalse();
         }
         finally
         {

@@ -65,6 +65,14 @@ internal sealed partial class TrackerBoard : ViewModel, IDisposable
     /// <summary>Gets the service.</summary>
     public TrackerKind Kind { get; }
 
+    /// <summary>Gets the user-facing service name shown in the planning window.</summary>
+    public string ServiceName => Kind switch
+    {
+        TrackerKind.JiraCloud => "Jira Cloud",
+        TrackerKind.JiraServer => "Jira Server",
+        _ => Kind.ToString(),
+    };
+
     /// <summary>Gets the project caption.</summary>
     public string Project => _project.Name;
 

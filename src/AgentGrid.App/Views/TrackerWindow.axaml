@@ -17,7 +17,7 @@
       <DockPanel>
         <ComboBox Name="Services" DockPanel.Dock="Right" SelectionChanged="OnService" MinWidth="180" AutomationProperties.Name="Issue service">
           <ComboBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:TrackerBoard"><TextBlock Text="{Binding Kind}" /></DataTemplate>
+            <DataTemplate x:DataType="vm:TrackerBoard"><TextBlock Text="{Binding ServiceName}" /></DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
         <Button DockPanel.Dock="Right" Margin="0,0,10,0"
@@ -30,12 +30,15 @@
       <ScrollViewer Grid.Row="1" IsVisible="{Binding !Connected}" IsEnabled="{Binding !Busy}">
         <Border Classes="box" Padding="24" MaxWidth="540" HorizontalAlignment="Center" VerticalAlignment="Center">
           <StackPanel Spacing="12">
-            <TextBlock FontSize="19" FontWeight="SemiBold" Text="{Binding Kind, StringFormat='Connect to {0}'}" />
+            <TextBlock FontSize="19" FontWeight="SemiBold" Text="{Binding ServiceName, StringFormat='Connect to {0}'}" />
             <TextBlock Text="Browse and search work items, save local drafts and link issues to task worktrees. You review each change before it is sent." TextWrapping="Wrap" />
+            <TextBlock IsVisible="{Binding Jira}" Classes="quiet" Text="Jira site" />
             <TextBox IsVisible="{Binding Jira}" Text="{Binding Site}" PlaceholderText="HTTPS Jira site, including any context path" AutomationProperties.Name="Jira site" MaxLength="500" />
+            <TextBlock IsVisible="{Binding Cloud}" Classes="quiet" Text="Atlassian account email" />
             <TextBox IsVisible="{Binding Cloud}" Text="{Binding User}" PlaceholderText="Atlassian account email" AutomationProperties.Name="Account email" MaxLength="256" />
             <TextBlock Classes="quiet" Text="{Binding Hint}" />
             <TextBox Text="{Binding Target}" PlaceholderText="Target" AutomationProperties.Name="Tracker target" MaxLength="256" />
+            <TextBlock Classes="quiet" Text="Access key" />
             <TextBox PasswordChar="●" Text="{Binding Credential}" PlaceholderText="API token or personal access key" AutomationProperties.Name="Access key" MaxLength="8192" />
             <Button Classes="primary"
                     ContentTemplate="{StaticResource Caption-source-pull}" ToolTip.Tip="Connect and load issues" AutomationProperties.Name="Connect and load issues" Content="Connect and load issues" Click="OnAction" Tag="Read" />
@@ -165,7 +168,7 @@
               <DataTemplate x:DataType="vm:TrackerMatch">
                 <Button Click="OnMatch" ToolTip.Tip="{Binding Item.Title}" AutomationProperties.Name="{Binding Item.Title}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,6">
                   <Grid ColumnDefinitions="126,100,*,140" ColumnSpacing="12">
-                    <TextBlock Text="{Binding Owner.Kind}" Classes="quiet" />
+                    <TextBlock Text="{Binding Owner.ServiceName}" Classes="quiet" />
                     <TextBlock Grid.Column="1" Text="{Binding Item.Key}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="2" Text="{Binding Item.Title}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="3" Text="{Binding Item.Status}" TextTrimming="CharacterEllipsis" />

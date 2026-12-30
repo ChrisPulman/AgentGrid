@@ -98,19 +98,7 @@
                         ContentTemplate="{StaticResource Glyph-send}" ToolTip.Tip="Send" AutomationProperties.Name="Send" Content="Send" Command="{Binding SendAsync}" IsEnabled="{Binding CanSubmit}" />
                 <Button Grid.Column="2" Classes="small"
                         ContentTemplate="{StaticResource Caption-keyboard-off}" ToolTip.Tip="Ctrl+C" AutomationProperties.Name="Ctrl+C" Content="Ctrl+C" Command="{Binding InterruptAsync}" IsEnabled="{Binding CanSend}" />
-                <Button Grid.Column="3" Classes="small" Content="Terminal controls" ToolTip.Tip="Navigation keys and terminal size" AutomationProperties.Name="Terminal controls"
-                        ContentTemplate="{StaticResource Glyph-tune}">
-                  <Button.Flyout>
-                    <Flyout Placement="TopEdgeAlignedRight">
-                      <StackPanel Spacing="8" Width="210">
-                        <TextBlock Classes="section" Text="Send a key" />
-                        <v:TerminalKeys />
-                        <TextBlock Classes="section" Text="Columns × rows" />
-                        <v:TerminalSize />
-                      </StackPanel>
-                    </Flyout>
-                  </Button.Flyout>
-                </Button>
+                <ContentControl Grid.Column="3" Content="{Binding}" ContentTemplate="{StaticResource TerminalControls}" />
               </Grid>
               <TextBlock Grid.Row="3" Classes="quiet" Text="{Binding Status}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" AutomationProperties.Name="Terminal session status" />
             </Grid>

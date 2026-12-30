@@ -32,18 +32,17 @@
                       ContentTemplate="{StaticResource Glyph-hammer-wrench}" ToolTip.Tip="Build" AutomationProperties.Name="Build" Content="Build" Tag="dotnet build" Click="OnQuickCommand" Margin="0,0,6,4" />
             </WrapPanel>
             <Button Classes="small" IsVisible="{Binding !IsProgram}"
-                    ContentTemplate="{StaticResource Caption-file-check}" ToolTip.Tip="Use selected output" AutomationProperties.Name="Use selected output" Content="Use selected output" Click="OnUseOutput" Margin="0,0,6,4" />
-            <v:TerminalKeys />
+                    ContentTemplate="{StaticResource Glyph-file-check}" ToolTip.Tip="Use selected output" AutomationProperties.Name="Use selected output" Content="Use selected output" Click="OnUseOutput" Margin="0,0,6,4" />
+            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource TerminalControls}" />
         </WrapPanel>
-        <TextBox Text="{Binding Input}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="100"
-                 PlaceholderText="Command (Send executes; Enter adds a line)" AutomationProperties.Name="Terminal command input" />
-        <WrapPanel>
-          <Button Classes="primary small"
-                  ContentTemplate="{StaticResource Glyph-send}" ToolTip.Tip="Send" AutomationProperties.Name="Send" Content="Send" Click="OnSend" IsEnabled="{Binding CanSubmit}" Margin="0,0,6,4" />
-          <Button Classes="small"
-                  ContentTemplate="{StaticResource Caption-keyboard-off}" ToolTip.Tip="Ctrl+C" AutomationProperties.Name="Ctrl+C" Content="Ctrl+C" Click="OnInterrupt" IsEnabled="{Binding CanSend}" Margin="0,0,10,4" />
-          <v:TerminalSize />
-        </WrapPanel>
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+          <TextBox Text="{Binding Input}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="80"
+                   PlaceholderText="Command" ToolTip.Tip="Send executes the command. Enter adds a line." AutomationProperties.Name="Terminal command input" />
+          <Button Grid.Column="1" Classes="primary small" VerticalAlignment="Center"
+                  ContentTemplate="{StaticResource Glyph-send}" ToolTip.Tip="Send" AutomationProperties.Name="Send" Content="Send" Click="OnSend" IsEnabled="{Binding CanSubmit}" />
+          <Button Grid.Column="2" Classes="small" VerticalAlignment="Center"
+                  ContentTemplate="{StaticResource Glyph-stop-circle}" ToolTip.Tip="Interrupt (Ctrl+C)" AutomationProperties.Name="Ctrl+C" Content="Ctrl+C" Click="OnInterrupt" IsEnabled="{Binding CanSend}" />
+        </Grid>
       </StackPanel>
       <TextBlock Grid.Row="3" Classes="quiet" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Terminal session status" />
     </Grid>

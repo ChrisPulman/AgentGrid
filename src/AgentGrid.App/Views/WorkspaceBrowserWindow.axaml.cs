@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using AgentGrid.App.ViewModels;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -56,12 +57,34 @@ internal sealed partial class WorkspaceBrowserWindow : Window
         InitializeComponent();
         _model = model;
         DataContext = model;
+        BrowserApproval.PropertyChanged += OnApprovalVisibility;
+        BrowserControlDecision.PropertyChanged += OnApprovalVisibility;
         BrowserViewport.Mouse += model.Mouse;
         BrowserViewport.Key += model.Key;
         BrowserViewport.Insert += model.Insert;
         model.Frame += OnFrame;
         model.ClearFrame += OnClearFrame;
         Closed += OnClosed;
+    }
+
+    /// <summary>Brings pending requests ahead of optional agent controls without granting access.</summary>
+    /// <param name="sender">The approval panel.</param>
+    /// <param name="args">Changed visual state.</param>
+    internal void OnApprovalVisibility(object? sender, AvaloniaPropertyChangedEventArgs args)
+    {
+        if (args.Property == IsVisibleProperty && sender is Border { IsVisible: true } panel)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(static state => ((Border)state!).BringIntoView(), panel, Avalonia.Threading.DispatcherPriority.Loaded);
+        }
+    }
+
+    /// <summary>Reserves at least half the available area for the page when tools are open.</summary>
+    /// <param name="sender">The browser area.</param>
+    /// <param name="args">The resized content area.</param>
+    internal void OnBrowserAreaSizeChanged(object? sender, SizeChangedEventArgs args)
+    {
+        const double ToolsFraction = 0.5;
+        BrowserDevTools.MaxHeight = args.NewSize.Height * ToolsFraction;
     }
 
     /// <summary>Navigates to the typed address.</summary>
