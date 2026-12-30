@@ -61,7 +61,9 @@ internal sealed class SchedulerTests
         var first = Submit(scheduler, follower, Guid.Empty, 0);
         var second = Submit(scheduler, follower, Guid.Empty, 0);
         scheduler.SetLoad(_calm);
-        await Wait.UntilAsync(() => Phase(scheduler, second) == RunPhase.Running);
+
+        // Dispatch order does not guarantee the two drivers finish starting in order.
+        await Wait.UntilAsync(() => Phase(scheduler, first) == RunPhase.Running && Phase(scheduler, second) == RunPhase.Running);
 
         scheduler.SetLoad(_critical);
         await Assert.That(Phase(scheduler, second)).IsEqualTo(RunPhase.Running);
