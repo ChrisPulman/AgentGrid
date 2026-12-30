@@ -21,7 +21,10 @@ const string TarExtension = ".tar.gz";
 
 const string Tester = "win-x64";
 
-const int Others = 2;
+const string Notices = "AudioNotices.txt";
+
+// The license, audio notices and signed update list are separate from the programs in the list.
+const int Documents = 3;
 
 if (!OperatingSystem.IsWindows() || args is not [var folder, var version, var strange])
 {
@@ -50,7 +53,9 @@ foreach (var path in Array.FindAll(Directory.GetFiles(folder, $"{prefix}*"), sta
     Require(CryptographicOperations.FixedTimeEquals(content[UpdatePackage.FileName], signed), $"The list for {platform} is another one.");
     var files = Array.FindAll(list.Files, file => file.Platform == platform);
     Require(Array.FindAll(files, static file => file.IsNode).Length == 1, $"The list has no node for {platform}.");
-    Require(content.ContainsKey(License) && content.Count == files.Length + Others, $"The package for {platform} and the list have different files.");
+    Require(content.Count == files.Length + Documents, $"The package for {platform} and the list have different files.");
+    Require(content.TryGetValue(License, out var license) && license.Length > 0, $"The license for {platform} is missing or empty.");
+    Require(content.TryGetValue(Notices, out var notices) && notices.Length > 0, $"The audio notices for {platform} are missing or empty.");
     foreach (var file in files)
     {
         var isListed = content.TryGetValue(file.Name, out var bytes) && Secrets.AreEqual(Convert.ToHexStringLower(SHA256.HashData(bytes)), file.Hash);
@@ -109,7 +114,18 @@ static async Task<Dictionary<string, byte[]>> ReadTarAsync(string path, string f
     while (await archive.GetNextEntryAsync() is { } entry)
     {
         var name = entry.Name.Replace(folder, string.Empty, StringComparison.Ordinal);
-        Require(name is License or UpdatePackage.FileName || (entry.Mode & UnixFileMode.OtherExecute) != UnixFileMode.None, $"{entry.Name} is not executable.");
+        var document = name is License or Notices or UpdatePackage.FileName;
+        Require(entry.EntryType == TarEntryType.RegularFile, $"{entry.Name} is not a regular file.");
+        if (document)
+        {
+            const UnixFileMode Execute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+            Require((entry.Mode & Execute) == UnixFileMode.None, $"{entry.Name} should be a document.");
+        }
+        else
+        {
+            Require((entry.Mode & UnixFileMode.OtherExecute) != UnixFileMode.None, $"{entry.Name} is not executable.");
+        }
+
         content.Add(name, await ReadAsync(entry.DataStream!));
     }
 
