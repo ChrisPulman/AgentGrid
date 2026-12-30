@@ -85,13 +85,12 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
+        var current = Profile ?? Profiles.Create(DefaultName);
+        var resized = current with { Width = width, Height = height };
+        Profiles.Save(resized);
+        Profile = resized;
         Width = width;
         Height = height;
-        if (Profile is { } current)
-        {
-            Profile = current with { Width = width, Height = height };
-            Profiles.Save(Profile);
-        }
     });
 
     /// <summary>Decides whether the owner must review a new HTTPS origin.</summary>
