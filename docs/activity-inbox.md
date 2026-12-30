@@ -8,7 +8,7 @@ When the sidebar is unpinned, choose **Show projects and tasks** to expand it ov
 
 The Host, Project, Agent and State filters work together. Host and Agent describe the lane that raised the pending question or most recent task transition. Project describes the inbox group. Select **Reset filters** to restore the default inbox. The timestamp shows when this Master received the latest tracked event, in local time. A conversation imported from an earlier version may lack a timestamp until its next event.
 
-Pending approvals always sort first and stay visible even when filters exclude their host or project. Choose **Open task** to switch to the original project, conversation and relevant agent lane. If several agents have questions, the inbox and desktop notifications open the lane for the question currently displayed. Use the task’s question controls to review earlier answers. The selected agent follows Back and Next unless you selected another lane or have an unsent draft. The inbox never approves a request.
+Pending approvals always sort first and stay visible even when filters exclude their host or project. Choose **Open task** to switch to the original project, conversation and relevant agent lane. Pending questions and approvals open in the orchestrator conversation. Each request identifies the agent and host that need your input. Back and Next move between requests without switching workers. An unsent worker draft keeps its original target. The inbox never approves a request.
 
 ## Organize work
 

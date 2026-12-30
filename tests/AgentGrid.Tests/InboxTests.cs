@@ -30,7 +30,7 @@ internal sealed class InboxTests
     /// <summary>The conversation shown in the inbox.</summary>
     private const string Prompt = "Review the inbox changes";
 
-    /// <summary>Opening a partially answered deck follows the question still on screen.</summary>
+    /// <summary>Opening a partially answered deck keeps replies with the orchestrator and identifies the requesting worker.</summary>
     /// <returns>The inbox navigation checks.</returns>
     [Test]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -63,14 +63,17 @@ internal sealed class InboxTests
         await Assert.That(row.ActionLabel).IsEqualTo("Question for you");
         await Assert.That(row.EventText).IsEqualTo(target.Title);
         await Assert.That(row.Detail).Contains(linuxHost);
+        thread.SelectedLane = target.Lane;
         row.Open();
-        await Assert.That(thread.SelectedLane).IsSameReferenceAs(target.Lane);
+        await Assert.That(thread.SelectedLane).IsSameReferenceAs(thread.Main);
         thread.Questions.Back();
-        await Assert.That(thread.SelectedLane).IsSameReferenceAs(thread.Approvals[0].Lane);
+        await Assert.That(thread.SelectedLane).IsSameReferenceAs(thread.Main);
         thread.Questions.Refuse();
-        await Assert.That(thread.SelectedLane).IsSameReferenceAs(target.Lane);
+        await Assert.That(thread.SelectedLane).IsSameReferenceAs(thread.Main);
+        thread.SelectedLane = target.Lane;
         main.Composer.Prompt = "Keep this message for Linux";
         thread.Questions.Back();
+        main.Inbox.OpenNotice(thread);
         await Assert.That(thread.SelectedLane).IsSameReferenceAs(target.Lane);
         main.Composer.Prompt = string.Empty;
         thread.Questions.Refuse();
@@ -80,7 +83,7 @@ internal sealed class InboxTests
         await Wait.UntilAsync(() => main.Inbox.Hosts.Contains("Windows host"));
         await Assert.That(main.Inbox.Hosts).Contains(linuxHost);
         main.Inbox.OpenNotice(thread);
-        await Assert.That(thread.SelectedLane).IsSameReferenceAs(thread.Approvals[0].Lane);
+        await Assert.That(thread.SelectedLane).IsSameReferenceAs(thread.Main);
         await Assert.That(thread.Approvals.Count).IsEqualTo(thread.Lanes.Count - 1);
     });
 
@@ -238,7 +241,7 @@ internal sealed class InboxTests
             await OpenViaKeyboardAsync(window);
             await Assert.That(main.Inbox.IsOpen).IsFalse();
             await Assert.That(main.Selected).IsEqualTo(thread);
-            await Assert.That(thread.SelectedLane).IsEqualTo(thread.Approvals[0].Lane);
+            await Assert.That(thread.SelectedLane).IsEqualTo(thread.Main);
             thread.Questions.Accept();
             await Wait.UntilAsync(() => !thread.IsActive);
             await Assert.That(thread.Approvals).IsEmpty();

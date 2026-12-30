@@ -293,19 +293,24 @@ internal sealed class InboxViewModel : ViewModel
     internal void Visit(ThreadViewModel thread)
     {
         Close();
+        if (thread.Approvals.Count > 0 && !_main.Composer.HasDraft)
+        {
+            thread.SelectOrchestrator();
+        }
+
         if (thread.Triage.Unread)
         {
             Update(thread, thread.Triage with { Unread = false });
         }
     }
 
-    /// <summary>Opens a notification at the worker asking the current question.</summary>
+    /// <summary>Opens pending requests in the orchestrator conversation.</summary>
     /// <param name="thread">The originating task.</param>
     internal void OpenNotice(ThreadViewModel thread)
     {
-        if (thread.Questions.Current is { } current)
+        if (thread.Approvals.Count > 0)
         {
-            Open(thread, current.Approval.Lane);
+            Open(thread, thread.Main);
             return;
         }
 
@@ -324,7 +329,10 @@ internal sealed class InboxViewModel : ViewModel
 
         thread.Branching.IsOpen = false;
         _main.Open(thread);
-        thread.SelectedLane = lane;
+        if (thread.Approvals.Count == 0)
+        {
+            thread.SelectedLane = lane;
+        }
     }
 
     /// <summary>Builds the filter choices, approval count and ordered visible items.</summary>
