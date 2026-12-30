@@ -8,13 +8,13 @@
   <UserControl.Resources>
     <DataTemplate x:Key="ChoiceTemplate" x:DataType="vm:Choice">
       <DockPanel ToolTip.Tip="{Binding Tip}">
-        <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" />
+        <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
         <TextBlock Classes="quiet" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0,0,0" />
       </DockPanel>
     </DataTemplate>
   </UserControl.Resources>
   <StackPanel Spacing="8" MaxWidth="560" HorizontalAlignment="Stretch">
-    <TextBlock Classes="title" Text="{Binding Heading}" />
+    <TextBlock Classes="title" Text="{Binding Heading}" TextWrapping="Wrap" />
     <v:AdviceView Text="{Binding Summary}" IsVisible="{Binding !IsReady}" />
     <Border Classes="notice" IsVisible="{Binding IsUsedUp}">
       <DockPanel>

@@ -31,7 +31,7 @@ internal sealed class ActionIconTests
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
         await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
         var view = new SettingsView { DataContext = main };
-        const int WindowWidth = 920;
+        const int WindowWidth = 900;
         const int WindowHeight = 600;
         const string Setup = "Set up a node";
         var window = new Window { Width = WindowWidth, Height = WindowHeight, Content = view };
@@ -62,10 +62,12 @@ internal sealed class ActionIconTests
 
             await Assert.That(checkedPages).IsEqualTo(ExpectedPages);
             var node = new NodeViewModel(Guid.NewGuid(), new("worker", AgentKind.Codex, "Codex", "1", string.Empty, [], default), null, static () => { });
-            main.Settings.SetNodes([node]);
+            var other = new NodeViewModel(Guid.NewGuid(), new("other", AgentKind.Claude, "Claude Code", "2", string.Empty, [], default), null, static () => { }) { HostName = "Studio" };
+            main.Settings.SetNodes([node, other]);
             main.Settings.Show(node);
             window.UpdateLayout();
             await Assert.That(Visible<NodeSettingsView>(view) is not null).IsTrue();
+            await CheckNodeLayoutAsync(window, view, node, other);
             await Assert.That(Visible<Button>(view, Setup) is not null).IsFalse();
             main.Settings.SetNodes([]);
             window.UpdateLayout();
@@ -211,6 +213,37 @@ internal sealed class ActionIconTests
             center.Close();
         }
     });
+
+    /// <summary>Checks editor fit and selection when the node list moves above the editor.</summary>
+    /// <param name="window">Settings window.</param>
+    /// <param name="view">The active settings view.</param>
+    /// <param name="node">Initial selection.</param>
+    /// <param name="other">Another host.</param>
+    /// <returns>The rendering check.</returns>
+    private static async Task CheckNodeLayoutAsync(Window window, SettingsView view, NodeViewModel node, NodeViewModel other)
+    {
+        const int Wide = 1340;
+        var narrow = window.Width;
+        await Pictures.SaveAsync(window, "nodes-compact");
+        await Assert.That(view.NodePicker.IsEffectivelyVisible).IsTrue();
+        await Assert.That(view.NodeList.IsEffectivelyVisible).IsFalse();
+        await Assert.That(view.NodeEditor.Bounds.Width).IsLessThanOrEqualTo(view.NodeViewport.Viewport.Width);
+        await Assert.That(view.NodeEditor.Bounds.Width).IsGreaterThan(0);
+        await Assert.That(view.NodeEditor.Bounds.Width).IsEqualTo(view.NodePicker.Bounds.Width);
+        await Assert.That(node.FullName).IsEqualTo("Codex");
+        await Assert.That(other.FullName).IsEqualTo("Claude Code on Studio");
+        view.NodePicker.SelectedItem = other;
+        window.Width = Wide;
+        window.UpdateLayout();
+        await Pictures.SaveAsync(window, "nodes-wide");
+        await Assert.That(view.NodeList.IsEffectivelyVisible).IsTrue();
+        await Assert.That(view.NodePicker.IsEffectivelyVisible).IsFalse();
+        await Assert.That(view.NodeList.SelectedItem == other && view.NodeEditor.DataContext == other).IsTrue();
+        view.NodeList.SelectedItem = node;
+        window.Width = narrow;
+        window.UpdateLayout();
+        await Assert.That(view.NodePicker.SelectedItem == node && view.NodeEditor.DataContext == node).IsTrue();
+    }
 
     /// <summary>Finds the visible control in the currently selected settings page.</summary>
     /// <typeparam name="T">Control type.</typeparam>

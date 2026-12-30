@@ -99,7 +99,7 @@ internal sealed partial class NodeViewModel : ViewModel
     public bool IsEnabledForWork => !IsIdle;
 
     /// <summary>Gets the name of the node and its host.</summary>
-    public string FullName => $"{_agent.Name} on {HostName}";
+    public string FullName => string.IsNullOrWhiteSpace(HostName) ? _agent.Name : $"{_agent.Name} on {HostName}";
 
     /// <summary>Gets or sets the name of its host.</summary>
     public string HostName
