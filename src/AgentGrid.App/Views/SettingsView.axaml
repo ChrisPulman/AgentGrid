@@ -155,7 +155,7 @@
                         </Button>
                         <v:NodeStateView />
                         <StackPanel>
-                          <TextBlock Text="{Binding FullName}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding FullName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                           <v:AdviceView Text="{Binding Summary}" />
                         </StackPanel>
                       </DockPanel>
@@ -173,7 +173,7 @@
                               Command="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).ToggleOrchestrator}" CommandParameter="{Binding}" />
                       <v:NodeStateView />
                       <StackPanel>
-                        <TextBlock Text="{Binding FullName}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding FullName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         <v:AdviceView Text="{Binding Summary}" />
                       </StackPanel>
                     </DockPanel>
@@ -218,8 +218,20 @@
         <TabItem Header="Nodes">
           <Grid>
             <ContentControl Content="{Binding Settings}" ContentTemplate="{StaticResource NodeSetup}" IsVisible="{Binding !Settings.Nodes.Count}" />
-            <Grid ColumnDefinitions="270,*" ColumnSpacing="24" IsVisible="{Binding !!Settings.Nodes.Count}">
-              <ListBox ItemsSource="{Binding Settings.Nodes}" SelectedItem="{Binding Settings.Node}" AutomationProperties.Name="Nodes">
+            <DockPanel Name="NodeWorkspace" IsVisible="{Binding !!Settings.Nodes.Count}">
+              <ComboBox Name="NodePicker" DockPanel.Dock="Top" IsVisible="False" Margin="0,0,0,12"
+                        HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
+                        ItemsSource="{Binding Settings.Nodes}" SelectedItem="{Binding Settings.Node}" AutomationProperties.Name="Choose node">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NodeViewModel">
+                    <DockPanel ToolTip.Tip="{Binding FullName}">
+                      <v:NodeStateView />
+                      <TextBlock Text="{Binding FullName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <ListBox Name="NodeList" DockPanel.Dock="Left" Width="270" Margin="0,0,24,0" ItemsSource="{Binding Settings.Nodes}" SelectedItem="{Binding Settings.Node}" AutomationProperties.Name="Nodes">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:NodeViewModel">
                     <DockPanel>
@@ -235,11 +247,11 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-              <ScrollViewer Grid.Column="1">
-                <v:NodeSettingsView DataContext="{Binding Settings.Node}" HorizontalAlignment="Left" Width="560" Margin="0,0,0,24"
+              <ScrollViewer Name="NodeViewport" HorizontalScrollBarVisibility="Disabled">
+                <v:NodeSettingsView Name="NodeEditor" DataContext="{Binding Settings.Node}" HorizontalAlignment="Left" MaxWidth="560" Margin="0,0,0,24"
                                     IsVisible="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).Settings.HasNode}" />
               </ScrollViewer>
-            </Grid>
+            </DockPanel>
           </Grid>
         </TabItem>
 

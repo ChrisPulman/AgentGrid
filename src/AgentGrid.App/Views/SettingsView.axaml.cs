@@ -17,6 +17,14 @@ internal sealed partial class SettingsView : UserControl
     {
         InitializeComponent();
         UpdatesButton.Click += UpdateWindow.Open;
+        NodeWorkspace.SizeChanged += (_, args) =>
+        {
+            var compact = args.NewSize.Width < NodeList.Width + NodeList.Margin.Left + NodeList.Margin.Right + NodeEditor.MaxWidth;
+            NodeEditor.Width = Math.Min(NodeEditor.MaxWidth, args.NewSize.Width);
+            NodePicker.Width = NodeEditor.Width;
+            NodeList.IsVisible = !compact;
+            NodePicker.IsVisible = compact;
+        };
     }
 
     /// <summary>Reviews keyboard and accessibility settings without disturbing the active task.</summary>
