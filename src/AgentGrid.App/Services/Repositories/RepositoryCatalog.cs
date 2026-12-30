@@ -70,9 +70,9 @@ internal static partial class RepositoryCatalog
     /// <param name="repository">The selected repository and account binding.</param>
     /// <param name="parent">The chosen existing parent folder.</param>
     /// <param name="token">Cancellation.</param>
-    /// <returns>The completed local repository path.</returns>
+    /// <returns>The completed local repository path and any staging cleanup warning.</returns>
     /// <exception cref="InvalidOperationException">The selection or provider response is invalid.</exception>
-    internal static async Task<string> CloneAsync(HostedRepository repository, string parent, CancellationToken token)
+    internal static async Task<(string Folder, string Warning)> CloneAsync(HostedRepository repository, string parent, CancellationToken token)
     {
         var parsed = ParseUrl(repository.Provider, repository.Url, repository.Account);
         if (parsed != repository)
@@ -107,6 +107,8 @@ internal static partial class RepositoryCatalog
             : await AzureTokenAsync(token).ConfigureAwait(false);
         var staging = Path.Combine(root, $".agentgrid-clone-{Guid.NewGuid():N}");
         _ = Directory.CreateDirectory(staging);
+        var committed = false;
+        string warning;
         try
         {
             var checkout = Path.Combine(staging, "repository");
@@ -120,12 +122,14 @@ internal static partial class RepositoryCatalog
                 environment).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             Directory.Move(checkout, destination);
-            return destination;
+            committed = true;
         }
         finally
         {
-            Directory.Delete(staging, true);
+            warning = RemoveStaging(staging, committed);
         }
+
+        return (destination, warning);
     }
 
     /// <summary>Parses only supported credential-free canonical HTTPS repository addresses.</summary>

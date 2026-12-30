@@ -37,4 +37,21 @@ internal static partial class RepositoryCatalog
             ["GIT_CONFIG_VALUE_2"] = hooks,
         };
     }
+
+    /// <summary>Reports cleanup failures separately when the checkout is already in place.</summary>
+    /// <param name="staging">Operation-owned scratch folder.</param>
+    /// <param name="committed">Whether the destination was published.</param>
+    /// <returns>A warning for an otherwise successful checkout.</returns>
+    private static string RemoveStaging(string staging, bool committed)
+    {
+        try
+        {
+            Directory.Delete(staging, true);
+            return string.Empty;
+        }
+        catch (Exception error) when (committed && error is IOException or UnauthorizedAccessException)
+        {
+            return $" Could not remove the temporary directory at {staging}.";
+        }
+    }
 }

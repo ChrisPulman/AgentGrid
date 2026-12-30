@@ -10,6 +10,35 @@ namespace AgentGrid.App.Views;
 /// <summary>Confirms repository writes and clone destinations.</summary>
 internal sealed partial class RepositoryHubWindow
 {
+    /// <summary>Reports a checkout already committed to the filesystem.</summary>
+    /// <param name="repository">Verified source.</param>
+    /// <param name="folder">The published destination.</param>
+    /// <param name="warning">Optional cleanup warning.</param>
+    /// <param name="token">Request cancellation.</param>
+    internal void CompleteClone(HostedRepository repository, string folder, string warning, CancellationToken token)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested)
+        {
+            Status.Text = $"Clone completed before cancellation. Open the folder at {folder} to add it to projects.{warning}";
+            return;
+        }
+
+        try
+        {
+            _finder.AddClone(repository, folder);
+            Status.Text = $"Repository cloned and added to projects.{warning}";
+        }
+        catch (InvalidOperationException)
+        {
+            Status.Text = $"Repository cloned at {folder}. Reconnect this computer and add that folder to projects.{warning}";
+        }
+    }
+
     /// <summary>Describes only the inputs used by the selected action.</summary>
     /// <param name="action">Selected action.</param>
     /// <param name="values">Captured values.</param>
@@ -103,17 +132,8 @@ internal sealed partial class RepositoryHubWindow
                 "Clone",
                 () => _ = RequestAsync(async token =>
                 {
-                    var folder = await RepositoryCatalog.CloneAsync(repository, parent, token);
-                    token.ThrowIfCancellationRequested();
-                    try
-                    {
-                        _finder.AddClone(repository, folder);
-                        Status.Text = "Repository cloned and added to projects.";
-                    }
-                    catch (InvalidOperationException)
-                    {
-                        Status.Text = $"Repository cloned at {folder}. Reconnect this computer and add that folder to projects.";
-                    }
+                    var (folder, warning) = await RepositoryCatalog.CloneAsync(repository, parent, token);
+                    CompleteClone(repository, folder, warning, token);
                 }));
         }
         catch (Exception)
