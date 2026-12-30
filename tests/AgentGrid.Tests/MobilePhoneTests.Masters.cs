@@ -145,6 +145,7 @@ internal sealed partial class MobilePhoneTests
             await Wait.UntilAsync(() => session.Tasks is [{ Title: first }]);
             window.UpdateLayout();
             Click(view, $"Master · 127.0.0.1:{one.Port}");
+            await Wait.UntilAsync(() => HasLabel(view, "Add Master"));
             Click(view, "Add Master");
             code = two.Offer(false, false, false, false);
             Click(view, scan);
