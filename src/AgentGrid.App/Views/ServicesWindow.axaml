@@ -33,7 +33,7 @@
                   <StackPanel IsVisible="{Binding IsLocal}" Spacing="8">
                     <WrapPanel ItemSpacing="8" LineSpacing="6">
                       <TextBlock Text="Service port" VerticalAlignment="Center"/>
-                      <TextBox Name="ServicesGrantPort" Width="110" Watermark="1–65535" Text="{Binding ServicePort}" IsEnabled="{Binding !Busy}" AutomationProperties.Name="Service port to approve or revoke"/>
+                      <TextBox Name="ServicesGrantPort" Width="110" PlaceholderText="1–65535" Text="{Binding ServicePort}" IsEnabled="{Binding !Busy}" AutomationProperties.Name="Service port to approve or revoke"/>
                       <Button Name="ServicesAllow" ContentTemplate="{StaticResource Caption-shield-check}" ToolTip.Tip="Approve this port for this Master and workspace" AutomationProperties.Name="Allow port" Content="Allow port" Click="OnAllow" IsEnabled="{Binding CanAllow}"/>
                       <Button Name="ServicesRevoke" ContentTemplate="{StaticResource Caption-minus-circle}" ToolTip.Tip="Remove approval and stop forwarding this port" AutomationProperties.Name="Revoke port" Content="Revoke port" Click="OnRevoke" IsEnabled="{Binding CanRevoke}"/>
                     </WrapPanel>
