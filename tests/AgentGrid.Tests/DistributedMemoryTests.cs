@@ -2,9 +2,12 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.IO.Compression;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
+using AgentGrid.Engine.Hosting;
+using AgentGrid.Engine.Settings;
 using AgentGrid.Node;
 using AgentGrid.Tests.Fakes;
 
@@ -45,6 +48,58 @@ internal sealed class DistributedMemoryTests
 
     /// <summary>The fact exchanged by three separate node processes.</summary>
     private const string PanelFact = "The observatory panels use cobalt ceramic insulation.";
+
+    /// <summary>Restoring a stopped node preserves the Master pairing, conversation and writable memory.</summary>
+    /// <returns>The recovery checks with temporary data and the actual memory server.</returns>
+    [Test]
+    internal async Task StoppedNodeBackupRestoresConversation()
+    {
+        using var workspace = new TestFolder();
+        const int Slots = 2;
+        const int CpuLimit = 100;
+        await using var backup = new MemoryStream();
+        var task = Guid.NewGuid();
+        NodeEndpoint paired;
+        using (var original = new TestFolder())
+        {
+            var settings = new NodeSettings
+            {
+                Name = "Recovery host",
+                DefaultFolder = workspace.Path,
+                Port = 0,
+                Agents = [new() { Kind = AgentKind.Claude, Name = "Recovery agent", Path = "fake" }],
+                Limits = new(Slots, CpuLimit, 0, 1, PermissionLevel.AutoEdit),
+            };
+            new NodeStore(original.Path).SaveSettings(settings);
+            await using (var node = NodeHost.TryStart(original.Path, [new FakeDriver()], sampler: new FakeSampler())!)
+            {
+                paired = node.Endpoint;
+                await using var master = new TestMaster(paired);
+                await master.ReadyAsync();
+                var agent = master.Catalog[0];
+                var leader = new NodeProfile(settings.Id, agent.Id, agent.Name, string.Empty, string.Empty, PermissionLevel.Supervised, string.Empty, string.Empty);
+                var request = new TaskRequest(task, "Prepare an inspection", [leader], [], string.Empty, string.Empty) { SharedMemory = true };
+                _ = master.Link.StartTask(request);
+                await master.ReachAsync(task, RunPhase.Completed);
+                using var timeout = new CancellationTokenSource(Wait.Patience);
+                _ = await HostCalls.MemoryAsync(master.Link, task, Remember, PanelFact, timeout.Token);
+            }
+
+            await ZipFile.CreateFromDirectoryAsync(original.Path, backup);
+        }
+
+        using var recovered = new TestFolder();
+        backup.Position = 0;
+        await ZipFile.ExtractToDirectoryAsync(backup, recovered.Path);
+        await using var restored = NodeHost.TryStart(recovered.Path, [new FakeDriver()], sampler: new FakeSampler())!;
+        await using var owner = new TestMaster(paired with { Port = restored.Endpoint.Port });
+        await owner.ReadyAsync();
+        using var deadline = new CancellationTokenSource(Wait.Patience);
+        await Assert.That(await HostCalls.MemoryAsync(owner.Link, task, RecallValue, Panels, deadline.Token)).Contains(PanelFact);
+        const string Revision = "The observatory roof is reinforced with titanium beams.";
+        _ = await HostCalls.MemoryAsync(owner.Link, task, Remember, Revision, deadline.Token);
+        await Assert.That(await HostCalls.MemoryAsync(owner.Link, task, RecallValue, "titanium beams", deadline.Token)).Contains(Revision);
+    }
 
     /// <summary>Different paired masters cannot administer or inherit each other's task memory.</summary>
     /// <returns>The test.</returns>
