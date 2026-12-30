@@ -298,6 +298,16 @@ internal sealed partial class MainViewModel
             return "Stop the task and empty its queue before cleanup.";
         }
 
+        return thread.Project is { } project && HasWorkspaceEdits(project.Id)
+            ? "Save or revert the workspace edits before removing the worktree."
+            : DescribeOtherUsers(thread);
+    }
+
+    /// <summary>Checks whether other tasks still need this worktree.</summary>
+    /// <param name="thread">The experimental task.</param>
+    /// <returns>The reason to keep the worktree, or an empty string.</returns>
+    private string DescribeOtherUsers(ThreadViewModel thread)
+    {
         foreach (var other in Threads)
         {
             if (other != thread && other.Project?.Id == thread.Project?.Id && (other.IsActive || other.Queue.HasItems))

@@ -161,6 +161,63 @@ internal sealed class WorkspaceBoardTests
         }
     });
 
+    /// <summary>Distinguishes live shells and checks their project ownership across tab switches.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task TerminalIdentity() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var profile = new TestFolder();
+        using var folder = new TestFolder();
+        using var other = new TestFolder();
+        await using var node = new TestNode();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var first = new ProjectInfo(Guid.NewGuid(), "One", string.Empty, [new(node.Settings.Id, folder.Path)]);
+        var second = new ProjectInfo(Guid.NewGuid(), "Two", string.Empty, [new(node.Settings.Id, other.Path)]);
+        var store = new MasterStore(profile.Path);
+        store.Save(new() { Projects = [first, second], ProjectId = first.Id });
+        await using var main = Create(store, node, themes);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        try
+        {
+            await Wait.UntilAsync(() => main.Hosts[0].IsOnline);
+            TerminalConsent.Set(node.Folder, folder.Path, string.Empty, true);
+            var board = main.Board;
+            await board.AddAsync(new(ShellTab, string.Empty));
+            var page = board.Active.Selected!;
+            var pane = page.Resource.Terminal!;
+            pane.Shell = OperatingSystem.IsWindows() ? "cmd" : "sh";
+            await pane.StartAsync();
+            await Assert.That(pane.CanSend).IsTrue();
+            await Assert.That(page.Title).IsEqualTo($"Terminal 1 · {pane.Shell}");
+            await board.AddAsync(new(ShellTab, string.Empty));
+            var next = board.Active.Selected!;
+            next.Resource.Terminal!.Shell = pane.Shell;
+            await Assert.That(next.Title).IsEqualTo($"Terminal 2 · {pane.Shell}");
+            board.Move();
+            board.Pin();
+            await Assert.That(board.Active.Selected!.Title).IsEqualTo($"★  Terminal 2 · {pane.Shell}");
+            main.Projects.Open(second);
+            pane.UseOutput("private output");
+            await Assert.That(main.Composer.Prompt).DoesNotContain("private output");
+            main.Projects.Open(first);
+            await Assert.That(main.Board).IsSameReferenceAs(board);
+            await Assert.That(pane.CanSend).IsTrue();
+            pane.UseOutput("reviewed output");
+            await Assert.That(main.Composer.Prompt).Contains("reviewed output");
+            main.Projects.Remove(first);
+            main.Projects.Open(first);
+            await Assert.That(ReferenceEquals(main.Board, board)).IsFalse();
+            await Wait.UntilAsync(() => !pane.Attached);
+            await Assert.That(main.Board.Left.Selected!.Resource.Terminal!.Attached).IsFalse();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Checks an actual project diff beside an explicitly started shell.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -301,6 +358,9 @@ internal sealed class WorkspaceBoardTests
         page.Resource.Text += "\nReady for review.";
         await board.ClosePageAsync();
         await Assert.That(board.Warning).Contains("Save");
+        main.Tasks.RemoveProject();
+        await Assert.That(main.Confirm.Text).Contains("Save or revert");
+        main.Confirm.Cancel();
         var quit = false;
         main.QuitWorkspace(() => quit = true);
         await Assert.That(quit).IsFalse();

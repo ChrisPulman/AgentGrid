@@ -68,6 +68,12 @@ internal sealed class TaskKeeper(MainViewModel main) : ITaskOwner
             return;
         }
 
+        if (main.HasWorkspaceEdits(project.Id))
+        {
+            main.Confirm.Tell($"{project.Name} has unsaved changes", "Save or revert the workspace edits before removing this project.");
+            return;
+        }
+
         var number = main.Tasks.ListTasks(project.Id).Length;
         var scheduled = main.Schedule.ListOf(project.Id).Count;
         var parts = (number, scheduled) switch
@@ -77,7 +83,11 @@ internal sealed class TaskKeeper(MainViewModel main) : ITaskOwner
             (0, _) => $"Its {Count(scheduled, ScheduledTask)} will be removed as well and will not run any more.",
             _ => $"Its {Count(number, Task)} will be deleted, and its {Count(scheduled, ScheduledTask)} will be removed as well and will not run any more.",
         };
-        main.Confirm.Ask($"Remove {project.Name}?", $"{parts} The files of the project stay on every computer. This cannot be undone.", "Remove", () => RemoveNow(project));
+        main.Confirm.Ask(
+            $"Remove {project.Name}?",
+            $"{parts} Workspace tabs and their running terminals will close. The files of the project stay on every computer. This cannot be undone.",
+            "Remove",
+            () => RemoveNow(project));
     }
 
     /// <summary>Writes a number of things.</summary>
@@ -114,7 +124,7 @@ internal sealed class TaskKeeper(MainViewModel main) : ITaskOwner
     /// <param name="project">The project.</param>
     private void RemoveNow(ProjectInfo project)
     {
-        if (CountActive(project) > 0)
+        if (CountActive(project) > 0 || main.HasWorkspaceEdits(project.Id))
         {
             Remove(project);
             return;
