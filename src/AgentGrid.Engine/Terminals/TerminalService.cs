@@ -31,7 +31,7 @@ internal sealed class TerminalService : IAsyncDisposable
     private readonly Dictionary<Guid, TerminalSession> _sessions = [];
 
     /// <summary>Rejects late creation retries after close.</summary>
-    private readonly Queue<Guid> _retired = [];
+    private readonly Queue<(string Master, Guid Id)> _retired = [];
 
     /// <summary>Checks for idle sessions and revoked grants.</summary>
     private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(5));
@@ -169,7 +169,7 @@ internal sealed class TerminalService : IAsyncDisposable
         var session = _sessions.GetValueOrDefault(id);
         if (session is null)
         {
-            if (request.Operation is not ("create" or "launch" or ResumeOperation) || _retired.Contains(id))
+            if (!CanCreate(master, request))
             {
                 return new() { Error = "Terminal unavailable. Start a new session.", Closed = true };
             }
@@ -201,6 +201,21 @@ internal sealed class TerminalService : IAsyncDisposable
         }
 
         return reply;
+    }
+
+    /// <summary>Records early cancellations and checks a missing session for a late retry.</summary>
+    /// <param name="master">Authenticated Master.</param>
+    /// <param name="request">Operation for an unknown session.</param>
+    /// <returns>Whether creation may proceed to the consent check.</returns>
+    private bool CanCreate(string master, TerminalRequest request)
+    {
+        // A close can arrive before a delayed start on another connection.
+        if (request.Operation == "close" && Allowed(master, request.Folder))
+        {
+            Retire(master, request.SessionId);
+        }
+
+        return request.Operation is "create" or "launch" or ResumeOperation && !_retired.Contains((master, request.SessionId));
     }
 
     /// <summary>Creates one approved program without replaying terminal input.</summary>
@@ -253,13 +268,25 @@ internal sealed class TerminalService : IAsyncDisposable
     private async Task CloseAsync(TerminalSession session)
     {
         _ = _sessions.Remove(session.Scope.SessionId);
-        _retired.Enqueue(session.Scope.SessionId);
+        Retire(session.Master, session.Scope.SessionId);
+        await session.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Prevents a retry from reopening a closed terminal for its authenticated owner.</summary>
+    /// <param name="master">The authenticated Master credential hash.</param>
+    /// <param name="id">The session cancelled or closed by that Master.</param>
+    private void Retire(string master, Guid id)
+    {
+        if (_retired.Contains((master, id)))
+        {
+            return;
+        }
+
+        _retired.Enqueue((master, id));
         if (_retired.Count > 1024)
         {
             _ = _retired.Dequeue();
         }
-
-        await session.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>Reaps disconnected shells after fifteen minutes without client activity.</summary>

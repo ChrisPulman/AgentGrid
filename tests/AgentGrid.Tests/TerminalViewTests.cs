@@ -80,6 +80,56 @@ internal sealed class TerminalViewTests
         await Assert.That(pane.ShowQuickCommands).IsTrue();
     });
 
+    /// <summary>Restarting exited shells must leave capacity for other projects.</summary>
+    /// <returns>The real shell check.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task RestartAfterExitReleasesShell() => HeadlessApp.RunAsync(static async () =>
+    {
+        const int SessionLimit = 8;
+        const int PollMilliseconds = 50;
+        using var project = new TestFolder();
+        using var other = new TestFolder();
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => master.Catalog.Length > 0);
+        TerminalConsent.Set(node.Folder, project.Path, string.Empty, true);
+        TerminalConsent.Set(node.Folder, other.Path, string.Empty, true);
+        var pane = new TerminalPaneViewModel(master.Link, project.Path, static _ => { });
+        var second = new TerminalPaneViewModel(master.Link, other.Path, static _ => { });
+        try
+        {
+            await second.StartAsync();
+            await Assert.That(second.CanSend).IsTrue();
+            using var timeout = new CancellationTokenSource(Wait.Patience);
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(PollMilliseconds));
+            for (var index = 0; index < SessionLimit; index++)
+            {
+                await pane.StartAsync();
+                await Assert.That(pane.CanSend).IsTrue();
+                pane.Input = "exit";
+                await pane.SendAsync();
+                while (pane.Attached)
+                {
+                    _ = await timer.WaitForNextTickAsync(timeout.Token);
+                    await pane.ReadAsync();
+                }
+
+                await Assert.That(pane.CanChoose).IsTrue();
+            }
+
+            await Assert.That(pane.CanReconnect).IsFalse();
+            second.Input = "echo alive > second.txt";
+            await second.SendAsync();
+            await Wait.UntilAsync(() => File.Exists(Path.Combine(other.Path, "second.txt")));
+        }
+        finally
+        {
+            await pane.CloseAsync();
+            await second.CloseAsync();
+        }
+    });
+
     /// <summary>Launches installed CLI programs through the actual project selector without sending a prompt.</summary>
     /// <returns>The live checks.</returns>
     [Test]

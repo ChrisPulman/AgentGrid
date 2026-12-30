@@ -166,7 +166,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     public bool CanSubmit => CanSend || (!_poll.IsCompleted && _started && !_closed && _pendingCommand is null && !Detached);
 
     /// <summary>Gets a value indicating whether a read can reconnect to the same session.</summary>
-    public bool CanReconnect => Volatile.Read(ref _busy) == 0 && _attempted;
+    public bool CanReconnect => Volatile.Read(ref _busy) == 0 && Attached;
 
     /// <summary>Gets the check for the original project draft.</summary>
     internal Func<bool>? DraftAvailable { get; init; }
@@ -301,6 +301,17 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
 
         if (_closed)
         {
+            // An exited shell retains its final scrollback on the host until explicitly closed.
+            if (_attempted)
+            {
+                await CloseAsync();
+            }
+
+            if (_attempted || Detached)
+            {
+                return;
+            }
+
             _sessionId = new(RandomNumberGenerator.GetBytes(IdentifierBytes));
             _cursor = 0;
             _sequence = 1;
@@ -319,7 +330,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <returns>The read request.</returns>
     internal Task ReadAsync()
     {
-        if (CanReconnect && !_closed && !Detached)
+        if (CanReconnect && !Detached)
         {
             _poll = CallAsync("read");
             Raise(nameof(CanSubmit));
@@ -524,9 +535,9 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         _closed |= reply.Closed;
         if (reply.Error.Length > 0)
         {
-            if (operation == CreateOperation)
+            if (operation == CreateOperation || reply.Closed)
             {
-                // A definitive rejection owns no shell. Polling it would hide the actual error.
+                // A definitive rejection or retired session cannot be reconnected.
                 _attempted = false;
                 _closed = true;
             }
@@ -537,22 +548,26 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
 
         _started = true;
         _closed = reply.Closed || operation == CloseOperation;
-        _attempted = operation != CloseOperation;
+        _attempted = operation != CloseOperation && (!_closed || !LaunchProgram);
         _cursor = reply.Cursor;
         ReconcileInput(reply.NextSequence);
         _sequence = Math.Max(1, reply.NextSequence);
         var prefix = reply.Truncated ? "\n[Older host output was truncated]\n" : string.Empty;
         var combined = $"{Output}{prefix}{_text.Append(reply.Output)}";
         Output = combined.Length > OutputLimit ? $"[Older local scrollback was trimmed]\n{combined[^RetainedOutput..]}" : combined;
-        if (LaunchProgram)
-        {
-            Status = _closed ? "Program stopped." : "Connected to the program.";
-            return true;
-        }
-
-        Status = _closed ? "Session closed. Start opens a new session." : "Connected. Select output to add it to the prompt draft.";
+        Status = SessionStatus();
         return true;
     }
+
+    /// <summary>Describes the last acknowledged session state.</summary>
+    /// <returns>The status for this pane.</returns>
+    private string SessionStatus() => (LaunchProgram, _closed) switch
+    {
+        (true, true) => "Program stopped.",
+        (true, false) => "Connected to the program.",
+        (false, true) => "Session closed. Start opens a new session.",
+        _ => "Connected. Select output to add it to the prompt draft.",
+    };
 
     /// <summary>Clears a command only when the host sequence proves it was accepted.</summary>
     /// <param name="next">The next accepted input sequence.</param>
