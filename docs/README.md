@@ -2,6 +2,8 @@
 
 Start with [installation and your first task](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started) or browse the [illustrated Wiki](https://github.com/ChrisPulman/AgentGrid/wiki). These files follow the code in this checkout. For an older installation, select its Git tag before following commands.
 
+[What changed in 0.8.0](release-0.8.0.md) · [Upgrade a grid](updates.md) · [Check the Android installer](mobile-android.md)
+
 ## Set up the grid
 
 [Walkthrough on the Wiki](https://github.com/ChrisPulman/AgentGrid/wiki/Agents)
@@ -23,7 +25,7 @@ Start with [installation and your first task](https://github.com/ChrisPulman/Age
 - [Drafts and replies](draft-workflow.md)
 - [Dictate](dictation.md)
 - [Reference project files in a prompt](project-references.md)
-- [Review a desktop window](desktop-context.md)
+- [Computer Use and Browser Use](desktop-context.md)
 - [Send editor selections to AgentGrid](issue-9.md)
 - [Activity inbox](activity-inbox.md)
 - [Native subagents](native-subagents.md)
@@ -64,7 +66,8 @@ Start with [installation and your first task](https://github.com/ChrisPulman/Age
 - [Branch a conversation](issue-7.md)
 - [Comparing agent worktrees](candidate-comparison.md)
 - [Restore a task turn](issue-6.md)
-- [Git review](git-review.md)
+- [GitHub and Azure DevOps repository workspace](repository-workspace.md)
+- [Git review and verified publication](git-review.md)
 - [Review diff comments and request revisions](issue-5.md)
 - [Review and publish change requests](change-requests.md)
 - [Git in unattended processes](git-background-checks.md)

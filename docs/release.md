@@ -34,7 +34,7 @@ Keep a separate secure backup of the key and password. Existing installations ne
 
 ReleaseBuild installs Android SDK 37, JDK 21 and the Android workload. The build step receives no release credentials. The signing step aligns the APK, signs with Android Build Tools, then verifies the signature, pinned certificate, application ID, release mode, version and ARM64 support. A failed check blocks publication. The desktop updater manifest remains separate. The publish job adds the verified APK to the release checksums.
 
-The numeric Android version code is `major × 1000000 + minor × 1000 + patch`. Minor and patch must be below 1000. For example, 0.7.0 uses code 7000. The APK added to v0.7.0 has its own SHA-256 file because the desktop checksums were already published.
+The numeric Android version code is `major × 1000000 + minor × 1000 + patch`. Minor and patch must be below 1000. For example, 0.8.0 uses code 8000. The APK added to v0.7.0 has its own SHA-256 file because the desktop checksums were already published.
 
 iOS distribution is deferred until Apple signing credentials and a matching provisioning profile are available.
 
