@@ -106,6 +106,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         _ = ShowLibraryAsync(library);
         if (local is not null)
         {
+            _deviceNode = local;
             var endpoint = local.Endpoint;
             var own = new SavedHost(local.Id, local.Name, endpoint.Hosts[0], endpoint.Port, endpoint.Fingerprint, endpoint.Token) { Addresses = endpoint.Hosts };
             Hosts.Add(CreateHost(own, isLocal: true));

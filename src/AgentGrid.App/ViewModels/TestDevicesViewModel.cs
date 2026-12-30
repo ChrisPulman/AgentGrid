@@ -59,6 +59,7 @@ internal sealed partial class TestDevicesViewModel(
             }
 
             ClearTargets();
+            LocalChanged();
             Raise(nameof(CanDiscover));
             Status = "Discover available test devices on this host.";
         }
@@ -82,7 +83,7 @@ internal sealed partial class TestDevicesViewModel(
     }
 
     /// <summary>Gets whether a paired host is available to query.</summary>
-    public bool CanDiscover => !Locked && Host is not null && nodes.ContainsKey(Host);
+    public bool CanDiscover => !Locked && (ShowLocal || (Host is not null && nodes.ContainsKey(Host)));
 
     /// <summary>Gets whether the selected target belongs to the current inventory.</summary>
     public bool CanConnect => CanDiscover && Target is not null && _targets.ContainsKey(Target);
@@ -163,6 +164,8 @@ internal sealed partial class TestDevicesViewModel(
 
         Raise(nameof(Hosts));
         Host = keep;
+        LocalChanged();
+        Raise(nameof(CanDiscover));
         if (Host is null)
         {
             Status = nodes.Count == 0 ? NoHosts : "Choose an online host to discover test devices.";
@@ -173,7 +176,7 @@ internal sealed partial class TestDevicesViewModel(
     /// <returns>Discovery completion.</returns>
     internal async Task DiscoverAsync()
     {
-        if (Locked || Host is null || !nodes.TryGetValue(Host, out var endpoint))
+        if (!CanDiscover)
         {
             return;
         }
@@ -183,29 +186,29 @@ internal sealed partial class TestDevicesViewModel(
         Status = "Checking device permissions and platform tools…";
         try
         {
+            if (ShowLocal)
+            {
+                await ScanLocalAsync();
+                if (!IsLocalHost || !LocalAllowed)
+                {
+                    Status = IsLocalHost ? "Allow local device access to connect to running devices." : NoHosts;
+                    return;
+                }
+            }
+
+            if (Host is null || !nodes.TryGetValue(Host, out var endpoint))
+            {
+                return;
+            }
+
             var (targets, notice) = await Discover(endpoint, _closing.Token);
-            foreach (var item in targets)
-            {
-                _targets[$"{item.Name}  ·  {item.Id}"] = item.Id;
-            }
-
-            Busy = false;
-            Raise(nameof(Targets));
-            if (Previous is { } saved && saved.Host == Host)
-            {
-                Target = Array.Find(Targets, label => _targets[label] == saved.Id);
-            }
-
-            if (Target is null && _targets.Count == 1 && Previous is null)
-            {
-                Target = Targets[0];
-            }
-
-            Status = $"{_targets.Count} available. {notice}".Trim();
+            SetInventory(targets, notice);
         }
         catch (Exception error) when (Handled(error))
         {
-            Status = "Discovery unavailable. Check pairing and run agentgrid-node test-devices allow on the device host for this Master.";
+            Status = ShowLocal
+                ? "Check the local node, device access and platform tools, then discover again."
+                : "Discovery unavailable. Check pairing and run agentgrid-node test-devices allow on the device host for this Master.";
         }
         finally
         {
@@ -448,4 +451,29 @@ internal sealed partial class TestDevicesViewModel(
     /// <returns>Whether the target supports the action.</returns>
     private bool AllowsInput(string command) =>
         DeviceFrame.Allows(command) && (Android || !DeviceFrame.IsAndroidAction(command));
+
+    /// <summary>Restores the selected running device from a fresh authorized inventory.</summary>
+    /// <param name="targets">Available devices.</param>
+    /// <param name="notice">Platform guidance.</param>
+    private void SetInventory(DeviceTarget[] targets, string notice)
+    {
+        foreach (var item in targets)
+        {
+            _targets[$"{item.Name}  ·  {item.Id}"] = item.Id;
+        }
+
+        Busy = false;
+        Raise(nameof(Targets));
+        if (Previous is { } saved && saved.Host == Host)
+        {
+            Target = Array.Find(Targets, label => _targets[label] == saved.Id);
+        }
+
+        if (Target is null && _targets.Count == 1 && Previous is null)
+        {
+            Target = Targets[0];
+        }
+
+        Status = $"{_targets.Count} available. {notice}".Trim();
+    }
 }

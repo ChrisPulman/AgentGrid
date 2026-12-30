@@ -131,7 +131,7 @@ internal static class DeviceProcess
             }
         }
 
-        if (executable == "adb" && FindAndroid(name) is { } installed)
+        if (FindAndroid(name, executable) is { } installed)
         {
             return installed;
         }
@@ -141,9 +141,16 @@ internal static class DeviceProcess
 
     /// <summary>Checks absolute SDK locations when adb is outside the node PATH.</summary>
     /// <param name="name">Platform executable name.</param>
+    /// <param name="directory">SDK tool name.</param>
     /// <returns>The first installed SDK tool.</returns>
-    private static string? FindAndroid(string name)
+    private static string? FindAndroid(string name, string directory)
     {
+        if (directory is not ("adb" or "emulator"))
+        {
+            return null;
+        }
+
+        directory = directory == "adb" ? "platform-tools" : "emulator";
         const string platform = "Android";
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string?[] roots =
@@ -152,14 +159,15 @@ internal static class DeviceProcess
             Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), platform, "Sdk"),
             OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), platform, "android-sdk") : null,
+            OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Visual Studio", "Shared", platform, "android-sdk") : null,
             Path.Combine(home, platform, "Sdk"),
             Path.Combine(home, "Library", platform, "sdk"),
         ];
         foreach (var root in roots)
         {
-            if (root is not null && Path.IsPathFullyQualified(root) && File.Exists(Path.Combine(root, "platform-tools", name)))
+            if (root is not null && Path.IsPathFullyQualified(root) && File.Exists(Path.Combine(root, directory, name)))
             {
-                return Path.Combine(root, "platform-tools", name);
+                return Path.Combine(root, directory, name);
             }
         }
 

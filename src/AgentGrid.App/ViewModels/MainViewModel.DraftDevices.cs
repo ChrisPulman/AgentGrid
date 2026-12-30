@@ -48,6 +48,7 @@ internal sealed partial class MainViewModel
         return new(nodes, Composer.AddPreview)
         {
             ReadHosts = OnlineNodes,
+            Local = _deviceNode,
             Host = label ?? first,
             Previous = choice is not null && label is not null ? (label, choice.TargetId) : null,
             ChooseDraft = (name, target) =>

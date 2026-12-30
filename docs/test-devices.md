@@ -2,6 +2,15 @@
 
 Open **Mobile devices → Test devices** in the Master. This window controls an application test target. The phone companion listener can stay off.
 
+## Find an emulator on this computer
+
+1. Open **Test devices**. With the local host selected, **Installed on this computer** lists Android virtual devices and, on macOS, available iOS simulators. This includes powered-off profiles. Listing them starts no emulator and grants no device access.
+2. If needed, open **Configure devices** and start a profile in Android Device Manager, Android Studio or Simulator. Choose **Discover devices** after creating or starting one.
+3. Choose **Allow local device access** if you want this Master to view and control **all supported devices** on this computer. This persists until you disconnect and choose **Revoke local device access**. Agents still need separate approval.
+4. Pick a target under **Running devices**. Only running, authorized targets can be connected or assigned to a task.
+
+If a profile is missing, check `emulator -list-avds` under the desktop account or `xcrun simctl list devices available` on macOS. Other Android emulators can appear under **Running devices** if they expose an authorized ADB transport. Their private offline profiles are outside the Android SDK inventory.
+
 ## Prepare the device host
 
 - **Android** requires current Android SDK platform-tools on the node’s PATH, in `ANDROID_HOME` or `ANDROID_SDK_ROOT`, or in a standard Android Studio or Visual Studio SDK directory. Start an emulator or attach a physical Android device with USB debugging enabled and approve the computer on the device. Run `adb devices -l` as the same user as the node. Entries must be in the `device` state with a transport ID. The driver targets that transport and checks it again before each operation. Android rotation requires support for `wm user-rotation`. On disconnect the node attempts to restore the previous setting on the same transport.
