@@ -15,10 +15,11 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Styling;
 using ReactiveUI.Primitives.Concurrency;
+using SDL3;
 
 namespace AgentGrid.Tests;
 
-/// <summary>Exercises the real composer with explicit opt-in for the native microphone test.</summary>
+/// <summary>Exercises the real composer with explicit opt-in for physical microphone capture.</summary>
 [NotInParallel]
 internal sealed class DictationTests
 {
@@ -46,9 +47,15 @@ internal sealed class DictationTests
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Task NativeCaptureCancellation() => HeadlessApp.RunAsync(static async () =>
     {
-        if (Environment.GetEnvironmentVariable("AGENTGRID_TEST_MICROPHONE") != "1")
+        if (Environment.GetEnvironmentVariable("SDL_AUDIO_DRIVER") == "dummy")
         {
-            Skip.Test("Opt in to a brief microphone capture with AGENTGRID_TEST_MICROPHONE=1.");
+            // Check the active backend before the shortcut can open an input device.
+            NativeAudio.Initialize();
+            await Assert.That(SDL.GetCurrentAudioDriver()).IsEqualTo("dummy");
+        }
+        else if (Environment.GetEnvironmentVariable("AGENTGRID_TEST_MICROPHONE") != "1")
+        {
+            Skip.Test("Use SDL_AUDIO_DRIVER=dummy or opt in to physical capture with AGENTGRID_TEST_MICROPHONE=1.");
             return;
         }
 
