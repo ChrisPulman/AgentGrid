@@ -106,11 +106,8 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         _scan = scan;
         Background = Brush.Parse("#101827");
         Foreground = Brush.Parse("#F0F4FC");
-        Content = new ThemeVariantScope
-        {
-            RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark,
-            Child = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
-        };
+        Content = new ThemeVariantScope { RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark, Child = _layout };
+        BuildLayout();
         _ticket.MaxHeight = Size52 + Size24;
         _pairFields.Children.Add(_name);
         _pairFields.Children.Add(_ticket);
@@ -167,6 +164,8 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     private void Navigate()
     {
         _readingFile = false;
+        _filesOpen = false;
+        _settingsOpen = false;
         _revision = string.Empty;
         Run(RefreshAsync);
     }
@@ -174,6 +173,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>Starts foreground polling when attached.</summary>
     private void Start()
     {
+        AttachKeyboard();
         _lifetime = new();
         _timer.Start();
         Run(PollAsync);
@@ -183,6 +183,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     private void Stop()
     {
         _navigationQueued = false;
+        DetachKeyboard();
         _timer.Stop();
         _lifetime?.Cancel();
         _lifetime?.Dispose();
@@ -278,13 +279,13 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         await _session.RefreshAsync(_selected, token);
         token.ThrowIfCancellationRequested();
         _status.Text = $"{_session.Status} · {_session.Pending} pending";
-        if (_answerText is not null && _session.Detail?.Task.TaskId == _selected)
+        if (_session.Detail?.Task.TaskId == _selected)
         {
-            _answerText.Text = AnswerText(_session.Detail.Answer);
+            UpdateAnswer(_session.Detail.Answer);
         }
 
         var revision = $"{_selected}|{_session.Detail?.Task.TaskId}|{_session.Detail?.Revision}|{_session.Online}|{_session.Pending}|{string.Join(',', _session.Tasks)}";
-        if (_revision == revision || _readingFile)
+        if (_revision == revision || _readingFile || _settingsOpen)
         {
             return;
         }
@@ -334,6 +335,9 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             _drafts[(_session.DeviceId, _selected)] = _message.Text;
         }
 
+        _filesOpen = false;
+        _settingsOpen = false;
+        _scroll.ScrollToHome();
         _selected = id;
         _message.Text = _drafts.Remove((_session.DeviceId, id), out var draft) ? draft : string.Empty;
     }
@@ -341,6 +345,8 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>Removes sensitive controls, drafts and pending confirmations on loss of pairing.</summary>
     private void ShowPairing()
     {
+        _settingsOpen = false;
+        _filesOpen = false;
         _alertMessage = string.Empty;
         _addingMaster = false;
         _choosingMaster = false;
@@ -371,6 +377,19 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     private void Render()
     {
         _body.Children.Clear();
+        _top.Children.Clear();
+        _formatted = null;
+        _status.Margin = new(0);
+        _status.Foreground = Foreground;
+        _answerText = null;
+        _body.Margin = new(Size20, Size24, Size20, Size32);
+        if (_session.Paired && !_addingMaster && !_choosingMaster && _selected != Guid.Empty)
+        {
+            Detail();
+            return;
+        }
+
+        _composer.IsVisible = false;
         _body.Children.Add(Label("AGENTGRID  /  COMPANION", Size12, Accent));
         if (!_session.Paired || _addingMaster)
         {
@@ -386,17 +405,16 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             return;
         }
 
-        Notifications();
-        if (_selected == Guid.Empty)
+        if (_settingsOpen)
         {
-            Tasks();
-        }
-        else
-        {
-            Detail();
+            _body.Children.Add(Action("Back to tasks", PhoneAction.Back, ToggleSettings));
+            Notifications();
+            Device();
+            return;
         }
 
-        Device();
+        _body.Children.Add(Action("Device settings", PhoneAction.Settings, ToggleSettings));
+        Tasks();
     }
 
     /// <summary>Keep the pairing action in reach without replacing focused editors on rotation.</summary>

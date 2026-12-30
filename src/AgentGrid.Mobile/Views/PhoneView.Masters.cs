@@ -23,6 +23,7 @@ internal sealed partial class PhoneView
         _body.Children.Add(Action($"Master · {Address(masters[0])}", PhoneAction.Master, () =>
         {
             _cancelPoll?.Invoke();
+            _settingsOpen = false;
             _choosingMaster = !_choosingMaster;
             _confirmDiscard = false;
             _confirmForget = false;

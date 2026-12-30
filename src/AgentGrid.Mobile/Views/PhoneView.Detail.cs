@@ -15,12 +15,10 @@ internal sealed partial class PhoneView
     /// <summary>Shows the selected task answer, questions, changes and follow-up.</summary>
     private void Detail()
     {
-        _body.Children.Add(Action("All tasks", PhoneAction.Back, () =>
-        {
-            SelectTask(Guid.Empty);
-            Render();
-        }));
         var detail = _session.Detail;
+        var current = detail?.Task.TaskId == _selected ? detail.Task : Array.Find(_session.Tasks, item => item.TaskId == _selected);
+        _composer.IsVisible = current is not null && !_filesOpen;
+        TaskHeader(current, detail?.Task.TaskId == _selected);
         if (detail is null || detail.Task.TaskId != _selected)
         {
             var task = Array.Find(_session.Tasks, task => task.TaskId == _selected);
@@ -30,28 +28,27 @@ internal sealed partial class PhoneView
                 return;
             }
 
-            _body.Children.Add(Card(task.Title, task.Status));
             _body.Children.Add(Label("Reconnect to load the latest answer, requests and changes. You can queue a follow-up for this cached task.", Size14, Muted));
-            FollowUp(task.TaskId);
             return;
         }
 
-        _body.Children.Add(Card(detail.Task.Title, detail.Task.Status));
-        _body.Children.Add(Label("LATEST ANSWER", Size12, Accent));
-        _answerText = new() { Text = AnswerText(detail.Answer), TextWrapping = TextWrapping.Wrap, FontSize = Size15, Foreground = Brush.Parse("#F0F4FC") };
-        _body.Children.Add(_answerText);
+        if (_filesOpen)
+        {
+            Files(detail);
+            return;
+        }
+
         Questions(detail);
-        Files(detail);
-        FollowUp(detail.Task.TaskId);
+        _answerText = new() { TextWrapping = TextWrapping.Wrap, FontSize = Size16, Foreground = Brush.Parse("#F0F4FC") };
+        UpdateAnswer(detail.Answer);
+        _body.Children.Add(_answerText);
     }
 
-    /// <summary>Shows the composer for the selected cached task without requiring its detail.</summary>
-    /// <param name="taskId">The original follow-up destination.</param>
-    private void FollowUp(Guid taskId)
+    /// <summary>Saves a draft for its original task before refreshing the connection.</summary>
+    private void SendFollowUp()
     {
-        _body.Children.Add(Label("FOLLOW UP", Size12, Accent));
-        _body.Children.Add(_message);
-        _body.Children.Add(Action("Send or queue follow-up", PhoneAction.Send, () => Run(async token =>
+        var taskId = _selected;
+        Run(async token =>
         {
             if (string.IsNullOrWhiteSpace(_message.Text))
             {
@@ -59,16 +56,21 @@ internal sealed partial class PhoneView
                 return;
             }
 
-            if (_selected != taskId)
+            if (taskId == Guid.Empty || _selected != taskId)
             {
                 return;
             }
 
-            await _session.SaveFollowUpAsync(taskId, _message.Text, token);
-            _message.Text = string.Empty;
+            var draft = _message.Text;
+            await _session.SaveFollowUpAsync(taskId, draft, token);
+            if (_selected == taskId && _message.Text == draft)
+            {
+                _message.Text = string.Empty;
+            }
+
             await RefreshAsync(token);
             Render();
-        })));
+        });
     }
 
     /// <summary>Collects ordered answers and shows explicit live consent actions.</summary>
@@ -165,7 +167,6 @@ internal sealed partial class PhoneView
     /// <param name="detail">The reviewed snapshot.</param>
     private void Files(MobileDetail detail)
     {
-        _body.Children.Add(Label("FILES & CHANGES", Size12, Accent));
         _body.Children.Add(Action("View changes", PhoneAction.Changes, () => ReadFile("diff", string.Empty, detail)));
         foreach (var path in detail.Files)
         {
@@ -187,9 +188,14 @@ internal sealed partial class PhoneView
             return;
         }
 
+        if (_selected != detail.Task.TaskId || !_filesOpen)
+        {
+            return;
+        }
+
         _readingFile = true;
         _body.Children.Clear();
-        _body.Children.Add(Action("Back to task", PhoneAction.Back, () =>
+        _body.Children.Add(Action("Back to files", PhoneAction.Back, () =>
         {
             _readingFile = false;
             Render();
@@ -205,6 +211,6 @@ internal sealed partial class PhoneView
             FontSize = Size13,
             MinHeight = Size400,
         });
-        _body.Children.Add(_status);
+        _scroll.ScrollToHome();
     });
 }

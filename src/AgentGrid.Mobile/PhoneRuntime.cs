@@ -44,6 +44,11 @@ public static class PhoneRuntime
     /// <summary>Gets the pairing with explicit permission to refresh its native registration.</summary>
     public static string AlertDevice => _session?.AlertDevice ?? string.Empty;
 
+    /// <summary>Reports the Android keyboard top in physical screen pixels on the UI thread.</summary>
+    /// <param name="top">Screen coordinate, or null when closed.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static void KeyboardTop(int? top) => _view?.KeyboardTop(top);
+
     /// <summary>Provides the native QR scanner for an explicit user action.</summary>
     /// <param name="scan">Reads one code locally or returns null on cancellation.</param>
     public static void SetScanner(Func<Task<string?>> scan)

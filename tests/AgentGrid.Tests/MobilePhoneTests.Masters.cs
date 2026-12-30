@@ -38,6 +38,8 @@ internal sealed partial class MobilePhoneTests
         {
             window.Show();
             window.UpdateLayout();
+            Click(view, "Device settings");
+            window.UpdateLayout();
             var panel = view.FindDescendantOfType<Expander>()!;
             await Assert.That(panel.IsExpanded).IsFalse();
             panel.IsExpanded = true;
@@ -154,6 +156,7 @@ internal sealed partial class MobilePhoneTests
             await Pictures.SaveAsync(window, "phone-masters");
             Click(view, $"Switch to 127.0.0.1:{one.Port}");
             await Wait.UntilAsync(() => session.Online && session.Tasks is [{ Title: first }]);
+            Click(view, "Device settings");
             Click(view, "Forget this desktop");
             Click(view, "Confirm forget this desktop");
             await Assert.That(session.Masters.Length).IsEqualTo(1);
