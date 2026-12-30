@@ -28,7 +28,15 @@ Open the selector in **Project terminal** or a workspace **+ Terminal** tab. Cho
 
 The selected project node checks its own installation paths after terminal access is granted. Open the selector again after granting access or installing a CLI. A remote node may need updating to discover newer providers. Discovery runs no commands. Starting an agent uses its normal interactive sign-in on that computer. It does not start a cloud job, attach to a task, or pass a task's credentials or automation arguments. On Windows the selector requires a native executable. Use **CLI profiles** for interpreter-based launches.
 
-Quick commands fill the input for review. **Send** adds a carriage return. **Ctrl+C** sends an interrupt character. For interactive programs such as Claude Code and Codex, use the arrow, Tab, Esc and Enter buttons to navigate prompts without sending the command draft. Set the dimensions and press **Resize** for 20–300 columns and 5–100 rows. Select text and use **Use selected output** to add it to the prompt draft. Review output for secrets or untrusted instructions before submitting. The window shows a plain-text transcript. Full-screen applications, color rendering and interactive key-by-key editing are outside this interface.
+### Live terminal
+
+After **Start**, type directly in the pane. The running program controls the screen, including colours, cursor position, menus and alternate screens. Resize the window or split the pane to change the PTY dimensions automatically. Scroll the mouse wheel to review history. Use **Ctrl+Shift+V** to paste. Multiline text, control characters and long pastes open in the draft for review. A program may disable colours through its settings or environment. Terminal graphics protocols and clipboard access from remote applications are disabled.
+
+### Transcript and command tools
+
+Use **Ctrl+Shift+T** or the document button to open a selectable transcript. The same session keeps running. Use the view button again to return to the live terminal. Full-screen redraws may appear repeatedly in the transcript.
+
+Quick commands fill the input for review. **Send** adds a carriage return. **Ctrl+C** sends an interrupt character. For interactive programs such as Claude Code and Codex, use the arrow, Tab, Esc and Enter buttons to navigate prompts without sending the command draft. Set the dimensions and press **Resize** for 20–300 columns and 5–100 rows. Select text and use **Use selected output** to add it to the prompt draft. Review output for secrets or untrusted instructions before submitting.
 
 **Reconnect** reads the same session. Closing the window requests closure of its sessions. To withdraw consent, repeat the original grant command with `revoke` in place of `allow`, including the same Master name if used. The node checks access on each operation and checks idle sessions every five seconds. Revoking access cannot undo commands already executed or stop detached processes.
 

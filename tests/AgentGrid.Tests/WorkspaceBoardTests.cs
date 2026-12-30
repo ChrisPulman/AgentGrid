@@ -197,6 +197,8 @@ internal sealed class WorkspaceBoardTests
             await Pictures.SaveAsync(window, "workspace-start");
             Execute(window, pane, "Start");
             await Wait.UntilAsync(() => pane.CanSend);
+            await Assert.That(pane.Live).IsTrue();
+            pane.ToggleScreen();
             pane.Input = "echo workspace-ready";
             Execute(window, pane, "Send");
             await Wait.UntilAsync(() => pane.Output.Contains("workspace-ready", StringComparison.Ordinal));

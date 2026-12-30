@@ -10,6 +10,10 @@ internal sealed record TerminalReply
     /// <summary>Gets the session id.</summary>
     public Guid SessionId { get; init; }
 
+    /// <summary>Gets installed optional shell IDs, or null when the node does not report them.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? Shells { get; init; }
+
     /// <summary>Gets terminal-only programs discovered on the authorized computer.</summary>
     public CliProfile[] Programs { get; init; } = [];
 

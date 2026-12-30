@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 using AgentGrid.Engine.Runs;
 using Porta.Pty;
@@ -85,7 +86,13 @@ internal sealed class TerminalService : IAsyncDisposable
         {
             if (request.Operation == "discover")
             {
-                return Allowed(master, request.Folder) ? new() { Programs = CliLaunch.Discover() } : Denied();
+                return Allowed(master, request.Folder)
+                    ? new()
+                    {
+                        Programs = CliLaunch.Discover(),
+                        Shells = Array.FindAll(TerminalRequest.ShellChoices(ExecutionPlatform.Current), shell => Options(request with { Shell = shell }) is not null),
+                    }
+                    : Denied();
             }
 
             return await ExecuteLockedAsync(master, request, token).ConfigureAwait(false);
@@ -121,7 +128,7 @@ internal sealed class TerminalService : IAsyncDisposable
     /// <returns>PTY options or null for unsupported shell choices.</returns>
     private static PtyOptions? Options(TerminalRequest request)
     {
-        var options = new PtyOptions { Name = "xterm", Cwd = request.Folder, Cols = request.Columns, Rows = request.Rows };
+        var options = new PtyOptions { Name = "xterm-256color", Cwd = request.Folder, Cols = request.Columns, Rows = request.Rows };
         if (OperatingSystem.IsWindows())
         {
             switch (request.Shell)
@@ -155,7 +162,7 @@ internal sealed class TerminalService : IAsyncDisposable
             };
         }
 
-        return File.Exists(options.App) ? options : null;
+        return CliLaunch.IsExecutable(options.App) ? options : null;
     }
 
     /// <summary>Finds an owned session or creates one under an exact grant.</summary>
@@ -244,7 +251,11 @@ internal sealed class TerminalService : IAsyncDisposable
             : null;
         try
         {
+            // A background node can inherit TERM=dumb even though this child has a PTY.
+            options.Environment ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            _ = options.Environment.TryAdd("TERM", options.Name ?? "xterm");
             options.UseAsyncIo = OperatingSystem.IsWindows();
+            _ = options.Environment.TryAdd("COLORTERM", "truecolor");
             var pty = await PtyProvider.SpawnAsync(options, token).ConfigureAwait(false);
             return new(pty, master, request with { Input = string.Empty }, lease);
         }

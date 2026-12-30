@@ -6,7 +6,14 @@
              x:DataType="vm:TerminalPaneViewModel">
   <Border Classes="box" Padding="10" Margin="4,0">
     <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="8">
-      <WrapPanel Orientation="Horizontal" IsVisible="{Binding !IsProgram}">
+      <DockPanel LastChildFill="False">
+        <Button DockPanel.Dock="Right" Classes="small" VerticalAlignment="Top" Content="Transcript" ContentTemplate="{StaticResource Glyph-file-document}"
+                ToolTip.Tip="{Binding ViewAction}" AutomationProperties.Name="{Binding ViewAction}"
+                IsVisible="{Binding Live}" Command="{Binding ToggleScreen}" />
+        <Button DockPanel.Dock="Right" Classes="small" VerticalAlignment="Top" Content="Live terminal" ContentTemplate="{StaticResource Glyph-console}"
+                ToolTip.Tip="{Binding ViewAction}" AutomationProperties.Name="{Binding ViewAction}"
+                IsVisible="{Binding Reviewing}" Command="{Binding ToggleScreen}" />
+        <WrapPanel Orientation="Horizontal" IsVisible="{Binding !IsProgram}">
         <ComboBox Width="184" Margin="0,0,6,6" ItemsSource="{Binding Shells}" Loaded="OnSelectorLoaded" DropDownOpened="OnShowPrograms"
                   SelectedItem="{Binding Shell}" IsEnabled="{Binding CanChoose}" ToolTip.Tip="{Binding LaunchHint}" AutomationProperties.Name="Terminal shell or agent CLI" />
         <Button Classes="small"
@@ -17,11 +24,13 @@
                 ContentTemplate="{StaticResource Glyph-logout}" ToolTip.Tip="Close session" AutomationProperties.Name="Close session" Content="Close session" Click="OnCloseSession" IsEnabled="{Binding CanReconnect}" Margin="0,0,0,6" />
         <Button Classes="small" IsVisible="{Binding CanRemove}" Margin="6,0,0,6"
                 ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close pane and stop its shell" AutomationProperties.Name="Close pane" Content="Close pane" Click="OnRemovePane" />
-      </WrapPanel>
-      <TextBox Grid.Row="1" Name="TerminalOutput" Text="{Binding Output, Mode=OneWay}" IsReadOnly="True"
+        </WrapPanel>
+      </DockPanel>
+      <v:TerminalSurface Grid.Row="1" IsVisible="{Binding Live}" AutomationProperties.Name="Live terminal. Type directly. Ctrl+Shift+T opens the transcript." />
+      <TextBox Grid.Row="1" IsVisible="{Binding !Live}" Name="TerminalOutput" Text="{Binding Output, Mode=OneWay}" IsReadOnly="True"
                AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
                ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Terminal output; select text to use in prompt" />
-      <StackPanel Grid.Row="2" Spacing="6">
+      <StackPanel Grid.Row="2" Spacing="6" IsVisible="{Binding !Live}">
         <WrapPanel>
             <WrapPanel IsVisible="{Binding ShowQuickCommands}" Margin="0,0,6,0">
               <Button Classes="small"
@@ -45,7 +54,7 @@
           <v:TerminalSize />
         </WrapPanel>
       </StackPanel>
-      <TextBlock Grid.Row="3" Classes="quiet" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Terminal session status" />
+      <TextBlock Grid.Row="3" IsVisible="{Binding !Live}" Classes="quiet" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Terminal session status" />
     </Grid>
   </Border>
 </UserControl>

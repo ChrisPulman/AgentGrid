@@ -161,6 +161,8 @@ internal sealed class TerminalViewTests
                 await Assert.That(pane.Attached).IsTrue();
                 await Wait.UntilAsync(() => pane.Output.Length > 0 || !pane.Attached);
                 await Assert.That(pane.Output).IsNotEmpty();
+                await Assert.That(pane.Live).IsTrue();
+                await Pictures.SaveAsync(terminal, $"live-{label.Split(' ')[0]}");
                 await Assert.That(pane.Attached).IsTrue();
                 await pane.CloseAsync();
             }
@@ -170,6 +172,60 @@ internal sealed class TerminalViewTests
             terminal.Close();
             await Wait.UntilAsync(() => !terminal.IsVisible);
         }
+    });
+
+    /// <summary>Exercises a real shell and verifies VT redraws across chunk and view boundaries.</summary>
+    /// <returns>The isolated session.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task LiveScreen() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var project = new TestFolder();
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => master.Catalog.Length > 0);
+        TerminalConsent.Set(node.Folder, project.Path, string.Empty, true);
+        var model = new TerminalViewModel(master.Link, project.Path, static _ => { });
+        model.AddPane();
+        var pane = model.Panes[0];
+        pane.RefreshShells(["bash", "unknown"]);
+        await Assert.That(pane.Shells.Contains("unknown")).IsFalse();
+        pane.Shell = "bash";
+        pane.RefreshShells(["cmd"]);
+        await Assert.That(pane.Shell).IsEqualTo(DefaultShell);
+        pane.RefreshShells(null);
+        await pane.StartAsync();
+        try
+        {
+            const int Width = 80;
+            const int Height = 24;
+            await pane.FitAsync(Width, Height);
+            await pane.TypeAsync("echo live-terminal\r");
+            await pane.ReadAsync();
+            var screen = pane.Screen!;
+            await Assert.That(screen.Cols).IsEqualTo(Width);
+            await Assert.That(screen.Rows).IsEqualTo(Height);
+            screen.Write("\u001b[2J\u001b[HHeader\u001b[24;1H\u001b[38;2;255;");
+            screen.Write("0;0m>\u001b[0m draft");
+            var buffer = screen.Buffer;
+            var bottom = buffer.GetLine(buffer.YBase + screen.Rows - 1)!;
+            await Assert.That(bottom[0].Content).IsEqualTo(">");
+            await Assert.That(bottom[0].Attributes.GetFgColor()).IsEqualTo(0xFF0000);
+            pane.ToggleScreen();
+            screen.Write("\r\u001b[2Knew");
+            pane.ToggleScreen();
+            await Assert.That(pane.Screen).IsSameReferenceAs(screen);
+            await Assert.That(bottom[0].Content).IsEqualTo("n");
+            await Assert.That(buffer.GetLine(buffer.YBase)![0].Content).IsEqualTo("H");
+            screen.Write("\u001b[?1049h\u001b[Hother\u001b[?1049l");
+            await Assert.That(screen.Buffer.GetLine(screen.Buffer.YBase)![0].Content).IsEqualTo("H");
+        }
+        finally
+        {
+            await pane.CloseAsync();
+        }
+
+        await Assert.That(pane.HasScreen).IsFalse();
     });
 
     /// <summary>Runs commands in separate panes and transfers reviewed output to the prompt.</summary>
@@ -387,6 +443,9 @@ internal sealed class TerminalViewTests
                 continue;
             }
 
+            await Assert.That(first.Live).IsTrue();
+            first.ToggleScreen();
+            await Assert.That(first.Live).IsFalse();
             var transcript = pane.FindControl<TextBox>("TerminalOutput")!;
             var start = transcript.Text!.IndexOf(firstMarker, StringComparison.Ordinal);
             transcript.SelectionStart = start;

@@ -2,6 +2,8 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.Core.Contracts;
+
 namespace AgentGrid.Core.Wire;
 
 /// <summary>Requests an operation on a host-authorized terminal.</summary>
@@ -40,4 +42,17 @@ internal sealed record TerminalRequest(string Operation)
 
     /// <summary>Gets the rows.</summary>
     public int Rows { get; init; } = 30;
+
+    /// <summary>Gets the supported shell identifiers for all host operating systems.</summary>
+    internal static string[] KnownShells { get; } = [.. ShellChoices(ExecutionPlatform.Windows), .. ShellChoices(ExecutionPlatform.Linux)];
+
+    /// <summary>Lists explicit shell choices supported by the node, in addition to its default.</summary>
+    /// <param name="platform">The node's advertised platform or runtime identifier.</param>
+    /// <returns>Known shell identifiers for the selected host.</returns>
+    internal static string[] ShellChoices(string platform) => ExecutionPlatform.Resolve(platform) switch
+    {
+        ExecutionPlatform.Windows => ["cmd", "powershell"],
+        ExecutionPlatform.Linux or ExecutionPlatform.Mac => ["sh", "bash", "zsh"],
+        _ => [],
+    };
 }
