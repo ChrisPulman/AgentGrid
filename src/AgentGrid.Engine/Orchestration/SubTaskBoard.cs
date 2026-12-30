@@ -376,16 +376,27 @@ internal sealed class SubTaskBoard(
         }
 
         var slot = hosts.Workers.Reserve(() => worker)!;
-        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider) { Memory = state.Memory, Slot = slot };
+        var request = CreateRequest(task, worker);
+        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider) { Memory = request.SharedMemory ? state.Memory : null, Slot = slot };
         _active.Add(task, job);
-        job.Follow(CreateRequest(task, worker));
+        job.Follow(request);
     }
 
     /// <summary>Creates the run of a sub-task.</summary>
     /// <param name="task">The sub-task.</param>
     /// <param name="worker">The node.</param>
     /// <returns>The request for the host.</returns>
-    private RunRequest CreateRequest(SubTaskState task, NodeProfile worker) => new(
+    private RunRequest CreateRequest(SubTaskState task, NodeProfile worker)
+    {
+        using var consent = state.EnterMemoryScope();
+        return CreateWorkerRequest(task, worker);
+    }
+
+    /// <summary>Builds the provider context and memory scope from the same consent snapshot.</summary>
+    /// <param name="task">The assignment.</param>
+    /// <param name="worker">The selected worker.</param>
+    /// <returns>The physical run.</returns>
+    private RunRequest CreateWorkerRequest(SubTaskState task, NodeProfile worker) => new(
         task.RunId,
         worker.InstallationId,
         worker.Name,
@@ -717,10 +728,11 @@ internal sealed class SubTaskBoard(
             }
         }
 
-        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider) { Memory = state.Memory, Slot = slot };
+        var request = CreateRequest(task, worker);
+        var job = new SubTaskJob(task, host, log, lane, Project, timeProvider) { Memory = request.SharedMemory ? state.Memory : null, Slot = slot };
         _active.Add(task, job);
         save();
-        job.Start(CreateRequest(task, worker), files);
+        job.Start(request, files);
     }
 
     /// <summary>Explains whether workers are active or waiting for an eligible node.</summary>

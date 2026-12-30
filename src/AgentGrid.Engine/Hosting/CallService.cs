@@ -226,6 +226,8 @@ internal sealed class CallService(
     {
         "recall" or "remember" => !string.IsNullOrWhiteSpace(text),
         "status" => text.Length == 0,
+        AgentGrid.Core.Client.HostCalls.EnableLocalMemory => text == AgentGrid.Core.Client.HostCalls.EnableLocalMemory,
+        AgentGrid.Core.Client.HostCalls.EnableCloudMemory => text == AgentGrid.Core.Client.HostCalls.EnableCloudMemory,
         ClearMemory => text == ClearMemory,
         _ => false,
     };

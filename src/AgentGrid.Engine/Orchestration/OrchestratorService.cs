@@ -144,18 +144,25 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
     /// <exception cref="IOException">The task does not belong to this host or has no shared memory.</exception>
     internal async Task<string> MemoryAsync(string master, Guid taskId, string operation, string text, CancellationToken cancellationToken)
     {
+        if (operation is HostCalls.EnableLocalMemory or HostCalls.EnableCloudMemory)
+        {
+            await EnableMemoryAsync(master, taskId, operation, text, cancellationToken).ConfigureAwait(false);
+            operation = "status";
+            text = string.Empty;
+        }
+
         TaskMemory memory;
         TaskState state;
         lock (_gate)
         {
-            if (!_tasks.TryGetValue(taskId, out var task) || task.State.Active < 0 || task.State.Leader.HostId != _selfId
-                || task.State.Memory is not { } binding || task.End == TaskEnd.TakenOver
-                || !SameMaster(master, task.State.MemoryMaster))
+            var task = RequireMemoryOwner(master, taskId);
+
+            if (!task.State.Request.SharedMemory)
             {
-                throw new IOException("Shared memory is disabled or unavailable here. Select the task's current orchestrator.");
+                throw new IOException(HostCalls.MemoryDisabled);
             }
 
-            memory = binding;
+            memory = task.State.Memory ?? throw new IOException(HostCalls.MemoryUnavailable);
             state = task.State;
         }
 
@@ -206,7 +213,7 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
             }
 
             if (_standbys.TryGetValue(id, out var standby)
-                && state.IsStaleComparedTo(standby.State))
+                && !AcceptsStandbyUpdate(standby.State, state, host))
             {
                 // A leader that was away does not know yet that another one took over.
                 return;
@@ -250,7 +257,11 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
             return;
         }
 
-        task.State.Request = task.State.Request with { Budget = change.Budget };
+        using (task.State.EnterMemoryScope())
+        {
+            task.State.Request = task.State.Request with { Budget = change.Budget };
+        }
+
         task.State.BudgetPause = string.Empty;
         task.State.BudgetWarned = false;
         Save(task);
@@ -529,6 +540,18 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
     private static bool IsSameConversation(TaskState state, TaskState previous) =>
         (previous.Request.Project?.Id, Guid.Empty) == (state.Request.Project?.Id, state.Request.BranchSourceId)
         && SameMaster(state.MemoryMaster, previous.MemoryMaster);
+
+    /// <summary>Accepts an authenticated leader's new binding on its own standby only.</summary>
+    /// <param name="prior">Existing standby.</param>
+    /// <param name="next">Authenticated checkpoint.</param>
+    /// <param name="host">Sending peer.</param>
+    /// <returns>Whether the previous authority and scope are preserved.</returns>
+    private static bool AcceptsStandbyUpdate(TaskState prior, TaskState next, Guid host) =>
+        !next.IsStaleComparedTo(prior)
+        || (!prior.Request.SharedMemory && next.Request.SharedMemory && next.MemoryGeneration == 0 && next.MemorySnapshot is null
+            && (prior.Epoch, prior.Leader.HostId, next.Leader.HostId) == (next.Epoch, host, host)
+            && (prior.Request.Project?.Id, prior.Request.MasterHostId) == (next.Request.Project?.Id, next.Request.MasterHostId)
+            && SameMaster(prior.MemoryMaster, next.MemoryMaster));
 
     /// <summary>Rejects finished or non-advancing checkpoints.</summary>
     /// <param name="state">The incoming task state.</param>
@@ -985,6 +1008,18 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
     /// <param name="task">The task.</param>
     private void Save(ActiveTask task)
     {
+        using (task.State.EnterMemoryScope())
+        {
+            SaveLocal(task);
+        }
+
+        SendSaved(task);
+    }
+
+    /// <summary>Persists one checkpoint while local consent is stable.</summary>
+    /// <param name="task">The local task.</param>
+    private void SaveLocal(ActiveTask task)
+    {
         // The other hosts only need to know that the task has ended.
         var state = task.State;
         var result = state.Result;
@@ -1001,7 +1036,13 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
             // A full disk must not end the task. It only would not survive a restart now.
             System.Diagnostics.Debug.WriteLine(exception.Message);
         }
+    }
 
+    /// <summary>Forwards the saved checkpoint to eligible peers.</summary>
+    /// <param name="task">The local task.</param>
+    private void SendSaved(ActiveTask task)
+    {
+        var state = task.State;
         foreach (var orchestrator in state.Request.Orchestrators)
         {
             Send(task, _hosts.Find(orchestrator.HostId));

@@ -167,7 +167,7 @@
                     <CheckBox Content="Enable shared local task memory" IsChecked="{Binding Composer.SharedMemory}" />
                     <TextBlock Text="The orchestrator stores facts. Local agent apps may send them to their model provider." TextWrapping="Wrap" />
                     <CheckBox Content="Allow recalled memory to be sent to cloud agents" IsChecked="{Binding Composer.AllowCloudMemory}" IsEnabled="{Binding Composer.SharedMemory}" />
-                    <TextBlock Text="This also shares recalled facts with hosted jobs. Both options start off for new tasks." TextWrapping="Wrap" />
+                    <TextBlock Text="This also shares recalled facts with hosted jobs. Local memory starts on for new tasks. Cloud sharing requires your approval." TextWrapping="Wrap" />
                   </StackPanel>
                 </Flyout>
               </Button.Flyout>

@@ -7,7 +7,7 @@
       <Button x:Name="RefreshMemory" Grid.Column="1" ToolTip.Tip="Refresh status" Content="Refresh status" IsVisible="{Binding HasTask}"
               IsEnabled="{Binding !IsBusy}" Command="{Binding RefreshAsync}" AutomationProperties.Name="Refresh selected task memory status" />
     </Grid>
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6" IsVisible="{Binding HasTask}">
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6" IsVisible="{Binding CanManage}">
       <TextBox x:Name="MemorySearch" KeyDown="OnSearchKeyDown" Text="{Binding Search}" PlaceholderText="Search facts" MaxLength="4000" AutomationProperties.Name="Memory search" ToolTip.Tip="Search facts (Enter)" />
       <Button Grid.Column="1" IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Search" Content="Search" Command="{Binding SearchAsync}" AutomationProperties.Name="Search memory" />
     </Grid>
@@ -18,9 +18,33 @@
       <StackPanel Spacing="10" IsVisible="{Binding HasTask}">
         <SelectableTextBlock x:Name="MemoryHealth" Text="{Binding Health}" TextWrapping="Wrap" AutomationProperties.Name="Shared memory owner and provider health" AutomationProperties.LiveSetting="Polite" />
         <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" AutomationProperties.Name="Contacting memory host" />
-        <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+        <StackPanel Spacing="10" IsVisible="{Binding IsDisabled}" IsEnabled="{Binding !IsBusy}">
+          <TextBlock Text="The task orchestrator can store facts for future turns. Work already running continues unchanged." TextWrapping="Wrap" />
+          <Button x:Name="EnableTaskMemory" Content="Enable memory for this task…" Command="{Binding RequestEnable}"
+                  IsVisible="{Binding !IsConfirmingEnable}" ToolTip.Tip="Review local memory access for this task" />
+          <StackPanel IsVisible="{Binding IsConfirmingEnable}" Spacing="10">
+            <TextBlock Text="Local agents may send recalled facts to their model provider. Sharing with cloud agents stays off. Only store information you trust these providers to see."
+                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <WrapPanel>
+              <Button x:Name="ConfirmEnableMemory" Classes="primary" Content="Enable local memory" Command="{Binding ConfirmEnableAsync}" Margin="0,0,8,6" />
+              <Button Content="Cancel" Command="{Binding CancelEnable}" />
+            </WrapPanel>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding CanManage}">
           <SelectableTextBlock Text="{Binding Result}" TextWrapping="Wrap" AutomationProperties.Name="Memory status and results" AutomationProperties.LiveSetting="Polite"
                                IsVisible="{Binding Result, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <StackPanel IsVisible="{Binding CanEnableCloud}" Spacing="8">
+            <Button x:Name="EnableCloudMemory" Content="Share with cloud agents…" Command="{Binding RequestEnable}" IsVisible="{Binding !IsConfirmingEnable}" />
+            <StackPanel IsVisible="{Binding IsConfirmingEnable}" Spacing="8">
+              <TextBlock Text="Allow hosted agents on this task to receive recalled facts outside your private grid? This applies to future turns. Information already sent cannot be recalled."
+                         TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <WrapPanel>
+                <Button Content="Allow cloud sharing" Command="{Binding ConfirmEnableAsync}" Margin="0,0,8,6" />
+                <Button Content="Cancel" Command="{Binding CancelEnable}" />
+              </WrapPanel>
+            </StackPanel>
+          </StackPanel>
           <TextBlock Classes="section" Text="Add a fact" Margin="0,6,0,0" />
           <TextBox Text="{Binding Fact}" PlaceholderText="Exclude secrets and personal data" MinHeight="68" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" AutomationProperties.Name="Reviewed memory fact" />
           <CheckBox Content="I approve storing this fact on the task orchestrator" IsChecked="{Binding ApprovesFact}" />

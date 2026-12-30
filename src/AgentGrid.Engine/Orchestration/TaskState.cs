@@ -12,6 +12,9 @@ namespace AgentGrid.Engine.Orchestration;
 /// <summary>Holds everything another orchestrator needs to continue a task.</summary>
 internal sealed class TaskState
 {
+    /// <summary>Coordinates local consent, checkpoint persistence and leadership changes.</summary>
+    private readonly Lock _memoryGate = new();
+
     /// <summary>What the user wants done after this task.</summary>
     private QueuedTask[] _queue = [];
 
@@ -211,6 +214,11 @@ internal sealed class TaskState
             LeaderHistory = ConversationContext.LimitHistory($"{LeaderHistory}\nLeader: {ConversationContext.Progress(answer)}");
         }
     }
+
+    /// <summary>Serializes local consent and checkpoint publication.</summary>
+    /// <returns>The lock scope.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Lock.Scope EnterMemoryScope() => _memoryGate.EnterScope();
 
     /// <summary>Creates the task that is next in the queue. It goes on with the conversation of this one.</summary>
     /// <returns>The task, or <see langword="null"/> when this one was not completed, is followed already or nothing waits.</returns>

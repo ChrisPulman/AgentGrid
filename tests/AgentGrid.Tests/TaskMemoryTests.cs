@@ -14,15 +14,16 @@ internal sealed class TaskMemoryTests
     /// <summary>Expected changed value.</summary>
     private const string Changed = "changed";
 
-    /// <summary>Consent is separate, starts off, and resets with the composer.</summary>
+    /// <summary>New tasks default to local memory without cloud export.</summary>
     /// <returns>The test.</returns>
     [Test]
     internal async Task ComposerConsentIsExplicitAndResets()
     {
         using var folder = new TestFolder();
         using var composer = new ComposerViewModel(folder.Path);
-        await Assert.That(composer.SharedMemory).IsFalse();
+        await Assert.That(composer.SharedMemory).IsTrue();
         await Assert.That(composer.AllowCloudMemory).IsFalse();
+        composer.SharedMemory = false;
         composer.AllowCloudMemory = true;
         await Assert.That(composer.AllowCloudMemory).IsFalse();
         composer.SharedMemory = true;
@@ -33,7 +34,7 @@ internal sealed class TaskMemoryTests
         composer.SharedMemory = true;
         composer.AllowCloudMemory = true;
         composer.Clear();
-        await Assert.That(composer.SharedMemory).IsFalse();
+        await Assert.That(composer.SharedMemory).IsTrue();
         await Assert.That(composer.AllowCloudMemory).IsFalse();
     }
 

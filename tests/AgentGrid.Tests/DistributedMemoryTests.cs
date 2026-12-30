@@ -16,6 +16,9 @@ namespace AgentGrid.Tests;
 /// <summary>Exercises conversation memory through authenticated connections to real hosts.</summary>
 internal sealed class DistributedMemoryTests
 {
+    /// <summary>Name of the original orchestrator host.</summary>
+    private const string PrimaryHost = "Primary";
+
     /// <summary>Health label for a successful query.</summary>
     private const string LastRecall = "Last successful operation: recall at";
 
@@ -157,6 +160,45 @@ internal sealed class DistributedMemoryTests
         await Assert.That(() => HostCalls.MemoryAsync(grid.Masters[0].Link, request.TaskId, StatusValue, string.Empty, timeout.Token)).Throws<InvalidOperationException>();
     }
 
+    /// <summary>The owner can activate local memory and later approve hosted recall without replacing the store.</summary>
+    /// <returns>The active task checks.</returns>
+    [Test]
+    internal async Task OwnerEnablesMemoryDuringWork()
+    {
+        await using var grid = await TestGrid.StartAsync(PrimaryHost, "Standby");
+        var node = grid.Nodes[0];
+        node.Driver.IsStuck = true;
+        var owner = grid.Masters[0];
+        var request = grid.Create("Monitor panels.", [0, 1], []);
+        var id = request.TaskId;
+        _ = owner.Link.StartTask(request);
+        await Wait.UntilAsync(() => !node.Driver.Requests.IsEmpty);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(LiveSeconds));
+        var token = deadline.Token;
+        const string local = HostCalls.EnableLocalMemory;
+        const string cloud = HostCalls.EnableCloudMemory;
+        var otherToken = Secrets.CreateToken();
+        node.Store.SaveMasters([new("Other", Secrets.Hash(otherToken), DateTimeOffset.UnixEpoch)]);
+        await using var other = new TestMaster(node.Endpoint with { Token = otherToken });
+        await other.ReadyAsync();
+        await Assert.That(() => HostCalls.MemoryAsync(other.Link, id, local, local, token)).Throws<InvalidOperationException>();
+        await Assert.That(() => HostCalls.MemoryAsync(owner.Link, id, cloud, cloud, token)).Throws<InvalidOperationException>();
+        await Assert.That(() => HostCalls.MemoryAsync(owner.Link, id, local, string.Empty, token)).Throws<InvalidOperationException>();
+        await Assert.That(await HostCalls.MemoryAsync(owner.Link, id, local, local, token)).Contains("cloud export off");
+        _ = await HostCalls.MemoryAsync(owner.Link, id, Remember, PanelFact, token);
+        var stored = node.Store.ReadCheckpoint(id);
+        await Assert.That(stored.Request.SharedMemory).IsTrue();
+        await Assert.That(stored.Request.AllowCloudMemory).IsFalse();
+        await Assert.That(() => HostCalls.MemoryAsync(other.Link, id, cloud, cloud, token)).Throws<InvalidOperationException>();
+        await Assert.That(await HostCalls.MemoryAsync(owner.Link, id, cloud, cloud, token)).Contains("cloud export allowed");
+        await Assert.That(node.Store.ReadCheckpoint(id).MemoryId).IsEqualTo(stored.MemoryId);
+        await Assert.That(node.Store.ReadCheckpoint(id).Request.AllowCloudMemory).IsTrue();
+        await Assert.That(await HostCalls.MemoryAsync(owner.Link, id, RecallValue, Panels, token)).Contains(PanelFact);
+        await Assert.That(node.Driver.Requests.Count).IsEqualTo(1);
+        owner.Link.CancelRun(id);
+        await owner.ReachAsync(id, RunPhase.Cancelled);
+    }
+
     /// <summary>The selected remote leader retains isolated memory across host restarts and confirmed clearing.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -259,7 +301,7 @@ internal sealed class DistributedMemoryTests
     [Test]
     internal async Task PartitionDoesNotPromoteStandby()
     {
-        await using var grid = await TestGrid.StartAsync("Primary", "Standby");
+        await using var grid = await TestGrid.StartAsync(PrimaryHost, "Standby");
         grid.Nodes[0].Driver.IsStuck = true;
         var request = grid.Create("Monitor panels", [0, 1], []) with { SharedMemory = true };
         var id = request.TaskId;
@@ -289,7 +331,7 @@ internal sealed class DistributedMemoryTests
     [Arguments(false)]
     internal async Task ConversationScopeChanges(bool branch)
     {
-        await using var grid = await TestGrid.StartAsync("Primary");
+        await using var grid = await TestGrid.StartAsync(PrimaryHost);
         var owner = grid.Masters[0];
         var node = grid.Nodes[0];
         var first = grid.Create("Start", [0], []) with { SharedMemory = true };

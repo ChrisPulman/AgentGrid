@@ -15,6 +15,18 @@ namespace AgentGrid.Core.Client;
 /// <summary>Asks a host for things that have one answer.</summary>
 internal static class HostCalls
 {
+    /// <summary>Explicit Master-only opt-in with no cloud recall.</summary>
+    internal const string EnableLocalMemory = "enable-local";
+
+    /// <summary>Separate owner approval for recall by hosted jobs.</summary>
+    internal const string EnableCloudMemory = "enable-cloud";
+
+    /// <summary>Reported only to the verified owner of a task started without memory.</summary>
+    internal const string MemoryDisabled = "Shared memory was not enabled for this task.";
+
+    /// <summary>Older nodes intentionally combine ownership and availability failures.</summary>
+    internal const string MemoryUnavailable = "Shared memory is disabled or unavailable here. Select the task's current orchestrator.";
+
     /// <summary>The largest part of a file that travels at once.</summary>
     internal const int PartSize = 1024 * 1024;
 

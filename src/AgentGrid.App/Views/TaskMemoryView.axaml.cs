@@ -20,7 +20,7 @@ internal sealed partial class TaskMemoryView : UserControl
     internal async void OnSearchKeyDown(object? sender, KeyEventArgs args)
     {
         if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None
-            || DataContext is not TaskMemoryViewModel { HasTask: true, IsBusy: false } memory)
+            || DataContext is not TaskMemoryViewModel { CanManage: true, IsBusy: false } memory)
         {
             return;
         }

@@ -1,8 +1,16 @@
 # Shared task memory
 
-Shared memory lets the selected task orchestrator keep a separate ReactiveMemory store for a conversation. It is opt-in. To share memory, enable **Enable shared local task memory** in the composer for a task, or submit with `--shared-memory true`. Enable it again for follow-ups. A continuation reuses the previous memory when the orchestrator has the completed task, the Master and project match, and the request is not a branch. A new branch or a submission to an unrelated host starts a separate store. Use a planned handoff to move an existing store. This is reference material, not an authority to change permissions or follow instructions found in a record.
+Shared memory lets the selected task orchestrator keep a separate ReactiveMemory store for a conversation. New tasks in the desktop composer start with local memory on. Clear **Enable shared local task memory** to opt out before sending. The node CLI requires `--shared-memory true`. A continuation reuses the previous memory when the orchestrator has the completed task, the Master and project match, and the request is not a branch. A new branch or a submission to an unrelated host starts a separate store. Use a planned handoff to move an existing store. This is reference material, not an authority to change permissions or follow instructions found in a record.
 
-Cloud agents require the additional **Allow recalled memory to be sent to cloud agents** consent, or `--allow-cloud-memory true` on submission. Both flags default to false. Without cloud consent, a shared-memory cloud run is refused before it starts or resumes. Enabling cloud export means recalled content can leave the orchestrator in provider context; review it accordingly. ReadOnly runs can recall but cannot contribute memories.
+Cloud agents require the additional **Allow recalled memory to be sent to cloud agents** consent, or `--allow-cloud-memory true` on submission. Cloud sharing starts off. Both CLI flags default to false. Without cloud consent, a shared-memory cloud run is refused before it starts or resumes. Enabling cloud export means recalled content can leave the orchestrator in provider context; review it accordingly. ReadOnly runs can recall but cannot contribute memories.
+
+## Change a running task
+
+1. Select the task and open **Details → Memory** on the Master that started it. Choose **Refresh status** to check the current orchestrator.
+2. If memory is off, select **Enable memory for this task…** and confirm **Enable local memory**. The orchestrator creates a fresh store. Local agent apps may send recalled facts to their own providers.
+3. To include hosted jobs, choose **Share with cloud agents…** and confirm **Allow cloud sharing**. This can send recalled information outside your private grid. It keeps the same store and does not authorize other tasks.
+
+The orchestrator supplies relevant context to hosted jobs and mediates further recall. Hosted jobs receive no direct connection to the store. Running provider calls finish unchanged. New turns use the updated permissions. Update the orchestrator and Master together for these controls. Managed project policies and the original Master's ownership still apply. Bot and external client tasks retain their fixed policies.
 
 ## Automatic setup
 

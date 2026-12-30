@@ -178,6 +178,14 @@ internal sealed class NodeStore(string folder)
         return tasks;
     }
 
+    /// <summary>Reads the last complete checkpoint before an owner changes consent.</summary>
+    /// <param name="taskId">The local task.</param>
+    /// <returns>A private copy of the task state.</returns>
+    /// <exception cref="IOException">The task is not yet persisted.</exception>
+    internal TaskState ReadCheckpoint(Guid taskId) =>
+        JsonSerializer.Deserialize(PrivateFile.Read(Path.Combine(TasksPath, $"{taskId:N}.json")), EngineJsonContext.Default.TaskState)
+        ?? throw new IOException("Wait for the first task checkpoint and retry.");
+
     /// <summary>Saves a task.</summary>
     /// <param name="taskId">The task.</param>
     /// <param name="content">The encoded state.</param>
