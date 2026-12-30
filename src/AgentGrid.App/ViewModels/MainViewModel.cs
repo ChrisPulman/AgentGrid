@@ -200,6 +200,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
             Tasks.Select(value);
             ShowWorkerLabels();
             _memory?.SelectionChanged();
+            _browser?.SelectionChanged();
         }
     }
 

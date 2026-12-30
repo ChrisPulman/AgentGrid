@@ -1794,6 +1794,24 @@
       <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </StackPanel>
   </DataTemplate>
+  <DataTemplate x:Key="Caption-account-eye" x:DataType="x:String">
+    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+      <PathIcon Width="16" Height="16" Data="{StaticResource Shape-account-eye}" />
+      <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate x:Key="Caption-bookmark-plus" x:DataType="x:String">
+    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+      <PathIcon Width="16" Height="16" Data="{StaticResource Shape-bookmark-plus}" />
+      <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate x:Key="Caption-cog-refresh" x:DataType="x:String">
+    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+      <PathIcon Width="16" Height="16" Data="{StaticResource Shape-cog-refresh}" />
+      <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+  </DataTemplate>
   <DataTemplate x:Key="Caption-web" x:DataType="x:String">
     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
       <PathIcon Width="16" Height="16" Data="{StaticResource Shape-web}" />
