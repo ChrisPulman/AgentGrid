@@ -50,6 +50,27 @@ internal sealed class ProjectViewModel(ProjectInfo info, IProjectOwner owner, Ac
     /// <summary>Gets what is known about the project.</summary>
     public ProjectInfo Info { get; private set; } = info;
 
+    /// <summary>Gets or sets whether to show provider-native subagents for tasks in this project.</summary>
+    public bool ShowSubagents
+    {
+        get => IsNone || NotebookOwner?.ShowsSubagents(Info.Id) != false;
+        set
+        {
+            if (IsNone || value == ShowSubagents || NotebookOwner is not { } main)
+            {
+                return;
+            }
+
+            main.Change(settings => settings with
+            {
+                HiddenSubagentProjects = value
+                    ? Array.FindAll(settings.HiddenSubagentProjects, id => id != Info.Id)
+                    : [.. settings.HiddenSubagentProjects, Info.Id],
+            });
+            Raise(nameof(ShowSubagents));
+        }
+    }
+
     /// <summary>Gets a value indicating whether this stands for work without a project.</summary>
     public bool IsNone => Info.Id == Guid.Empty;
 

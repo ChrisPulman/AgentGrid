@@ -46,6 +46,9 @@ internal sealed record MasterSettings
     /// <summary>Gets how the user hears that the grid needs them.</summary>
     public NoticeSettings Notices { get; init; } = new();
 
+    /// <summary>Gets the projects that hide provider-native subagent activity on this Master.</summary>
+    public Guid[] HiddenSubagentProjects { get; init; } = [];
+
     /// <summary>Gets the workspaces with routine task notifications muted.</summary>
     public Guid[] MutedWorkspaces { get; init; } = [];
 

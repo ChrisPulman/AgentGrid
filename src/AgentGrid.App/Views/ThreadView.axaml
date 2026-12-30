@@ -64,7 +64,9 @@
     </ListBox>
 
     <Grid DockPanel.Dock="Top" IsVisible="{Binding !Branching.Comparison.IsOpen}">
-      <v:NativeChildrenView DataContext="{Binding SelectedLane}" IsVisible="{Binding HasNativeChildren}" Margin="20,0,20,8" />
+      <Panel IsVisible="{Binding DisplayProject.ShowSubagents, FallbackValue=True}">
+        <v:NativeChildrenView DataContext="{Binding SelectedLane}" IsVisible="{Binding HasNativeChildren}" Margin="20,0,20,2" />
+      </Panel>
     </Grid>
     <v:QuestionView DockPanel.Dock="Bottom" Margin="20,4" DataContext="{Binding Questions}" IsVisible="{Binding HasQuestions}" />
 

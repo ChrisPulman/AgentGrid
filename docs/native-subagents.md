@@ -10,7 +10,11 @@ Match the badge to the same label in the Grid for the selected task. Selecting a
 
 Roll the mouse wheel over the cards to move left or right without changing the selected conversation. Select a card to open its transcript. Hover to see the full task, assignment ID, provider, host, model, status, time, usage and last step when available.
 
-Select the orchestrator or a delegated worker in the Master. When that provider reports its own children, a compact **Subagents** row appears below the task cards. It shows the count and the selected child’s name and state. Use the dropdown to switch children. Select **Subagents** to inspect the parent, messages, tools and token counts, then select it again to fold the details away. Stop and follow-up controls appear only when supported. A native child runs inside its provider session. Only delegated AgentGrid runs get separate task cards.
+Select the orchestrator or a delegated worker in the Master. When that provider reports its own children, a compact **Subagents** row appears below the task cards. It summarizes activity and failures across the entire lane. Select **Subagents** to choose a child and inspect its parent, messages, tools and token counts. Select the row again to fold the details away.
+
+To hide the row for this project, open **Project → Project tools** and clear **Show native subagents**. This preference stays on this Master across restarts. The agents keep running, and questions and approvals remain visible. Turn the setting back on to see the latest activity.
+
+Stop and follow-up controls appear only when supported. A native child runs inside its provider session. Only delegated AgentGrid runs get separate task cards.
 
 | Provider | Information available | Controls |
 | --- | --- | --- |

@@ -5,18 +5,19 @@
              x:Class="AgentGrid.App.Views.NativeChildrenView"
              x:ClassModifier="internal"
              x:DataType="vm:LaneViewModel">
-  <Border Classes="box" Padding="4" IsVisible="{Binding HasNativeChildren}">
-    <StackPanel Spacing="4">
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-        <ToggleButton Name="InspectChild" Classes="plain" IsChecked="False" Padding="8,4"
-                      AutomationProperties.Name="Native subagent activity" ToolTip.Tip="Show or hide native subagent activity">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <PathIcon Width="10" Height="10" IsVisible="{Binding !#InspectChild.IsChecked}" Data="M5 2 L15 12 L5 22 L2 19 L9 12 L2 5 Z" />
-            <PathIcon Width="10" Height="10" IsVisible="{Binding #InspectChild.IsChecked}" Data="M2 5 L12 15 L22 5 L19 2 L12 9 L5 2 Z" />
-            <TextBlock Text="{Binding NativeChildren.Count, StringFormat='Subagents · {0}'}" FontWeight="SemiBold" />
-          </StackPanel>
-        </ToggleButton>
-        <ComboBox Name="ChildPicker" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+  <StackPanel IsVisible="{Binding HasNativeChildren}">
+    <ToggleButton Name="InspectChild" Classes="group" IsChecked="{Binding InspectingChildren, Mode=TwoWay}"
+                  AutomationProperties.Name="Native subagent activity" ToolTip.Tip="Show or hide native subagent activity">
+      <Grid ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center">
+        <PathIcon Data="M5 2 L15 12 L5 22 L2 19 L9 12 L2 5 Z" />
+        <TextBlock Grid.Column="1" Text="{Binding NativeChildren.Count, StringFormat='Subagents · {0}'}" FontWeight="SemiBold" />
+        <TextBlock Grid.Column="2" Classes="quiet" Text="{Binding ChildSummary}" Margin="12,0,0,0"
+                   TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" />
+      </Grid>
+    </ToggleButton>
+    <Border Classes="box" Padding="8" Margin="0,2,0,6" IsVisible="{Binding InspectingChildren}">
+      <StackPanel Spacing="6">
+        <ComboBox Name="ChildPicker" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                   ItemsSource="{Binding NativeChildren}" SelectedItem="{Binding SelectedChild, Mode=TwoWay}" MaxDropDownHeight="240"
                   ToolTip.Tip="{Binding SelectedChild.Name}" AutomationProperties.Name="Select a native subagent">
           <ComboBox.ItemTemplate>
@@ -24,13 +25,12 @@
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                 <v:StatusDot Tone="{Binding Tone}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="2" Classes="quiet" Text="{Binding State}" />
+                <TextBlock Grid.Column="2" Classes="quiet" Text="{Binding State}" MaxWidth="90" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding State}" />
               </Grid>
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-      </Grid>
-      <StackPanel Name="ChildDetails" IsVisible="{Binding #InspectChild.IsChecked}" Spacing="6" Margin="8,2,8,6"
+        <StackPanel Name="ChildDetails" IsVisible="{Binding #InspectChild.IsChecked}" Spacing="6"
                   DataContext="{Binding SelectedChild}" x:DataType="vm:NativeChildViewModel">
         <DockPanel>
           <Button DockPanel.Dock="Right" Classes="small" Content="Stop" ContentTemplate="{StaticResource Caption-cancel}"
@@ -66,6 +66,7 @@
                   Content="Send follow-up" Click="OnSend" AutomationProperties.Name="Send follow-up to selected native subagent" />
         </Grid>
       </StackPanel>
-    </StackPanel>
-  </Border>
+      </StackPanel>
+    </Border>
+  </StackPanel>
 </UserControl>

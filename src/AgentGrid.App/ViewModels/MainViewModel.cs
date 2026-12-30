@@ -522,16 +522,6 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     }
 
     /// <inheritdoc/>
-    public void SaveProjects(ProjectInfo[] projects, Guid selected)
-    {
-        Change(known => known with { Projects = projects, ProjectId = selected });
-        _services?.Refresh();
-        Tasks.Arrange();
-        ShowTeam();
-        ShareSchedule();
-    }
-
-    /// <inheritdoc/>
     public string Run(ScheduledTask task)
     {
         var project = Projects.Find(task.ProjectId);
