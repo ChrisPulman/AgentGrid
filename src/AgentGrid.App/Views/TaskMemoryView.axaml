@@ -13,9 +13,20 @@
     </Grid>
   <ScrollViewer x:Name="MemoryDetails" Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Spacing="12" Margin="0,0,12,0">
-      <TextBlock Text="Select a task to inspect its memory. Use Memory in the composer to enable sharing for a new task."
+      <TextBlock Text="Select a task to manage its memory. New tasks use local memory by default. Cloud sharing needs your approval."
                  Classes="quiet" TextWrapping="Wrap" IsVisible="{Binding !HasTask}" />
       <StackPanel Spacing="10" IsVisible="{Binding HasTask}">
+        <StackPanel IsVisible="{Binding CanEnableCloud}" IsEnabled="{Binding !IsBusy}" Spacing="8">
+          <Button x:Name="EnableCloudMemory" Content="Share with cloud agents…" Command="{Binding RequestEnable}" IsVisible="{Binding !IsConfirmingEnable}" />
+          <StackPanel IsVisible="{Binding IsConfirmingEnable}" Spacing="8">
+            <TextBlock Text="Allow hosted agents on this task to receive recalled facts outside your private grid? This applies to future turns. Information already sent cannot be recalled."
+                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <WrapPanel>
+              <Button Content="Allow cloud sharing" Command="{Binding ConfirmEnableAsync}" Margin="0,0,8,6" />
+              <Button Content="Cancel" Command="{Binding CancelEnable}" />
+            </WrapPanel>
+          </StackPanel>
+        </StackPanel>
         <SelectableTextBlock x:Name="MemoryHealth" Text="{Binding Health}" TextWrapping="Wrap" AutomationProperties.Name="Shared memory owner and provider health" AutomationProperties.LiveSetting="Polite" />
         <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" AutomationProperties.Name="Contacting memory host" />
         <StackPanel Spacing="10" IsVisible="{Binding IsDisabled}" IsEnabled="{Binding !IsBusy}">
@@ -34,17 +45,6 @@
         <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding CanManage}">
           <SelectableTextBlock Text="{Binding Result}" TextWrapping="Wrap" AutomationProperties.Name="Memory status and results" AutomationProperties.LiveSetting="Polite"
                                IsVisible="{Binding Result, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <StackPanel IsVisible="{Binding CanEnableCloud}" Spacing="8">
-            <Button x:Name="EnableCloudMemory" Content="Share with cloud agents…" Command="{Binding RequestEnable}" IsVisible="{Binding !IsConfirmingEnable}" />
-            <StackPanel IsVisible="{Binding IsConfirmingEnable}" Spacing="8">
-              <TextBlock Text="Allow hosted agents on this task to receive recalled facts outside your private grid? This applies to future turns. Information already sent cannot be recalled."
-                         TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-              <WrapPanel>
-                <Button Content="Allow cloud sharing" Command="{Binding ConfirmEnableAsync}" Margin="0,0,8,6" />
-                <Button Content="Cancel" Command="{Binding CancelEnable}" />
-              </WrapPanel>
-            </StackPanel>
-          </StackPanel>
           <TextBlock Classes="section" Text="Add a fact" Margin="0,6,0,0" />
           <TextBox Text="{Binding Fact}" PlaceholderText="Exclude secrets and personal data" MinHeight="68" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" AutomationProperties.Name="Reviewed memory fact" />
           <CheckBox Content="I approve storing this fact on the task orchestrator" IsChecked="{Binding ApprovesFact}" />
