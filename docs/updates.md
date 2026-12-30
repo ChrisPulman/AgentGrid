@@ -2,11 +2,11 @@
 
 Open **AgentGrid updates** beside Settings, on the compact rail or through **Settings → General → Updates**. The same window shows the release, progress, install and restart controls. Hover over an icon to see its action. Closing the window keeps the offer available. The clock postpones it until restart.
 
-Choose **Check now** to check manually. Use **Include preview releases** only on computers where you intend to test previews. Changing channels clears the previous offer. See [release channels and recovery](release-channels.md).
+Choose **Check for updates** to check manually. Use **Include preview releases** only on computers where you intend to test previews. Changing channels clears the previous offer. See [release channels and recovery](release-channels.md).
 
-## Upgrade to 0.8.0
+## Upgrade to 0.9.0
 
-Finish current work first. Versions 0.7.0 and 0.8.0 both use protocol 5. Version 0.6.0 used protocol 4. An older protocol 5 node can connect but ignore the new device selection and queue deadline. Upgrade all hosts before using these features. Keep the complete archive together, including the native audio library. Update the Master, then check every participating host under **Settings → Computers**. Confirm matching versions and provider readiness before starting a task. If the installed build cannot accept the update, install the matching [release package](https://github.com/ChrisPulman/AgentGrid/releases) locally.
+Finish current work first. Versions 0.7.0, 0.8.0 and 0.9.0 use protocol 5. Version 0.6.0 used protocol 4. An older protocol 5 node can connect but ignore the new device selection and queue deadline. Upgrade all hosts before using these features. Keep the complete archive together, including the native audio library. Update the Master, then check every participating host under **Settings → Computers**. Confirm matching versions and provider readiness before starting a task. If the installed build cannot accept the update, install the matching [release package](https://github.com/ChrisPulman/AgentGrid/releases) locally.
 
 Stable builds can distribute signed updates to participating hosts. Select preview updates separately for each host.
 

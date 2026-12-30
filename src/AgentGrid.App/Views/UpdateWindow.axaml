@@ -51,8 +51,8 @@
               </StackPanel>
             </StackPanel>
             <StackPanel Spacing="12" IsVisible="{Binding OwnUpdate.IsShown}">
-              <TextBlock Classes="title" Text="Update ready" />
-              <TextBlock Text="{Binding OwnUpdate.Text}" TextWrapping="Wrap" />
+              <TextBlock Classes="title" Text="{Binding OwnUpdate.Heading}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock Text="{Binding OwnUpdate.Text}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
               <TextBlock Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Text="Save your draft and finish local tasks before continuing. Restarting can stop running agents." />
               <Button Classes="action primary" Command="{Binding OwnUpdate.ContinueAsync}" IsEnabled="{Binding OwnUpdate.IsReady}"
                       ToolTip.Tip="{Binding OwnUpdate.Action}" AutomationProperties.Name="{Binding OwnUpdate.Action}">
@@ -66,8 +66,9 @@
         </Border>
         <StackPanel Spacing="6" IsVisible="{Binding Release.CanDiscover}">
           <TextBlock Classes="title" Text="Release channel" />
-          <CheckBox IsChecked="{Binding PreviewReleases}" IsEnabled="{Binding !Release.IsBusy}" Content="Include preview releases" />
-          <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Stable by default. Changing channels clears the offer and keeps your installed version." />
+          <CheckBox Name="PreviewChannel" IsChecked="{Binding PreviewReleases}" IsEnabled="{Binding CanChangeReleaseChannel}" Content="Include preview releases" />
+          <TextBlock Classes="quiet" IsVisible="{Binding !OwnUpdate.IsShown}" TextWrapping="Wrap" Text="Changing channels clears the offer and keeps your installed version." />
+          <TextBlock Classes="quiet" IsVisible="{Binding OwnUpdate.IsShown}" TextWrapping="Wrap" Text="Finish the current update before changing channels." />
           <CheckBox IsChecked="{Binding FindsUpdates}" Content="Check automatically for new versions" />
         </StackPanel>
         <StackPanel Spacing="6" IsVisible="{Binding Release.CanDiscover}">

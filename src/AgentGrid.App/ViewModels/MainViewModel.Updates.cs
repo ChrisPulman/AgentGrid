@@ -10,10 +10,13 @@ internal sealed partial class MainViewModel
     /// <summary>Gets a value indicating whether the single update entry should be visible.</summary>
     public bool HasUpdate => OwnUpdate.IsShown || Release.IsShown || (Release.IsBusy && Release.IsNewer);
 
+    /// <summary>Gets whether a new channel can be selected without obscuring an in-flight update.</summary>
+    public bool CanChangeReleaseChannel => !Release.IsBusy && !OwnUpdate.IsShown;
+
     /// <summary>Gets the next step of the update in the sidebar.</summary>
     public string UpdateLabel => (OwnUpdate.IsShown, Release.IsBusy) switch
     {
-        (true, _) => "Update ready",
+        (true, _) => OwnUpdate.Heading,
         (_, true) => "Updating AgentGrid…",
         _ => "Update available",
     };
@@ -35,5 +38,6 @@ internal sealed partial class MainViewModel
     {
         Raise(nameof(HasUpdate));
         Raise(nameof(UpdateLabel));
+        Raise(nameof(CanChangeReleaseChannel));
     }
 }
