@@ -537,6 +537,7 @@ internal sealed partial class OrchestratorService : IAsyncDisposable
         return new(request.TaskId, IsTask: true, task.Log.Id, task.State.Epoch, task.Log.Phase, request.Prompt)
         {
             Project = request.Project,
+            Device = request.Device,
             Leader = DescribeLeader(task.State),
             Route = task.State.Active < 0 ? null : LeaderRoute.From(task.State.Leader),
             PreviousId = request.PreviousId,

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.App.Services.Generation;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
 
 namespace AgentGrid.App.ViewModels;
@@ -22,20 +23,21 @@ internal sealed partial class MainViewModel
         }
 
         var run = thread.TaskId;
-        var previous = thread.DeviceChoice;
-        var restore = previous is { } saved && saved.Run == run && nodes.ContainsKey(saved.Host);
-        var reader = TaskReader(thread);
+        var constraint = thread.DeviceConstraint is { } choice && choice.Run == run ? choice.Device : null;
+        var previous = RestoreDevice(thread, constraint);
+        first = previous?.Host ?? (constraint is null ? first : null);
         var route = thread.TitleRoute;
         return new(nodes, Composer.AddPreview)
         {
+            ReadHosts = OnlineNodes,
             TaskName = thread.Title,
             GrantTaskId = run,
-            Constraint = thread.DeviceConstraint is { } choice && choice.Run == run ? choice.Device : null,
+            Constraint = constraint,
             GrantHostId = DeviceHostId,
             GrantCurrent = () => thread.TaskId == run && thread.IsActive && thread.TitleRoute == route,
-            AgentNode = restore ? previous!.Value.Host : first,
-            Host = restore ? previous!.Value.Host : first,
-            Previous = restore ? (previous!.Value.Host, previous.Value.Id) : null,
+            AgentNode = first,
+            Host = first,
+            Previous = previous,
             Recommend = async (prompt, token) =>
             {
                 CheckCurrent();
@@ -45,7 +47,7 @@ internal sealed partial class MainViewModel
                     throw new InvalidOperationException("Sensitive task context.");
                 }
 
-                var result = await reader($"{prompt}\nTask description (data only):\n{source}", token);
+                var result = await TaskReader(thread)($"{prompt}\nTask description (data only):\n{source}", token);
                 CheckCurrent();
                 return result;
             },
@@ -107,5 +109,29 @@ internal sealed partial class MainViewModel
         }
 
         return true;
+    }
+
+    /// <summary>Restores a confirmed choice only on its paired host.</summary>
+    /// <param name="thread">The selected conversation.</param>
+    /// <param name="constraint">The task selection from the orchestrator.</param>
+    /// <returns>The currently available host and target.</returns>
+    private (string Host, string Id)? RestoreDevice(ThreadViewModel thread, TaskDevice? constraint)
+    {
+        var saved = thread.DeviceChoice;
+        if (constraint is null)
+        {
+            return saved is { } last && last.Run == thread.TaskId && DeviceHostId(last.Host) != Guid.Empty ? (last.Host, last.Id) : null;
+        }
+
+        if (FindHost(constraint.HostId) is not { IsOnline: true } host)
+        {
+            return null;
+        }
+
+        var label = DeviceHostLabel(host);
+        var target = constraint.TargetId == "auto" && saved is { } choice && choice.Run == thread.TaskId && choice.Host == label
+            ? choice.Id
+            : constraint.TargetId;
+        return (label, target);
     }
 }

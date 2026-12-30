@@ -77,6 +77,16 @@ internal sealed class WireTests
         var restored = WireCodec.ReadRuns(current);
         await Assert.That(restored[0].Route).IsNull();
         await Assert.That(restored[1].Route).IsEqualTo(route);
+
+        var device = new TaskDevice(Guid.NewGuid(), "auto");
+        var extended = Encode(new[] { other with { Device = device }, task with { Route = route } }, WireCodec.WriteRuns);
+        await Assert.That(extended.AsSpan().StartsWith(current)).IsTrue();
+        var devices = WireCodec.ReadRuns(extended);
+        await Assert.That(devices[0].Device).IsEqualTo(device);
+        await Assert.That(devices[1].Device).IsNull();
+        await Assert.That(devices[1].Route).IsEqualTo(route);
+        var queued = Encode(new[] { other with { Device = device } }, WireCodec.WriteRuns);
+        await Assert.That(WireCodec.ReadRuns(queued)[0].Device).IsEqualTo(device);
     }
 
     /// <summary>Device selection appends to the existing request format and accepts older requests.</summary>

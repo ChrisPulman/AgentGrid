@@ -44,8 +44,37 @@ internal sealed class TestDevicesViewModelTests
     /// <summary>The discovered fixture identifier.</summary>
     private const string Id = "android:test-device";
 
+    /// <summary>Android fixture name.</summary>
+    private const string AndroidName = "Pixel";
+
     /// <summary>One permitted gesture.</summary>
     private const string Gesture = "tap 1 1";
+
+    /// <summary>Refresh discards stale devices and requires a new choice after re-pairing.</summary>
+    /// <returns>The host refresh assertions.</returns>
+    [Test]
+    internal async Task RefreshHosts()
+    {
+        await using var node = new TestNode();
+        var endpoint = node.Endpoint;
+        await using var model = new TestDevicesViewModel([], static (_, _) => { })
+        {
+            ReadHosts = () => new() { [Node] = endpoint },
+            Discover = static (_, _) => Task.FromResult<(DeviceTarget[], string)>(([new(Id, AndroidName)], Notice)),
+        };
+        model.RefreshHosts();
+        await Assert.That(model.Hosts).Contains(Node);
+        model.Host = Node;
+        await model.DiscoverAsync();
+        await Assert.That(model.CanConnect).IsTrue();
+        model.RefreshHosts();
+        await Assert.That(model.Host).IsEqualTo(Node);
+        await Assert.That(model.CanConnect).IsFalse();
+        endpoint = endpoint with { Fingerprint = "changed" };
+        model.RefreshHosts();
+        await Assert.That(model.Host).IsNull();
+        await Assert.That(model.CanDiscover).IsFalse();
+    }
 
     /// <summary>Recommendations are bounded by fresh inventory and never grant access.</summary>
     /// <returns>The selection and task context checks.</returns>
@@ -63,7 +92,7 @@ internal sealed class TestDevicesViewModelTests
             Host = Node,
             TaskName = "Check the layout on iOS",
             Previous = (Node, Id),
-            Discover = static (_, _) => Task.FromResult<(DeviceTarget[], string)>(([new(Id, "Pixel"), new(simulator, "iPhone")], Notice)),
+            Discover = static (_, _) => Task.FromResult<(DeviceTarget[], string)>(([new(Id, AndroidName), new(simulator, "iPhone")], Notice)),
             Recommend = (text, _) =>
             {
                 request = text;

@@ -118,7 +118,23 @@ internal sealed class UiTests
         await Assert.That(thread.Leader).IsNull();
     });
 
-/// <summary>Verifies device requests are scoped to the active task.</summary>
+    /// <summary>Restores device routing on reconnect without carrying it to an unrelated turn.</summary>
+    /// <returns>The device routing checks.</returns>
+    [Test]
+    internal async Task DeviceHistory()
+    {
+        var host = Guid.NewGuid();
+        var device = new TaskDevice(host, "android:emulator-5554");
+        var summary = new RunSummary(Guid.NewGuid(), true, Guid.NewGuid(), 0, RunPhase.Queued, "Test") { Device = device };
+        var thread = new ThreadViewModel(summary, host, static (_, _) => { }, new NoQueues());
+        await Assert.That(thread.DeviceConstraint?.Device).IsEqualTo(device);
+        thread.Restart(summary with { Device = null }, host);
+        await Assert.That(thread.DeviceConstraint?.Device).IsEqualTo(device);
+        thread.Begin(summary with { RunId = Guid.NewGuid(), Device = null }, host);
+        await Assert.That(thread.DeviceConstraint).IsNull();
+    }
+
+    /// <summary>Verifies device requests are scoped to the active task.</summary>
     /// <returns>Task routing and draft preservation checks.</returns>
     [Test]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

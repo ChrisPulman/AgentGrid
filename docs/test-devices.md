@@ -14,6 +14,8 @@ Open **Mobile devices → Test devices** in the Master. This window controls an 
 
 ![Test devices showing a Pixel 7 with Use for next task and Auto beside it](images/task-device-draft.png)
 
+When you reopen a queued or running task, the Master restores the selected host and emulator or **Auto** from the orchestrator. If that host is offline, the Master leaves the host picker empty. Once it reconnects, choose **Refresh paired hosts** beside the picker, select the host and discover its devices again. Restoring a selection never restores control permissions.
+
 **During a task**, open **Test devices** from the prompt. The title above the host picker identifies the task. **Configure devices** opens tools on the Master. **Android device manager** opens Android Studio or, on Windows, Visual Studio's Android Device Manager. On macOS, **iOS Simulator** opens Simulator. Create or edit a virtual device in the platform tool and boot it. For a remote host, use the tools there. Return to AgentGrid and choose **Discover devices** to refresh the running inventory.
 
 For a task started without a fixed device, select a device yourself or select **Auto** when the host has several devices. Auto sends the task description and numbered platform and model names to the task's orchestrator in a separate read-only request. It may use provider credits. Review or change the suggestion before connecting. If the provider cannot make a choice, the previous selection stays in place.

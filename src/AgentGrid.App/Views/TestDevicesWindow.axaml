@@ -58,7 +58,10 @@
     <Border Classes="box" Padding="16" IsVisible="{Binding !Connected}"><StackPanel Spacing="10">
      <TextBlock FontWeight="SemiBold" Text="Connect a device"/>
      <TextBlock Text="Paired host"/>
-     <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding Host}" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch" AutomationProperties.Name="Test device host"/>
+     <DockPanel LastChildFill="True">
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh paired hosts" AutomationProperties.Name="Refresh paired hosts" Content="Refresh paired hosts" Click="OnRefreshHosts" IsEnabled="{Binding !Locked}"/>
+      <ComboBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding Host}" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch" AutomationProperties.Name="Test device host"/>
+     </DockPanel>
      <Button
              ContentTemplate="{StaticResource Caption-devices}" ToolTip.Tip="Discover devices" AutomationProperties.Name="Discover devices" Content="Discover devices" Click="OnDiscover" IsEnabled="{Binding CanDiscover}" HorizontalAlignment="Stretch"/>
      <DockPanel LastChildFill="True">

@@ -367,7 +367,7 @@ internal static class WireCodec
         }
 
         // Append an optional tail. Old readers stop at the branch identifiers.
-        if (!Array.Exists(value, static item => item.Route is not null))
+        if (!Array.Exists(value, static item => item.Route is not null || item.Device is not null))
         {
             return;
         }
@@ -385,6 +385,9 @@ internal static class WireCodec
             buffer.WriteString(route.Model);
             buffer.WriteString(route.Effort);
         }
+
+        // Preserve the complete route prefix for readers that predate task devices.
+        WriteRunDevices(buffer, value);
     }
 
     /// <summary>Reads remembered runs.</summary>
@@ -415,7 +418,7 @@ internal static class WireCodec
         }
 
         ReadRoutes(ref reader, items);
-
+        ReadRunDevices(ref reader, items);
         return items;
     }
 
@@ -565,6 +568,50 @@ internal static class WireCodec
         return ticks >= 0 && ticks <= DateTimeOffset.MaxValue.Ticks
             ? request with { StartByUtc = new DateTimeOffset(ticks, TimeSpan.Zero) }
             : throw new InvalidDataException("Invalid run start deadline.");
+    }
+
+    /// <summary>Writes the optional task device tail.</summary>
+    /// <param name="buffer">The target.</param>
+    /// <param name="value">The runs in wire order.</param>
+    private static void WriteRunDevices(FrameBuffer buffer, RunSummary[] value)
+    {
+        if (!Array.Exists(value, static item => item.Device is not null))
+        {
+            return;
+        }
+
+        foreach (var item in value)
+        {
+            buffer.WriteBoolean(item.Device is not null);
+            if (item.Device is not { } device)
+            {
+                continue;
+            }
+
+            buffer.WriteGuid(device.HostId);
+            buffer.WriteString(device.TargetId);
+        }
+    }
+
+    /// <summary>Reads the optional task device tail.</summary>
+    /// <param name="reader">The remaining payload.</param>
+    /// <param name="items">The runs in wire order.</param>
+    private static void ReadRunDevices(ref WireReader reader, RunSummary[] items)
+    {
+        if (!reader.HasMore)
+        {
+            return;
+        }
+
+        for (var index = 0; index < items.Length; index++)
+        {
+            if (!reader.ReadBoolean())
+            {
+                continue;
+            }
+
+            items[index] = items[index] with { Device = new(reader.ReadGuid(), reader.ReadString()) };
+        }
     }
 
     /// <summary>Applies the optional task routing extension.</summary>

@@ -140,6 +140,12 @@ internal sealed partial class TestDevicesWindow : Window
     /// <param name="args">Click event.</param>
     internal async void OnRecents(object? sender, RoutedEventArgs args) => await Model.InputAsync("recents");
 
+    /// <summary>Refreshes the paired host list.</summary>
+    /// <param name="sender">Event source.</param>
+    /// <param name="args">Click event.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void OnRefreshHosts(object? sender, RoutedEventArgs args) => Model.RefreshHosts();
+
     /// <summary>Discovers targets on the chosen host.</summary>
     /// <param name="sender">Event source.</param>
     /// <param name="args">Click event.</param>
