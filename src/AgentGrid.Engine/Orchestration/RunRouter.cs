@@ -75,6 +75,12 @@ internal sealed class RunRouter(Action<RunSummary[]> onRuns, Action<RemoteRun, i
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Add(RemoteRun run) => _runs[run.Request.RunId] = run;
 
+    /// <summary>Checks ownership before returning an asynchronous decision to a worker.</summary>
+    /// <param name="run">The route that received the original question.</param>
+    /// <returns>Whether the same attempt is still attached.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool IsAttached(RemoteRun run) => _runs.GetValueOrDefault(run.Request.RunId) == run;
+
     /// <summary>Stops listening to a run.</summary>
     /// <param name="runId">The run.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -21,6 +21,9 @@ internal sealed class RemoteRun(
     int lane,
     TimeProvider timeProvider) : IDisposable
 {
+    /// <summary>The maximum wait for a worker clarification in seconds.</summary>
+    private const int ClarificationSeconds = 45;
+
     /// <summary>The bounded private response wait in seconds.</summary>
     private const int MemoryTimeoutSeconds = 30;
 
@@ -32,6 +35,9 @@ internal sealed class RemoteRun(
 
     /// <summary>The text to keep once the limit is passed.</summary>
     private const int TrimmedText = MaxText / 2;
+
+    /// <summary>Limits additional leader calls made by a single worker attempt.</summary>
+    private const int MaxClarifications = 4;
 
     /// <summary>Completes when the run ends.</summary>
     private readonly TaskCompletionSource<PhaseChange> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -48,6 +54,15 @@ internal sealed class RemoteRun(
     /// <summary>The agent's text.</summary>
     private readonly FrameBuffer _text = new();
 
+    /// <summary>How many routine clarifications the worker has already requested.</summary>
+    private int _consultations;
+
+    /// <summary>At most one consultation per physical worker, independent of user approvals.</summary>
+    private WorkerInquiry? _inquiry;
+
+    /// <summary>Whether the current route has been retired.</summary>
+    private bool _retired;
+
     /// <summary>The last phase reported by the node.</summary>
     private volatile RunPhase _phase;
 
@@ -59,6 +74,15 @@ internal sealed class RemoteRun(
 
     /// <summary>The last cumulative report for this physical run.</summary>
     private RunUsage? _reportedUsage;
+
+    /// <summary>Gets the worker question awaiting the task leader.</summary>
+    public WorkerInquiry? Inquiry => Volatile.Read(ref _inquiry);
+
+    /// <summary>Gets a value indicating whether this run is a delegated worker.</summary>
+    public bool IsWorker { get; init; }
+
+    /// <summary>Gets a value indicating whether this is a read-only clarification turn.</summary>
+    public bool IsConsultation { get; init; }
 
     /// <summary>Gets the run.</summary>
     public RunRequest Request => request;
@@ -122,6 +146,7 @@ internal sealed class RemoteRun(
     {
         lock (_gate)
         {
+            Retire();
             _text.Dispose();
         }
     }
@@ -182,6 +207,11 @@ internal sealed class RemoteRun(
         }
 
         _phase = change.Phase;
+        lock (_gate)
+        {
+            Retire();
+        }
+
         foreach (var (_, question) in _questions)
         {
             // Nobody waits for these answers any more.
@@ -203,7 +233,11 @@ internal sealed class RemoteRun(
     internal void OnText(OutputChannel channel, ReadOnlySpan<byte> utf8)
     {
         HasBegun = true;
-        log.Text(lane, channel, utf8);
+        if (!IsConsultation)
+        {
+            log.Text(lane, channel, utf8);
+        }
+
         if (channel != OutputChannel.Answer)
         {
             return;
@@ -263,9 +297,33 @@ internal sealed class RemoteRun(
             return AskMemoryAsync(approvalId, question);
         }
 
-        var answer = log.AskAsync(lane, question, out var number);
-        _questions[approvalId] = number;
-        return answer;
+        if (IsConsultation)
+        {
+            return Task.FromResult(RunAnswer.Declined);
+        }
+
+        Task<RunAnswer> result;
+        lock (_gate)
+        {
+            if (_retired)
+            {
+                return Task.FromResult(RunAnswer.Declined);
+            }
+
+            if (IsWorker && _inquiry is null && _consultations < MaxClarifications && WorkerInquiry.CanConsult(question))
+            {
+                _consultations++;
+                var pending = new WorkerInquiry(approvalId, question.Questions);
+                Volatile.Write(ref _inquiry, pending);
+                result = ConsultAsync(pending, question);
+            }
+            else
+            {
+                result = AskUser(approvalId, question);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Handles an answered question.</summary>
@@ -273,6 +331,15 @@ internal sealed class RemoteRun(
     /// <param name="answer">The answer.</param>
     internal void OnApprovalResolved(int approvalId, RunAnswer answer)
     {
+        lock (_gate)
+        {
+            if (_inquiry?.Number == approvalId)
+            {
+                _inquiry.Complete(RunAnswer.Declined);
+                Volatile.Write(ref _inquiry, null);
+            }
+        }
+
         if (_questions.TryRemove(approvalId, out var question))
         {
             log.Resolve(question, answer);
@@ -284,7 +351,10 @@ internal sealed class RemoteRun(
     internal void OnSession(string sessionId)
     {
         Session = sessionId;
-        log.Session(lane, sessionId);
+        if (!IsConsultation)
+        {
+            log.Session(lane, sessionId);
+        }
     }
 
     /// <summary>Handles token usage.</summary>
@@ -321,6 +391,61 @@ internal sealed class RemoteRun(
             var last = Encoding.UTF8.GetString(_text.WrittenSpan[_segment..]).Trim();
             return last.Length > 0 ? last : Encoding.UTF8.GetString(_text.WrittenSpan).Trim();
         }
+    }
+
+    /// <summary>Withdraws an outstanding inquiry before this physical worker is released.</summary>
+    private void Retire()
+    {
+        _retired = true;
+        _inquiry?.Complete(RunAnswer.Declined);
+        Volatile.Write(ref _inquiry, null);
+    }
+
+    /// <summary>Waits a bounded time even when all leader slots are occupied by workers.</summary>
+    /// <param name="pending">The exact request.</param>
+    /// <param name="question">The original form.</param>
+    /// <returns>The contextual answer or the user's response.</returns>
+    private async Task<RunAnswer> ConsultAsync(WorkerInquiry pending, RunQuestion question)
+    {
+        try
+        {
+            _ = await pending.Reply.WaitAsync(TimeSpan.FromSeconds(ClarificationSeconds), timeProvider).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            pending.Complete(null);
+        }
+
+        var reply = await pending.Reply.ConfigureAwait(false);
+        Task<RunAnswer> user;
+        lock (_gate)
+        {
+            if (_retired || _inquiry != pending)
+            {
+                return RunAnswer.Declined;
+            }
+
+            Volatile.Write(ref _inquiry, null);
+            if (reply is { } answer)
+            {
+                return answer;
+            }
+
+            user = AskUser(pending.Number, question);
+        }
+
+        return await user.ConfigureAwait(false);
+    }
+
+    /// <summary>Retains the original lane and permission payload when the orchestrator needs the user.</summary>
+    /// <param name="approvalId">The worker's approval number.</param>
+    /// <param name="question">The original request.</param>
+    /// <returns>The user's decision.</returns>
+    private Task<RunAnswer> AskUser(int approvalId, RunQuestion question)
+    {
+        var answer = log.AskAsync(lane, question, out var number);
+        _questions[approvalId] = number;
+        return answer;
     }
 
     /// <summary>Executes a private memory request once without recording an approval.</summary>

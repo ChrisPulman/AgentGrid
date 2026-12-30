@@ -192,6 +192,12 @@ internal sealed partial class TaskRunner(
         while (true)
         {
             await board.RunAsync(cancellationToken).ConfigureAwait(false);
+            if (board.PendingInquiry is { } pending)
+            {
+                await ConsultAsync(board, pending.Question, pending.Assignment, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
             var reading = ReadUserAsync(cancellationToken);
             await board.WaitForWorkAsync(reading, null, cancellationToken).ConfigureAwait(false);
             if (!await reading.ConfigureAwait(false))

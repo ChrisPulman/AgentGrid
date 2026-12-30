@@ -12,6 +12,14 @@ The orchestrator reserves worker capacity across projects before copying files. 
 
 Workers edit separate project copies. AgentGrid coordinates snapshots and returning changes to the same folder within the orchestrator process. Conflicting edits can still need review. For tasks that will edit the same lines or run commands directly in the project folder, use separate Git worktrees.
 
+## Answer worker questions
+
+Open a pending request from the activity inbox or a desktop notification to review it with the orchestrator. The question identifies the requesting agent and computer. Step through requests with **Back** and **Next**. Each reply returns to the worker that asked. An unsent prompt keeps its original target.
+
+For ordinary questions from a delegated Codex or Claude worker, the selected orchestrator can look up answers in your task instructions and steering messages. This uses a separate read-only turn on the selected orchestrator account and can consume provider quota. The check has no shared session, attachments, device grant or direct memory connection. It can return short answers copied from your instructions. If a field is unresolved, the entire original form comes to you.
+
+Permission requests, tool forms and requests from older nodes go directly to the task’s approval controls. Your approval rules stay in force. If the orchestrator is unavailable, hosted in the cloud, or unable to answer within 45 seconds, you receive the original question. Each worker attempt can request up to four checks. Further questions go to you.
+
 ## Adjust the workspace
 
 Use the pin on either sidebar to fold it into a narrow bar. Open it temporarily with the expand button, or choose Grid, Project, Memory or Browser directly on the right bar. Click back in the task to dismiss a temporary panel. Pin it to keep it beside the task.

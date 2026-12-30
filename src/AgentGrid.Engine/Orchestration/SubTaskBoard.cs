@@ -45,6 +45,28 @@ internal sealed class SubTaskBoard(
     /// <summary>The number of the last lane.</summary>
     private int _lastLane;
 
+    /// <summary>Gets the next live question on the coordinator thread.</summary>
+    public (WorkerInquiry Question, SubTaskState Assignment)? PendingInquiry
+    {
+        get
+        {
+            if (state.Messages.Waiting.Length > 0)
+            {
+                return null;
+            }
+
+            foreach (var (task, job) in _active)
+            {
+                if (job.Run?.Inquiry is { Reply.IsCompleted: false } inquiry)
+                {
+                    return (inquiry, task);
+                }
+            }
+
+            return null;
+        }
+    }
+
     /// <summary>Gets the project, or <see langword="null"/> when the nodes share folders.</summary>
     public ProjectExchange? Project
     {
@@ -245,7 +267,7 @@ internal sealed class SubTaskBoard(
     /// <summary>Checks if the leader needs to process results or new instructions.</summary>
     /// <param name="open">The number of unfinished workers.</param>
     /// <returns>Whether the wait can end.</returns>
-    private bool ShouldReturn(int open) => open == 0 || state.Messages.Waiting.Length > 0;
+    private bool ShouldReturn(int open) => open == 0 || state.Messages.Waiting.Length > 0 || PendingInquiry is not null;
 
     /// <summary>Checkpoints the hold and waits for every agent before exposing Resume to the master.</summary>
     /// <param name="leader">The leader's current turn, if any.</param>

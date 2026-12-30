@@ -239,6 +239,11 @@ internal sealed class RunLog(Guid runId, LifecycleHooks? hooks = null) : IDispos
             _log.WriteString(question.Activity.Title);
             _log.WriteString(question.Activity.Detail);
             WireCodec.WriteQuestions(_log, question.Questions);
+            if (question.IsClarification && question.Questions.Length > 0)
+            {
+                _log.WriteBoolean(true);
+            }
+
             Commit(start);
             WritePhase(lane, new(RunPhase.AwaitingApproval));
         }
