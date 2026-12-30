@@ -15,6 +15,23 @@ internal sealed partial class TerminalPaneView : UserControl
     /// <summary>Initializes a new instance of the <see cref="TerminalPaneView"/> class.</summary>
     public TerminalPaneView() => InitializeComponent();
 
+    /// <summary>Loads available agent CLIs for the initial selection.</summary>
+    /// <param name="sender">The terminal selector.</param>
+    /// <param name="args">The load event.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void OnSelectorLoaded(object? sender, RoutedEventArgs args) => OnShowPrograms(sender, args);
+
+    /// <summary>Refreshes available programs when the terminal selector is shown.</summary>
+    /// <param name="sender">The selector for this pane.</param>
+    /// <param name="args">The load or opening event.</param>
+    internal async void OnShowPrograms(object? sender, EventArgs args)
+    {
+        if (sender is ComboBox { DataContext: TerminalPaneViewModel pane })
+        {
+            await pane.DiscoverAsync();
+        }
+    }
+
     /// <summary>Closes just this pane in a split window.</summary>
     /// <param name="sender">The button.</param>
     /// <param name="args">The click.</param>

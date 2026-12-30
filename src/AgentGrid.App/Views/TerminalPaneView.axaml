@@ -6,8 +6,8 @@
   <Border Classes="box" Padding="10" Margin="4,0">
     <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="8">
       <WrapPanel Orientation="Horizontal" IsVisible="{Binding !IsProgram}">
-        <ComboBox Width="130" Margin="0,0,6,6" ItemsSource="{x:Static vm:TerminalPaneViewModel.Shells}"
-                  SelectedItem="{Binding Shell}" IsEnabled="{Binding CanStart}" AutomationProperties.Name="Terminal shell" />
+        <ComboBox Width="184" Margin="0,0,6,6" ItemsSource="{Binding Shells}" Loaded="OnSelectorLoaded" DropDownOpened="OnShowPrograms"
+                  SelectedItem="{Binding Shell}" IsEnabled="{Binding CanChoose}" ToolTip.Tip="{Binding LaunchHint}" AutomationProperties.Name="Terminal shell or agent CLI" />
         <Button Classes="small"
                 ContentTemplate="{StaticResource Glyph-play}" ToolTip.Tip="Start" AutomationProperties.Name="Start" Content="Start" Click="OnStart" IsEnabled="{Binding CanStart}" Margin="0,0,6,6" />
         <Button Classes="small"
@@ -22,16 +22,16 @@
                ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Terminal output; select text to use in prompt" />
       <StackPanel Grid.Row="2" Spacing="6">
         <WrapPanel>
-            <WrapPanel IsVisible="{Binding !IsProgram}" Margin="0,0,6,0">
+            <WrapPanel IsVisible="{Binding ShowQuickCommands}" Margin="0,0,6,0">
               <Button Classes="small"
                       ContentTemplate="{StaticResource Glyph-source-branch}" ToolTip.Tip="Git status" AutomationProperties.Name="Git status" Content="Git status" Tag="git status" Click="OnQuickCommand" Margin="0,0,6,4" />
               <Button Classes="small"
                       ContentTemplate="{StaticResource Glyph-file-compare}" ToolTip.Tip="Git diff" AutomationProperties.Name="Git diff" Content="Git diff" Tag="git diff" Click="OnQuickCommand" Margin="0,0,6,4" />
               <Button Classes="small"
                       ContentTemplate="{StaticResource Glyph-hammer-wrench}" ToolTip.Tip="Build" AutomationProperties.Name="Build" Content="Build" Tag="dotnet build" Click="OnQuickCommand" Margin="0,0,6,4" />
-              <Button Classes="small"
-                      ContentTemplate="{StaticResource Caption-file-check}" ToolTip.Tip="Use selected output" AutomationProperties.Name="Use selected output" Content="Use selected output" Click="OnUseOutput" Margin="0,0,0,4" />
             </WrapPanel>
+            <Button Classes="small" IsVisible="{Binding !IsProgram}"
+                    ContentTemplate="{StaticResource Caption-file-check}" ToolTip.Tip="Use selected output" AutomationProperties.Name="Use selected output" Content="Use selected output" Click="OnUseOutput" Margin="0,0,6,4" />
             <WrapPanel IsEnabled="{Binding CanSend}">
               <Button Classes="small"
                       ContentTemplate="{StaticResource Glyph-arrow-up}" ToolTip.Tip="Move up" AutomationProperties.Name="Move up" Content="↑" Click="OnKey" Margin="0,0,4,4" />

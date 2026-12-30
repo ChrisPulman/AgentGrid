@@ -19,6 +19,109 @@ namespace AgentGrid.Tests;
 /// <summary>Runs the Master and split terminal against an isolated node.</summary>
 internal sealed class TerminalViewTests
 {
+    /// <summary>The Claude option shown in project terminals.</summary>
+    private const string ClaudeLabel = "Claude CLI";
+
+    /// <summary>The Copilot option shown in project terminals.</summary>
+    private const string CopilotLabel = "GitHub Copilot CLI";
+
+    /// <summary>The initial shell selection.</summary>
+    private const string DefaultShell = "default";
+
+    /// <summary>Checks discovery labels and direct launch without interpreting text as a command.</summary>
+    /// <returns>The isolated session.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SelectProvider() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var project = new TestFolder();
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => master.Catalog.Length > 0);
+        var model = new TerminalViewModel(master.Link, project.Path, static _ => { });
+        model.AddPane();
+        model.AddPane();
+        var pane = model.Panes[0];
+        await pane.DiscoverAsync();
+        await Assert.That(pane.Status).Contains("node owner");
+        await Assert.That(pane.Shells).DoesNotContain(ClaudeLabel);
+        TerminalConsent.Set(node.Folder, project.Path, string.Empty, true);
+        var executable = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "cmd.exe") : "/bin/sh";
+        var profiles = CliLaunch.Discover(command => command is "codex" or "claude" or "copilot" ? executable : null);
+        pane.AddPrograms(profiles);
+        pane.AddPrograms(profiles);
+        await Assert.That(pane.Shells).Contains(ClaudeLabel);
+        await Assert.That(pane.Shells).Contains("Codex CLI");
+        await Assert.That(pane.Shells).DoesNotContain("Gemini CLI");
+        pane.Shell = CopilotLabel;
+        await Assert.That(pane.Profile?.Name).IsEqualTo("copilot");
+        await Assert.That(pane.LaunchHint).IsEqualTo(executable);
+        await Assert.That(pane.Attached).IsFalse();
+        await Assert.That(pane.ShowQuickCommands).IsFalse();
+        await Assert.That(model.Panes[1].Shell).IsEqualTo(DefaultShell);
+        try
+        {
+            await pane.StartAsync();
+            await Assert.That(pane.CanSend).IsTrue();
+            pane.Shell = DefaultShell;
+            await Assert.That(pane.Shell).IsEqualTo(CopilotLabel);
+            pane.Input = "echo ready > ready.txt";
+            await pane.SendAsync();
+            await Wait.UntilAsync(() => File.Exists(Path.Combine(project.Path, "ready.txt")));
+        }
+        finally
+        {
+            await model.CloseAsync();
+        }
+
+        pane.AddPrograms([]);
+        await Assert.That(pane.Shell).IsEqualTo(DefaultShell);
+        await Assert.That(pane.Profile).IsNull();
+        await Assert.That(pane.ShowQuickCommands).IsTrue();
+    });
+
+    /// <summary>Launches installed CLI programs through the actual project selector without sending a prompt.</summary>
+    /// <returns>The live checks.</returns>
+    [Test]
+    [Explicit]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task InstalledProviders() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var project = new TestFolder();
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => master.Catalog.Length > 0);
+        TerminalConsent.Set(node.Folder, project.Path, string.Empty, true);
+        var model = new TerminalViewModel(master.Link, project.Path, static _ => { });
+        var terminal = new TerminalWindow(model);
+        terminal.Show();
+        try
+        {
+            var pane = model.Panes[0];
+            await Wait.UntilAsync(() => pane.Shells.Contains(CopilotLabel));
+            var selector = terminal.FindDescendantOfType<ComboBox>()!;
+            selector.SelectedItem = CopilotLabel;
+            await Pictures.SaveAsync(terminal, "terminal-provider");
+            foreach (var label in new[] { ClaudeLabel, "Codex CLI", CopilotLabel })
+            {
+                selector.SelectedItem = label;
+                await Assert.That(pane.Shell).IsEqualTo(label);
+                await Assert.That(pane.Attached).IsFalse();
+                await pane.StartAsync();
+                await Assert.That(pane.Attached).IsTrue();
+                await Wait.UntilAsync(() => pane.Output.Length > 0 || !pane.Attached);
+                await Assert.That(pane.Output).IsNotEmpty();
+                await Assert.That(pane.Attached).IsTrue();
+                await pane.CloseAsync();
+            }
+        }
+        finally
+        {
+            terminal.Close();
+            await Wait.UntilAsync(() => !terminal.IsVisible);
+        }
+    });
+
     /// <summary>Runs commands in separate panes and transfers reviewed output to the prompt.</summary>
     /// <returns>The test.</returns>
     [Test]

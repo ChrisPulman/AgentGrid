@@ -18,9 +18,15 @@ For a default Windows installation, use PowerShell on the node, substituting you
 
 This grants the local Master access. For a remote Master, add `--master "Studio PC"` using its unique paired name. The grant binds to the paired credential. Pairing alone grants no terminal access. Missing, linked or ambiguous directories are rejected. Each project and Master needs its own grant.
 
-In the Master, open the project, choose its host folder, open **Project terminal**, choose a shell and press **Start**. Windows supports cmd (default) and Windows PowerShell. Unix supports sh (default), bash and zsh when installed under `/bin`. Use **Split pane** for a second independent shell. Each pane starts separately. **Close pane** (×) stops that shell and expands the remaining pane without restarting it. **Close session** stops the shell but keeps its pane available for a restart.
+In the Master, open the project, choose its host folder, open **Project terminal**, select a shell or installed agent CLI and press **Start**. Windows supports cmd (default) and Windows PowerShell. Unix supports sh (default), bash and zsh when installed under `/bin`. Use **Split pane** for a second independent shell. Each pane starts separately. **Close pane** (×) stops that shell and expands the remaining pane without restarting it. **Close session** stops the shell but keeps its pane available for a restart.
 
 Leave the terminal open, switch projects in the Master and open another **Project terminal**. The window title identifies the project and host. Each window keeps its original working folder and sessions. Return to the corresponding project before adding selected output to a draft.
+
+### Start an agent without typing a command
+
+Open the selector in **Project terminal** or a workspace **+ Terminal** tab. Choose **Claude CLI**, **Codex CLI**, **GitHub Copilot CLI** or another installed provider and press **Start**. Each pane has its own selection. For example, run Claude in one pane and Codex in the other. To switch programs, close the session first. Hover over the selection to confirm the executable path.
+
+The selected project node checks its own installation paths after terminal access is granted. Open the selector again after granting access or installing a CLI. A remote node may need updating to discover newer providers. Discovery runs no commands. Starting an agent uses its normal interactive sign-in on that computer. It does not start a cloud job, attach to a task, or pass a task's credentials or automation arguments. On Windows the selector requires a native executable. Use **CLI profiles** for interpreter-based launches.
 
 Quick commands fill the input for review. **Send** adds a carriage return. **Ctrl+C** sends an interrupt character. For interactive programs such as Claude Code and Codex, use the arrow, Tab, Esc and Enter buttons to navigate prompts without sending the command draft. Set the dimensions and press **Resize** for 20–300 columns and 5–100 rows. Select text and use **Use selected output** to add it to the prompt draft. Review output for secrets or untrusted instructions before submitting. The window shows a plain-text transcript. Full-screen applications, color rendering and interactive key-by-key editing are outside this interface.
 
@@ -28,7 +34,7 @@ Quick commands fill the input for review. **Send** adds a carriage return. **Ctr
 
 ## Run another CLI
 
-Choose the project computer and open **CLI profiles**. With the same terminal grant, AgentGrid looks for `cursor-agent`, `gemini`, `hermes`, `codex` and `claude` on the node without running them. Select a result or enter a profile name, an executable name or absolute path on the node, and one literal argument per line. Blank lines are skipped. There is no implicit shell or variable expansion. Windows requires a native executable. For a script, choose the interpreter explicitly and supply the script path as an argument.
+Choose the project computer and open **CLI profiles**. With the same terminal grant, AgentGrid looks for the supported local provider commands, plus `cursor-agent`, `gemini` and `hermes` on the node without running them. Select a result or enter a profile name, an executable name or absolute path on the node, and one literal argument per line. Blank lines are skipped. There is no implicit shell or variable expansion. Windows requires a native executable. For a script, choose the interpreter explicitly and supply the script path as an argument.
 
 **Save profile** stores up to 32 named profiles on this Master and replaces a matching name. **Remove** deletes the named profile. Do not put credentials in arguments. Check the computer, folder and arguments before choosing **Launch program**. These programs run with the node account's full terminal permissions. Discovery and profile creation do not register a structured provider or configure AgentGrid tools, delegation or shared memory.
 

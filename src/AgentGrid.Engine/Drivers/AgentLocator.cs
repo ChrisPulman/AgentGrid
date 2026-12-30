@@ -66,11 +66,18 @@ internal static class AgentLocator
     /// <summary>Finds a program on this machine.</summary>
     /// <param name="command">Its name without a file ending.</param>
     /// <returns>The file, or <see langword="null"/> when it is not installed.</returns>
-    internal static string? FindProgram(string command)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static string? FindProgram(string command) => FindProgram(command, static _ => true);
+
+    /// <summary>Finds the first compatible program, skipping unsupported shims.</summary>
+    /// <param name="command">The program name.</param>
+    /// <param name="accept">Tests compatibility with the intended launcher.</param>
+    /// <returns>The first compatible program path.</returns>
+    internal static string? FindProgram(string command, Func<string, bool> accept)
     {
         foreach (var folder in GetFolders())
         {
-            if (FindIn(folder, command) is { } path)
+            if (FindIn(folder, command) is { } path && accept(path))
             {
                 return path;
             }

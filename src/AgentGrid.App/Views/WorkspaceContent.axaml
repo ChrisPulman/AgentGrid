@@ -74,8 +74,8 @@
             <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="5">
               <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <StackPanel Orientation="Horizontal" Spacing="5">
-                  <ComboBox Width="110" ItemsSource="{x:Static vm:TerminalPaneViewModel.Shells}" SelectedItem="{Binding Shell}"
-                            IsEnabled="{Binding CanStart}" AutomationProperties.Name="Workspace shell" />
+                  <ComboBox Width="184" ItemsSource="{Binding Shells}" Loaded="OnSelectorLoaded" DropDownOpened="OnShowPrograms" SelectedItem="{Binding Shell}"
+                            IsEnabled="{Binding CanChoose}" ToolTip.Tip="{Binding LaunchHint}" AutomationProperties.Name="Workspace shell or agent CLI" />
                   <Button Classes="small"
                           ContentTemplate="{StaticResource Glyph-play}" ToolTip.Tip="Start" AutomationProperties.Name="Start" Content="Start" Command="{Binding StartAsync}" IsEnabled="{Binding CanStart}" />
                   <Button Classes="small"
