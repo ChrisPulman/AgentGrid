@@ -12,7 +12,7 @@
     <PackageVersion Include="SDL3-CS" Version="3.4.22" />
     <PackageVersion Include="SDL3-CS.Windows" Version="3.4.20" />
     <PackageVersion Include="SDL3-CS.MacOS" Version="3.4.20" />
-    <PackageVersion Include="SDL3-CS.Linux" Version="3.4.20" />
+    <PackageVersion Include="SDL3-CS.Linux" Version="3.4.22" />
     <PackageVersion Include="HyperCodecs.Managed" Version="5.4.0" />
     <PackageVersion Include="Porta.Pty" Version="2.2.7" />
     <PackageVersion Include="ReactiveUI.Primitives" Version="$(PrimitivesVersion)" />
