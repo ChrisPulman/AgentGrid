@@ -119,9 +119,9 @@ internal sealed partial class WorkspaceServices : IAsyncDisposable
     /// <param name="remotePort">Owner-registered service port.</param>
     /// <param name="localPort">Requested local port, or zero for automatic allocation.</param>
     /// <param name="token">Startup cancellation.</param>
-    /// <returns>The live loopback mapping.</returns>
+    /// <returns>The live loopback mapping and whether this request created it.</returns>
     /// <exception cref="IOException">The service is unavailable or a local port is already owned.</exception>
-    internal async Task<PreviewMapping> OpenAsync(WorkspaceTarget target, int remotePort, int localPort, CancellationToken token)
+    internal async Task<(PreviewMapping Mapping, bool Created)> OpenAsync(WorkspaceTarget target, int remotePort, int localPort, CancellationToken token)
     {
         if (remotePort is < 1 or > ushort.MaxValue || localPort is < 0 or > ushort.MaxValue)
         {
@@ -145,7 +145,7 @@ internal sealed partial class WorkspaceServices : IAsyncDisposable
             if (existing is not null)
             {
                 return localPort == 0 || existing.LocalPort == localPort
-                    ? existing
+                    ? (existing, false)
                     : throw new IOException("This workspace service already has a local forward. Close it before choosing another port.");
             }
 
@@ -156,7 +156,7 @@ internal sealed partial class WorkspaceServices : IAsyncDisposable
         }
 
         Notify();
-        return forward.Mapping;
+        return (forward.Mapping, true);
     }
 
     /// <summary>Closes only the exact mapping still owned by this Master.</summary>

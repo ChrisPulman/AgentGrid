@@ -22,7 +22,7 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
     private readonly Func<WorkspaceTarget, CancellationToken, Task<int[]>> _list;
 
     /// <summary>Starts one explicitly requested loopback mapping.</summary>
-    private readonly Func<WorkspaceTarget, int, int, CancellationToken, Task<PreviewMapping>> _open;
+    private readonly Func<WorkspaceTarget, int, int, CancellationToken, Task<(PreviewMapping Mapping, bool Created)>> _open;
 
     /// <summary>Closes a selected mapping.</summary>
     private readonly Func<PreviewMapping, Task> _close;
@@ -58,7 +58,7 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
         Func<WorkspaceTarget[]> targets,
         Func<PreviewMapping[]> active,
         Func<WorkspaceTarget, CancellationToken, Task<int[]>> list,
-        Func<WorkspaceTarget, int, int, CancellationToken, Task<PreviewMapping>> open,
+        Func<WorkspaceTarget, int, int, CancellationToken, Task<(PreviewMapping Mapping, bool Created)>> open,
         Func<PreviewMapping, Task> close) =>
         (_targets, _active, _list, _open, _close) = (targets, active, list, open, close);
 
@@ -237,32 +237,46 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
     }
 
     /// <summary>Creates one forward after an explicit user action.</summary>
-    /// <returns>The forwarding operation.</returns>
-    internal async Task OpenAsync()
+    /// <returns>Only the requested mapping when it is still active.</returns>
+    internal async Task<PreviewMapping?> OpenAsync()
     {
         if (!CanOpen || Target is not { } target || !TryLocalPort(out var local))
         {
-            return;
+            return null;
         }
 
+        PreviewMapping? opened = null;
         var remote = RemotePort;
         var version = _version;
         await RunAsync(
         async token =>
         {
-            var mapping = await _open(target, remote, local, token);
-            if (_disposed || version != _version || Target != target)
+            var (mapping, created) = await _open(target, remote, local, token);
+            if (_disposed || token.IsCancellationRequested || version != _version || Target != target)
             {
-                await _close(mapping);
+                if (created)
+                {
+                    await _close(mapping);
+                }
+
+                token.ThrowIfCancellationRequested();
                 return;
             }
 
             Refresh();
-            Selected = Array.Find(Active, item => item == mapping);
+            opened = Array.Find(Active, item => item == mapping);
+            if (opened is null)
+            {
+                Status = "This forward is no longer active. Refresh services and try again.";
+                return;
+            }
+
+            Selected = opened;
             Status = "Forward ready. Open the preview or copy its loopback URL. It remains open until stopped or its workspace is removed.";
         },
         "Opening the reviewed loopback forward…",
         version);
+        return opened;
     }
 
     /// <summary>Stops only the selected active mapping.</summary>

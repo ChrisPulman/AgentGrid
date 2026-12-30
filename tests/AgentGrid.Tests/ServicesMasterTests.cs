@@ -51,7 +51,7 @@ internal sealed class ServicesMasterTests
                 opened.Add(target);
                 var mapping = new PreviewMapping(target.HostId, target.HostName, target.Folder, remote, Local + active.Count);
                 active.Add(mapping);
-                return Task.FromResult(mapping);
+                return Task.FromResult((mapping, true));
             },
             close: mapping =>
             {
@@ -85,9 +85,7 @@ internal sealed class ServicesMasterTests
             await Assert.That(active).HasSingleItem();
             active.Clear();
             model.Refresh();
-            await Assert.That(model.CanPreview).IsFalse();
-            await Assert.That(window.FindControl<Button>("ServicesPreview")!.IsEnabled).IsFalse();
-            await Pictures.SaveAsync(window, "services-empty");
+            await CheckEmptyAsync(model, window);
         }
         finally
         {
@@ -104,7 +102,7 @@ internal sealed class ServicesMasterTests
         var first = new WorkspaceTarget(Guid.NewGuid(), Node, Folder);
         var second = first with { Folder = "/home/dev/other" };
         var listed = new TaskCompletionSource<int[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var forwarded = new TaskCompletionSource<PreviewMapping>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var forwarded = new TaskCompletionSource<(PreviewMapping Mapping, bool Created)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var closed = new List<PreviewMapping>();
         var calls = 0;
         var model = Model(
@@ -132,11 +130,72 @@ internal sealed class ServicesMasterTests
         var creating = model.OpenAsync();
         model.Dispose();
         var mapping = new PreviewMapping(second.HostId, second.HostName, second.Folder, Remote, Local);
-        forwarded.SetResult(mapping);
+        forwarded.SetResult((mapping, true));
         await creating;
         await Assert.That(closed).HasSingleItem();
         await Assert.That(closed[0]).IsEqualTo(mapping);
         await Assert.That(model.Active).IsEmpty();
+    });
+
+    /// <summary>A failed request must not navigate to another workspace's existing preview.</summary>
+    /// <returns>The service selection check.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task FailedForwardStaysOnSetup() => HeadlessApp.RunAsync(static async () =>
+    {
+        var target = new WorkspaceTarget(Guid.NewGuid(), Node, Folder);
+        var existing = new PreviewMapping(Guid.NewGuid(), "Other node", Folder, Remote, Local);
+        using var model = Model(
+            () => [target],
+            () => [existing],
+            open: static (_, _, _, _) => throw new IOException("Port occupied."));
+        var window = new ServicesWindow(model);
+        window.Show();
+        try
+        {
+            await model.ListAsync();
+            window.OnOpen(null, new());
+            await Assert.That(model.Status).Contains("Port occupied");
+            await Assert.That(window.FindControl<TabControl>(Tabs)!.SelectedIndex).IsEqualTo(0);
+            await Assert.That(model.Selected).IsEqualTo(existing);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>Cancellation closes only a new forward, never a listener reused by the node.</summary>
+    /// <param name="reuse">Whether the listener was already active.</param>
+    /// <returns>The cancelled request check.</returns>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task LateForwardAfterCancellation(bool reuse) => HeadlessApp.RunAsync(async () =>
+    {
+        var target = new WorkspaceTarget(Guid.NewGuid(), Node, Folder);
+        var mapping = new PreviewMapping(target.HostId, Node, Folder, Remote, Local);
+        var closed = new List<PreviewMapping>();
+        var result = new TaskCompletionSource<(PreviewMapping Mapping, bool Created)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var model = Model(
+            () => [target],
+            () => reuse ? [mapping] : [],
+            open: (_, _, _, _) => result.Task,
+            close: item =>
+            {
+                closed.Add(item);
+                return Task.CompletedTask;
+            });
+        model.Refresh();
+        await model.ListAsync();
+        var opening = model.OpenAsync();
+        model.Cancel();
+        result.SetResult((mapping, !reuse));
+        await opening;
+        await Assert.That(model.Status).Contains("Cancelled");
+        await Assert.That(closed.Count).IsEqualTo(reuse ? 0 : 1);
+        await Assert.That(model.CanPreview).IsEqualTo(reuse);
     });
 
     /// <summary>Collision and cancellation restore usable controls without reporting a ready preview.</summary>
@@ -186,6 +245,21 @@ internal sealed class ServicesMasterTests
         }
     });
 
+    /// <summary>Checks recovery from an empty list without opening a service.</summary>
+    /// <param name="model">Service state.</param>
+    /// <param name="window">Open service editor.</param>
+    /// <returns>The navigation checks.</returns>
+    private static async Task CheckEmptyAsync(ServicesViewModel model, ServicesWindow window)
+    {
+        await Assert.That(model.CanPreview).IsFalse();
+        await Assert.That(window.FindControl<Button>("ServicesPreview")!.IsEnabled).IsFalse();
+        await Pictures.SaveAsync(window, "services-empty");
+        await Assert.That(window.FindControl<Button>("BrowseServices")!.IsEffectivelyVisible).IsTrue();
+        window.OnAvailable(null, new());
+        await Assert.That(window.FindControl<TabControl>(Tabs)!.SelectedIndex).IsEqualTo(0);
+        await Assert.That(model.Active).IsEmpty();
+    }
+
     /// <summary>Constructs an editor with isolated deterministic operations.</summary>
     /// <param name="targets">Workspace choices.</param>
     /// <param name="active">Active mappings.</param>
@@ -198,13 +272,13 @@ internal sealed class ServicesMasterTests
         Func<WorkspaceTarget[]> targets,
         Func<PreviewMapping[]> active,
         Func<WorkspaceTarget, CancellationToken, Task<int[]>>? list = null,
-        Func<WorkspaceTarget, int, int, CancellationToken, Task<PreviewMapping>>? open = null,
+        Func<WorkspaceTarget, int, int, CancellationToken, Task<(PreviewMapping Mapping, bool Created)>>? open = null,
         Func<PreviewMapping, Task>? close = null) =>
         new(
             targets,
             active,
             list ?? (static (_, _) => Task.FromResult<int[]>([Remote])),
-            open ?? (static (target, remote, local, _) => Task.FromResult(new PreviewMapping(target.HostId, target.HostName, target.Folder, remote, local))),
+            open ?? (static (target, remote, local, _) => Task.FromResult((new PreviewMapping(target.HostId, target.HostName, target.Folder, remote, local), true))),
             close ?? (static _ => Task.CompletedTask));
 
     /// <summary>Validates the editable local port.</summary>
