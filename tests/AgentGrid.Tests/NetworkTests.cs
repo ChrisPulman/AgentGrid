@@ -70,16 +70,9 @@ internal sealed class NetworkTests
     [Test]
     internal async Task MissingAddressIsUsedLater()
     {
-        int port;
-        using (var free = new TcpListener(IPAddress.Loopback, 0))
-        {
-            free.Start();
-            port = ((IPEndPoint)free.LocalEndpoint).Port;
-        }
-
         using var folder = new TestFolder();
         var store = new NodeStore(folder.Path);
-        var settings = new NodeSettings { Name = "Host", DefaultFolder = folder.Path, Port = port, Address = "203.0.113.7" };
+        var settings = new NodeSettings { Name = "Host", DefaultFolder = folder.Path, Port = 0, Address = "203.0.113.7" };
         store.SaveSettings(settings);
         await using var node = NodeHost.TryStart(folder.Path, [new FakeDriver()], sampler: new FakeSampler())!;
         await Assert.That(node.IsAtChosenAddress).IsFalse();
@@ -100,7 +93,7 @@ internal sealed class NetworkTests
         var second = IPAddress.Parse(SecondAddress);
         store.SaveSettings(settings with { Address = second.ToString() });
         await Wait.UntilAsync(() => node.IsAtChosenAddress);
-        await Assert.That(CanConnect(second, port)).IsTrue();
+        await Assert.That(CanConnect(second, node.Endpoint.Port)).IsTrue();
     }
 
     /// <summary>Strangers in the network who only hold connections open do not keep the programs of this computer away from its node.</summary>
