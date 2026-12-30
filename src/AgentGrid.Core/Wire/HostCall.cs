@@ -69,4 +69,7 @@ internal enum HostCall
 
     /// <summary>Starts a read-only task for a consented external client.</summary>
     StartExternal = 20,
+
+    /// <summary>Confirms an emulator choice on a live task owned by the calling Master.</summary>
+    SelectTaskDevice = 21,
 }

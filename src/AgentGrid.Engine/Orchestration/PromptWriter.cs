@@ -185,7 +185,7 @@ internal sealed partial class PromptWriter(TaskState state, PeerHosts hosts)
     /// <param name="text">The standing instructions.</param>
     private void WriteDeviceGuidance(StringBuilder text)
     {
-        if (state.Request.Device is not { } device || (device.HostId == state.Leader.HostId && FindAgent(state.Leader)?.IsHosted != true))
+        if (state.EffectiveDevice is not { } device || (device.HostId == state.Leader.HostId && FindAgent(state.Leader)?.IsHosted != true))
         {
             return;
         }

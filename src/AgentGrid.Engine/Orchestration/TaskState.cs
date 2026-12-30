@@ -34,6 +34,13 @@ internal sealed class TaskState
     /// <summary>Gets or sets the task.</summary>
     public required TaskRequest Request { get; set; }
 
+    /// <summary>Gets or sets the owning Master's concrete choice for subsequent turns.</summary>
+    public TaskDevice? ConfirmedDevice { get; set; }
+
+    /// <summary>Gets the device for a new provider run without changing the original request.</summary>
+    [JsonIgnore]
+    public TaskDevice? EffectiveDevice => ConfirmedDevice ?? Request.Device;
+
     /// <summary>Gets or sets how often the task has changed hands.</summary>
     public int Epoch { get; set; }
 

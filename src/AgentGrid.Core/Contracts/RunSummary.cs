@@ -28,6 +28,9 @@ internal sealed record RunSummary(
     /// <summary>Gets the requested emulator or automatic host selection, without device access.</summary>
     public TaskDevice? Device { get; init; }
 
+    /// <summary>Gets the owner's most recent live choice, independent of the original constraint.</summary>
+    public TaskDevice? ConfirmedDevice { get; init; }
+
     /// <summary>Gets the current leader identity when available from the host.</summary>
     public LeaderRoute? Route { get; init; }
 

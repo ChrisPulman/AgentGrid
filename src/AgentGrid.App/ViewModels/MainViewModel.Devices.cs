@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.App.Services.Generation;
+using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
 
@@ -22,11 +23,10 @@ internal sealed partial class MainViewModel
             return DraftDevices(nodes, first);
         }
 
-        var run = thread.TaskId;
+        var (run, route) = (thread.TaskId, thread.TitleRoute);
         var constraint = thread.DeviceConstraint is { } choice && choice.Run == run ? choice.Device : null;
         var previous = RestoreDevice(thread, constraint);
-        first = previous?.Host ?? (constraint is null ? first : null);
-        var route = thread.TitleRoute;
+        first = previous?.Host ?? (constraint is null && thread.ConfirmedDevice is null ? first : null);
         return new(nodes, Composer.AddPreview)
         {
             ReadHosts = OnlineNodes,
@@ -60,11 +60,12 @@ internal sealed partial class MainViewModel
                     return false;
                 }
 
-                if (!await TellAsync(thread, DeviceInstruction(host, id), [], includeAnswers: false))
+                if (!await SendDeviceAsync(thread, host, id))
                 {
                     return false;
                 }
 
+                CheckCurrent();
                 thread.DeviceChoice = (run, host, id);
                 return true;
             },
@@ -111,27 +112,54 @@ internal sealed partial class MainViewModel
         return true;
     }
 
+    /// <summary>Persists virtual selections with the task owner. Physical devices remain manual.</summary>
+    /// <param name="thread">Captured task.</param>
+    /// <param name="host">Paired device host label.</param>
+    /// <param name="id">Confirmed device identifier.</param>
+    /// <returns>Whether the orchestrator accepted the request.</returns>
+    private async Task<bool> SendDeviceAsync(ThreadViewModel thread, string host, string id)
+    {
+        if (!TaskDevice.IsVirtual(id))
+        {
+            return await TellAsync(thread, DeviceInstruction(host, id), [], includeAnswers: false);
+        }
+
+        if (FindHost(thread.HostId) is not { IsOnline: true } leader)
+        {
+            return false;
+        }
+
+        var run = thread.TaskId;
+        var device = new TaskDevice(DeviceHostId(host), id);
+        using var timeout = new CancellationTokenSource(MessageTimeout);
+        try
+        {
+            if (await HostCalls.SelectTaskDeviceAsync(leader.Link, run, device, timeout.Token) && thread.TaskId == run)
+            {
+                thread.ConfirmedDevice = device;
+                return true;
+            }
+
+            return false;
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Restores a confirmed choice only on its paired host.</summary>
     /// <param name="thread">The selected conversation.</param>
     /// <param name="constraint">The task selection from the orchestrator.</param>
     /// <returns>The currently available host and target.</returns>
     private (string Host, string Id)? RestoreDevice(ThreadViewModel thread, TaskDevice? constraint)
     {
-        var saved = thread.DeviceChoice;
+        constraint = thread.ConfirmedDevice ?? constraint;
         if (constraint is null)
         {
-            return saved is { } last && last.Run == thread.TaskId && DeviceHostId(last.Host) != Guid.Empty ? (last.Host, last.Id) : null;
+            return thread.DeviceChoice is { } last && last.Run == thread.TaskId && DeviceHostId(last.Host) != Guid.Empty ? (last.Host, last.Id) : null;
         }
 
-        if (FindHost(constraint.HostId) is not { IsOnline: true } host)
-        {
-            return null;
-        }
-
-        var label = DeviceHostLabel(host);
-        var target = constraint.TargetId == "auto" && saved is { } choice && choice.Run == thread.TaskId && choice.Host == label
-            ? choice.Id
-            : constraint.TargetId;
-        return (label, target);
+        return FindHost(constraint.HostId) is { IsOnline: true } host ? (DeviceHostLabel(host), constraint.TargetId) : null;
     }
 }

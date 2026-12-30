@@ -9,11 +9,15 @@ namespace AgentGrid.Engine.Orchestration;
 /// <summary>Limits virtual device identifiers to local providers on their owning host.</summary>
 internal static class TaskDeviceRouting
 {
+    /// <summary>Marks an out-of-scope execution without forwarding a host or serial.
+    /// A null selection would allow a previously approved relay on the wrong host.</summary>
+    internal static readonly TaskDevice Elsewhere = new(Guid.Empty, "elsewhere");
+
     /// <summary>Selects only a device that this local execution can use.</summary>
     /// <param name="device">The task selection.</param>
     /// <param name="host">The execution host, independently of the user's host.</param>
     /// <param name="hosted">Whether the provider executes in the cloud.</param>
-    /// <returns>The applicable selection, or none.</returns>
+    /// <returns>The applicable selection, an exclusion marker, or no task preference.</returns>
     internal static TaskDevice? Select(TaskDevice? device, Guid host, bool hosted) =>
-        !hosted && device is { } selected && selected.HostId == host ? selected : null;
+        device is not null && (hosted || device.HostId != host) ? Elsewhere : device;
 }

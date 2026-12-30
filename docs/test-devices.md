@@ -20,7 +20,11 @@ When you reopen a queued or running task, the Master restores the selected host 
 
 For a task started without a fixed device, select a device yourself or select **Auto** when the host has several devices. Auto sends the task description and numbered platform and model names to the task's orchestrator in a separate read-only request. It may use provider credits. Review or change the suggestion before connecting. If the provider cannot make a choice, the previous selection stays in place.
 
-After connecting, open the settings icon in the device toolbar and choose **Use for this task**. This sends the device identifier and short host reference to the orchestrator as a task message. The current draft, question responses and access permissions stay unchanged. When you reopen the window and rediscover devices, the Master restores the last confirmed choice for that run if it is still available. Closing the window releases the lease. Reopen Test devices after switching tasks or orchestrators. You can also use the viewer without a task.
+After connecting, open the settings icon in the device toolbar and choose **Use for this task**. For an emulator or simulator, the Master asks the leading node to confirm your choice. Only the Master that started the task can do this. Select a host with a local provider assigned to this task. If the task started with **Auto**, you can choose a specific emulator on that host. A fixed selection stays fixed. A physical device remains a manual choice communicated in a task message.
+
+The next provider turn on the selected host receives the emulator choice. Other hosts and cloud providers do not receive its identifier. Running processes keep their existing environment. The choice follows the task through recovery and leader changes. Queued tasks retain their own settings. Update the leading node if it does not support live selection.
+
+Closing the window releases the lease. When you reopen the window, rediscover devices to restore the last available choice. Grant access separately for a new session. Your draft and question responses stay unchanged. You can also use the viewer without a task.
 
 ## Use the live view
 
