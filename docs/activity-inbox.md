@@ -4,6 +4,10 @@ Choose **Activity inbox** in the Master sidebar or use the tray-shaped button on
 
 When the sidebar is unpinned, choose **Show projects and tasks** to expand it over the workspace. Click outside the sidebar, including in the prompt area, to return to the compact rail. Pin the sidebar to keep it open while you work.
 
+## Desktop notifications
+
+Select the **AgentGrid** notification header to collapse the stack while you work. Expand it again to resume a draft reply. Scroll through pending questions and status updates, or select a notice title to open its task. Closing a notice leaves the question unanswered. You can still find it in the activity inbox.
+
 ## Find an event
 
 The Host, Project, Agent and State filters work together. Host and Agent describe the lane that raised the pending question or most recent task transition. Project describes the inbox group. Select **Reset filters** to restore the default inbox. The timestamp shows when this Master received the latest tracked event, in local time. A conversation imported from an earlier version may lack a timestamp until its next event.

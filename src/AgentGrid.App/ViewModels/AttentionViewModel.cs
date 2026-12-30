@@ -119,8 +119,7 @@ internal sealed class AttentionViewModel(NoticeSettings settings, Action<NoticeS
             return;
         }
 
-        var count = thread.Questions.Count;
-        Tell(new(count > 1 ? $"{count} questions for you" : "A question for you", $"{thread.Title}\n{thread.Approvals[0].Title}", () => open(thread), IsUrgent: true) { Questions = thread.Questions });
+        Tell(new(thread.Questions.NoticeTitle, thread.Title, () => open(thread), IsUrgent: true) { Questions = thread.Questions });
     }
 
     /// <summary>Tells the user that a task has ended or cannot go on.</summary>
