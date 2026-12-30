@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.App.Services.Dictation;
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
@@ -17,6 +18,7 @@ internal sealed partial class VoiceWindow : Window
     {
         InitializeComponent();
         DataContext = model;
+        ConfigureInput(model);
         RecordButton.Click += async (_, _) => await model.RecordAsync();
         StopButton.Click += (_, _) => model.Stop();
         ImportButton.Click += async (_, _) =>
@@ -54,5 +56,41 @@ internal sealed partial class VoiceWindow : Window
             }
         };
         Closing += (_, _) => model.Cancel();
+    }
+
+    /// <summary>Enumerates devices only on user request.</summary>
+    /// <param name="model">Audio status.</param>
+    private void ConfigureInput(VoiceViewModel model)
+    {
+        const string system = "System default";
+        var refreshing = false;
+        InputBox.ItemsSource = new[] { Microphone.Selection.Length == 0 ? system : Microphone.Selection };
+        InputBox.SelectedIndex = 0;
+        InputBox.DropDownOpened += (_, _) =>
+        {
+            try
+            {
+                refreshing = true;
+                var names = Microphone.Inputs();
+                var selected = Microphone.Selection;
+                InputBox.ItemsSource = (string[])[system, .. names];
+                InputBox.SelectedIndex = selected.Length == 0 ? 0 : Microphone.Index(selected, names) + 1;
+            }
+            catch (InvalidOperationException error)
+            {
+                model.Status = error.Message;
+            }
+            finally
+            {
+                refreshing = false;
+            }
+        };
+        InputBox.SelectionChanged += (_, _) =>
+        {
+            if (!refreshing && InputBox.SelectedIndex >= 0 && InputBox.SelectedItem is string name)
+            {
+                Microphone.Selection = InputBox.SelectedIndex == 0 ? string.Empty : name;
+            }
+        };
     }
 }

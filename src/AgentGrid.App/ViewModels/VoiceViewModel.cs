@@ -3,7 +3,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using AgentGrid.App.Services.Dictation;
 
@@ -21,6 +20,9 @@ internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInse
     /// <summary>Ends capture without discarding the recording.</summary>
     private CancellationTokenSource? _stop;
 
+    /// <summary>Interrupts playback independently of closing the editor.</summary>
+    private CancellationTokenSource? _playback;
+
     /// <summary>Discards late results after dismissal.</summary>
     private bool _closed;
 
@@ -28,7 +30,7 @@ internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInse
     public string Heading => heading;
 
     /// <summary>Gets the last safe progress message.</summary>
-    public string Status { get; private set => Set(ref field, value); } = string.Empty;
+    public string Status { get; internal set => Set(ref field, value); } = string.Empty;
 
     /// <summary>Gets the audio summary.</summary>
     public string ClipDescription => Clip?.Description ?? "No recording selected";
@@ -67,6 +69,15 @@ internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInse
 
     /// <summary>Gets a value indicating whether capture is active.</summary>
     public bool Recording => _stop is not null;
+
+    /// <summary>Gets whether the clip is playing.</summary>
+    public bool Playing => _playback is not null;
+
+    /// <summary>Gets the current action for sighted and screen reader users.</summary>
+    public string PlaybackAction => Playing ? "Stop playback" : "Play clip";
+
+    /// <summary>Gets whether playback can be started or stopped.</summary>
+    public bool CanTogglePlayback => HasClip && (!Busy || _playback is { IsCancellationRequested: false });
 
     /// <summary>Gets a value indicating whether audio is available.</summary>
     public bool HasClip => Clip is not null;
@@ -162,8 +173,14 @@ internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInse
             }
         }
 
-        var audio = await Microphone.RecordAsync(LocalDictation.Find("ffmpeg"), () => Avalonia.Threading.Dispatcher.UIThread.Post(Started), stop.Token, token);
+        var audio = await Microphone.RecordAsync(() => Avalonia.Threading.Dispatcher.UIThread.Post(Started), stop.Token, token);
         token.ThrowIfCancellationRequested();
+        if (audio.Length == 0)
+        {
+            Status = "Recording stopped before any audio arrived.";
+            return;
+        }
+
         Replace(new(audio));
     });
 
@@ -173,38 +190,39 @@ internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInse
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Task LoadAsync(string path) => RunAsync(async token => Replace(await VoiceClip.FromFileAsync(path, token)));
 
-    /// <summary>Plays the reviewed recording locally.</summary>
-    /// <returns>Playback completion.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal Task PlayAsync() => RunAsync(async token =>
+    /// <summary>Stops playback without closing the review, or plays the current clip.</summary>
+    /// <returns>Completion of the requested action.</returns>
+    internal Task PlayAsync()
     {
-        if (Clip is not { } clip)
+        if (_playback is { } current)
         {
-            return;
+            var stopping = current.CancelAsync();
+            Raise(nameof(CanTogglePlayback));
+            return stopping;
         }
 
-        Status = "Playing on this computer…";
-        using var process = new Process
+        return Busy || _closed || Clip is not { } clip ? Task.CompletedTask : RunAsync(async token =>
         {
-            StartInfo = new(LocalDictation.Find("ffplay"), ["-nodisp", "-autoexit", "-loglevel", "quiet", clip.Path]) { UseShellExecute = false, CreateNoWindow = true },
-        };
-        _ = process.Start();
-        try
-        {
-            var status = await process.WaitForExitStatusAsync(token);
-            Status = status.ExitCode == 0 ? "Playback complete." : "Playback failed. Check your output device.";
-        }
-        catch (OperationCanceledException)
-        {
-            if (!process.HasExited)
+            using var playback = CancellationTokenSource.CreateLinkedTokenSource(token);
+            _playback = playback;
+            Status = "Playing on this computer…";
+            Refresh();
+            try
             {
-                process.Kill();
-                await process.WaitForExitAsync(CancellationToken.None);
+                await NativeAudio.PlayAsync(clip.Audio, playback.Token);
+                playback.Token.ThrowIfCancellationRequested();
+                Status = "Playback complete.";
             }
-
-            throw;
-        }
-    });
+            catch (OperationCanceledException) when (playback.IsCancellationRequested && !token.IsCancellationRequested)
+            {
+                Status = "Playback stopped.";
+            }
+            finally
+            {
+                _playback = null;
+            }
+        });
+    }
 
     /// <summary>Transcribes locally or stages a disclosure without uploading.</summary>
     /// <returns>Review or transcription completion.</returns>
@@ -331,6 +349,9 @@ internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInse
     {
         Raise(nameof(Busy));
         Raise(nameof(Recording));
+        Raise(nameof(Playing));
+        Raise(nameof(PlaybackAction));
+        Raise(nameof(CanTogglePlayback));
         Raise(nameof(CanStop));
         Raise(nameof(HasClip));
         Raise(nameof(ClipDescription));

@@ -2,263 +2,181 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.ComponentModel;
 using System.Diagnostics;
-using System.Text;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Avalonia.Threading;
+using SDL3;
 
 namespace AgentGrid.App.Services.Dictation;
 
 /// <summary>Captures local microphone audio without creating a recording on disk.</summary>
 internal static class Microphone
 {
-    /// <summary>The maximum size of two minutes of 16 kHz mono signed 16-bit audio.</summary>
-    private const int MaximumBytes = 16_000 * 2 * 120;
-
-    /// <summary>The native Windows audio backend.</summary>
-    private const string WindowsBackend = "dshow";
-
-    /// <summary>The maximum recording duration in minutes.</summary>
-    private const int MaximumMinutes = 2;
-
-    /// <summary>The microphone startup deadline in seconds.</summary>
+    /// <summary>Maximum silence in the device queue, independent of the sound level.</summary>
     private const int StartupSeconds = 15;
 
-    /// <summary>The maximum retained diagnostic character count.</summary>
-    private const int MaximumDiagnostics = 16_384;
+    /// <summary>Maximum duration even when a device delivers fewer samples than expected.</summary>
+    private const int MaximumMinutes = 2;
+
+    /// <summary>Frames per transfer from the capture driver.</summary>
+    private const int BufferFrames = 2048;
+
+    /// <summary>Gets or sets the input for subsequent recordings on this Master.</summary>
+    internal static string Selection { get; set; } = Environment.GetEnvironmentVariable("AGENTGRID_MICROPHONE")?.Trim() ?? string.Empty;
+
+    /// <summary>Lists available sources without starting capture.</summary>
+    /// <returns>Input names in system order.</returns>
+    internal static string[] Inputs()
+    {
+        NativeAudio.Initialize();
+        return Names(SDL.GetAudioRecordingDevices(out _) ?? []);
+    }
+
+    /// <summary>Resolves an explicit choice without silently recording another input.</summary>
+    /// <param name="selected">Device name or zero-based index.</param>
+    /// <param name="names">Input names.</param>
+    /// <returns>The selected position.</returns>
+    /// <exception cref="InvalidOperationException">Unavailable device.</exception>
+    internal static int Index(string selected, string[] names)
+    {
+        var index = Array.IndexOf(names, selected);
+        if (index >= 0 && index == Array.LastIndexOf(names, selected))
+        {
+            return index;
+        }
+
+        if (int.TryParse(selected, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= 0 && number < names.Length)
+        {
+            return number;
+        }
+
+        throw new InvalidOperationException("The selected microphone is unavailable or ambiguous. Choose another input in Audio.");
+    }
 
     /// <summary>Records until stopped, cancelled, or two minutes have elapsed.</summary>
-    /// <param name="ffmpeg">The local FFmpeg executable.</param>
-    /// <param name="started">Called once the first audio arrives, possibly on a worker thread.</param>
+    /// <param name="started">Called once the first audio arrives on a worker thread.</param>
     /// <param name="stop">Stops capture and returns the recording.</param>
     /// <param name="cancellationToken">Cancels capture and discards the recording.</param>
     /// <returns>Raw 16 kHz mono little-endian signed 16-bit PCM audio.</returns>
-    /// <exception cref="ArgumentException">The executable is blank.</exception>
-    /// <exception cref="ArgumentNullException">The started callback is null.</exception>
-    /// <exception cref="InvalidOperationException">Capture cannot start or fails.</exception>
-    internal static async Task<byte[]> RecordAsync(string ffmpeg, Action started, CancellationToken stop, CancellationToken cancellationToken)
+    internal static async Task<byte[]> RecordAsync(Action started, CancellationToken stop, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(ffmpeg);
         ArgumentNullException.ThrowIfNull(started);
         cancellationToken.ThrowIfCancellationRequested();
-        using var duration = new CancellationTokenSource(TimeSpan.FromMinutes(MaximumMinutes));
-        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop, cancellationToken, duration.Token);
-        try
-        {
-            var device = Environment.GetEnvironmentVariable("AGENTGRID_MICROPHONE");
-            var backend = SelectBackend();
-            if (backend == WindowsBackend && string.IsNullOrWhiteSpace(device))
-            {
-                device = await FindWindowsDeviceAsync(ffmpeg, lifetime.Token).ConfigureAwait(false);
-            }
-
-            lifetime.Token.ThrowIfCancellationRequested();
-            using var process = new Process { StartInfo = CaptureInfo(ffmpeg, backend, device) };
-            _ = process.Start();
-            using var startup = new CancellationTokenSource(TimeSpan.FromSeconds(StartupSeconds));
-            await using var registration = lifetime.Token.UnsafeRegister(static state => Kill((Process)state!), process);
-            await using var startupRegistration = startup.Token.UnsafeRegister(static state => Kill((Process)state!), process);
-            var errors = ReadErrorsAsync(process.StandardError);
-            await using var recording = new MemoryStream();
-            await CaptureAudioAsync(process, recording, startup, started).ConfigureAwait(false);
-            var status = await process.WaitForExitStatusAsync(CancellationToken.None).ConfigureAwait(false);
-            var diagnostic = await errors.ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (recording.Length == 0 && stop.IsCancellationRequested)
-            {
-                return [];
-            }
-
-            if (recording.Length == 0 || (!lifetime.IsCancellationRequested && recording.Length < MaximumBytes && status.ExitCode != 0))
-            {
-                throw Failure(diagnostic);
-            }
-
-            return recording.ToArray();
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && lifetime.IsCancellationRequested)
+        if (stop.IsCancellationRequested)
         {
             return [];
         }
-        catch (Win32Exception exception)
+
+        var selected = await Dispatcher.UIThread.InvokeAsync(static () =>
         {
-            throw new InvalidOperationException("Unable to start FFmpeg. Install a local FFmpeg build with microphone input support and check its executable path.", exception);
-        }
+            NativeAudio.Initialize();
+            return Selection;
+        });
+        return await Task.Run(() => CaptureAsync(selected, started, stop, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Builds shell-free capture arguments for the selected local backend.</summary>
-    /// <param name="ffmpeg">The executable.</param>
-    /// <param name="backend">The local input backend.</param>
-    /// <param name="device">An optional device name.</param>
-    /// <returns>The process configuration.</returns>
-    /// <exception cref="ArgumentException">The backend is unsupported.</exception>
-    internal static ProcessStartInfo CaptureInfo(string ffmpeg, string backend, string? device)
+    /// <summary>Reads labels for a single enumeration.</summary>
+    /// <param name="devices">Input identifiers.</param>
+    /// <returns>Names for selection.</returns>
+    private static string[] Names(uint[] devices)
     {
-        var selected = string.IsNullOrWhiteSpace(device) ? "default" : device;
-        var input = backend switch
+        var names = Array.ConvertAll(devices, static id => SDL.GetAudioDeviceName(id) ?? string.Empty);
+        var labels = new string[names.Length];
+        for (var index = 0; index < names.Length; index++)
         {
-            WindowsBackend => $"audio={selected}",
-            "avfoundation" => $":{selected}",
-            "pulse" => selected,
-            _ => throw new ArgumentException("Unsupported microphone backend.", nameof(backend)),
-        };
-        return Info(
-            ffmpeg,
-            ["-hide_banner", "-nostdin", "-loglevel", "error", "-f", backend, "-i", input, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-t", "120", "-f", "s16le", "pipe:1"]);
-    }
-
-    /// <summary>Finds the first audio device in DirectShow diagnostics.</summary>
-    /// <param name="listing">FFmpeg device diagnostics.</param>
-    /// <returns>The first microphone name, or null.</returns>
-    internal static string? ParseWindowsDevice(string listing)
-    {
-        var audioSection = false;
-        foreach (var line in listing.Split('\n'))
-        {
-            if (line.Contains("DirectShow audio devices", StringComparison.Ordinal))
-            {
-                audioSection = true;
-            }
-            else if (line.Contains("DirectShow video devices", StringComparison.Ordinal))
-            {
-                audioSection = false;
-            }
-
-            if ((!audioSection && !line.Contains("(audio)", StringComparison.Ordinal)) || line.Contains("Alternative name", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var first = line.IndexOf('"');
-            var last = line.LastIndexOf('"');
-            if (first >= 0 && last > first)
-            {
-                return line[(first + 1)..last];
-            }
+            var name = names[index];
+            labels[index] = name.Length == 0 || Array.IndexOf(names, name) != Array.LastIndexOf(names, name)
+                ? $"{name} (input {devices[index]})"
+                : name;
         }
 
-        return null;
+        return labels;
     }
 
-    /// <summary>Selects the native microphone backend.</summary>
-    /// <returns>The FFmpeg backend name.</returns>
-    private static string SelectBackend()
+    /// <summary>Captures floating-point frames at the device rate and converts them in bounded chunks.</summary>
+    /// <param name="selected">Selection captured on the UI thread.</param>
+    /// <param name="started">First samples received.</param>
+    /// <param name="stop">Finish and keep the samples.</param>
+    /// <param name="cancellationToken">Discard the samples.</param>
+    /// <returns>Mono PCM16.</returns>
+    /// <exception cref="InvalidOperationException">Unavailable input format.</exception>
+    private static async Task<byte[]> CaptureAsync(string selected, Action started, CancellationToken stop, CancellationToken cancellationToken)
     {
-        if (OperatingSystem.IsWindows())
+        var device = SDL.AudioDeviceDefaultRecording;
+        if (selected.Length > 0)
         {
-            return WindowsBackend;
+            var devices = SDL.GetAudioRecordingDevices(out _) ?? [];
+            device = devices[Index(selected, Names(devices))];
         }
 
-        return OperatingSystem.IsMacOS() ? "avfoundation" : "pulse";
-    }
+        if (!SDL.GetAudioDeviceFormat(device, out var spec, out _) || spec.Freq <= 0 || spec.Channels <= 0)
+        {
+            throw new InvalidOperationException("No microphone format available. Check your input device and microphone permissions.");
+        }
 
-    /// <summary>Reads bounded audio and always drains the stopped process.</summary>
-    /// <param name="process">The running capture.</param>
-    /// <param name="recording">The audio destination.</param>
-    /// <param name="startup">The first audio deadline.</param>
-    /// <param name="started">The first audio callback.</param>
-    /// <returns>A task that completes after process cleanup.</returns>
-    private static async Task CaptureAudioAsync(Process process, MemoryStream recording, CancellationTokenSource startup, Action started)
-    {
-        var buffer = new byte[8192];
+        spec.Format = SDL.AudioFormat.AudioF32LE;
+        const int stereo = 2;
+        spec.Channels = Math.Min(spec.Channels, stereo);
+        var converter = new WhisperPcm(spec.Freq, spec.Channels);
+        var buffer = new byte[BufferFrames * spec.Channels * sizeof(float)];
+        cancellationToken.ThrowIfCancellationRequested();
+        if (stop.IsCancellationRequested)
+        {
+            return [];
+        }
+
+        using var input = new NativeAudio(device, spec);
+        input.Start();
         try
         {
-            while (recording.Length < MaximumBytes)
-            {
-                var count = await process.StandardOutput.BaseStream.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false);
-                if (count == 0)
-                {
-                    return;
-                }
-
-                var first = recording.Length == 0;
-                var remaining = Math.Min(count, MaximumBytes - (int)recording.Length);
-                await recording.WriteAsync(buffer.AsMemory(0, remaining), CancellationToken.None).ConfigureAwait(false);
-                if (!first)
-                {
-                    continue;
-                }
-
-                startup.CancelAfter(Timeout.InfiniteTimeSpan);
-                started();
-            }
+            return await ReadAsync(input, converter, buffer, started, stop, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            Kill(process);
-            await process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None).ConfigureAwait(false);
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            Array.Clear(buffer);
+            converter.Clear();
         }
     }
 
-    /// <summary>Enumerates DirectShow microphone names with a bounded wait.</summary>
-    /// <param name="ffmpeg">The executable.</param>
-    /// <param name="token">The recording lifetime.</param>
-    /// <returns>The first microphone name.</returns>
-    private static async Task<string> FindWindowsDeviceAsync(string ffmpeg, CancellationToken token)
+    /// <summary>Reads complete frames until stopped.</summary>
+    /// <param name="input">Opened input.</param>
+    /// <param name="converter">Streaming resampler.</param>
+    /// <param name="buffer">Transfer buffer.</param>
+    /// <param name="started">First audio callback.</param>
+    /// <param name="stop">Stop retaining audio.</param>
+    /// <param name="cancellationToken">Cancel and discard.</param>
+    /// <returns>Mono PCM16.</returns>
+    /// <exception cref="InvalidOperationException">Input stopped responding.</exception>
+    private static async Task<byte[]> ReadAsync(NativeAudio input, WhisperPcm converter, byte[] buffer, Action started, CancellationToken stop, CancellationToken cancellationToken)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(StartupSeconds));
-        using var process = new Process { StartInfo = Info(ffmpeg, ["-hide_banner", "-nostdin", "-list_devices", "true", "-f", WindowsBackend, "-i", "dummy"]) };
-        _ = process.Start();
-        await using var registration = timeout.Token.UnsafeRegister(static state => Kill((Process)state!), process);
-        var errors = ReadErrorsAsync(process.StandardError);
-        await process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None).ConfigureAwait(false);
-        await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-        var listing = await errors.ConfigureAwait(false);
-        token.ThrowIfCancellationRequested();
-        return ParseWindowsDevice(listing) ?? throw Failure(listing);
-    }
-
-    /// <summary>Creates a process without a shell or visible console.</summary>
-    /// <param name="executable">The executable.</param>
-    /// <param name="arguments">Individual arguments.</param>
-    /// <returns>The process configuration.</returns>
-    private static ProcessStartInfo Info(string executable, string[] arguments) => new(executable, arguments)
-    {
-        UseShellExecute = false,
-        CreateNoWindow = true,
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-    };
-
-    /// <summary>Drains diagnostics while retaining only a bounded amount.</summary>
-    /// <param name="reader">The diagnostic pipe.</param>
-    /// <returns>The beginning of the diagnostics.</returns>
-    private static async Task<string> ReadErrorsAsync(StreamReader reader)
-    {
-        var text = new StringBuilder();
-        var buffer = new char[2048];
-        int count;
-        while ((count = await reader.ReadAsync(buffer).ConfigureAwait(false)) != 0)
+        var elapsed = Stopwatch.GetTimestamp();
+        var lastFrame = TimeSpan.Zero;
+        while (!stop.IsCancellationRequested && !converter.Full && Stopwatch.GetElapsedTime(elapsed) < TimeSpan.FromMinutes(MaximumMinutes))
         {
-            _ = text.Append(buffer, 0, Math.Min(count, MaximumDiagnostics - text.Length));
-        }
-
-        return text.ToString();
-    }
-
-    /// <summary>Stops the local capture process, tolerating an exit race.</summary>
-    /// <param name="process">The capture process.</param>
-    private static void Kill(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
+            cancellationToken.ThrowIfCancellationRequested();
+            var bytes = input.Read(buffer);
+            if (bytes < 0 || bytes % (buffer.Length / BufferFrames) != 0 || Stopwatch.GetElapsedTime(elapsed) - lastFrame > TimeSpan.FromSeconds(StartupSeconds))
             {
-                process.Kill();
+                throw new InvalidOperationException("The microphone stopped responding. Check the input device and permissions.");
             }
-        }
-        catch (InvalidOperationException)
-        {
-            // The process exited between checking and stopping it.
-        }
-    }
 
-    /// <summary>Creates actionable microphone failure information.</summary>
-    /// <param name="diagnostic">The FFmpeg diagnostics.</param>
-    /// <returns>The capture error.</returns>
-    private static InvalidOperationException Failure(string diagnostic) =>
-        diagnostic.Contains("denied", StringComparison.OrdinalIgnoreCase) || diagnostic.Contains("not permitted", StringComparison.OrdinalIgnoreCase)
-            ? new("Microphone access was denied. Allow microphone access in your system privacy settings and try again.")
-            : new("Could not open the microphone. Check the input device, microphone permissions and FFmpeg audio support. See Dictate setup to choose a different input.");
+            if (bytes == 0)
+            {
+                await Task.Delay(NativeAudio.PollMilliseconds, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            converter.Append(MemoryMarshal.Cast<byte, float>(buffer.AsSpan(0, bytes)));
+            if (lastFrame == TimeSpan.Zero)
+            {
+                started();
+            }
+
+            lastFrame = Stopwatch.GetElapsedTime(elapsed);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return lastFrame == TimeSpan.Zero ? [] : converter.Finish();
+    }
 }

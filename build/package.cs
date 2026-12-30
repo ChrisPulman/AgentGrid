@@ -16,6 +16,8 @@ const int OutputPart = 2;
 
 const string License = "LICENSE";
 
+const string Notices = "AudioNotices.txt";
+
 const string List = "agentgrid.update";
 
 const string Windows = "win-";
@@ -49,7 +51,12 @@ if (!File.Exists(Path.Combine(programs, List)))
 _ = Directory.CreateDirectory(output);
 
 // Files for debuggers stay out.
-string[] files = [.. Array.FindAll(Directory.GetFiles(programs), static file => Path.GetExtension(file) is not (".pdb" or ".dbg")), Path.Combine(root, License)];
+string[] files =
+[
+    .. Array.FindAll(Directory.GetFiles(programs), static file => Path.GetExtension(file) is not (".pdb" or ".dbg")),
+    Path.Combine(root, License),
+    Path.Combine(root, "installer", Notices),
+];
 
 var name = $"agentgrid-{version}-{runtime}";
 
@@ -65,7 +72,7 @@ if (!runtime.StartsWith(Windows, StringComparison.Ordinal))
         await archive.WriteEntryAsync(new PaxTarEntry(TarEntryType.RegularFile, $"{name}/{Path.GetFileName(file)}")
         {
             DataStream = content,
-            Mode = Path.GetFileName(file) is License or List ? Document : Program,
+            Mode = Path.GetFileName(file) is License or Notices or List ? Document : Program,
             ModificationTime = File.GetLastWriteTimeUtc(file),
         });
     }

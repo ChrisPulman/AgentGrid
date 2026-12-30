@@ -20,9 +20,8 @@ internal static class LocalDictation
     /// <exception cref="InvalidOperationException">A required tool or model is missing.</exception>
     internal static async Task<string> RunAsync(Action started, Action transcribing, CancellationToken stop, CancellationToken cancellationToken)
     {
-        var ffmpeg = Find("ffmpeg");
         var (whisper, model) = ResolveModel();
-        var audio = await Microphone.RecordAsync(ffmpeg, started, stop, cancellationToken).ConfigureAwait(false);
+        var audio = await Microphone.RecordAsync(started, stop, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         transcribing();
         return await TranscribeAsync(whisper, model, audio, cancellationToken).ConfigureAwait(false);

@@ -23,6 +23,11 @@
     <AvaloniaResource Include="Assets/AgentGrid.Dark.ico" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="SDL3-CS" />
+    <PackageReference Include="SDL3-CS.Windows" />
+    <PackageReference Include="SDL3-CS.MacOS" />
+    <PackageReference Include="SDL3-CS.Linux" />
+    <PackageReference Include="HyperCodecs.Managed" />
     <PackageReference Include="QRCoder" />
     <PackageReference Include="ZXing.Net" />
     <PackageReference Include="Avalonia" />
@@ -31,6 +36,10 @@
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="ReactiveUI.Primitives.Avalonia" />
     <ProjectReference Include="../AgentGrid.Engine/AgentGrid.Engine.csproj" />
+  </ItemGroup>
+  <!-- The macOS release is a standalone NativeAOT executable. Embed its microphone purpose string in Mach-O. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'osx-arm64' Or '$(RuntimeIdentifier)' == 'osx-x64'">
+    <LinkerArg Include="-Wl,-sectcreate,__TEXT,__info_plist,&quot;$(MSBuildProjectDirectory)/Info.plist&quot;" />
   </ItemGroup>
   <Import Project="../../build/ComputerRun.targets" />
 </Project>

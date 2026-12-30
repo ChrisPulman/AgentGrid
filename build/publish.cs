@@ -23,6 +23,20 @@ foreach (var project in (string[])["AgentGrid.Node", "AgentGrid.App"])
     }
 }
 
+var audioLibrary = runtime switch
+{
+    "win-x64" or "win-arm64" => "SDL3.dll",
+    "linux-x64" or "linux-arm64" => "libSDL3.so",
+    "osx-x64" or "osx-arm64" => "libSDL3.dylib",
+    _ => null,
+};
+
+if (audioLibrary is not null && !File.Exists(Path.Combine(output, audioLibrary)))
+{
+    await Console.Error.WriteLineAsync($"{audioLibrary} is missing from the {runtime} publish output.");
+    return 1;
+}
+
 foreach (var file in new DirectoryInfo(output).EnumerateFiles())
 {
     await Console.Out.WriteLineAsync($"{file.Length >> 10} KiB  {file.FullName}");
