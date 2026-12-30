@@ -36,6 +36,35 @@ Choose **Off**, **Polite** or **Assertive** for new tool calls in the selected c
 
 Turn off typesetting to read literal math delimiters. See [supported mathematics](math.md) for syntax and fallback behavior. **Reduce motion** disables control transitions and replaces animated progress bars with static indicators. It does not stop video, external browser content or remote applications.
 
+## Verify Orca on Linux
+
+**Known limitation.** On Fedora 45 with Orca 51.1 and Avalonia 12.2.2, keyboard focus moves between controls, but Orca can ignore the Master. Its accessibility tree reports no desktop parent for the application. Changing the tool announcement setting does not repair this. Follow [AgentGrid #224](https://github.com/ChrisPulman/AgentGrid/issues/224) for verification of the [Avalonia parent fix](https://github.com/AvaloniaUI/Avalonia/issues/22697) and [window focus events](https://github.com/AvaloniaUI/Avalonia/issues/23188).
+
+### Test a build
+
+1. Record the AgentGrid revision, Avalonia version, distribution, Orca version and display backend. Distinguish X11, XWayland and native Wayland. [Native Wayland support](https://github.com/AvaloniaUI/Avalonia/issues/22696) needs a separate check.
+2. Start Orca and use **Tab** in a GTK application. Check that Orca announces control names and roles. If you hear only key names, resolve that baseline before testing the Master.
+3. From the repository root in the same desktop session, launch an empty preview with a virtual audio driver. This keeps the test separate from your saved projects and microphone.
+
+   ```sh
+   profile=$(mktemp -d) && AGENTGRID_HOME="$profile" SDL_AUDIO_DRIVER=dummy \
+     dotnet run --project src/AgentGrid.App -- --isolated-frontend
+   ```
+
+4. Confirm Orca announces the Master on first activation. Follow the sequence below with default shortcuts and the virtual audio driver. Use only a disposable draft. Do not send it.
+
+   | Action | Expected feedback |
+   | --- | --- |
+   | Press **Ctrl+Alt+C** and type a short phrase | Orca identifies the Task input. |
+   | Press **Ctrl+Shift+D** once | With local Whisper configured, Orca announces recording. Without it, Orca presents setup instructions and no Stop action. On older builds that prompt before capture, expect **Start recording** instead. |
+   | Press **F6**, then **Esc** | Orca identifies the Grid tab. The indicator or setup notice closes and focus stays on Grid. |
+   | Press **Shift+F6** | Orca identifies Task again. The phrase remains unchanged. |
+   | Press **Ctrl+Alt+D** to focus Grid. In builds with [single-press dictation](dictation.md), press **Ctrl+Shift+D** again. | The recording indicator or setup help appears without moving keyboard focus. Press the shortcut again to stop virtual capture, or **Esc** to dismiss setup. A silent virtual input can report that no sound was detected. |
+
+5. Switch away and back, then repeat. Also test starting Orca after the Master opens. Check that both startup orders announce controls without first needing to switch windows.
+6. If focus moves silently, inspect AgentGrid in an AT-SPI inspector. The application should have the accessible desktop as its parent. A missing parent or an Orca warning containing `with parent None is not in the accessible desktop` matches the known failure. A correct parent still requires checking actual announcements.
+7. Record the control names and roles announced, any missing feedback and the backend in [#224](https://github.com/ChrisPulman/AgentGrid/issues/224). Remove personal information from any excerpts. Avoid sharing raw screen reader logs, which may include text from other applications.
+
 ## Environment themes
 
 Select a workspace before opening preferences, or open a task to configure its orchestrator computer. **Inherit** uses the next applicable theme. **System** follows the OS even when a different desktop default is set. The active task's orchestrator takes precedence over the workspace, then the General theme applies. Preferences are local to this Master profile.
