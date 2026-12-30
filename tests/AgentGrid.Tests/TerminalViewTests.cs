@@ -297,6 +297,35 @@ internal sealed class TerminalViewTests
         }
     });
 
+    /// <summary>Checks that background reads never disable an active terminal's buttons.</summary>
+    /// <param name="pane">The live shell.</param>
+    /// <returns>The control state checks.</returns>
+    private static async Task CheckIdleControlsAsync(TerminalPaneViewModel pane)
+    {
+        var changes = new List<string>();
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (ReferenceEquals(sender, pane) && args.PropertyName is nameof(pane.CanSend) or nameof(pane.CanSubmit) or nameof(pane.CanReconnect))
+            {
+                changes.Add(args.PropertyName);
+            }
+        }
+
+        pane.PropertyChanged += Changed;
+        try
+        {
+            var read = pane.ReadAsync();
+            await Assert.That(pane.CanSend && pane.CanSubmit && pane.CanReconnect).IsTrue();
+            await read;
+            await pane.ReadAsync();
+            await Assert.That(changes).IsEmpty();
+        }
+        finally
+        {
+            pane.PropertyChanged -= Changed;
+        }
+    }
+
     /// <summary>Returns to one shell during polling and repeats with an idle split.</summary>
     /// <param name="terminal">The project window.</param>
     /// <param name="model">The two running panes.</param>
@@ -305,6 +334,7 @@ internal sealed class TerminalViewTests
     {
         var first = model.Panes[0];
         var second = model.Panes[1];
+        await CheckIdleControlsAsync(first);
         await second.KeyAsync("\r");
         await Assert.That(second.CanSend).IsTrue();
         var pending = model.ReadAsync();

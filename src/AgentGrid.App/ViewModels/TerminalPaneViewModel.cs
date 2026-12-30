@@ -4,6 +4,7 @@
 
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Wire;
@@ -18,6 +19,12 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
 {
     /// <summary>The standard shell on the node.</summary>
     private const string DefaultShell = "default";
+
+    /// <summary>A user action owns the connection and temporarily blocks other actions.</summary>
+    private const int Acting = 1;
+
+    /// <summary>An output read owns the connection without disabling the controls.</summary>
+    private const int Polling = 2;
 
     /// <summary>The creation operation.</summary>
     private const string CreateOperation = "create";
@@ -157,16 +164,16 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     public string Status { get; private set => Set(ref field, value); } = "Choose a shell or agent CLI, then Start. Commands run only when you send them.";
 
     /// <summary>Gets a value indicating whether the session may be started.</summary>
-    public bool CanStart => Volatile.Read(ref _busy) == 0 && (!_started || _closed);
+    public bool CanStart => Volatile.Read(ref _busy) != Acting && (!_started || _closed);
 
     /// <summary>Gets a value indicating whether the running session accepts actions.</summary>
-    public bool CanSend => Volatile.Read(ref _busy) == 0 && !Detached && _started && !_closed && _pendingCommand is null;
+    public bool CanSend => Volatile.Read(ref _busy) != Acting && !Detached && _started && !_closed && _pendingCommand is null;
 
     /// <summary>Gets whether Send can run immediately or after the current read.</summary>
-    public bool CanSubmit => CanSend || (!_poll.IsCompleted && _started && !_closed && _pendingCommand is null && !Detached);
+    public bool CanSubmit => CanSend;
 
     /// <summary>Gets a value indicating whether a read can reconnect to the same session.</summary>
-    public bool CanReconnect => Volatile.Read(ref _busy) == 0 && Attached;
+    public bool CanReconnect => Volatile.Read(ref _busy) != Acting && Attached;
 
     /// <summary>Gets the check for the original project draft.</summary>
     internal Func<bool>? DraftAvailable { get; init; }
@@ -284,9 +291,9 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <returns>The input operation.</returns>
     internal async Task KeyAsync(string key)
     {
-        if (CanSend && key.Length > 0)
+        if (key.Length > 0)
         {
-            await CallAsync("send", key);
+            await ControlAsync("send", key);
         }
     }
 
@@ -294,7 +301,9 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <returns>The creation request.</returns>
     internal async Task StartAsync()
     {
-        if (!CanStart)
+        var session = _sessionId;
+        await _poll;
+        if (!CanStart || session != _sessionId)
         {
             return;
         }
@@ -330,10 +339,9 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <returns>The read request.</returns>
     internal Task ReadAsync()
     {
-        if (CanReconnect && !Detached)
+        if (CanReconnect && !Detached && _poll.IsCompleted)
         {
             _poll = CallAsync("read");
-            Raise(nameof(CanSubmit));
         }
 
         return _poll;
@@ -365,23 +373,13 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
 
     /// <summary>Sends a terminal interrupt after an explicit click.</summary>
     /// <returns>The input request.</returns>
-    internal async Task InterruptAsync()
-    {
-        if (CanSend)
-        {
-            await CallAsync("send", "\u0003");
-        }
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task InterruptAsync() => KeyAsync("\u0003");
 
     /// <summary>Applies the edited dimensions to the live session.</summary>
     /// <returns>The resize request.</returns>
-    internal async Task ResizeAsync()
-    {
-        if (CanSend)
-        {
-            await CallAsync("resize");
-        }
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ResizeAsync() => ControlAsync("resize", string.Empty);
 
     /// <summary>Closes the process explicitly or when the owning window closes.</summary>
     /// <returns>The close request.</returns>
@@ -452,18 +450,43 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         }
     }
 
+    /// <summary>Waits for an outstanding read and checks that the intended session is still active.</summary>
+    /// <param name="operation">The terminal action.</param>
+    /// <param name="input">The key sequence, if any.</param>
+    /// <returns>The action completion.</returns>
+    private async Task ControlAsync(string operation, string input)
+    {
+        var session = _sessionId;
+        if (!CanSend)
+        {
+            return;
+        }
+
+        await _poll;
+        if (CanSend && session == _sessionId)
+        {
+            await CallAsync(operation, input);
+        }
+    }
+
     /// <summary>Performs a bounded call and preserves input across connection failures.</summary>
     /// <param name="operation">The terminal operation.</param>
     /// <param name="input">Raw terminal input.</param>
     /// <returns>Whether the host acknowledged the operation.</returns>
     private async Task<bool> CallAsync(string operation, string input = "")
     {
-        if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+        var polling = operation == "read";
+        var before = (CanStart, CanChoose, CanSend, CanReconnect);
+        if (Interlocked.CompareExchange(ref _busy, polling ? Polling : Acting, 0) != 0)
         {
             return false;
         }
 
-        NotifyActions();
+        if (!polling)
+        {
+            NotifyActions();
+        }
+
         try
         {
             var request = Request(operation, input);
@@ -484,7 +507,10 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         finally
         {
             _ = Interlocked.Exchange(ref _busy, 0);
-            NotifyActions();
+            if (!polling || before != (CanStart, CanChoose, CanSend, CanReconnect))
+            {
+                NotifyActions();
+            }
         }
     }
 
