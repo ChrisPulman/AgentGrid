@@ -2,7 +2,9 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using AgentGrid.App.Services;
 using AgentGrid.Core.Contracts;
 using Avalonia.Threading;
@@ -29,6 +31,9 @@ internal sealed class InboxViewModel : ViewModel
 
     /// <summary>Stable project identities behind the grouping labels.</summary>
     private readonly Dictionary<Guid, string> _groups = [];
+
+    /// <summary>Retains controls and unsaved choices for the lifetime of a conversation.</summary>
+    private readonly ConditionalWeakTable<ThreadViewModel, InboxRow> _entries = new();
 
     /// <summary>Refreshes the list when snoozes expire.</summary>
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(15) };
@@ -194,6 +199,12 @@ internal sealed class InboxViewModel : ViewModel
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal string GroupName(Guid id) => _groups.GetValueOrDefault(id, "Removed project");
 
+    /// <summary>Checks whether a pending move still has a destination.</summary>
+    /// <param name="id">The project identity.</param>
+    /// <returns>Whether the destination still exists.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool HasGroup(Guid id) => _groups.ContainsKey(id);
+
     /// <summary>Resolves an exact grouping destination.</summary>
     /// <param name="name">The destination label.</param>
     /// <returns>The immutable project identifier if available.</returns>
@@ -288,6 +299,19 @@ internal sealed class InboxViewModel : ViewModel
         }
     }
 
+    /// <summary>Opens a notification at the worker asking the current question.</summary>
+    /// <param name="thread">The originating task.</param>
+    internal void OpenNotice(ThreadViewModel thread)
+    {
+        if (thread.Questions.Current is { } current)
+        {
+            Open(thread, current.Approval.Lane);
+            return;
+        }
+
+        _main.Open(thread);
+    }
+
     /// <summary>Jumps to the exact agent lane or approval.</summary>
     /// <param name="thread">The source conversation.</param>
     /// <param name="lane">The source lane.</param>
@@ -336,7 +360,7 @@ internal sealed class InboxViewModel : ViewModel
                 continue;
             }
 
-            var row = new InboxRow(this, thread);
+            var row = Entry(thread);
             _ = hosts.Add(row.Host);
             _ = agents.Add(row.Agent);
             NoteWake(state.WakeAt);
@@ -361,6 +385,37 @@ internal sealed class InboxViewModel : ViewModel
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int Compare(InboxRow left, InboxRow right) =>
         (right.NeedsApproval, right.State.Pinned, right.State.Updated).CompareTo((left.NeedsApproval, left.State.Pinned, left.State.Updated));
+
+    /// <summary>Gets the existing conversation row or starts tracking its question deck.</summary>
+    /// <param name="thread">The retained conversation.</param>
+    /// <returns>The stable row.</returns>
+    private InboxRow Entry(ThreadViewModel thread)
+    {
+        if (_entries.TryGetValue(thread, out var row))
+        {
+            row.Refresh();
+            return row;
+        }
+
+        row = new(this, thread);
+        _entries.Add(thread, row);
+        thread.Questions.PropertyChanged += OnQuestionChanged;
+        return row;
+    }
+
+    /// <summary>Updates a visible inbox when a desktop reply advances a partially answered deck.</summary>
+    /// <param name="sender">The question deck.</param>
+    /// <param name="args">The changed property.</param>
+    private void OnQuestionChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (!IsOpen || args.PropertyName != nameof(QuestionDeckViewModel.Current))
+        {
+            return;
+        }
+
+        _dirty = true;
+        Dispatcher.UIThread.Post(Flush);
+    }
 
     /// <summary>Records the earliest future snooze deadline.</summary>
     /// <param name="deadline">The task's wake time.</param>
@@ -390,7 +445,11 @@ internal sealed class InboxViewModel : ViewModel
             }
         }
 
-        Destinations = [.. _groups.Values];
+        string[] destinations = [.. _groups.Values];
+        if (!Destinations.AsSpan().SequenceEqual(destinations))
+        {
+            Destinations = destinations;
+        }
     }
 
     /// <summary>Registers a task's execution project.</summary>
@@ -414,7 +473,7 @@ internal sealed class InboxViewModel : ViewModel
     {
         var badge = approvals > 0 ? $"{approvals} pending" : $"{unread} unread";
         Label = approvals + unread == 0 ? "Activity inbox" : $"Activity inbox · {badge}";
-        Summary = $"{count} shown · {unread} unread · {approvals} awaiting approval";
+        Summary = $"{count} shown · {unread} unread · {approvals} awaiting your input";
     }
 
     /// <summary>Publishes the current choices before the filtered results.</summary>
@@ -423,9 +482,19 @@ internal sealed class InboxViewModel : ViewModel
     /// <param name="agents">The source agents.</param>
     private void ShowResults(List<InboxRow> visible, SortedSet<string> hosts, SortedSet<string> agents)
     {
+        if (Host != All)
+        {
+            _ = hosts.Add(Host);
+        }
+
+        if (Agent != All)
+        {
+            _ = agents.Add(Agent);
+        }
+
         string[] computers = [All, .. hosts];
         string[] providers = [All, .. agents];
-        string[] groups = [All, .. Destinations];
+        string[] groups = Project == All || Destinations.AsSpan().Contains(Project) ? [All, .. Destinations] : [All, .. Destinations, Project];
         if (!Hosts.AsSpan().SequenceEqual(computers))
         {
             Hosts = computers;
@@ -445,6 +514,11 @@ internal sealed class InboxViewModel : ViewModel
         }
 
         visible.Sort(Compare);
+        if (Rows.AsSpan().SequenceEqual(CollectionsMarshal.AsSpan(visible)))
+        {
+            return;
+        }
+
         Rows = [.. visible];
         Raise(nameof(IsEmpty));
     }

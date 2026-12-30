@@ -8,7 +8,7 @@ When the sidebar is unpinned, choose **Show projects and tasks** to expand it ov
 
 The Host, Project, Agent and State filters work together. Host and Agent describe the lane that raised the pending question or most recent task transition. Project describes the inbox group. Select **Reset filters** to restore the default inbox. The timestamp shows when this Master received the latest tracked event, in local time. A conversation imported from an earlier version may lack a timestamp until its next event.
 
-Pending approvals always sort first and stay visible even when filters exclude their host or project. Choose **Open task** to switch to the original project, conversation and relevant agent lane. If several questions are open, use the task's question controls to review them all. The inbox never approves a request.
+Pending approvals always sort first and stay visible even when filters exclude their host or project. Choose **Open task** to switch to the original project, conversation and relevant agent lane. If several agents have questions, the inbox and desktop notifications open the lane for the question currently displayed. Use the task’s question controls to review earlier answers. The selected agent follows Back and Next unless you selected another lane or have an unsent draft. The inbox never approves a request.
 
 ## Organize work
 
@@ -22,7 +22,7 @@ Use **Organize task** on a row. These settings belong to this Master and persist
 | Archive | Keeps the conversation outside the default inbox until unarchived. Its tasks, files and history remain accessible. |
 | Mark unread | Adds a visual reminder. Opening the task marks it read. New activity is unread when the conversation is out of view. |
 | Mute workspace | Silences ordinary task notifications for the original project on this Master. Tasks without a project share the No project preference. Pending questions still follow the Master's approval notification settings. |
-| Move group | Organizes this row under another inbox project. The task retains its original checkout, agent session, sidebar project and workspace notification preference. |
+| Move group | Select a project and choose **Move group** to organize this row. The selection survives activity refreshes until you move the task or the destination is removed. The task retains its original checkout, agent session, sidebar project and workspace notification preference. |
 
 Use **All** under State to include archived, settled and snoozed rows. **Needs attention** includes failed and paused tasks plus outstanding approvals. The other state filters select their respective flags. An item may have several flags at once. Deleting the underlying conversation also removes its inbox entry.
 

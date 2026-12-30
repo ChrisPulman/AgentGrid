@@ -89,7 +89,7 @@ internal sealed partial class ThreadViewModel : ViewModel
     public ObservableCollection<ApprovalViewModel> Approvals { get; } = [];
 
     /// <summary>Gets the open questions as the user sees them.</summary>
-    public QuestionDeckViewModel Questions => field ??= new(approval => _answer(this, approval));
+    public QuestionDeckViewModel Questions => field ??= new(approval => _answer(this, approval), FollowQuestion);
 
     /// <summary>Gets or sets the part that is shown. A list that changes its order has none for a moment, which is not the user's choice.</summary>
     public LaneViewModel? SelectedLane
@@ -433,6 +433,17 @@ internal sealed partial class ThreadViewModel : ViewModel
         var end = line.IndexOfAny('\r', '\n');
         line = end < 0 ? line : line[..end];
         return line.Length > TitleLength ? $"{line[..TitleLength]}…" : line.ToString();
+    }
+
+    /// <summary>Keep a deliberate lane choice or a pending message addressed to its original recipient.</summary>
+    /// <param name="previous">The previous question's lane.</param>
+    /// <param name="next">The next question's lane.</param>
+    private void FollowQuestion(LaneViewModel previous, LaneViewModel next)
+    {
+        if (SelectedLane == previous && _owner is MainViewModel { Inbox.IsOpen: false, Composer.HasDraft: false } main && main.Selected == this)
+        {
+            SelectedLane = next;
+        }
     }
 
     /// <summary>Retains metadata learned after the original local request.</summary>

@@ -120,7 +120,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
 
         var update = Hosts is [{ IsLocal: true } first, ..] ? first.Update : null;
         OwnUpdate = new(update, local, restart ?? new(static () => false, static () => false));
-        Attention = new(settings.Notices, SaveNotices, Open);
+        Attention = new(settings.Notices, SaveNotices, Inbox.OpenNotice);
         Release = new(update) { IsAutomatic = settings.FindsUpdates, Preview = settings.PreviewReleases };
         FollowUpdates(update);
         Projects = CreateProjects();

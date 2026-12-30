@@ -9,7 +9,8 @@ namespace AgentGrid.App.ViewModels;
 
 /// <summary>Stacks the open questions of a task. One of them is in view, and the answers go out together when none is open any more.</summary>
 /// <param name="answer">Sends the answers to one message of an agent.</param>
-internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer) : ViewModel
+/// <param name="navigate">Follows a user moving between questions from different agents.</param>
+internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer, Action<LaneViewModel, LaneViewModel>? navigate = null) : ViewModel
 {
     /// <summary>The questions that have not been sent back.</summary>
     private readonly List<QuestionViewModel> _questions = [];
@@ -95,7 +96,7 @@ internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer) : 
             return;
         }
 
-        Current = _questions[Place - 1];
+        Navigate(_questions[Place - 1]);
         Show();
     }
 
@@ -117,6 +118,18 @@ internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer) : 
         return text.Append(message).ToString();
     }
 
+    /// <summary>Only explicit navigation can change the conversation shown alongside the question.</summary>
+    /// <param name="next">The question to show.</param>
+    private void Navigate(QuestionViewModel next)
+    {
+        var previous = Current?.Approval.Lane;
+        Current = next;
+        if (previous is not null && previous != next.Approval.Lane)
+        {
+            navigate?.Invoke(previous, next.Approval.Lane);
+        }
+    }
+
     /// <summary>Notes the decision and goes to the next question.</summary>
     /// <param name="isAllowed">The decision.</param>
     private void Decide(bool isAllowed)
@@ -132,7 +145,7 @@ internal sealed class QuestionDeckViewModel(Action<ApprovalViewModel> answer) : 
         }
 
         question.Decide(isAllowed);
-        Current = FindOpen(Place) ?? question;
+        Navigate(FindOpen(Place) ?? question);
         Show();
         SendWhenDone();
     }
