@@ -51,15 +51,15 @@ Turn off typesetting to read literal math delimiters. See [supported mathematics
      dotnet run --project src/AgentGrid.App -- --isolated-frontend
    ```
 
-4. Confirm Orca announces the Master on first activation. Follow the sequence below with default shortcuts. Use only a disposable draft. Do not send it.
+4. Confirm Orca announces the Master on first activation. Follow the sequence below with default shortcuts and the virtual audio driver. Use only a disposable draft. Do not send it.
 
    | Action | Expected feedback |
    | --- | --- |
    | Press **Ctrl+Alt+C** and type a short phrase | Orca identifies the Task input. |
-   | Press **Ctrl+Shift+D** once | Orca identifies **Start recording**. The local processing notice is accessible before capture. |
-   | Press **F6**, then **Esc** | Orca identifies the Grid tab. The notice closes and focus stays on Grid. |
+   | Press **Ctrl+Shift+D** once | With local Whisper configured, Orca announces recording. Without it, Orca presents setup instructions and no Stop action. On older builds that prompt before capture, expect **Start recording** instead. |
+   | Press **F6**, then **Esc** | Orca identifies the Grid tab. The indicator or setup notice closes and focus stays on Grid. |
    | Press **Shift+F6** | Orca identifies Task again. The phrase remains unchanged. |
-   | Open Dictate again, then press **Esc** | Focus returns to Task without recording or sending. |
+   | Press **Ctrl+Alt+D** to focus Grid. In builds with [single-press dictation](dictation.md), press **Ctrl+Shift+D** again. | The recording indicator or setup help appears without moving keyboard focus. Press the shortcut again to stop virtual capture, or **Esc** to dismiss setup. A silent virtual input can report that no sound was detected. |
 
 5. Switch away and back, then repeat. Also test starting Orca after the Master opens. Check that both startup orders announce controls without first needing to switch windows.
 6. If focus moves silently, inspect AgentGrid in an AT-SPI inspector. The application should have the accessible desktop as its parent. A missing parent or an Orca warning containing `with parent None is not in the accessible desktop` matches the known failure. A correct parent still requires checking actual announcements.
