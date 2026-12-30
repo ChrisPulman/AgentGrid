@@ -4,11 +4,15 @@
   <ScrollViewer>
     <StackPanel Spacing="10" MaxWidth="680" HorizontalAlignment="Left" Margin="0,0,20,24">
       <TextBlock Classes="title" Text="Import provider sessions" />
-      <TextBlock Text="Preview an explicit Claude Code or Codex JSONL file, history folder, or existing Git worktree on this computer. Choose the account and project the source belongs to. Exported histories from another paired computer can be labelled with their original account." TextWrapping="Wrap" />
+      <TextBlock Text="Choose the original Claude Code or Codex account, then enter a path on this computer. For exported histories, select the account on the original paired computer." TextWrapping="Wrap" />
       <TextBlock Classes="quiet" Text="Imported words are reference material. Tools, reasoning and credentials from provider configuration are excluded. Previewing never starts an agent." TextWrapping="Wrap" />
       <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+        <TextBlock Text="{Binding Projects.Selected.Name, StringFormat='Project for next preview · {0}'}" TextWrapping="Wrap" FontWeight="SemiBold" />
+        <TextBlock Classes="quiet" Text="Without a project, imports are read-only. To resume a session, select its project in the sidebar and preview it again." IsVisible="{Binding Projects.Selected.IsNone}" TextWrapping="Wrap" />
+        <TextBlock Text="Original account" FontWeight="SemiBold" />
+        <TextBlock Text="Add a Claude Code or Codex node in Settings → Computers, then refresh accounts. You can still search retained sessions below." IsVisible="{Binding !HasAccounts}" TextWrapping="Wrap" />
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding Account}" HorizontalAlignment="Stretch" AutomationProperties.Name="Original session account">
+          <ComboBox PlaceholderText="Select the original account" IsEnabled="{Binding HasAccounts}" ItemsSource="{Binding Accounts}" SelectedItem="{Binding Account}" HorizontalAlignment="Stretch" AutomationProperties.Name="Original session account">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="vm:NodeViewModel">
                 <TextBlock Text="{Binding FullName}" />
@@ -21,13 +25,14 @@
         <TextBox Text="{Binding Source}" PlaceholderText="JSONL file, history folder or Git worktree path" AutomationProperties.Name="Session import source" />
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button
-                  ContentTemplate="{StaticResource Glyph-code-tags}" ToolTip.Tip="Preview source" AutomationProperties.Name="Preview source" Content="Preview source" Command="{Binding PreviewAsync}" />
+                  ContentTemplate="{StaticResource Glyph-code-tags}" ToolTip.Tip="Preview source" AutomationProperties.Name="Preview source" Content="Preview source" Command="{Binding PreviewAsync}" IsEnabled="{Binding CanPreview}" />
           <Button
                   ContentTemplate="{StaticResource Glyph-file-clock}" ToolTip.Tip="Show retained sessions" AutomationProperties.Name="Show retained sessions" Content="Show retained sessions" Command="{Binding CancelPreview}" />
         </StackPanel>
       </StackPanel>
       <Button
               ContentTemplate="{StaticResource Glyph-eye-off}" ToolTip.Tip="Cancel preview" AutomationProperties.Name="Cancel preview" Content="Cancel preview" Command="{Binding CancelPreview}" IsVisible="{Binding IsBusy}" />
+      <TextBlock Text="Session library" FontWeight="SemiBold" />
       <TextBox Text="{Binding Search}" PlaceholderText="Search full transcript, host ID, account, project ID or workspace" AutomationProperties.Name="Search imported sessions" />
       <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" MaxHeight="200" AutomationProperties.Name="Imported session results">
         <ListBox.ItemTemplate>

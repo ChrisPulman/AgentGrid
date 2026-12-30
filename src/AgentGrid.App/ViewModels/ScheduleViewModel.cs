@@ -96,6 +96,12 @@ internal sealed class ScheduleViewModel : ViewModel
     /// <summary>Keeps the task that is being written.</summary>
     internal void Save()
     {
+        if (Project is null || !Projects.Items.Contains(Project))
+        {
+            Problem = "The original project is unavailable. Select another project or choose No project.";
+            return;
+        }
+
         ScheduledTask task;
         try
         {
@@ -318,15 +324,26 @@ internal sealed class ScheduleViewModel : ViewModel
         _edited = item;
         Budget.Show(task.Budget);
         (Prompt, Repeat, IsGoal, Problem) = (task.Prompt, (int)task.Repeat, task.IsGoal, string.Empty);
-        (Day, Time, Project) = (DateOnly.FromDateTime(task.Start).ToDateTime(default), TimeOnly.FromDateTime(task.Start).ToTimeSpan(), Projects.Find(task.ProjectId));
+        Day = DateOnly.FromDateTime(task.Start).ToDateTime(default);
+        Time = TimeOnly.FromDateTime(task.Start).ToTimeSpan();
+        Project = FindProject(task.ProjectId);
         IsEditing = true;
+    }
+
+    /// <summary>Distinguishes an unavailable project from an intentional projectless schedule.</summary>
+    /// <param name="id">The saved project identifier.</param>
+    /// <returns>The matching choice, or null when the project is missing.</returns>
+    private ProjectViewModel? FindProject(Guid id)
+    {
+        var project = Projects.Find(id);
+        return project.Info.Id == id ? project : null;
     }
 
     /// <summary>Shows a task in the list.</summary>
     /// <param name="task">The task.</param>
     /// <returns>What the list shows.</returns>
     private ScheduledTaskViewModel Create(ScheduledTask task) =>
-        new(task, task.ProjectId == Guid.Empty ? string.Empty : Projects.Find(task.ProjectId).Name, Switch);
+        new(task, FindProject(task.ProjectId)?.Name ?? "Project unavailable", Switch);
 
     /// <summary>Turns a task on or off. One that is turned on again does not make up for what it has missed.</summary>
     /// <param name="item">The task.</param>

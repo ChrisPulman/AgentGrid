@@ -228,6 +228,34 @@ internal sealed class AttentionTests
         await Assert.That(new MasterStore(folder.Path).Load().StaysOpen).IsFalse();
     });
 
+    /// <summary>A missing project requires an explicit replacement before a schedule can be saved.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task MissingScheduleProjectRequiresSelection() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        await using var node = new TestNode(Studio);
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = CreateMain(node, folder, themes);
+        var time = new ManualTime();
+        var owner = new FakeScheduleOwner();
+        var task = new ScheduledTask(Guid.NewGuid(), "Review changes", ScheduleRepeat.Daily, time.GetLocalNow().DateTime) { ProjectId = Guid.NewGuid() };
+        var schedule = new ScheduleViewModel(owner, main.Projects, [task], time);
+        var item = schedule.Items[0];
+        await Assert.That(item.Detail).Contains("Project unavailable");
+        schedule.Change(item);
+        await Assert.That(schedule.Project).IsNull();
+        schedule.Prompt = "Review recent changes";
+        schedule.Save();
+        await Assert.That(schedule.Problem).Contains("original project");
+        await Assert.That(owner.Saved).IsEmpty();
+        await Assert.That(item.Task.ProjectId).IsEqualTo(task.ProjectId);
+        schedule.Project = main.Projects.Items[0];
+        schedule.Save();
+        await Assert.That(owner.Saved[0].ProjectId).IsEqualTo(Guid.Empty);
+    });
+
     /// <summary>A scheduled task starts when it is due, and only once.</summary>
     /// <returns>The test.</returns>
     [Test]

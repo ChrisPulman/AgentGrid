@@ -429,6 +429,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         RankOrchestrators();
         var nodes = ListNodes();
         Settings.SetNodes(nodes);
+        _sessions?.RefreshAccounts();
         NoEnabledNodes = nodes.Count > 0 && !nodes.Exists(static node => node.IsEnabledForWork);
         ShowWorkerLabels();
         SaveNodes();

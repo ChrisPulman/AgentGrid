@@ -62,14 +62,43 @@ internal sealed class SessionLibraryViewModel : ViewModel
         RefreshResults();
     }
 
+    /// <summary>Gets the current Master project context for the next preview.</summary>
+    public ProjectListViewModel? Projects { get; init; }
+
+    /// <summary>Gets a value indicating whether any supported accounts are configured.</summary>
+    public bool HasAccounts => Accounts.Length > 0;
+
+    /// <summary>Gets a value indicating whether an account and source are ready for preview.</summary>
+    public bool CanPreview => Account is not null && !string.IsNullOrWhiteSpace(Source);
+
     /// <summary>Gets accounts from all paired computers.</summary>
     public NodeViewModel[] Accounts { get; private set => Set(ref field, value); } = [];
 
     /// <summary>Gets or sets the original account for an exported source.</summary>
-    public NodeViewModel? Account { get; set => Set(ref field, value); }
+    public NodeViewModel? Account
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value))
+            {
+                Raise(nameof(CanPreview));
+            }
+        }
+    }
 
     /// <summary>Gets or sets a JSONL file, history root or Git worktree on this computer.</summary>
-    public string Source { get; set => Set(ref field, value); } = string.Empty;
+    public string Source
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value))
+            {
+                Raise(nameof(CanPreview));
+            }
+        }
+    } = string.Empty;
 
     /// <summary>Gets or sets the literal full-text query.</summary>
     public string Search
@@ -134,13 +163,23 @@ internal sealed class SessionLibraryViewModel : ViewModel
 
     /// <summary>Gets the current result and recovery guidance.</summary>
     public string Status { get; private set => Set(ref field, value); } =
-        "Choose the original account and an explicit source. Preview reads only visible user and assistant messages. Nothing is retained until you approve it.";
+        "Preview reads only user and assistant messages. Nothing is retained until you approve it.";
 
     /// <summary>Refreshes account choices without scanning provider histories.</summary>
     internal void RefreshAccounts()
     {
-        Accounts = _accounts();
-        Account ??= Accounts.Length > 0 ? Accounts[0] : null;
+        var accounts = _accounts();
+        if (accounts.AsSpan().SequenceEqual(Accounts))
+        {
+            return;
+        }
+
+        var previous = Account;
+        var firstLoad = !HasAccounts;
+        Accounts = accounts;
+        Raise(nameof(HasAccounts));
+        Account = firstLoad && HasAccounts ? Accounts[0] : Array.Find(Accounts, node =>
+            node.HostId == previous?.HostId && node.InstallationId == previous.InstallationId && node.Agent.Kind == previous.Agent.Kind);
     }
 
     /// <summary>Reads an explicit source without writing it or retaining the preview.</summary>

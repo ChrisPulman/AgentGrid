@@ -20,7 +20,7 @@ internal sealed partial class MainViewModel
         () => Projects.Selected.IsNone ? Guid.Empty : Projects.Selected.Info.Id,
         imports => Change(settings => settings with { ImportedSessions = imports }),
         TimeProvider.System,
-        ResumeImportedAsync);
+        ResumeImportedAsync) { Projects = Projects };
 
     /// <summary>Ensures native resume preserves the imported workspace and selected project.</summary>
     /// <param name="session">The reviewed session.</param>
@@ -46,7 +46,13 @@ internal sealed partial class MainViewModel
         var accounts = new List<NodeViewModel>();
         foreach (var host in Hosts)
         {
-            accounts.AddRange(host.Nodes);
+            foreach (var node in host.Nodes)
+            {
+                if (node.Agent.Kind is AgentKind.Claude or AgentKind.Codex)
+                {
+                    accounts.Add(node);
+                }
+            }
         }
 
         return [.. accounts];
