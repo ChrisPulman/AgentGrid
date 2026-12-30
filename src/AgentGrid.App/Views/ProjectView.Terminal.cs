@@ -14,7 +14,7 @@ internal sealed partial class ProjectView
     /// <summary>Opens terminal controls without starting a shell or executing input.</summary>
     /// <param name="sender">The button.</param>
     /// <param name="args">The click.</param>
-    internal async void OnTerminal(object? sender, RoutedEventArgs args)
+    internal void OnTerminal(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not ProjectViewModel project || TopLevel.GetTopLevel(this) is not Window { DataContext: MainViewModel main } owner)
         {
@@ -23,7 +23,7 @@ internal sealed partial class ProjectView
 
         if (project.CreateTerminal(text => main.Composer.Prompt += $"\n\n{text}") is { } model)
         {
-            await new TerminalWindow(model).ShowDialog(owner);
+            new TerminalWindow(model) { Title = $"{project.Name} · {project.Place?.HostName} · Project terminal" }.Show(owner);
         }
     }
 

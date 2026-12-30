@@ -67,6 +67,7 @@ internal sealed partial class TerminalWindow : Window
             return;
         }
 
+        IsEnabled = false;
         _timer.Stop();
         if (DataContext is TerminalViewModel model)
         {

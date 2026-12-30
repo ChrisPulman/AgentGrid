@@ -102,7 +102,11 @@ internal sealed class TerminalService : IAsyncDisposable
 
     /// <summary>Reports missing terminal consent.</summary>
     /// <returns>The refusal.</returns>
-    private static TerminalReply Denied() => new() { Error = "The node owner must allow this Master and project folder before starting a terminal." };
+    private static TerminalReply Denied() => new()
+    {
+        Error = "The node owner must allow this Master and project folder before starting a terminal. "
+            + "On the node, run agentgrid-node terminal allow --directory \"<project path>\" (add --master \"<paired name>\" for a remote Master).",
+    };
 
     /// <summary>Releases native session ownership on exit.</summary>
     /// <param name="request">Client action.</param>

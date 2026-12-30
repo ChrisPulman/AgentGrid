@@ -14,6 +14,8 @@
                 ContentTemplate="{StaticResource Glyph-connection}" ToolTip.Tip="Reconnect" AutomationProperties.Name="Reconnect" Content="Reconnect" Click="OnReconnect" IsEnabled="{Binding CanReconnect}" Margin="0,0,6,6" />
         <Button Classes="small"
                 ContentTemplate="{StaticResource Glyph-logout}" ToolTip.Tip="Close session" AutomationProperties.Name="Close session" Content="Close session" Click="OnCloseSession" IsEnabled="{Binding CanReconnect}" Margin="0,0,0,6" />
+        <Button Classes="small" IsVisible="{Binding CanRemove}" Margin="6,0,0,6"
+                ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Close pane and stop its shell" AutomationProperties.Name="Close pane" Content="Close pane" Click="OnRemovePane" />
       </WrapPanel>
       <TextBox Grid.Row="1" Name="TerminalOutput" Text="{Binding Output, Mode=OneWay}" IsReadOnly="True"
                AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"

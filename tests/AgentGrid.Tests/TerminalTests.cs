@@ -19,6 +19,39 @@ internal sealed class TerminalTests
     /// <summary>The operation that starts a shell.</summary>
     private const string Create = "create";
 
+    /// <summary>A Windows PowerShell terminal remains addressable after creation and accepts input.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task PowerShellRemainsAvailableAfterStart()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var project = new TestFolder();
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => master.Catalog.Length > 0);
+        using var deadline = new CancellationTokenSource(Wait.Patience);
+        var token = deadline.Token;
+        TerminalConsent.Set(node.Folder, project.Path, string.Empty, true);
+        var open = new TerminalRequest(Create) { SessionId = new(RandomNumberGenerator.GetBytes(IdBytes)), Folder = project.Path, Shell = "powershell" };
+        var started = await HostCalls.TerminalAsync(master.Link, open, token);
+        await Assert.That(started.Error).IsEmpty();
+        await Assert.That(started.SessionId).IsEqualTo(open.SessionId);
+        var read = await HostCalls.TerminalAsync(master.Link, open with { Operation = "read" }, token);
+        await Assert.That(read.Error).IsEmpty();
+        await Assert.That(read.Closed).IsFalse();
+        var send = open with { Operation = "send", Sequence = 1, Input = "Set-Content -LiteralPath terminal-ready.txt -Value ready\r" };
+        var sent = await HostCalls.TerminalAsync(master.Link, send, token);
+        await Assert.That(sent.Error).IsEmpty();
+        await Wait.UntilAsync(() => File.Exists(Path.Combine(project.Path, "terminal-ready.txt")));
+        var closed = await HostCalls.TerminalAsync(master.Link, open with { Operation = "close" }, token);
+        await Assert.That(closed.Error).IsEmpty();
+        await Assert.That(closed.Closed).IsTrue();
+    }
+
     /// <summary>Verifies that reconnects cannot duplicate a command or change the approved scope.</summary>
     /// <returns>The test.</returns>
     [Test]

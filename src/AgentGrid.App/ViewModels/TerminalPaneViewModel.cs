@@ -87,6 +87,9 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <summary>Gets the supported shell identifiers.</summary>
     public static string[] Shells { get; } = ["default", "cmd", "powershell", "sh", "bash", "zsh"];
 
+    /// <summary>Gets whether this pane can be removed from a split.</summary>
+    public bool CanRemove { get; internal set => Set(ref field, value); }
+
     /// <summary>Gets whether the pane runs a specific program.</summary>
     public bool IsProgram
     {
@@ -130,6 +133,9 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
 
     /// <summary>Gets a value indicating whether a read can reconnect to the same session.</summary>
     public bool CanReconnect => Volatile.Read(ref _busy) == 0 && _attempted;
+
+    /// <summary>Gets the check for the original project draft.</summary>
+    internal Func<bool>? DraftAvailable { get; init; }
 
     /// <summary>Gets whether this pane may still own a remote program.</summary>
     internal bool Attached => _attempted && !_closed;
@@ -270,10 +276,18 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <param name="text">The selected output.</param>
     internal void UseOutput(string? text)
     {
-        if (!string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(text))
         {
-            draft($"Terminal output from {folder}:\n{text}");
+            return;
         }
+
+        if (DraftAvailable?.Invoke() == false)
+        {
+            Status = "Select the original project in the Master before adding output.";
+            return;
+        }
+
+        draft($"Terminal output from {folder}:\n{text}");
     }
 
     /// <summary>Parses one bounded dimension with a safe fallback for unrelated operations.</summary>
@@ -371,8 +385,10 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         _closed |= reply.Closed;
         if (reply.Error.Length > 0)
         {
-            if (operation == CreateOperation && IsProgram)
+            if (operation == CreateOperation)
             {
+                // A definitive rejection owns no shell. Polling it would hide the actual error.
+                _attempted = false;
                 _closed = true;
             }
 

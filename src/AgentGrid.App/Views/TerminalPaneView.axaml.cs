@@ -15,6 +15,17 @@ internal sealed partial class TerminalPaneView : UserControl
     /// <summary>Initializes a new instance of the <see cref="TerminalPaneView"/> class.</summary>
     public TerminalPaneView() => InitializeComponent();
 
+    /// <summary>Closes just this pane in a split window.</summary>
+    /// <param name="sender">The button.</param>
+    /// <param name="args">The click.</param>
+    internal async void OnRemovePane(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is TerminalPaneViewModel pane && TopLevel.GetTopLevel(this) is TerminalWindow { DataContext: TerminalViewModel model })
+        {
+            await model.RemovePaneAsync(pane);
+        }
+    }
+
     /// <summary>Starts the selected shell.</summary>
     /// <param name="sender">The button.</param>
     /// <param name="args">The click.</param>

@@ -10,9 +10,17 @@ Start the node once to initialize its profile. On that computer, as the node own
 agentgrid-node terminal allow --directory /home/me/project
 ```
 
+For a default Windows installation, use PowerShell on the node, substituting your project's full path.
+
+```powershell
+& "$env:ProgramFiles\AgentGrid\agentgrid-node.exe" terminal allow --directory 'C:\Projects\Example'
+```
+
 This grants the local Master access. For a remote Master, add `--master "Studio PC"` using its unique paired name. The grant binds to the paired credential. Pairing alone grants no terminal access. Missing, linked or ambiguous directories are rejected. Each project and Master needs its own grant.
 
-In the Master, open the project, choose its host folder, open **Project terminal**, choose a shell and press **Start**. Windows supports cmd (default) and Windows PowerShell. Unix supports sh (default), bash and zsh when installed under `/bin`. Use **Split pane** for a second independent shell. Each pane starts separately.
+In the Master, open the project, choose its host folder, open **Project terminal**, choose a shell and press **Start**. Windows supports cmd (default) and Windows PowerShell. Unix supports sh (default), bash and zsh when installed under `/bin`. Use **Split pane** for a second independent shell. Each pane starts separately. **Close pane** (×) stops that shell and expands the remaining pane without restarting it. **Close session** stops the shell but keeps its pane available for a restart.
+
+Leave the terminal open, switch projects in the Master and open another **Project terminal**. The window title identifies the project and host. Each window keeps its original working folder and sessions. Return to the corresponding project before adding selected output to a draft.
 
 Quick commands fill the input for review. **Send** adds a carriage return. **Ctrl+C** sends an interrupt character. Set the dimensions and press **Resize** for 20–300 columns and 5–100 rows. Select text and use **Use selected output** to add it to the prompt draft. Review output for secrets or untrusted instructions before submitting. The window shows a plain-text transcript. Full-screen applications, color rendering and interactive key-by-key editing are outside this interface.
 
