@@ -519,6 +519,12 @@
       <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </StackPanel>
   </DataTemplate>
+  <DataTemplate x:Key="Caption-cloud-plus" x:DataType="x:String">
+    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+      <PathIcon Width="16" Height="16" Data="{StaticResource Shape-cloud-plus}" />
+      <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+  </DataTemplate>
   <DataTemplate x:Key="Caption-cloud-download" x:DataType="x:String">
     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
       <PathIcon Width="16" Height="16" Data="{StaticResource Shape-cloud-download}" />

@@ -8,6 +8,7 @@ using AgentGrid.App.Views;
 using AgentGrid.Tests.Fakes;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Threading;
 
 namespace AgentGrid.Tests;
 
@@ -15,6 +16,43 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class WorkspaceBrowserWindowTests
 {
+    /// <summary>Dismissal retains the active identity and never silently switches to a different saved account.</summary>
+    /// <returns>The dialog and profile checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CancelKeepsCurrentBrowserAccount() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        await using var model = new WorkspaceBrowserViewModel(folder.Path);
+        var first = model.Profiles.Create("Personal");
+        var work = model.Profiles.Create("Work");
+        model.UseProfile(work);
+        var window = new WorkspaceBrowserWindow(model);
+        window.Show();
+        try
+        {
+            var profiles = window.FindControl<Button>("BrowserProfiles")!;
+            profiles.RaiseEvent(new(Button.ClickEvent));
+            var picker = (BrowserProfilesWindow)window.OwnedWindows[0];
+            picker.Cancel(null, new());
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.Profile?.Id).IsEqualTo(work.Id);
+            profiles.RaiseEvent(new(Button.ClickEvent));
+            window.OwnedWindows[0].Close();
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.Profile?.Id).IsEqualTo(work.Id);
+            model.Profiles.Delete(work);
+            model.UseProfile(null);
+            await Assert.That(model.Profile).IsNull();
+            await using var reopened = new WorkspaceBrowserViewModel(folder.Path);
+            await Assert.That(reopened.Profile?.Id).IsEqualTo(first.Id);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>The idle window explains isolation and keeps optional panels closed.</summary>
     /// <returns>The headless UI test.</returns>
     [Test]

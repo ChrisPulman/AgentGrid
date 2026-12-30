@@ -28,7 +28,7 @@
       </StackPanel>
     </Expander>
     <Button
-            ContentTemplate="{StaticResource Glyph-cloud-plus}" AutomationProperties.Name="Pair a cloud computer" Content="Pair a cloud computer…" Command="{Binding ToggleAsync}" ToolTip.Tip="Connect to a separate computer using a private network" />
+            ContentTemplate="{StaticResource Caption-cloud-plus}" AutomationProperties.Name="Pair a cloud computer" Content="Pair a cloud computer…" Command="{Binding ToggleAsync}" ToolTip.Tip="Connect to a separate computer using a private network" />
     <Border Classes="box" Padding="18,14" IsVisible="{Binding IsOpen}">
       <StackPanel Spacing="12">
         <TextBlock Classes="title" Text="Pair a separate cloud node" />

@@ -43,7 +43,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ViewModel, IAsyncDispo
         UserOnly = userOnly;
         Profiles = new(Path.Combine(folder, "browser-profiles"));
         Executable = BrowserProcess.Discover();
-        UseProfile(null);
+        UseProfile(null, initial: true);
     }
 
     /// <summary>Gets the tabs belonging to the active browser.</summary>
@@ -146,8 +146,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ViewModel, IAsyncDispo
     }
 
     /// <summary>Selects a verified identity while the browser is stopped.</summary>
-    /// <param name="profile">Chosen profile or automatic initial selection.</param>
-    internal void UseProfile(BrowserProfile? profile)
+    /// <param name="profile">Explicit selection, or null to refresh the current identity after dismissal.</param>
+    /// <param name="initial">Only a new workspace may automatically select the first saved profile.</param>
+    internal void UseProfile(BrowserProfile? profile, bool initial = false)
     {
         if (Running)
         {
@@ -155,7 +156,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ViewModel, IAsyncDispo
         }
 
         var known = Profiles.List();
-        Profile = Array.Find(known, item => item.Id == profile?.Id) ?? (known.Length == 0 ? null : known[0]);
+        var selected = profile ?? Profile;
+        Profile = initial && known.Length > 0 ? known[0] : Array.Find(known, item => item.Id == selected?.Id);
         Width = Profile?.Width ?? DesktopWidth;
         Height = Profile?.Height ?? DesktopHeight;
         ClearApproval();

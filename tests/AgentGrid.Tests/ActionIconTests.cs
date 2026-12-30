@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Updates;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
@@ -20,6 +21,62 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class ActionIconTests
 {
+    /// <summary>Both first-run pages lead to setup and give way to node settings as accounts change.</summary>
+    /// <returns>The rendered navigation and binding checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task EmptyNodePagesLeadToSetup() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var view = new SettingsView { DataContext = main };
+        const int WindowWidth = 920;
+        const int WindowHeight = 600;
+        const string Setup = "Set up a node";
+        var window = new Window { Width = WindowWidth, Height = WindowHeight, Content = view };
+        window.Show();
+        try
+        {
+            var tabs = view.FindControl<TabControl>("Sections")!;
+            const int ExpectedPages = 2;
+            var checkedPages = 0;
+            foreach (var item in tabs.Items)
+            {
+                if (item is not TabItem { Header: "Nodes" or "Orchestrators" } tab)
+                {
+                    continue;
+                }
+
+                checkedPages++;
+                tabs.SelectedItem = tab;
+                await Pictures.SaveAsync(window, $"empty-{tab.Header}");
+                var setup = Visible<Button>(view, Setup)!;
+                await Assert.That(setup.Focusable && setup.IsEffectivelyEnabled).IsTrue();
+                setup.Command!.Execute(null);
+                window.UpdateLayout();
+                await Assert.That(((TabItem)tabs.SelectedItem!).Header as string).IsEqualTo("Computers");
+                var cloud = Visible<Button>(view, "Pair a cloud computer")!;
+                await Assert.That(Visible<TextBlock>(cloud)?.Text == cloud.Content as string).IsTrue();
+            }
+
+            await Assert.That(checkedPages).IsEqualTo(ExpectedPages);
+            var node = new NodeViewModel(Guid.NewGuid(), new("worker", AgentKind.Codex, "Codex", "1", string.Empty, [], default), null, static () => { });
+            main.Settings.SetNodes([node]);
+            main.Settings.Show(node);
+            window.UpdateLayout();
+            await Assert.That(Visible<NodeSettingsView>(view) is not null).IsTrue();
+            await Assert.That(Visible<Button>(view, Setup) is not null).IsFalse();
+            main.Settings.SetNodes([]);
+            window.UpdateLayout();
+            await Assert.That(Visible<Button>(view, Setup) is not null).IsTrue();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Project utilities stay in a collapsed group while common actions retain readable labels.</summary>
     /// <returns>The layout and keyboard checks.</returns>
     [Test]
@@ -154,4 +211,23 @@ internal sealed class ActionIconTests
             center.Close();
         }
     });
+
+    /// <summary>Finds the visible control in the currently selected settings page.</summary>
+    /// <typeparam name="T">Control type.</typeparam>
+    /// <param name="parent">Root of the search.</param>
+    /// <param name="name">Optional accessible name.</param>
+    /// <returns>The matching control, if visible.</returns>
+    private static T? Visible<T>(Control parent, string? name = null)
+        where T : Control
+    {
+        foreach (var item in parent.GetVisualDescendants())
+        {
+            if (item is T control && control.IsEffectivelyVisible && (name is null || AutomationProperties.GetName(control) == name))
+            {
+                return control;
+            }
+        }
+
+        return null;
+    }
 }

@@ -5,6 +5,16 @@
              x:Class="AgentGrid.App.Views.SettingsView"
              x:ClassModifier="internal"
              x:DataType="vm:MainViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="NodeSetup" x:DataType="vm:SettingsViewModel">
+      <StackPanel Spacing="10" MaxWidth="460" HorizontalAlignment="Left">
+        <TextBlock Classes="title" Text="No nodes yet" />
+        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Each connected agent account appears here as a node. You can then choose which nodes can lead tasks." />
+        <Button Classes="primary" Content="Set up a node" ContentTemplate="{StaticResource Caption-robot}"
+                Command="{Binding ShowNodeSetup}" ToolTip.Tip="Open agent setup on this computer or connect another computer" AutomationProperties.Name="Set up a node" />
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
   <Border Background="{DynamicResource WindowBrush}">
     <DockPanel>
       <Border DockPanel.Dock="Top" Classes="panel" BorderThickness="0,0,0,1" Padding="20,12">
@@ -118,9 +128,10 @@
         <TabItem Header="Orchestrators">
           <ScrollViewer>
             <StackPanel Spacing="8" Width="620" HorizontalAlignment="Left" Margin="0,0,0,24">
-              <TextBlock Classes="title" Text="Orchestrators" />
-              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="The first ready orchestrator leads. Add a second account on the same computer to continue when usage runs out. Use the same project folder and equal or lower access for the backup." />
-              <Border Classes="notice" Padding="14,10" Margin="0,4,0,6">
+              <ContentControl Content="{Binding Settings}" ContentTemplate="{StaticResource NodeSetup}" IsVisible="{Binding !Settings.Nodes.Count}" />
+              <TextBlock Classes="title" Text="Orchestrators" IsVisible="{Binding !!Settings.Nodes.Count}" />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" IsVisible="{Binding !!Settings.Nodes.Count}" Text="The first ready orchestrator leads. Add a second account on the same computer to continue when usage runs out. Use the same project folder and equal or lower access for the backup." />
+              <Border Classes="notice" Padding="14,10" Margin="0,4,0,6" IsVisible="{Binding !!Settings.Nodes.Count}">
                 <StackPanel Spacing="4">
                   <TextBlock Text="{Binding DutyTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
                   <TextBlock Classes="quiet" TextWrapping="Wrap"
@@ -175,10 +186,10 @@
 
         <TabItem Header="Computers">
           <ScrollViewer>
-            <StackPanel Spacing="8" Width="720" HorizontalAlignment="Left" Margin="0,0,0,24">
+            <StackPanel Spacing="8" MaxWidth="720" HorizontalAlignment="Left" Margin="0,0,0,24">
               <TextBlock Classes="title" Text="Add a computer" />
               <TextBlock Classes="quiet" TextWrapping="Wrap"
-                         Text="The steps connect this computer with another one, wherever it is, and install what is missing." />
+                         Text="Connect another computer to use its agents. If you already have a pairing code, paste it below." />
               <v:ConnectView />
               <StackPanel Spacing="8" IsVisible="{Binding !Settings.Connect.IsOpen}">
                 <v:NearbyView DataContext="{Binding Nearby}" Margin="0,6,0,0" />
@@ -191,8 +202,8 @@
                 </DockPanel>
                 <TextBlock Classes="quiet" Text="{Binding PairingMessage}" TextWrapping="Wrap" IsVisible="{Binding PairingMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               </StackPanel>
-              <TextBlock Classes="title" Text="Computers" Margin="0,14,0,0" />
-              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Each computer keeps the stricter of these limits and the ones its owner set. Tasks on all projects share the available capacity, including on this computer." />
+              <TextBlock Classes="title" Text="Computers" IsVisible="{Binding !!Hosts.Count}" Margin="0,14,0,0" />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" IsVisible="{Binding !!Hosts.Count}" Text="Each computer keeps the stricter of these limits and the ones its owner set. Tasks on all projects share the available capacity, including on this computer." />
               <ItemsControl ItemsSource="{Binding Hosts}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:HostViewModel">
@@ -205,27 +216,30 @@
         </TabItem>
 
         <TabItem Header="Nodes">
-          <Grid ColumnDefinitions="270,*" ColumnSpacing="24">
-            <ListBox ItemsSource="{Binding Settings.Nodes}" SelectedItem="{Binding Settings.Node}" AutomationProperties.Name="Nodes">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:NodeViewModel">
-                  <DockPanel>
-                    <Border DockPanel.Dock="Right" Background="Transparent" VerticalAlignment="Center" Margin="8,0,0,0" IsVisible="{Binding News.IsOutdated}" ToolTip.Tip="{Binding News.Text}">
-                      <PathIcon Classes="news" Data="{StaticResource UpdateIcon}" AutomationProperties.Name="Out of date" />
-                    </Border>
-                    <v:NodeStateView />
-                    <StackPanel>
-                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Classes="quiet" Text="{Binding HostName}" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                  </DockPanel>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-            <ScrollViewer Grid.Column="1">
-              <v:NodeSettingsView DataContext="{Binding Settings.Node}" HorizontalAlignment="Left" Width="560" Margin="0,0,0,24"
-                                  IsVisible="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).Settings.HasNode}" />
-            </ScrollViewer>
+          <Grid>
+            <ContentControl Content="{Binding Settings}" ContentTemplate="{StaticResource NodeSetup}" IsVisible="{Binding !Settings.Nodes.Count}" />
+            <Grid ColumnDefinitions="270,*" ColumnSpacing="24" IsVisible="{Binding !!Settings.Nodes.Count}">
+              <ListBox ItemsSource="{Binding Settings.Nodes}" SelectedItem="{Binding Settings.Node}" AutomationProperties.Name="Nodes">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NodeViewModel">
+                    <DockPanel>
+                      <Border DockPanel.Dock="Right" Background="Transparent" VerticalAlignment="Center" Margin="8,0,0,0" IsVisible="{Binding News.IsOutdated}" ToolTip.Tip="{Binding News.Text}">
+                        <PathIcon Classes="news" Data="{StaticResource UpdateIcon}" AutomationProperties.Name="Out of date" />
+                      </Border>
+                      <v:NodeStateView />
+                      <StackPanel>
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="quiet" Text="{Binding HostName}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </DockPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <ScrollViewer Grid.Column="1">
+                <v:NodeSettingsView DataContext="{Binding Settings.Node}" HorizontalAlignment="Left" Width="560" Margin="0,0,0,24"
+                                    IsVisible="{Binding $parent[v:SettingsView].((vm:MainViewModel)DataContext).Settings.HasNode}" />
+              </ScrollViewer>
+            </Grid>
           </Grid>
         </TabItem>
 
