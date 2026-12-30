@@ -172,6 +172,49 @@ internal sealed class BrowserCompanionTests
         await Assert.That(BrowserCompanion.Parse("text=hello+world%26&action=steer")["text"]).IsEqualTo("hello world&");
     }
 
+    /// <summary>Public routes never confer authority and a revoked read cannot disclose state.</summary>
+    /// <returns>The test.</returns>
+    [Test]
+    internal async Task ProtectsEachBrowserEndpoint()
+    {
+        var port = FreePort();
+        var origin = $"http://127.0.0.1:{port}";
+        var reads = 0;
+        var actions = 0;
+        BrowserCompanion? companion = null;
+        await using var server = companion = new(
+            port,
+            origin,
+            () =>
+            {
+                reads++;
+                companion!.Grant.Revoke();
+                return Task.FromResult("private state");
+            },
+            (_, _) =>
+            {
+                actions++;
+                return Task.FromResult(true);
+            });
+        Http.DefaultRequestHeaders.Clear();
+        Http.DefaultRequestHeaders.Add(OriginHeader, origin);
+        using var script = await Http.GetAsync(new Uri($"{origin}/app.js"));
+        await Assert.That(script.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        Http.DefaultRequestHeaders.Add(nameof(HttpRequestHeader.Authorization), "incorrect");
+        using var state = await Http.GetAsync(new Uri($"{origin}/state"));
+        using var action = await Http.PostAsync(new Uri($"{origin}/action"), new FormUrlEncodedContent(new Dictionary<string, string> { [TicketField] = "invalid" }));
+        await Assert.That(state.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        await Assert.That(action.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        await Assert.That(reads).IsZero();
+        await Assert.That(actions).IsZero();
+        Http.DefaultRequestHeaders.Clear();
+        Http.DefaultRequestHeaders.Add(nameof(HttpRequestHeader.Authorization), server.Grant.Secret);
+        using var revoked = await Http.GetAsync(new Uri($"{origin}/state"));
+        await Assert.That(reads).IsEqualTo(1);
+        await Assert.That(revoked.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        await Assert.That(await revoked.Content.ReadAsStringAsync()).IsEmpty();
+    }
+
     /// <summary>Real HTTP rejects cross-origin, unauthorized, replayed and revoked requests.</summary>
     /// <returns>The test.</returns>
     [Test]
