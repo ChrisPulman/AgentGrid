@@ -49,7 +49,7 @@
     </StackPanel>
    </Grid>
   </Border>
-  <ScrollViewer Name="Setup" DockPanel.Dock="Left" Width="326" HorizontalScrollBarVisibility="Disabled">
+  <ScrollViewer Name="Setup" DockPanel.Dock="Left" HorizontalScrollBarVisibility="Disabled">
    <StackPanel Margin="12" Spacing="12">
     <TextBlock Classes="title" Text="Test devices"/>
     <TextBlock IsVisible="{Binding HasTask}" Text="{Binding TaskName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TaskName}" Classes="quiet"/>

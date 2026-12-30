@@ -331,11 +331,35 @@ internal sealed partial class TestDevicesWindow : Window
     {
         _start = null;
         const int rail = 44;
-        var width = Workspace.Bounds.Width - (Setup.IsVisible ? Setup.Width : 0);
-        var height = Workspace.Bounds.Height - (Model.Pending ? Approval.Bounds.Height : 0);
-        var side = UseSideRail(new(Math.Max(0, width), Math.Max(0, height)), _pixels, rail);
+        var approval = Model.Pending ? Approval.Bounds.Height : 0;
+        var available = new Size(Workspace.Bounds.Width, Math.Max(0, Workspace.Bounds.Height - approval));
+        var side = UseSideRail(Setup.IsVisible ? FitSetup(available, rail) : available, _pixels, rail);
         DockPanel.SetDock(ToolRail, side ? Dock.Left : Dock.Top);
         Tools.Orientation = side ? Orientation.Vertical : Orientation.Horizontal;
+    }
+
+    /// <summary>Reserves room for settings without squeezing a narrow live preview.</summary>
+    /// <param name="available">Workspace excluding pending approvals.</param>
+    /// <param name="rail">Toolbar thickness.</param>
+    /// <returns>Remaining space for the device and toolbar.</returns>
+    private Size FitSetup(Size available, double rail)
+    {
+        const int panel = 326;
+        const int halves = 2;
+        const double panelFraction = 0.4;
+        var narrow = available.Width < halves * (panel + rail);
+        if (narrow && Model.Connected)
+        {
+            DockPanel.SetDock(Setup, Dock.Top);
+            Setup.Width = double.NaN;
+            Setup.Height = available.Height * panelFraction;
+            return new(available.Width, available.Height - Setup.Height);
+        }
+
+        DockPanel.SetDock(Setup, Dock.Left);
+        Setup.Width = narrow ? available.Width : panel;
+        Setup.Height = double.NaN;
+        return new(available.Width - Setup.Width, available.Height);
     }
 
     /// <summary>Uses spare space beside the device for rotation feedback when available.</summary>
