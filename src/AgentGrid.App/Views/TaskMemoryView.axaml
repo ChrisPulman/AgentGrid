@@ -4,18 +4,28 @@
   <Grid RowDefinitions="Auto,Auto,*" Margin="12" RowSpacing="12">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
       <TextBlock x:Name="MemoryTitle" Classes="title" Text="Task memory" VerticalAlignment="Center" TextWrapping="Wrap" />
-      <Button x:Name="RefreshMemory" Grid.Column="1" ToolTip.Tip="Refresh status" Content="Refresh status" IsVisible="{Binding HasTask}"
+      <Button x:Name="RefreshMemory" ContentTemplate="{StaticResource Glyph-refresh}" Grid.Column="1" ToolTip.Tip="Refresh status" Content="Refresh status" IsVisible="{Binding HasTask}"
               IsEnabled="{Binding !IsBusy}" Command="{Binding RefreshAsync}" AutomationProperties.Name="Refresh selected task memory status" />
     </Grid>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6" IsVisible="{Binding CanManage}">
       <TextBox x:Name="MemorySearch" KeyDown="OnSearchKeyDown" Text="{Binding Search}" PlaceholderText="Search facts" MaxLength="4000" AutomationProperties.Name="Memory search" ToolTip.Tip="Search facts (Enter)" />
-      <Button Grid.Column="1" IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Search" Content="Search" Command="{Binding SearchAsync}" AutomationProperties.Name="Search memory" />
+      <Button Grid.Column="1" IsEnabled="{Binding !IsBusy}" ContentTemplate="{StaticResource Glyph-magnify}" ToolTip.Tip="Search facts" Content="Search" Command="{Binding SearchAsync}" AutomationProperties.Name="Search memory" />
     </Grid>
   <ScrollViewer x:Name="MemoryDetails" Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Spacing="12" Margin="0,0,12,0">
       <TextBlock Text="Select a task to manage its memory. New tasks use local memory by default. Cloud sharing needs your approval."
                  Classes="quiet" TextWrapping="Wrap" IsVisible="{Binding !HasTask}" />
       <StackPanel Spacing="10" IsVisible="{Binding HasTask}">
+        <SelectableTextBlock x:Name="MemoryResult" Text="{Binding Result}" TextWrapping="Wrap" AutomationProperties.Name="Memory status and results" AutomationProperties.LiveSetting="Polite"
+                             IsVisible="{Binding Result, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <SelectableTextBlock x:Name="MemoryGuidance" Text="{Binding Health}" TextWrapping="Wrap" IsVisible="{Binding !HasReport}"
+                             AutomationProperties.Name="Memory access guidance" AutomationProperties.LiveSetting="Polite" />
+        <StackPanel IsVisible="{Binding HasReport}" Spacing="6">
+          <TextBlock Classes="quiet" Text="{Binding Sharing}" TextWrapping="Wrap" IsVisible="{Binding Sharing, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <Expander x:Name="MemoryReport" Header="Host and agent details" HorizontalAlignment="Stretch">
+            <SelectableTextBlock x:Name="MemoryHealth" Text="{Binding Health}" TextWrapping="Wrap" AutomationProperties.Name="Shared memory owner and provider health" />
+          </Expander>
+        </StackPanel>
         <StackPanel IsVisible="{Binding CanEnableCloud}" IsEnabled="{Binding !IsBusy}" Spacing="8">
           <Button x:Name="EnableCloudMemory" Content="Share with cloud agents…" Command="{Binding RequestEnable}" IsVisible="{Binding !IsConfirmingEnable}" />
           <StackPanel IsVisible="{Binding IsConfirmingEnable}" Spacing="8">
@@ -27,8 +37,7 @@
             </WrapPanel>
           </StackPanel>
         </StackPanel>
-        <SelectableTextBlock x:Name="MemoryHealth" Text="{Binding Health}" TextWrapping="Wrap" AutomationProperties.Name="Shared memory owner and provider health" AutomationProperties.LiveSetting="Polite" />
-        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" AutomationProperties.Name="Contacting memory host" />
+        <ProgressBar x:Name="MemoryActivity" IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3" AutomationProperties.Name="Contacting memory host" />
         <StackPanel Spacing="10" IsVisible="{Binding IsDisabled}" IsEnabled="{Binding !IsBusy}">
           <TextBlock Text="The task orchestrator can store facts for future turns. Work already running continues unchanged." TextWrapping="Wrap" />
           <Button x:Name="EnableTaskMemory" Content="Enable memory for this task…" Command="{Binding RequestEnable}"
@@ -43,8 +52,6 @@
           </StackPanel>
         </StackPanel>
         <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding CanManage}">
-          <SelectableTextBlock Text="{Binding Result}" TextWrapping="Wrap" AutomationProperties.Name="Memory status and results" AutomationProperties.LiveSetting="Polite"
-                               IsVisible="{Binding Result, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           <TextBlock Classes="section" Text="Add a fact" Margin="0,6,0,0" />
           <TextBox Text="{Binding Fact}" PlaceholderText="Exclude secrets and personal data" MinHeight="68" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" AutomationProperties.Name="Reviewed memory fact" />
           <CheckBox Content="I approve storing this fact on the task orchestrator" IsChecked="{Binding ApprovesFact}" />

@@ -85,6 +85,35 @@ internal sealed class MemoryStatusViewTests
         }
     });
 
+    /// <summary>Only the authenticated status header describes the host's sharing state.</summary>
+    /// <returns>The status and selection checks.</returns>
+    [Test]
+    internal async Task SharingScopeUsesOnlyHostHeader()
+    {
+        const string provider = "Owner provider · generation 3 · cloud export allowed";
+        var response = $"Owner node · generation 42 · cloud export off\r\n{provider}";
+        var thread = new ThreadViewModel(new(Guid.NewGuid(), IsTask: true, Guid.NewGuid(), 0, RunPhase.Running, "Task"), Guid.NewGuid(), static (_, _) => { }, new NoQueues())
+        {
+            SharedMemory = true,
+            AllowCloudMemory = true,
+        };
+        var memory = new TaskMemoryViewModel(() => thread, (_, _, _) => Task.FromResult(response));
+        await memory.RefreshAsync();
+        await Assert.That(memory.Sharing).IsEqualTo("Cloud sharing off");
+        await Assert.That(memory.CanEnableCloud).IsTrue();
+        await Assert.That(thread.AllowCloudMemory).IsTrue();
+        response = $"Owner node · generation unknown · cloud export off\n{provider}";
+        await memory.RefreshAsync();
+        await Assert.That(memory.Sharing).IsEmpty();
+        await Assert.That(memory.CanEnableCloud).IsFalse();
+        response = provider;
+        await memory.RefreshAsync();
+        await Assert.That(memory.Sharing).IsEqualTo("Cloud sharing allowed");
+        memory.SelectionChanged();
+        await Assert.That(memory.HasReport).IsFalse();
+        await Assert.That(memory.Sharing).IsEmpty();
+    }
+
     /// <summary>Enter submits a memory query while keeping focus in its field.</summary>
     /// <returns>The keyboard test.</returns>
     [Test]
@@ -108,11 +137,19 @@ internal sealed class MemoryStatusViewTests
         try
         {
             var search = view.FindControl<TextBox>(SearchField)!;
+            var details = view.FindControl<ScrollViewer>("MemoryDetails")!;
+            details.Offset = new(0, details.Extent.Height);
             search.Text = "design";
             _ = search.Focus();
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
             await Assert.That(calls.Contains("recall")).IsTrue();
             await Assert.That(search.IsFocused).IsTrue();
+            await Assert.That(memory.Sharing).IsEmpty();
+            await Assert.That(memory.Result).IsEqualTo("Result");
+            await Assert.That(view.FindControl<SelectableTextBlock>("MemoryResult")!.IsEffectivelyVisible).IsTrue();
+            await Assert.That(details.Offset.Y).IsEqualTo(0);
+            await memory.RefreshAsync();
+            await Assert.That(memory.Result).IsEmpty();
         }
         finally
         {
@@ -140,11 +177,19 @@ internal sealed class MemoryStatusViewTests
         try
         {
             await Pictures.SaveAsync(window, "memory-status-narrow");
+            var report = view.FindControl<Expander>("MemoryReport")!;
+            await Assert.That(report.IsExpanded).IsFalse();
+            await Assert.That(report.IsEffectivelyVisible).IsTrue();
+            report.IsExpanded = true;
+            await Pictures.SaveAsync(window, "memory-status-expanded");
             var health = view.FindControl<SelectableTextBlock>("MemoryHealth")!;
             var title = view.FindControl<TextBlock>("MemoryTitle")!;
             var refresh = view.FindControl<Button>("RefreshMemory")!;
             var search = view.FindControl<TextBox>(SearchField)!;
             var details = view.FindControl<ScrollViewer>("MemoryDetails")!;
+            await Assert.That(memory.Sharing).IsEqualTo("Cloud sharing allowed");
+            await Assert.That(memory.CanEnableCloud).IsFalse();
+            await Assert.That(thread.AllowCloudMemory).IsFalse();
             await Assert.That(health.Text).IsEqualTo(status);
             await Assert.That(health.TextWrapping).IsEqualTo(TextWrapping.Wrap);
             await Assert.That(health.Bounds.Width <= details.Bounds.Width).IsTrue();
@@ -158,6 +203,10 @@ internal sealed class MemoryStatusViewTests
             await Assert.That(search.TranslatePoint(default, window)!.Value).IsEqualTo(initial);
             await Assert.That(initial.Y >= 0 && initial.Y + search.Bounds.Height <= window.ClientSize.Height).IsTrue();
             await Assert.That(refresh.IsEffectivelyVisible).IsTrue();
+            await memory.RememberAsync();
+            await Assert.That(details.Offset.Y).IsEqualTo(0);
+            await Assert.That(memory.Result).Contains("approve");
+            await Pictures.SaveAsync(window, "memory-validation");
         }
         finally
         {
