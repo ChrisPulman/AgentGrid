@@ -6,6 +6,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using AgentGrid.Core.Client;
+using AgentGrid.Core.Security;
+using AgentGrid.Engine.Previews;
 using Avalonia.Threading;
 
 namespace AgentGrid.App.Services.Forwarding;
@@ -47,6 +49,9 @@ internal sealed partial class WorkspaceServices : IAsyncDisposable
 
     /// <summary>Reports changes to mappings and safe connection status.</summary>
     internal event EventHandler? Changed;
+
+    /// <summary>Gets the owner-controlled node on this computer.</summary>
+    internal LocalNode? Local { get; init; }
 
     /// <summary>Gets the available node and workspace targets.</summary>
     internal WorkspaceTarget[] Targets
@@ -100,6 +105,30 @@ internal sealed partial class WorkspaceServices : IAsyncDisposable
         }
 
         await Task.WhenAll(Array.ConvertAll(pending, static item => item.Work));
+    }
+
+    /// <summary>Checks the paired endpoint against this Master's own node.</summary>
+    /// <param name="target">Selected node and workspace.</param>
+    /// <returns>Whether the local owner manages this workspace.</returns>
+    internal bool IsLocal(WorkspaceTarget target) =>
+        Local is { } local && target.HostId == local.Id && _endpoint(target.HostId) is { } endpoint
+        && endpoint.Fingerprint == local.Endpoint.Fingerprint && Secrets.AreEqual(endpoint.Token, local.Endpoint.Token);
+
+    /// <summary>Changes one local approval after checking the exact selected workspace.</summary>
+    /// <param name="target">Selected node and workspace.</param>
+    /// <param name="port">Service port.</param>
+    /// <param name="allow">Whether to grant access.</param>
+    /// <exception cref="IOException">The local owner or selected workspace has changed.</exception>
+    internal void SetApproval(WorkspaceTarget target, int port, bool allow)
+    {
+        _ = RequireTarget(target);
+        if (Local is not { } local || !IsLocal(target)
+            || !Secrets.AreEqual(PreviewGrants.MasterHash(local.Folder, string.Empty), Secrets.Hash(local.Endpoint.Token)))
+        {
+            throw new IOException("Only the local node owner can change this approval.");
+        }
+
+        PreviewGrants.Set(local.Folder, target.Folder, string.Empty, port, allow);
     }
 
     /// <summary>Reads registered listening services for the exact selected workspace.</summary>

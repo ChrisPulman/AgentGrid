@@ -26,6 +26,16 @@ internal sealed partial class ServicesWindow : Window
     /// <summary>Gets the service editor.</summary>
     private ServicesViewModel Model => (ServicesViewModel)DataContext!;
 
+    /// <summary>Approves the entered port for the local Master.</summary>
+    /// <param name="sender">Approval control.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnAllow(object? sender, RoutedEventArgs args) => await Model.SetApprovalAsync(true);
+
+    /// <summary>Revokes the entered local approval.</summary>
+    /// <param name="sender">Approval control.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnRevoke(object? sender, RoutedEventArgs args) => await Model.SetApprovalAsync(false);
+
     /// <summary>Discovers approved listeners for the selected workspace.</summary>
     /// <param name="sender">Refresh action.</param>
     /// <param name="args">Click event.</param>
