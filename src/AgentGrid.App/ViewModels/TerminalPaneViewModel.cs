@@ -352,27 +352,14 @@ internal sealed partial class TerminalPaneViewModel(NodeLink link, string folder
 
     /// <summary>Sends the edited command with a terminal carriage return.</summary>
     /// <returns>The input request.</returns>
-    internal async Task SendAsync()
+    internal Task SendAsync()
     {
-        var command = Input;
-        var sequence = _sequence;
-        var session = _sessionId;
-        if (!CanSubmit || command.Length == 0)
+        if (CanSubmit && Input.Length > 0)
         {
-            return;
+            _direct = ForwardAsync(_direct, _generation, "send", Input, draftCommand: true);
         }
 
-        await _direct;
-        await _poll;
-        if (!CanSend || Input != command || session != _sessionId || sequence != _sequence)
-        {
-            return;
-        }
-
-        _pendingCommand = Input;
-        _pendingSequence = _sequence;
-        var input = Input.Replace("\r\n", "\r", StringComparison.Ordinal).Replace('\n', '\r');
-        await CallAsync("send", $"{input}\r");
+        return _direct;
     }
 
     /// <summary>Sends a terminal interrupt after an explicit click.</summary>
@@ -488,20 +475,14 @@ internal sealed partial class TerminalPaneViewModel(NodeLink link, string folder
     /// <param name="operation">The terminal action.</param>
     /// <param name="input">The key sequence, if any.</param>
     /// <returns>The action completion.</returns>
-    private async Task ControlAsync(string operation, string input)
+    private Task ControlAsync(string operation, string input)
     {
-        var session = _sessionId;
-        if (!CanSend)
+        if (CanSend)
         {
-            return;
+            _direct = ForwardAsync(_direct, _generation, operation, input);
         }
 
-        await _direct;
-        await _poll;
-        if (CanSend && session == _sessionId)
-        {
-            await CallAsync(operation, input);
-        }
+        return _direct;
     }
 
     /// <summary>Performs a bounded call and preserves input across connection failures.</summary>

@@ -175,6 +175,40 @@ internal sealed class TerminalViewTests
         }
     });
 
+    /// <summary>Switching views while input is in flight preserves each key and the submitted draft.</summary>
+    /// <returns>The isolated shell checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task OrderedTerminalInput() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var project = new TestFolder();
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => master.Catalog.Length > 0);
+        TerminalConsent.Set(node.Folder, project.Path, string.Empty, true);
+        var pane = new TerminalPaneViewModel(master.Link, project.Path, static _ => { });
+        await pane.StartAsync();
+        try
+        {
+            var prefix = pane.TypeAsync("echo first > first.txt");
+            pane.ToggleScreen();
+            var enter = pane.KeyAsync("\r");
+            pane.ToggleScreen();
+            var next = pane.TypeAsync("echo second > second.txt\r");
+            pane.ToggleScreen();
+            pane.Input = "echo third > third.txt";
+            await Task.WhenAll(prefix, enter, next, pane.SendAsync());
+            await Assert.That(pane.Input).IsEmpty();
+            await Wait.UntilAsync(() => File.Exists(Path.Combine(project.Path, "third.txt")));
+            await Assert.That(File.Exists(Path.Combine(project.Path, "first.txt"))).IsTrue();
+            await Assert.That(File.Exists(Path.Combine(project.Path, "second.txt"))).IsTrue();
+        }
+        finally
+        {
+            await pane.CloseAsync();
+        }
+    });
+
     /// <summary>Output queued before the split uses cursor addresses from the original screen.</summary>
     /// <returns>The visible lines after the resize.</returns>
     [Test]

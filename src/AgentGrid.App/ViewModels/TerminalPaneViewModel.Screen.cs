@@ -112,7 +112,7 @@ internal sealed partial class TerminalPaneViewModel
     /// <returns>Completion of the ordered input.</returns>
     internal Task TypeAsync(string text)
     {
-        if (Live && CanSend && text.Length > 0)
+        if (Live && (CanSend || (_pendingCommand is not null && !_direct.IsCompleted && Attached && !Detached)) && text.Length > 0)
         {
             _direct = ForwardAsync(_direct, _generation, "send", text);
         }
@@ -193,12 +193,26 @@ internal sealed partial class TerminalPaneViewModel
     /// <param name="generation">The original input stream.</param>
     /// <param name="operation">The terminal operation.</param>
     /// <param name="text">The input payload.</param>
+    /// <param name="draftCommand">Whether to submit the unchanged transcript draft with a carriage return.</param>
     /// <returns>Completion of the host call.</returns>
-    private async Task ForwardAsync(Task previous, int generation, string operation, string text)
+    private async Task ForwardAsync(Task previous, int generation, string operation, string text, bool draftCommand = false)
     {
         await previous;
         await _poll;
-        if (generation == _generation && CanSend && !await CallAsync(operation, text, direct: true))
+        if (generation != _generation || !CanSend || (draftCommand && Input != text))
+        {
+            return;
+        }
+
+        if (draftCommand)
+        {
+            _pendingCommand = text;
+            _pendingSequence = _sequence;
+            var input = text.Replace("\r\n", "\r", StringComparison.Ordinal).Replace('\n', '\r');
+            text = $"{input}\r";
+        }
+
+        if (!await CallAsync(operation, text, direct: !draftCommand))
         {
             StopDirectInput();
         }
