@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace AgentGrid.App.Views;
 
@@ -37,10 +38,24 @@ internal sealed partial class TerminalPaneView : UserControl
     /// <param name="args">The click.</param>
     internal async void OnRemovePane(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is TerminalPaneViewModel pane && TopLevel.GetTopLevel(this) is TerminalWindow { DataContext: TerminalViewModel model })
+        if (DataContext is not TerminalPaneViewModel pane || TopLevel.GetTopLevel(this) is not TerminalWindow { DataContext: TerminalViewModel model } window)
         {
-            await model.RemovePaneAsync(pane);
+            return;
         }
+
+        // Move focus before waiting for the host. A later click must win over a slow close.
+        foreach (var child in window.GetVisualDescendants())
+        {
+            if (child is not TerminalSurface { IsEffectivelyVisible: true, DataContext: TerminalPaneViewModel { Live: true } other } surface || other == pane)
+            {
+                continue;
+            }
+
+            _ = surface.Focus();
+            break;
+        }
+
+        await model.RemovePaneAsync(pane);
     }
 
     /// <summary>Starts the selected shell.</summary>

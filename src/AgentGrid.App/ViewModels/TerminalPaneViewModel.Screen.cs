@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Globalization;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Wire;
 using XTerm;
 using XTerm.Options;
@@ -45,6 +46,28 @@ internal sealed partial class TerminalPaneViewModel
     /// <summary>Gets the terminal emulator retained across tab switches.</summary>
     internal Terminal? Screen { get; private set; }
 
+    /// <summary>Reflows a Windows prompt whose cursor would otherwise pin its wrapped rows.</summary>
+    /// <param name="screen">The shell emulator.</param>
+    /// <param name="columns">The new width.</param>
+    /// <param name="rows">The new height.</param>
+    internal static void ResizeWindowsShell(Terminal screen, int columns, int rows)
+    {
+        var buffer = screen.Buffer;
+        var line = buffer.GetLine(buffer.YBase + buffer.Y);
+        if (screen.IsAlternateBufferActive || columns == screen.Cols || line is null || buffer.X != line.GetTrimmedLength()
+            || (!line.IsWrapped && buffer.X < columns) || FindBlankRow(screen) is not int anchor)
+        {
+            screen.Resize(columns, rows);
+            return;
+        }
+
+        // ConPTY reflows the current prompt without redrawing it. XTerm keeps the cursor
+        // line fixed, so park the cursor on an empty row while it reflows the prompt.
+        buffer.SetCursorRaw(0, anchor);
+        screen.Resize(columns, rows);
+        RestorePromptCursor(screen);
+    }
+
     /// <summary>Switches views without restarting the PTY.</summary>
     internal void ToggleScreen()
     {
@@ -81,6 +104,56 @@ internal sealed partial class TerminalPaneViewModel
         }
 
         return _direct;
+    }
+
+    /// <summary>Places the caret after the last visible character of the reflowed prompt.</summary>
+    /// <param name="screen">The resized shell.</param>
+    private static void RestorePromptCursor(Terminal screen)
+    {
+        var buffer = screen.Buffer;
+        for (var row = screen.Rows - 1; row >= 0; row--)
+        {
+            var length = buffer.GetLine(buffer.YBase + row)?.GetTrimmedLength() ?? 0;
+            if (length == 0)
+            {
+                continue;
+            }
+
+            buffer.SetCursorRaw(Math.Min(screen.Cols - 1, length), row);
+            return;
+        }
+    }
+
+    /// <summary>Finds a safe anchor only when the prompt ends the visible output.</summary>
+    /// <param name="screen">The current shell.</param>
+    /// <returns>An empty row outside the prompt, if available.</returns>
+    private static int? FindBlankRow(Terminal screen)
+    {
+        var buffer = screen.Buffer;
+        int? anchor = null;
+        for (var row = screen.Rows - 1; row >= 0; row--)
+        {
+            if (row == buffer.Y && anchor.HasValue)
+            {
+                return anchor;
+            }
+
+            if (row == buffer.Y)
+            {
+                continue;
+            }
+
+            if (buffer.GetLine(buffer.YBase + row) is { IsWrapped: false } line && line.GetTrimmedLength() == 0)
+            {
+                anchor = row;
+            }
+            else if (row > buffer.Y)
+            {
+                return null;
+            }
+        }
+
+        return anchor;
     }
 
     /// <summary>Applies ordered terminal actions to the same connected session.</summary>
@@ -162,7 +235,14 @@ internal sealed partial class TerminalPaneViewModel
 
         if (request.Operation == ResizeOperation)
         {
-            Screen.Resize(request.Columns, request.Rows);
+            if (!LaunchProgram && ExecutionPlatform.Resolve(link.Platform) == ExecutionPlatform.Windows)
+            {
+                ResizeWindowsShell(Screen, request.Columns, request.Rows);
+            }
+            else
+            {
+                Screen.Resize(request.Columns, request.Rows);
+            }
         }
 
         if (reply.Truncated)

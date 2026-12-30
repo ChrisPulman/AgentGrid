@@ -240,7 +240,8 @@ internal sealed partial class TerminalSurface : Control
             Dispatcher.UIThread.Post(
                 static state =>
                 {
-                    if (state is TerminalSurface { IsEffectivelyVisible: true } surface && TopLevel.GetTopLevel(surface) is Window { IsActive: true })
+                    if (state is TerminalSurface { IsEffectivelyVisible: true } surface && TopLevel.GetTopLevel(surface) is Window { IsActive: true } window
+                        && (window.FocusManager?.GetFocusedElement() is not Control focused || focused.DataContext == surface._pane))
                     {
                         _ = surface.Focus();
                     }

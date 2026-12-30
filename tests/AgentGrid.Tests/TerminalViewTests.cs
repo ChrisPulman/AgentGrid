@@ -11,6 +11,7 @@ using AgentGrid.Engine.Terminals;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ReactiveUI.Primitives.Concurrency;
 
@@ -173,6 +174,29 @@ internal sealed class TerminalViewTests
             await Wait.UntilAsync(() => !terminal.IsVisible);
         }
     });
+
+    /// <summary>Replays a ConPTY prompt that moves without any repaint after the split closes.</summary>
+    /// <returns>The prompt and caret checks.</returns>
+    [Test]
+    internal async Task ReflowWindowsPrompt()
+    {
+        const int promptRow = 4;
+        const int narrow = 31;
+        const int wide = 65;
+        const int height = 11;
+        const string prompt = @"C:\Users\guest\AppData\Local\Temp\ag-pty-mjjhqv1p.u1r\SampleProject>";
+        using var screen = new XTerm.Terminal(new XTerm.Options.TerminalOptions { Cols = narrow, Rows = height });
+        screen.Write($"Microsoft Windows [Version 10.0.26300.10253]\r\n(c) Microsoft Corporation. All rights reserved.\r\n\r\n{prompt}");
+        TerminalPaneViewModel.ResizeWindowsShell(screen, wide, height);
+        var buffer = screen.Buffer;
+        await Assert.That(buffer.X).IsEqualTo(prompt.Length - wide);
+        await Assert.That(buffer.Y).IsEqualTo(promptRow);
+        screen.Write("\u001b[5;4Hecho wide\u001b[5;13H");
+        await Assert.That(buffer.GetLine(buffer.Y)!.TranslateToString(true)).IsEqualTo("ct>echo wide");
+        TerminalPaneViewModel.ResizeWindowsShell(screen, narrow, height);
+        await Assert.That(buffer.GetLine(buffer.Y)!.TranslateToString(true)).IsEqualTo("oject>echo wide");
+        await Assert.That(buffer.X).IsEqualTo("oject>echo wide".Length);
+    }
 
     /// <summary>Exercises a real shell and verifies VT redraws across chunk and view boundaries.</summary>
     /// <returns>The isolated session.</returns>
@@ -393,6 +417,22 @@ internal sealed class TerminalViewTests
         await CheckIdleControlsAsync(first);
         await second.KeyAsync("\r");
         await Assert.That(second.CanSend).IsTrue();
+        foreach (var child in terminal.GetVisualDescendants())
+        {
+            if (child is not TerminalSurface target || target.DataContext != second)
+            {
+                continue;
+            }
+
+            await Assert.That(target.Focus()).IsTrue();
+            break;
+        }
+
+        await AssertLiveFocusAsync(terminal, second);
+        first.ToggleScreen();
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
+        await AssertLiveFocusAsync(terminal, second);
+        var splitColumns = second.Screen!.Cols;
         var pending = model.ReadAsync();
         ClickClosePane(terminal, first);
         await Wait.UntilAsync(() => model.CanSplit);
@@ -401,11 +441,27 @@ internal sealed class TerminalViewTests
         await Assert.That(model.Panes[0]).IsSameReferenceAs(second);
         await Assert.That(first.Attached).IsFalse();
         await Assert.That(second.Attached).IsTrue();
+        await AssertLiveFocusAsync(terminal, second);
+        await Wait.UntilAsync(() => second.Screen!.Cols > splitColumns);
         model.AddPane();
-        await model.RemovePaneAsync(model.Panes[1]);
+        terminal.UpdateLayout();
+        ClickClosePane(terminal, model.Panes[1]);
+        await Wait.UntilAsync(() => model.CanSplit);
+        await AssertLiveFocusAsync(terminal, second);
         await Assert.That(model.Panes.Count).IsEqualTo(1);
         await Assert.That(second.CanRemove).IsFalse();
         await Pictures.SaveAsync(terminal, "terminal-single");
+    }
+
+    /// <summary>Checks that input can continue in the remaining shell without a click.</summary>
+    /// <param name="terminal">The project window.</param>
+    /// <param name="remaining">The surviving pane.</param>
+    /// <returns>The checks.</returns>
+    private static async Task AssertLiveFocusAsync(TerminalWindow terminal, TerminalPaneViewModel remaining)
+    {
+        var focused = terminal.FocusManager!.GetFocusedElement();
+        await Assert.That(focused).IsTypeOf<TerminalSurface>();
+        await Assert.That(((TerminalSurface)focused!).DataContext).IsSameReferenceAs(remaining);
     }
 
     /// <summary>Invokes the visible close button in the requested pane.</summary>
@@ -421,6 +477,7 @@ internal sealed class TerminalViewTests
                 continue;
             }
 
+            _ = button.Focus();
             button.RaiseEvent(new(Button.ClickEvent));
             return;
         }
