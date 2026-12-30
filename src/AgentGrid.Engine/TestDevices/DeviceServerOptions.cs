@@ -7,5 +7,6 @@ namespace AgentGrid.Engine.TestDevices;
 /// <summary>Supplies isolated dependencies for device-session tests.</summary>
 /// <param name="Driver">Fake platform driver.</param>
 /// <param name="Allows">Owner approval check.</param>
-/// <param name="IdleTimeout">Optional inactivity deadline.</param>
-internal sealed record DeviceServerOptions(IDeviceDriver Driver, Func<bool> Allows, TimeSpan? IdleTimeout = null);
+/// <param name="IdleTimeout">Optional inactivity deadline after the ready message.</param>
+/// <param name="StartupTimeout">Optional deadline for opening the device and sending the ready message.</param>
+internal sealed record DeviceServerOptions(IDeviceDriver Driver, Func<bool> Allows, TimeSpan? IdleTimeout = null, TimeSpan? StartupTimeout = null);

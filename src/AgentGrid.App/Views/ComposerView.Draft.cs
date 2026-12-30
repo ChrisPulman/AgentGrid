@@ -71,10 +71,13 @@ internal sealed partial class ComposerView
     /// <param name="args">The changed property.</param>
     private void OnDraftScopeChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (DataContext is MainViewModel main
-            && _draftScope != (main.Projects.Selected, main.Selected, main.Selected?.SelectedLane))
+        if (DataContext is not MainViewModel main
+            || _draftScope == (main.Projects.Selected, main.Selected, main.Selected?.SelectedLane))
         {
-            ObserveDraftContext();
+            return;
         }
+
+        DismissVoice();
+        ObserveDraftContext();
     }
 }

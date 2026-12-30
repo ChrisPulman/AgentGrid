@@ -3,7 +3,8 @@
 Place the caret in your prompt and choose the **microphone**. Read the local processing notice, then choose **Start recording**. Wait for **Recording** before you speak. Choose **Stop recording** to insert the words at the caret. The microphone stops automatically after two minutes.
 
 - In the composer, **Ctrl+Shift+D** (or **⌘+Shift+D** on macOS) opens Dictate. Press it again to start, then once more to stop.
-- **Esc** or **Cancel** discards the recording, including during transcription. If you edit the draft while recording, AgentGrid keeps your edits and discards the transcript.
+- **Esc** in the main window or **Cancel** discards the recording, including during transcription. You can move keyboard focus away from the prompt and still press **Esc**.
+- Switching projects, tasks or workers cancels dictation. If you edit the draft while recording, AgentGrid keeps your edits and discards the transcript.
 - Check the text before choosing **Start**, **Steer** or **Queue**. Dictate never submits a task. Your existing attachments stay in the prompt.
 
 ## Set up local speech recognition

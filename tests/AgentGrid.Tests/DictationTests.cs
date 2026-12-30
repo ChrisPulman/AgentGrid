@@ -183,8 +183,11 @@ internal sealed class DictationTests
         if (cancel)
         {
             await WaitForStatusAsync(status, RecordingStatus);
+            var outside = window.FindControl<Button>("SetUpLeader")!;
+            await Assert.That(outside.Focus()).IsTrue();
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
             await Assert.That(view.FindControl<StackPanel>("VoicePanel")!.IsVisible).IsFalse();
+            await Assert.That(outside.IsFocused).IsTrue();
         }
         else
         {
@@ -199,12 +202,14 @@ internal sealed class DictationTests
 
     /// <summary>A late transcription cannot overwrite edits or survive cancellation.</summary>
     /// <param name="edit">Whether to edit the prompt rather than cancel.</param>
+    /// <param name="switchProject">Whether to move to a different project with an identical draft.</param>
     /// <returns>The test.</returns>
     [Test]
-    [Arguments(true)]
-    [Arguments(false)]
+    [Arguments(true, false)]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal Task DiscardsLateResult(bool edit) => HeadlessApp.RunAsync(async () =>
+    internal Task DiscardsLateResult(bool edit, bool switchProject) => HeadlessApp.RunAsync(async () =>
     {
         using var folder = new TestFolder();
         using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
@@ -224,7 +229,11 @@ internal sealed class DictationTests
         Shortcut(window);
         Shortcut(window);
         await WaitForStatusAsync(status, "Transcribing");
-        if (!edit)
+        if (switchProject)
+        {
+            main.Projects.Open(new(Guid.NewGuid(), "Another project", string.Empty, [new(Guid.NewGuid(), folder.Path)]));
+        }
+        else if (!edit)
         {
             view.FindControl<Button>("VoiceCancel")!.RaiseEvent(new(Button.ClickEvent));
         }
