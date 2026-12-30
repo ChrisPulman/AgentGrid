@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Text;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Security;
@@ -46,7 +47,9 @@ internal sealed class WorkerInquiry(int number, AgentQuestion[] questions)
 
     /// <summary>Completes once. A late response cannot replace a user's decision.</summary>
     /// <param name="reply">The answers, a withdrawal, or null for escalation.</param>
-    internal void Complete(RunAnswer? reply) => _ = _reply.TrySetResult(reply);
+    /// <returns>Whether the worker was still awaiting a response.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool Complete(RunAnswer? reply) => _reply.TrySetResult(reply);
 
     /// <summary>Describes the worker's questions as data for a separate read-only leader turn.</summary>
     /// <param name="context">Task context already available to this leader.</param>

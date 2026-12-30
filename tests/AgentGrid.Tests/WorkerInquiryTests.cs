@@ -67,7 +67,7 @@ internal sealed class WorkerInquiryTests
         var pending = run.AskAsync(1, new(new("Question", string.Empty), FakeDriver.Questions) { IsClarification = true });
         var inquiry = run.Inquiry!;
         run.OnPhase(new(RunPhase.Cancelled));
-        inquiry.Complete(new RunAnswer(true, ["late"]));
+        await Assert.That(inquiry.Complete(new RunAnswer(true, ["late"]))).IsFalse();
         await Assert.That((await pending).IsAllowed).IsFalse();
         await Assert.That(run.Inquiry).IsNull();
     }

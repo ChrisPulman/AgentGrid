@@ -58,8 +58,24 @@ internal sealed partial class TaskRunner
         }
         finally
         {
-            question.Complete(reply);
+            RecordDecision(question, reply, assignment.Id, token);
         }
+    }
+
+    /// <summary>Reports a decision only while it still belongs to the waiting worker.</summary>
+    /// <param name="question">The correlated request.</param>
+    /// <param name="reply">The contextual answer or escalation.</param>
+    /// <param name="assignment">The originating plan identifier.</param>
+    /// <param name="token">The task lifetime.</param>
+    private void RecordDecision(WorkerInquiry question, RunAnswer? reply, string assignment, CancellationToken token)
+    {
+        if (token.IsCancellationRequested || !question.Complete(reply))
+        {
+            return;
+        }
+
+        var outcome = reply is null ? "Needs your input" : "Answered from task instructions";
+        log.Activity(0, new("Worker question", $"{assignment} · {outcome}"));
     }
 
     /// <summary>Charges usage to the task and bounds leader capacity waits by the original inquiry lifetime.</summary>
@@ -79,7 +95,6 @@ internal sealed partial class TaskRunner
 
         try
         {
-            log.Activity(0, new("Worker question", "Checking the task instructions before asking you."));
             var ready = Task.WhenAny(run.Completion, question.Reply, state.Messages.Arrival);
             await board.WaitForWorkAsync(ready, run, token).ConfigureAwait(false);
             if (!run.Completion.IsCompletedSuccessfully || state.Messages.Waiting.Length > 0)

@@ -31,7 +31,7 @@ internal sealed class ApprovalViewModel : ViewModel
         : Array.ConvertAll(_question.Questions, item => new QuestionViewModel(this, item));
 
     /// <summary>Gets who asks for what. The computer belongs to it, because the same agent can be on several ones.</summary>
-    public string Title => _question.Questions.Length == 0 ? $"{Lane.Place} asks: {_question.Activity.Title}" : $"{Lane.Place} asks";
+    public string Title => _question.Questions.Length == 0 ? $"{Lane.Assignment} asks: {_question.Activity.Title}" : $"{Lane.Assignment} asks";
 
     /// <summary>Gets the details.</summary>
     public string Detail => _question.Activity.Detail;

@@ -81,7 +81,7 @@ internal sealed class GuideTests
         var thread = main.Threads[0];
         await Wait.UntilAsync(() => thread.Approvals.Count == 1 && thread.Lanes.Count == Lanes && thread.Lanes[^1].Phase == RunPhase.Completed);
         await Assert.That(thread.Main.Place).IsEqualTo("Claude Code on Studio PC");
-        await Assert.That(thread.Approvals[0].Title).IsEqualTo($"{thread.Approvals[0].Lane.Place} asks: Run a command");
+        await Assert.That(thread.Approvals[0].Title).IsEqualTo($"{thread.Approvals[0].Lane.Assignment} asks: Run a command");
         await Pictures.SaveAsync(window, "guide-task");
         main.Theme = ThemeChoice.Dark;
         await Pictures.SaveAsync(window, "guide-task-dark");

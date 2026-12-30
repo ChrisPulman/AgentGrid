@@ -335,7 +335,7 @@ internal sealed class RemoteRun(
         {
             if (_inquiry?.Number == approvalId)
             {
-                _inquiry.Complete(RunAnswer.Declined);
+                _ = _inquiry.Complete(RunAnswer.Declined);
                 Volatile.Write(ref _inquiry, null);
             }
         }
@@ -397,7 +397,7 @@ internal sealed class RemoteRun(
     private void Retire()
     {
         _retired = true;
-        _inquiry?.Complete(RunAnswer.Declined);
+        _ = _inquiry?.Complete(RunAnswer.Declined);
         Volatile.Write(ref _inquiry, null);
     }
 
@@ -413,7 +413,7 @@ internal sealed class RemoteRun(
         }
         catch (TimeoutException)
         {
-            pending.Complete(null);
+            _ = pending.Complete(null);
         }
 
         var reply = await pending.Reply.ConfigureAwait(false);
