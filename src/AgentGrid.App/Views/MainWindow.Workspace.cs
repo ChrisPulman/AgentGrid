@@ -27,6 +27,38 @@ internal sealed partial class MainWindow
         Dock.FocusActive();
     }
 
+    /// <summary>Shows the project choices before opening a project-specific workspace tab.</summary>
+    internal void ChooseWorkspaceProject()
+    {
+        if (DataContext is not MainViewModel main)
+        {
+            return;
+        }
+
+        main.Panel.Open();
+        Dispatcher.UIThread.Post(
+            static state =>
+            {
+                var owner = (MainWindow)state!;
+                if (!owner.IsVisible || owner.DataContext is not MainViewModel { Projects.Selected.IsNone: true } model)
+                {
+                    return;
+                }
+
+                if (model.Projects.Items.Count > 1)
+                {
+                    owner.Wide.ProjectSelector.IsDropDownOpen = true;
+                }
+                else
+                {
+                    model.Projects.Finder.Open();
+                    owner.Wide.OpenProject.Flyout?.ShowAt(owner.Wide.OpenProject);
+                }
+            },
+            this,
+            DispatcherPriority.Loaded);
+    }
+
     /// <summary>Shows or hides the workspace.</summary>
     /// <param name="sender">The toggle.</param>
     /// <param name="args">The click.</param>
@@ -157,6 +189,13 @@ internal sealed partial class MainWindow
     {
         if (_board is not { } board)
         {
+            return;
+        }
+
+        if (DataContext is MainViewModel { Projects.Selected.IsNone: true })
+        {
+            board.StopSearch();
+            ChooseWorkspaceProject();
             return;
         }
 

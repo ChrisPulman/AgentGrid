@@ -79,7 +79,7 @@ internal sealed class ProjectFinderViewModel(IProjectOwner owner, Action<Project
             Host = Host is null && host.IsOnline ? host : Host;
         }
 
-        Message = Host is null ? "No host is online." : string.Empty;
+        Message = Host is null ? "No computer is online. Connect a node in Settings, then reopen the project picker." : string.Empty;
     }
 
     /// <summary>Opens the folder as a project.</summary>

@@ -367,7 +367,7 @@ internal sealed partial class WorkspaceResource : ViewModel, IAsyncDisposable
         var deck = Project.PrepareTerminal(_draft);
         if (deck is null)
         {
-            Status = "Terminal unavailable: select an online project host and folder.";
+            Status = Project.IsNone ? "Choose a project, then select + Terminal in its workspace." : "Select a host folder in Project, then retry the connection.";
             return;
         }
 

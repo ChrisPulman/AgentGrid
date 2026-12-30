@@ -65,9 +65,12 @@
       </Panel>
     </Grid>
     <Grid Grid.Row="1" IsVisible="{Binding IsTerminal}">
-      <Button Classes="small"
-              ContentTemplate="{StaticResource Glyph-connection}" ToolTip.Tip="Retry connection" AutomationProperties.Name="Retry connection" Content="Retry connection" Click="OnReload" HorizontalAlignment="Center"
-              IsVisible="{Binding Terminal, Converter={x:Static ObjectConverters.IsNull}}" />
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Terminal, Converter={x:Static ObjectConverters.IsNull}}">
+        <Button Classes="small" IsVisible="{Binding Project.IsNone}" Click="OnReload"
+                ContentTemplate="{StaticResource Caption-folder-open}" ToolTip.Tip="Choose a project" AutomationProperties.Name="Choose a project" Content="Choose a project" />
+        <Button Classes="small" IsVisible="{Binding !Project.IsNone}" Click="OnReload"
+                ToolTip.Tip="Retry connection" AutomationProperties.Name="Retry connection" Content="Retry connection" />
+      </StackPanel>
       <ContentControl Content="{Binding Terminal}" IsVisible="{Binding Terminal, Converter={x:Static ObjectConverters.IsNotNull}}">
         <ContentControl.ContentTemplate>
           <DataTemplate x:DataType="vm:TerminalPaneViewModel">
@@ -89,14 +92,27 @@
               <TextBox Name="Transcript" Grid.Row="1" Text="{Binding Output, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
                        TextWrapping="Wrap" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
                        ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Workspace terminal output" />
-              <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+              <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
                 <TextBox Text="{Binding Input}" PlaceholderText="Enter a command" AutomationProperties.Name="Workspace terminal command" />
                 <Button Grid.Column="1" Classes="primary small"
-                        ContentTemplate="{StaticResource Glyph-send}" ToolTip.Tip="Send" AutomationProperties.Name="Send" Content="Send" Command="{Binding SendAsync}" IsEnabled="{Binding CanSend}" />
+                        ContentTemplate="{StaticResource Glyph-send}" ToolTip.Tip="Send" AutomationProperties.Name="Send" Content="Send" Command="{Binding SendAsync}" IsEnabled="{Binding CanSubmit}" />
                 <Button Grid.Column="2" Classes="small"
                         ContentTemplate="{StaticResource Caption-keyboard-off}" ToolTip.Tip="Ctrl+C" AutomationProperties.Name="Ctrl+C" Content="Ctrl+C" Command="{Binding InterruptAsync}" IsEnabled="{Binding CanSend}" />
+                <Button Grid.Column="3" Classes="small" Content="Terminal controls" ToolTip.Tip="Navigation keys and terminal size" AutomationProperties.Name="Terminal controls"
+                        ContentTemplate="{StaticResource Glyph-tune}">
+                  <Button.Flyout>
+                    <Flyout Placement="TopEdgeAlignedRight">
+                      <StackPanel Spacing="8" Width="210">
+                        <TextBlock Classes="section" Text="Send a key" />
+                        <v:TerminalKeys />
+                        <TextBlock Classes="section" Text="Columns × rows" />
+                        <v:TerminalSize />
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
               </Grid>
-              <TextBlock Grid.Row="3" Classes="quiet" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
+              <TextBlock Grid.Row="3" Classes="quiet" Text="{Binding Status}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" AutomationProperties.Name="Terminal session status" />
             </Grid>
           </DataTemplate>
         </ContentControl.ContentTemplate>

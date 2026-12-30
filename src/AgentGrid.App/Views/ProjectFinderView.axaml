@@ -9,22 +9,24 @@
     <TextBlock Classes="title" Text="Open a project" />
     <Button ContentTemplate="{StaticResource Caption-source-repository}" Content="GitHub and Azure DevOps" Command="{Binding BrowseRepositories}"
             ToolTip.Tip="Find a repository, clone it on this computer or manage it online" AutomationProperties.Name="GitHub and Azure DevOps repositories" />
-    <ComboBox ItemsSource="{Binding Owner.Hosts}" SelectedItem="{Binding Host}" HorizontalAlignment="Stretch" AutomationProperties.Name="Host">
+    <ComboBox PlaceholderText="Choose a connected computer" ItemsSource="{Binding Owner.Hosts}" SelectedItem="{Binding Host}" HorizontalAlignment="Stretch" AutomationProperties.Name="Host">
       <ComboBox.ItemTemplate>
         <DataTemplate x:DataType="vm:HostViewModel">
           <TextBlock Text="{Binding Name}" />
         </DataTemplate>
       </ComboBox.ItemTemplate>
     </ComboBox>
-    <v:FolderBrowserView />
-    <Button Classes="primary"
-            ContentTemplate="{StaticResource Glyph-folder-open}" ToolTip.Tip="Open this folder" AutomationProperties.Name="Open this folder" Content="Open this folder" Command="{Binding UseFolderAsync}" IsEnabled="{Binding !IsBusy}" />
-    <TextBlock Classes="section" Text="Or clone a repository into this folder" Margin="0,6,0,0" />
-    <DockPanel>
-      <Button DockPanel.Dock="Right"
-              ContentTemplate="{StaticResource Glyph-source-branch}" ToolTip.Tip="Clone" AutomationProperties.Name="Clone" Content="Clone" Command="{Binding CloneAsync}" IsEnabled="{Binding !IsBusy}" Margin="6,0,0,0" />
-      <TextBox Text="{Binding Address}" PlaceholderText="https://github.com/owner/name" AutomationProperties.Name="Address of the repository" />
-    </DockPanel>
+    <StackPanel Spacing="8" IsVisible="{Binding Host, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <v:FolderBrowserView />
+      <Button Classes="primary"
+              ContentTemplate="{StaticResource Glyph-folder-open}" ToolTip.Tip="Open this folder" AutomationProperties.Name="Open this folder" Content="Open this folder" Command="{Binding UseFolderAsync}" IsEnabled="{Binding !IsBusy}" />
+      <TextBlock Classes="section" Text="Or clone a repository into this folder" Margin="0,6,0,0" />
+      <DockPanel>
+        <Button DockPanel.Dock="Right"
+                ContentTemplate="{StaticResource Glyph-source-branch}" ToolTip.Tip="Clone" AutomationProperties.Name="Clone" Content="Clone" Command="{Binding CloneAsync}" IsEnabled="{Binding !IsBusy}" Margin="6,0,0,0" />
+        <TextBox Text="{Binding Address}" PlaceholderText="https://github.com/owner/name" AutomationProperties.Name="Address of the repository" />
+      </DockPanel>
+    </StackPanel>
     <TextBlock Classes="quiet" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
   </StackPanel>
 </UserControl>

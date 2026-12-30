@@ -91,6 +91,12 @@ internal sealed partial class WorkspaceContent : UserControl
     /// <param name="args">The click.</param>
     internal async void OnReload(object? sender, RoutedEventArgs args)
     {
+        if (DataContext is WorkspaceResource { IsTerminal: true, Project.IsNone: true } && TopLevel.GetTopLevel(this) is MainWindow owner)
+        {
+            owner.ChooseWorkspaceProject();
+            return;
+        }
+
         if (DataContext is WorkspaceResource resource)
         {
             await resource.LoadAsync();
