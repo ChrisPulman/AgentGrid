@@ -204,6 +204,8 @@ internal sealed class WorkspaceBoardTests
             await Wait.UntilAsync(() => pane.Output.Contains("workspace-ready", StringComparison.Ordinal));
             await VerifyControlsAsync(window, pane);
             await Pictures.SaveAsync(window, "workspace-light");
+            pane.ToggleScreen();
+            await VerifyLiveKeysAsync(window, pane);
             await board.ClosePageAsync();
             await Assert.That(board.Right.Pages.Count).IsEqualTo(0);
         }
@@ -212,6 +214,26 @@ internal sealed class WorkspaceBoardTests
             window.Close();
         }
     });
+
+    /// <summary>Checks that a live shell owns its keys until the user switches to review.</summary>
+    /// <param name="window">Master hosting the workspace.</param>
+    /// <param name="pane">The selected shell.</param>
+    /// <returns>Completion of the interaction checks.</returns>
+    private static async Task VerifyLiveKeysAsync(MainWindow window, TerminalPaneViewModel pane)
+    {
+        var surface = window.FindDescendantOfType<TerminalSurface>()!;
+        await Wait.UntilAsync(() => surface.IsEffectivelyVisible);
+        await Assert.That(surface.Focus()).IsTrue();
+        Press(window, Key.P, RawInputModifiers.Control);
+        await Assert.That(surface.IsFocused).IsTrue();
+        Press(window, Key.F6, RawInputModifiers.None);
+        await Assert.That(surface.IsFocused).IsTrue();
+        Press(window, Key.T, RawInputModifiers.Control | RawInputModifiers.Shift);
+        await Assert.That(pane.Reviewing).IsTrue();
+        var transcript = window.FocusManager?.GetFocusedElement() as TextBox;
+        await Assert.That(transcript?.DataContext).IsSameReferenceAs(pane);
+        await Assert.That(transcript!.IsReadOnly).IsTrue();
+    }
 
     /// <summary>Opens the compact workspace controls on the correct active session.</summary>
     /// <param name="window">The running Master.</param>

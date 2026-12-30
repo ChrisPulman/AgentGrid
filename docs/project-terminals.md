@@ -30,7 +30,7 @@ The selected project node checks its own installation paths after terminal acces
 
 ### Live terminal
 
-After **Start**, type directly in the pane. The running program controls the screen, including colours, cursor position, menus and alternate screens. Resize the window or split the pane to change the PTY dimensions automatically. Scroll the mouse wheel to review history. Use **Ctrl+Shift+V** to paste. Multiline text, control characters and long pastes open in the draft for review. A program may disable colours through its settings or environment. Terminal graphics protocols and clipboard access from remote applications are disabled.
+After **Start**, type directly in the pane. While the live screen has focus, keys such as **Ctrl+P** and **F6** go to the running program. Press **Ctrl+Shift+T** to leave direct input and use workspace shortcuts again. macOS Command shortcuts remain available. The running program controls the screen, including colours, cursor position, menus and alternate screens. Resize the window or split the pane to change the PTY dimensions automatically. Scroll the mouse wheel to review history. Use **Ctrl+Shift+V** to paste. Multiline text, control characters and long pastes open in the draft for review. A program may disable colours through its settings or environment. Terminal graphics protocols and clipboard access from remote applications are disabled.
 
 ### Transcript and command tools
 

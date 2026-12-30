@@ -116,6 +116,7 @@ internal sealed partial class TerminalSurface : Control
             if (e.Key == Key.T)
             {
                 pane.ToggleScreen();
+                FocusTranscript();
             }
             else
             {
@@ -174,6 +175,26 @@ internal sealed partial class TerminalSurface : Control
 
         ScrollRows = 0;
         await pane.TypeAsync(screen.BracketedPasteMode ? $"\u001b[200~{text}\u001b[201~" : text);
+    }
+
+    /// <summary>Hands keyboard navigation to the selectable transcript in this same pane.</summary>
+    private void FocusTranscript()
+    {
+        if (Parent is not Grid grid)
+        {
+            return;
+        }
+
+        foreach (var child in grid.Children)
+        {
+            if (child is not TextBox { IsReadOnly: true } transcript || transcript.DataContext != _pane)
+            {
+                continue;
+            }
+
+            _ = transcript.Focus();
+            return;
+        }
     }
 
     /// <summary>Moves subscriptions to the pane backing this view.</summary>
