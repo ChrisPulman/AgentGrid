@@ -14,6 +14,9 @@
     <DebugType>embedded</DebugType>
     <Deterministic>true</Deterministic>
 
+    <!-- Compact XAML helper names contain control characters that cannot be written to Cobertura XML. -->
+    <AvaloniaXamlIlCompactHelperNames>false</AvaloniaXamlIlCompactHelperNames>
+
     <AnalysisLevel>latest</AnalysisLevel>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
