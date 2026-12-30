@@ -19,6 +19,28 @@ internal sealed class TerminalTests
     /// <summary>The operation that starts a shell.</summary>
     private const string Create = "create";
 
+    /// <summary>Stops a shell or cancels a pending start.</summary>
+    private const string Close = "close";
+
+    /// <summary>A delayed start cannot reopen a pane closed before its first reply.</summary>
+    /// <returns>The node protocol checks.</returns>
+    [Test]
+    internal async Task CloseBeforeStartRetiresSession()
+    {
+        using var project = new TestFolder();
+        await using var node = new TestNode();
+        await using var master = new TestMaster(node.Endpoint);
+        await Wait.UntilAsync(() => master.Catalog.Length > 0);
+        using var deadline = new CancellationTokenSource(Wait.Patience);
+        TerminalConsent.Set(node.Folder, project.Path, string.Empty, true);
+        var open = new TerminalRequest(Create) { SessionId = new(RandomNumberGenerator.GetBytes(IdBytes)), Folder = project.Path };
+        var closed = await HostCalls.TerminalAsync(master.Link, open with { Operation = Close }, deadline.Token);
+        await Assert.That(closed.Closed).IsTrue();
+        var delayed = await HostCalls.TerminalAsync(master.Link, open, deadline.Token);
+        await Assert.That(delayed.Closed).IsTrue();
+        await Assert.That(delayed.Error).IsNotEmpty();
+    }
+
     /// <summary>A Windows PowerShell terminal remains addressable after creation and accepts input.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -47,7 +69,7 @@ internal sealed class TerminalTests
         var sent = await HostCalls.TerminalAsync(master.Link, send, token);
         await Assert.That(sent.Error).IsEmpty();
         await Wait.UntilAsync(() => File.Exists(Path.Combine(project.Path, "terminal-ready.txt")));
-        var closed = await HostCalls.TerminalAsync(master.Link, open with { Operation = "close" }, token);
+        var closed = await HostCalls.TerminalAsync(master.Link, open with { Operation = Close }, token);
         await Assert.That(closed.Error).IsEmpty();
         await Assert.That(closed.Closed).IsTrue();
     }
@@ -95,7 +117,7 @@ internal sealed class TerminalTests
         await Assert.That(lines.Length).IsEqualTo(1);
         var read = await HostCalls.TerminalAsync(next.Link, open with { Operation = "read" }, token);
         await Assert.That(read.Output).IsNotEmpty();
-        var closed = await HostCalls.TerminalAsync(next.Link, open with { Operation = "close" }, token);
+        var closed = await HostCalls.TerminalAsync(next.Link, open with { Operation = Close }, token);
         await Assert.That(closed.Closed).IsTrue();
         var stale = await HostCalls.TerminalAsync(next.Link, open, token);
         await Assert.That(stale.Error).IsNotEmpty();

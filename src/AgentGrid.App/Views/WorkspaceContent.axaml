@@ -85,14 +85,21 @@
                           ContentTemplate="{StaticResource Glyph-lan-connect}" ToolTip.Tip="Reconnect" AutomationProperties.Name="Reconnect" Content="Reconnect" Command="{Binding ReadAsync}" IsEnabled="{Binding CanReconnect}" />
                   <Button Classes="small"
                           ContentTemplate="{StaticResource Glyph-stop}" ToolTip.Tip="End" AutomationProperties.Name="End" Content="End" Command="{Binding CloseAsync}" IsEnabled="{Binding CanReconnect}" />
-                  <Button Classes="small"
+                  <Button Classes="small" Content="Transcript" ContentTemplate="{StaticResource Glyph-file-document}"
+                          ToolTip.Tip="{Binding ViewAction}" AutomationProperties.Name="{Binding ViewAction}"
+                          IsVisible="{Binding Live}" Command="{Binding ToggleScreen}" />
+                  <Button Classes="small" Content="Live terminal" ContentTemplate="{StaticResource Glyph-console}"
+                          ToolTip.Tip="{Binding ViewAction}" AutomationProperties.Name="{Binding ViewAction}"
+                          IsVisible="{Binding Reviewing}" Command="{Binding ToggleScreen}" />
+                  <Button Classes="small" IsVisible="{Binding !Live}"
                           ContentTemplate="{StaticResource Caption-check-bold}" ToolTip.Tip="Use selection" AutomationProperties.Name="Use selection" Content="Use selection" Command="{Binding UseOutput}" CommandParameter="{Binding #Transcript.SelectedText}" />
                 </StackPanel>
               </ScrollViewer>
-              <TextBox Name="Transcript" Grid.Row="1" Text="{Binding Output, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+              <v:TerminalSurface Grid.Row="1" IsVisible="{Binding Live}" AutomationProperties.Name="Live terminal. Type directly. Ctrl+Shift+T opens the transcript." />
+              <TextBox IsVisible="{Binding !Live}" Name="Transcript" Grid.Row="1" Text="{Binding Output, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
                        TextWrapping="Wrap" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
                        ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Workspace terminal output" />
-              <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
+              <Grid Grid.Row="2" IsVisible="{Binding !Live}" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
                 <TextBox Text="{Binding Input}" PlaceholderText="Enter a command" AutomationProperties.Name="Workspace terminal command" />
                 <Button Grid.Column="1" Classes="primary small"
                         ContentTemplate="{StaticResource Glyph-send}" ToolTip.Tip="Send" AutomationProperties.Name="Send" Content="Send" Command="{Binding SendAsync}" IsEnabled="{Binding CanSubmit}" />
@@ -100,7 +107,7 @@
                         ContentTemplate="{StaticResource Caption-keyboard-off}" ToolTip.Tip="Ctrl+C" AutomationProperties.Name="Ctrl+C" Content="Ctrl+C" Command="{Binding InterruptAsync}" IsEnabled="{Binding CanSend}" />
                 <ContentControl Grid.Column="3" Content="{Binding}" ContentTemplate="{StaticResource TerminalControls}" />
               </Grid>
-              <TextBlock Grid.Row="3" Classes="quiet" Text="{Binding Status}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" AutomationProperties.Name="Terminal session status" />
+              <TextBlock Grid.Row="3" IsVisible="{Binding !Live}" Classes="quiet" Text="{Binding Status}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" AutomationProperties.Name="Terminal session status" />
             </Grid>
           </DataTemplate>
         </ContentControl.ContentTemplate>

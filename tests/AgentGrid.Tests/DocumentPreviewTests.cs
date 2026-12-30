@@ -12,6 +12,8 @@ using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using ReactiveUI.Primitives.Concurrency;
 using SkiaSharp;
@@ -190,6 +192,32 @@ internal sealed class DocumentPreviewTests
         await Assert.That(async () => await _client.GetByteArrayAsync(opened)).Throws<HttpRequestException>();
     }
 
+    /// <summary>Clicks the visible preview command in the selected workspace file.</summary>
+    /// <param name="window">The running Master.</param>
+    /// <param name="resource">The current document.</param>
+    /// <param name="label">The command's accessible name.</param>
+    /// <exception cref="InvalidOperationException">The expected action was unavailable.</exception>
+    private static void ClickPreview(MainWindow window, WorkspaceResource resource, string label)
+    {
+        window.UpdateLayout();
+        foreach (var child in window.GetVisualDescendants())
+        {
+            if (child is not Button { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } button
+                || button.DataContext != resource || AutomationProperties.GetName(button) != label)
+            {
+                continue;
+            }
+
+            var point = button.TranslatePoint(button.Bounds.WithX(0).WithY(0).Center, window)!.Value;
+            window.MouseMove(point);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            return;
+        }
+
+        throw new InvalidOperationException($"Missing document button {label}.");
+    }
+
     /// <summary>Displays a Markdown document with a diagram in the active pane.</summary>
     /// <param name="window">The visible application.</param>
     /// <param name="board">The project.</param>
@@ -202,7 +230,8 @@ internal sealed class DocumentPreviewTests
         await File.WriteAllTextAsync(Path.Combine(root, name), text);
         await board.OpenFileAsync(name);
         var resource = board.Active.Selected!.Resource;
-        await resource.PreviewAsync();
+        ClickPreview(window, resource, "Preview");
+        await Wait.UntilAsync(() => resource.Previewing);
         window.UpdateLayout();
         await Pictures.SaveAsync(window, "document-review");
         var found = false;
@@ -212,6 +241,12 @@ internal sealed class DocumentPreviewTests
         }
 
         await Assert.That(found).IsTrue();
+        ClickPreview(window, resource, "Source");
+        await Wait.UntilAsync(() => !resource.Previewing);
+        window.UpdateLayout();
+        var editor = window.FindDescendantOfType<CodeEditor>();
+        await Assert.That(editor?.IsEffectivelyVisible).IsTrue();
+        await Assert.That(editor?.DataContext).IsSameReferenceAs(resource);
         await Assert.That(resource.Text).IsEqualTo(text);
         await Assert.That(resource.Dirty).IsFalse();
     }

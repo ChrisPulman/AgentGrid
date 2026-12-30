@@ -66,7 +66,26 @@ internal static class CliLaunch
             throw new InvalidOperationException("Choose an installed native executable or executable Unix script. Windows batch and PowerShell shims require an explicit interpreter profile.");
         }
 
-        return new() { Name = "xterm", App = Path.GetFullPath(executable), CommandLine = [.. profile.Arguments], Cwd = request.Folder, Cols = request.Columns, Rows = request.Rows };
+        return new() { Name = "xterm-256color", App = Path.GetFullPath(executable), CommandLine = [.. profile.Arguments], Cwd = request.Folder, Cols = request.Columns, Rows = request.Rows };
+    }
+
+    /// <summary>Checks that a file supports direct execution on this platform.</summary>
+    /// <param name="path">Resolved executable.</param>
+    /// <returns>Whether direct execution is supported.</returns>
+    internal static bool IsExecutable(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase);
+        }
+
+        const UnixFileMode executable = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+        return (File.GetUnixFileMode(path) & executable) != UnixFileMode.None;
     }
 
     /// <summary>Checks profile bounds and rejects embedded shell command syntax in the executable.</summary>
@@ -117,25 +136,6 @@ internal static class CliLaunch
         }
 
         return command is not "." and not "..";
-    }
-
-    /// <summary>Checks that a file supports direct execution on this platform.</summary>
-    /// <param name="path">Resolved executable.</param>
-    /// <returns>Whether direct execution is supported.</returns>
-    private static bool IsExecutable(string path)
-    {
-        if (!File.Exists(path))
-        {
-            return false;
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            return Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase);
-        }
-
-        const UnixFileMode executable = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
-        return (File.GetUnixFileMode(path) & executable) != UnixFileMode.None;
     }
 
     /// <summary>Checks one required profile field.</summary>

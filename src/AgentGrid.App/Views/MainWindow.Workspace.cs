@@ -214,6 +214,12 @@ internal sealed partial class MainWindow
             return;
         }
 
+        // A live PTY owns its key sequences. Keep Command shortcuts available on macOS.
+        if (args.Source is TerminalSurface && (args.KeyModifiers & KeyModifiers.Meta) == 0)
+        {
+            return;
+        }
+
         if (_bindings.TryGetValue((args.Key, args.KeyModifiers), out var mapped))
         {
             args.Handled = RunShortcut(main, mapped);

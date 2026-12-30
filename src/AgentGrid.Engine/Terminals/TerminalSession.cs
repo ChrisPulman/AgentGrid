@@ -114,16 +114,43 @@ internal sealed class TerminalSession : IAsyncDisposable
     internal TerminalReply Apply(TerminalRequest request)
     {
         LastUse = Environment.TickCount64;
+        if (request.Operation == "resize" && !_closed)
+        {
+            return Resize(request);
+        }
+
         var error = request.Operation switch
         {
             "create" or "launch" or "resume" when !SameProgram(request) => "This terminal ID already has a different scope.",
             "create" or "launch" or "resume" or "read" or "close" => string.Empty,
             _ when _closed => "The shell has exited.",
-            "resize" => Resize(request),
             "send" => Send(request),
             _ => "Unknown terminal operation.",
         };
 
+        return Snapshot(request, error);
+    }
+
+    /// <summary>Captures pending output before the PTY emits a redraw at the new dimensions.</summary>
+    /// <param name="request">Validated dimensions.</param>
+    /// <returns>The output at the original size. The next read includes the redraw.</returns>
+    private TerminalReply Resize(TerminalRequest request)
+    {
+        var pending = Snapshot(request, string.Empty);
+        if (!pending.Closed)
+        {
+            _pty.Resize(request.Columns, request.Rows);
+        }
+
+        return pending;
+    }
+
+    /// <summary>Captures pending output and its cursor together.</summary>
+    /// <param name="request">The client operation.</param>
+    /// <param name="error">Any operation error.</param>
+    /// <returns>The atomic snapshot.</returns>
+    private TerminalReply Snapshot(TerminalRequest request, string error)
+    {
         lock (_gate)
         {
             var start = _cursor - _output.Length;
@@ -156,15 +183,6 @@ internal sealed class TerminalSession : IAsyncDisposable
             ? Scope.Profile is { } original && profile.Name == original.Name && profile.Executable == original.Executable
                 && profile.Arguments.AsSpan().SequenceEqual(original.Arguments)
             : Scope.Profile is null;
-    }
-
-    /// <summary>Changes the PTY dimensions.</summary>
-    /// <param name="request">Validated dimensions.</param>
-    /// <returns>An empty error.</returns>
-    private string Resize(TerminalRequest request)
-    {
-        _pty.Resize(request.Columns, request.Rows);
-        return string.Empty;
     }
 
     /// <summary>Accepts each input sequence at most once.</summary>

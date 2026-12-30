@@ -4,6 +4,7 @@
 
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Wire;
@@ -14,10 +15,16 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="link">The pinned host connection.</param>
 /// <param name="folder">The exact project folder.</param>
 /// <param name="draft">Adds selected output to the draft without submitting it.</param>
-internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action<string> draft) : ViewModel
+internal sealed partial class TerminalPaneViewModel(NodeLink link, string folder, Action<string> draft) : ViewModel
 {
     /// <summary>The standard shell on the node.</summary>
     private const string DefaultShell = "default";
+
+    /// <summary>A user action owns the connection and temporarily blocks other actions.</summary>
+    private const int Acting = 1;
+
+    /// <summary>An output read owns the connection without disabling the controls.</summary>
+    private const int Polling = 2;
 
     /// <summary>The creation operation.</summary>
     private const string CreateOperation = "create";
@@ -95,7 +102,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     private bool _closed;
 
     /// <summary>Gets shell names and available provider CLIs on the selected node.</summary>
-    public ObservableCollection<string> Shells { get; } = [DefaultShell, "cmd", "powershell", "sh", "bash", "zsh"];
+    public ObservableCollection<string> Shells { get; } = [DefaultShell, .. TerminalRequest.ShellChoices(link.Platform)];
 
     /// <summary>Gets whether this pane can be removed from a split.</summary>
     public bool CanRemove { get; internal set => Set(ref field, value); }
@@ -157,16 +164,16 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     public string Status { get; private set => Set(ref field, value); } = "Choose a shell or agent CLI, then Start. Commands run only when you send them.";
 
     /// <summary>Gets a value indicating whether the session may be started.</summary>
-    public bool CanStart => Volatile.Read(ref _busy) == 0 && (!_started || _closed);
+    public bool CanStart => Volatile.Read(ref _busy) != Acting && (!_started || _closed);
 
     /// <summary>Gets a value indicating whether the running session accepts actions.</summary>
-    public bool CanSend => Volatile.Read(ref _busy) == 0 && !Detached && _started && !_closed && _pendingCommand is null;
+    public bool CanSend => Volatile.Read(ref _busy) != Acting && !Detached && _started && !_closed && _pendingCommand is null;
 
     /// <summary>Gets whether Send can run immediately or after the current read.</summary>
-    public bool CanSubmit => CanSend || (!_poll.IsCompleted && _started && !_closed && _pendingCommand is null && !Detached);
+    public bool CanSubmit => CanSend;
 
     /// <summary>Gets a value indicating whether a read can reconnect to the same session.</summary>
-    public bool CanReconnect => Volatile.Read(ref _busy) == 0 && _attempted;
+    public bool CanReconnect => Volatile.Read(ref _busy) != Acting && Attached;
 
     /// <summary>Gets the check for the original project draft.</summary>
     internal Func<bool>? DraftAvailable { get; init; }
@@ -230,6 +237,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
                 return;
             }
 
+            RefreshShells(reply.Shells);
             AddPrograms(reply.Programs);
             if (!_attempted && !_closed)
             {
@@ -284,9 +292,9 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <returns>The input operation.</returns>
     internal async Task KeyAsync(string key)
     {
-        if (CanSend && key.Length > 0)
+        if (key.Length > 0)
         {
-            await CallAsync("send", key);
+            await ControlAsync("send", key);
         }
     }
 
@@ -294,13 +302,27 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <returns>The creation request.</returns>
     internal async Task StartAsync()
     {
-        if (!CanStart)
+        var session = _sessionId;
+        await _direct;
+        await _poll;
+        if (!CanStart || session != _sessionId)
         {
             return;
         }
 
         if (_closed)
         {
+            // An exited shell retains its final scrollback on the host until explicitly closed.
+            if (_attempted)
+            {
+                await CloseAsync();
+            }
+
+            if (_attempted || Detached)
+            {
+                return;
+            }
+
             _sessionId = new(RandomNumberGenerator.GetBytes(IdentifierBytes));
             _cursor = 0;
             _sequence = 1;
@@ -309,6 +331,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
             _attempted = false;
             _pendingCommand = null;
             Output = string.Empty;
+            _screenFailed = false;
             _text.Reset();
         }
 
@@ -319,10 +342,9 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <returns>The read request.</returns>
     internal Task ReadAsync()
     {
-        if (CanReconnect && !_closed && !Detached)
+        if (CanReconnect && !Detached && _poll.IsCompleted && _direct.IsCompleted)
         {
             _poll = CallAsync("read");
-            Raise(nameof(CanSubmit));
         }
 
         return _poll;
@@ -330,52 +352,31 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
 
     /// <summary>Sends the edited command with a terminal carriage return.</summary>
     /// <returns>The input request.</returns>
-    internal async Task SendAsync()
+    internal Task SendAsync()
     {
-        var command = Input;
-        var sequence = _sequence;
-        var session = _sessionId;
-        if (!CanSubmit || command.Length == 0)
+        if (CanSubmit && Input.Length > 0)
         {
-            return;
+            _direct = ForwardAsync(_direct, _generation, "send", Input, draftCommand: true);
         }
 
-        await _poll;
-        if (!CanSend || Input != command || session != _sessionId || sequence != _sequence)
-        {
-            return;
-        }
-
-        _pendingCommand = Input;
-        _pendingSequence = _sequence;
-        var input = Input.Replace("\r\n", "\r", StringComparison.Ordinal).Replace('\n', '\r');
-        await CallAsync("send", $"{input}\r");
+        return _direct;
     }
 
     /// <summary>Sends a terminal interrupt after an explicit click.</summary>
     /// <returns>The input request.</returns>
-    internal async Task InterruptAsync()
-    {
-        if (CanSend)
-        {
-            await CallAsync("send", "\u0003");
-        }
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task InterruptAsync() => KeyAsync("\u0003");
 
     /// <summary>Applies the edited dimensions to the live session.</summary>
     /// <returns>The resize request.</returns>
-    internal async Task ResizeAsync()
-    {
-        if (CanSend)
-        {
-            await CallAsync("resize");
-        }
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ResizeAsync() => ControlAsync("resize", string.Empty);
 
     /// <summary>Closes the process explicitly or when the owning window closes.</summary>
     /// <returns>The close request.</returns>
     internal async Task CloseAsync()
     {
+        _generation++;
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(ClosePollMilliseconds));
         while (Volatile.Read(ref _busy) != 0)
         {
@@ -404,6 +405,35 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         }
 
         draft($"Terminal output from {folder}:\n{text}");
+    }
+
+    /// <summary>Reconciles known shell IDs while preserving installed CLI selections.</summary>
+    /// <param name="installed">The host's discovery result, absent on older nodes.</param>
+    internal void RefreshShells(string[]? installed)
+    {
+        var position = 1;
+        installed ??= TerminalRequest.ShellChoices(link.Platform);
+        foreach (var shell in TerminalRequest.KnownShells)
+        {
+            if (Array.IndexOf(installed, shell) >= 0)
+            {
+                if (!Shells.Contains(shell))
+                {
+                    Shells.Insert(position, shell);
+                }
+
+                position++;
+            }
+            else
+            {
+                if (Shell == shell)
+                {
+                    Shell = DefaultShell;
+                }
+
+                _ = Shells.Remove(shell);
+            }
+        }
     }
 
     /// <summary>Parses one bounded dimension with a safe fallback for unrelated operations.</summary>
@@ -441,18 +471,39 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         }
     }
 
+    /// <summary>Waits for an outstanding read and checks that the intended session is still active.</summary>
+    /// <param name="operation">The terminal action.</param>
+    /// <param name="input">The key sequence, if any.</param>
+    /// <returns>The action completion.</returns>
+    private Task ControlAsync(string operation, string input)
+    {
+        if (CanSend)
+        {
+            _direct = ForwardAsync(_direct, _generation, operation, input);
+        }
+
+        return _direct;
+    }
+
     /// <summary>Performs a bounded call and preserves input across connection failures.</summary>
     /// <param name="operation">The terminal operation.</param>
     /// <param name="input">Raw terminal input.</param>
+    /// <param name="direct">Whether the action belongs to the live input stream.</param>
     /// <returns>Whether the host acknowledged the operation.</returns>
-    private async Task<bool> CallAsync(string operation, string input = "")
+    private async Task<bool> CallAsync(string operation, string input = "", bool direct = false)
     {
-        if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+        var polling = direct || operation == "read";
+        var before = (CanStart, CanChoose, CanSend, CanReconnect);
+        if (Interlocked.CompareExchange(ref _busy, polling ? Polling : Acting, 0) != 0)
         {
             return false;
         }
 
-        NotifyActions();
+        if (!polling)
+        {
+            NotifyActions();
+        }
+
         try
         {
             var request = Request(operation, input);
@@ -463,17 +514,23 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TimeoutSeconds));
             var reply = await HostCalls.TerminalAsync(link, request, timeout.Token);
-            return Apply(reply, operation);
+            var success = Apply(reply, operation);
+            UpdateScreen(reply, request);
+            return success;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            StopDirectInput();
             Status = $"Connection interrupted: {exception.Message}. Reconnect reads the same session; commands are never replayed automatically.";
             return false;
         }
         finally
         {
             _ = Interlocked.Exchange(ref _busy, 0);
-            NotifyActions();
+            if (!polling || before != (CanStart, CanChoose, CanSend, CanReconnect))
+            {
+                NotifyActions();
+            }
         }
     }
 
@@ -524,9 +581,9 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
         _closed |= reply.Closed;
         if (reply.Error.Length > 0)
         {
-            if (operation == CreateOperation)
+            if (operation == CreateOperation || reply.Closed)
             {
-                // A definitive rejection owns no shell. Polling it would hide the actual error.
+                // A definitive rejection or retired session cannot be reconnected.
                 _attempted = false;
                 _closed = true;
             }
@@ -537,22 +594,27 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
 
         _started = true;
         _closed = reply.Closed || operation == CloseOperation;
-        _attempted = operation != CloseOperation;
+        _attempted = operation != CloseOperation && (!_closed || !LaunchProgram);
         _cursor = reply.Cursor;
         ReconcileInput(reply.NextSequence);
         _sequence = Math.Max(1, reply.NextSequence);
         var prefix = reply.Truncated ? "\n[Older host output was truncated]\n" : string.Empty;
         var combined = $"{Output}{prefix}{_text.Append(reply.Output)}";
         Output = combined.Length > OutputLimit ? $"[Older local scrollback was trimmed]\n{combined[^RetainedOutput..]}" : combined;
-        if (LaunchProgram)
-        {
-            Status = _closed ? "Program stopped." : "Connected to the program.";
-            return true;
-        }
-
-        Status = _closed ? "Session closed. Start opens a new session." : "Connected. Select output to add it to the prompt draft.";
+        Status = SessionStatus();
         return true;
     }
+
+    /// <summary>Describes the last acknowledged session state.</summary>
+    /// <returns>The status for this pane.</returns>
+    private string SessionStatus() => (LaunchProgram, _closed) switch
+    {
+        (_, false) when _screenFailed => Status,
+        (true, true) => "Program stopped.",
+        (true, false) => "Connected to the program.",
+        (false, true) => "Session closed. Start opens a new session.",
+        _ => "Connected. Select output to add it to the prompt draft.",
+    };
 
     /// <summary>Clears a command only when the host sequence proves it was accepted.</summary>
     /// <param name="next">The next accepted input sequence.</param>

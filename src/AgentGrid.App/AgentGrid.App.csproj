@@ -30,6 +30,9 @@
     <PackageReference Include="HyperCodecs.Managed" />
     <PackageReference Include="QRCoder" />
     <PackageReference Include="ZXing.Net" />
+    <PackageReference Include="XTerm.NET" GeneratePathProperty="true" />
+    <None Include="$(PkgXTerm_NET)/LICENSE" Link="licenses/XTerm.NET/LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(PkgXTerm_NET)/THIRD-PARTY-NOTICES.txt" Link="licenses/XTerm.NET/THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
