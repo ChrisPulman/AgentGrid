@@ -8,7 +8,8 @@
  <ScrollViewer Name="MobileSettings" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True"><StackPanel Spacing="16" Margin="0,0,16,12">
  <Border Classes="box" Padding="16"><StackPanel Spacing="10">
  <TextBlock FontWeight="SemiBold" Text="1. Enable mobile access"/>
- <TextBlock Classes="quiet" Text="The listener stays enabled across Master restarts until you stop it. Choose a private IPv4 interface reachable by your device. 127.0.0.1 is local to this computer." TextWrapping="Wrap"/>
+ <TextBlock Classes="quiet" Text="Connect both devices to the same Tailscale network and select the Tailscale IPv4 address of this Master (100.x.x.x). On trusted Wi-Fi, use the private LAN address instead." TextWrapping="Wrap"/>
+ <TextBlock Name="MobileNetworkHelp" Classes="quiet" Text="127.0.0.1 works only on this computer. The listener stays on after a restart. To change its address, stop it, choose a new address and enable it again." TextWrapping="Wrap"/>
  <Grid ColumnDefinitions="*,140" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
  <TextBlock Text="Network interface"/><TextBlock Grid.Column="1" Text="Port"/>
  <ComboBox Name="MobileAddress" Grid.Row="1" ItemsSource="{Binding Addresses}" SelectedItem="{Binding Address}" HorizontalAlignment="Stretch" IsEnabled="{Binding !Enabled}" AutomationProperties.Name="Mobile private IPv4 interface"/>
@@ -28,14 +29,26 @@
  <CheckBox Name="MobileAlerts" Content="Receive generic status alerts when push is configured" IsChecked="{Binding Alerts}"/>
  </StackPanel>
  <StackPanel Spacing="6" Margin="28,0,0,4">
-  <StackPanel Spacing="4">
-   <TextBlock Name="AppleSetup" Text="{Binding AppleSetup}" TextWrapping="Wrap"/>
-   <TextBlock Name="AndroidSetup" Text="{Binding AndroidSetup}" TextWrapping="Wrap"/>
-  </StackPanel>
+  <TextBlock FontWeight="SemiBold" Text="Firebase notifications for Android"/>
+  <WrapPanel ItemSpacing="10" LineSpacing="6" IsEnabled="{Binding !FirebaseBusy}">
+   <Button Name="MobileFirebaseChoose" Content="Choose service-account JSON…" Click="OnChooseFirebase" ToolTip.Tip="Choose Firebase service-account JSON" AutomationProperties.Name="Choose Firebase service-account JSON"/>
+   <Button Name="MobileFirebaseClear" Content="Clear local selection" Click="OnClearFirebase" IsVisible="{Binding HasFirebaseOverride}" ToolTip.Tip="Restore the startup Firebase configuration"/>
+   <TextBlock Name="AndroidSetup" Text="{Binding AndroidSetup}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+  </WrapPanel>
+  <TextBlock Text="Use the same Firebase project as the phone. Keep the private key on this Master." TextWrapping="Wrap"/>
   <TextBlock Name="DeliveryStatus" Classes="quiet" Text="{Binding AlertStatus}" TextWrapping="Wrap"/>
-  <Expander Header="Push notification setup" HorizontalAlignment="Stretch">
+  <SelectableTextBlock Name="MobileFirebasePath" Text="{Binding FirebasePath}" IsVisible="{Binding HasFirebaseOverride}" TextWrapping="Wrap"/>
+  <TextBlock Classes="quiet" Text="Changes apply immediately. AgentGrid saves the file path, so keep the file in place." TextWrapping="Wrap"/>
+  <Expander Header="Where to get the Firebase file" HorizontalAlignment="Stretch">
    <StackPanel Spacing="8">
-    <TextBlock Text="Set these environment variables on the Master, then restart AgentGrid. Local settings alone do not confirm delivery." TextWrapping="Wrap"/>
+    <TextBlock Text="In Firebase Console, select the matching project, then Project settings → Service accounts → Firebase Admin SDK → Generate new private key. Save the JSON privately on this Master and choose it above. Enable the Firebase Cloud Messaging API for that project and grant the service account permission to send messages." TextWrapping="Wrap"/>
+    <TextBlock Text="On the phone, open Notifications and choose google-services.json for com.chrispulman.agentgrid. Pair with alerts allowed and tap Enable alerts." TextWrapping="Wrap"/>
+   </StackPanel>
+  </Expander>
+  <TextBlock Name="AppleSetup" Text="{Binding AppleSetup}" TextWrapping="Wrap"/>
+  <Expander Header="Advanced environment configuration" HorizontalAlignment="Stretch">
+   <StackPanel Spacing="8">
+    <TextBlock Text="Alternatively, set these environment variables on the Master, then restart AgentGrid. A local Firebase selection takes precedence over its environment variable. Local settings alone do not confirm delivery." TextWrapping="Wrap"/>
     <SelectableTextBlock Text="iOS · AGENTGRID_APNS_KEY_PATH, AGENTGRID_APNS_KEY_ID, AGENTGRID_APNS_TEAM_ID and AGENTGRID_APNS_TOPIC" TextWrapping="Wrap"/>
     <SelectableTextBlock Text="Android · AGENTGRID_FCM_SERVICE_ACCOUNT_PATH" TextWrapping="Wrap"/>
     <TextBlock Classes="quiet" Text="Use absolute paths to the Apple .p8 key or Firebase service account JSON. Keep these files private." TextWrapping="Wrap"/>
@@ -55,11 +68,12 @@
  </StackPanel></StackPanel></ScrollViewer>
  <Border Grid.Row="2" Classes="box" Padding="14,12">
   <StackPanel Spacing="10">
+   <CheckBox Name="MobileLocalTesting" Content="Allow tickets for local testing only" IsChecked="{Binding AllowLocalTesting}" IsVisible="{Binding IsLocalOnly}"/>
    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding !HasTicket}">
     <TextBlock Name="MobileTarget" Text="{Binding PairingTarget}" TextWrapping="Wrap" FontWeight="SemiBold" VerticalAlignment="Center"/>
     <Button Grid.Column="1" Name="MobileOffer" Classes="primary"
             ContentTemplate="{StaticResource Caption-ticket-confirmation}" ToolTip.Tip="Create a one-time pairing ticket" AutomationProperties.Name="Create a one-time pairing ticket"
-            Content="Create pairing ticket" Click="OnOffer" IsEnabled="{Binding Enabled}"/>
+            Content="Create pairing ticket" Click="OnOffer" IsEnabled="{Binding CanOffer}"/>
    </Grid>
    <StackPanel Name="MobileTicketPanel" IsVisible="{Binding HasTicket}" Spacing="8">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">

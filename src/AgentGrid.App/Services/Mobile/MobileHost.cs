@@ -38,8 +38,14 @@ internal sealed partial class MobileHost : IAsyncDisposable
     /// <summary>Protects access changes and receipts.</summary>
     private readonly Lock _gate = new();
 
+    /// <summary>The startup provider settings retained when the local Firebase override is cleared.</summary>
+    private readonly MobilePushSettings _pushDefaults;
+
+    /// <summary>Protects sender replacement from an in-flight delivery.</summary>
+    private readonly SemaphoreSlim _pushGate = new(1, 1);
+
     /// <summary>Notification provider client.</summary>
-    private readonly MobilePushSender _push;
+    private MobilePushSender _push;
 
     /// <summary>Current persistent profile.</summary>
     private MobileProfile _profile = new();
@@ -70,6 +76,7 @@ internal sealed partial class MobileHost : IAsyncDisposable
         MobilePushSender? sender = null)
     {
         _push = sender ?? new();
+        _pushDefaults = _push.Settings;
         _clock = clock ?? TimeProvider.System;
         _folder = Path.Combine(folder, "mobile");
         _path = Path.Combine(_folder, "access.json");
@@ -111,7 +118,17 @@ internal sealed partial class MobileHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await EndAsync().ConfigureAwait(false);
-        _push.Dispose();
+        await _pushGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            _push.Dispose();
+        }
+        finally
+        {
+            _ = _pushGate.Release();
+        }
+
+        _pushGate.Dispose();
     }
 
     /// <summary>Starts the private listener and saves the exact bound address.</summary>
@@ -233,6 +250,13 @@ internal sealed partial class MobileHost : IAsyncDisposable
         try
         {
             _profile = JsonSerializer.Deserialize(PrivateFile.Read(_path), MobileProfileJson.Default.MobileProfile) ?? new();
+            if (_profile.FirebaseServiceAccountPath.Length > 0)
+            {
+                var previous = _push;
+                _push = new(_pushDefaults with { GoogleKeyPath = _profile.FirebaseServiceAccountPath });
+                previous.Dispose();
+            }
+
             if (_profile.Address.Length > 0)
             {
                 Start(_profile.Address, _profile.Port);

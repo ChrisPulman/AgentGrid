@@ -104,6 +104,11 @@ internal sealed class MobileMasterTests
         {
             var model = (MobileAccessViewModel)window.DataContext!;
             await Assert.That(model.Enabled).IsTrue();
+            await Assert.That(model.CanOffer || window.FindControl<Button>("MobileOffer")!.IsEnabled).IsFalse();
+            model.Offer();
+            await Assert.That(model.HasTicket).IsFalse();
+            await Assert.That(model.Status).Contains("cannot connect a real phone");
+            model.AllowLocalTesting = true;
             await Assert.That(window.FindControl<ComboBox>("MobileAddress")!.IsEnabled).IsFalse();
             model.Offer();
             await Assert.That(model.HasTicket).IsTrue();
@@ -126,11 +131,18 @@ internal sealed class MobileMasterTests
             await Assert.That(model.Ticket).IsEmpty();
             await Assert.That(model.HasTicket).IsFalse();
             model.Offer();
+            await Assert.That(model.HasTicket).IsTrue();
+            model.AllowLocalTesting = false;
+            await Assert.That(model.HasTicket).IsFalse();
+            await Assert.That(model.CanOffer).IsFalse();
+            model.AllowLocalTesting = true;
+            model.Offer();
             window.Close();
             await Assert.That(model.Ticket).IsEmpty();
             await Assert.That(host.Enabled).IsTrue();
             await model.StopAsync();
             await Assert.That(host.Enabled).IsFalse();
+            await Assert.That(model.AllowLocalTesting).IsFalse();
         }
         finally
         {

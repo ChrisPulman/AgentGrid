@@ -233,7 +233,7 @@ internal sealed partial class MobileHost
             }
 
             attempted++;
-            if (await _push.SendAsync(registration.Platform, registration.Destination, registration.Device.Id, taskId, token).ConfigureAwait(false))
+            if (await SendAlertAsync(registration, taskId, token).ConfigureAwait(false))
             {
                 accepted++;
             }

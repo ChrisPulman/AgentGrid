@@ -20,6 +20,12 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed partial class MobilePhoneTests
 {
+    /// <summary>Returns to the task list.</summary>
+    private const string AllTasksAction = "All tasks";
+
+    /// <summary>Example file in the changes view.</summary>
+    private const string ReleaseFile = "src/Release.cs";
+
     /// <summary>Test pairing code.</summary>
     private const string Ticket = "ticket";
 
@@ -231,7 +237,7 @@ internal sealed partial class MobilePhoneTests
             view.OpenTask(second.TaskId);
             window.UpdateLayout();
             await Assert.That(editor.Text).IsEqualTo(string.Empty);
-            Click(view, "All tasks");
+            Click(view, AllTasksAction);
             view.OpenTask(first.TaskId);
             window.UpdateLayout();
             await Assert.That(editor.Text).IsEqualTo(Draft);
@@ -330,6 +336,8 @@ internal sealed partial class MobilePhoneTests
                 }
             }
 
+            Click(view, AllTasksAction);
+            Click(view, "Device settings");
             Click(view, "Forget this desktop");
             var path = Path.Combine(folder.Path, "session.bin");
             if (blockDelete)
@@ -357,6 +365,59 @@ internal sealed partial class MobilePhoneTests
         }
     });
 
+    /// <summary>Checks that long answers, compact heights and file navigation keep drafts accessible.</summary>
+    /// <returns>The phone layout checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ConversationViewport() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        var task = new MobileTask(Guid.NewGuid(), "Release readiness checks", "Waiting for 4 sub-tasks", true, false);
+        const int paragraphs = 24;
+        const int compactHeight = 300;
+        var answer = string.Concat(Enumerable.Repeat("**Verification** is running.\n\nThe Android build passed. See [release checks](https://example.com) for details.\n\n", paragraphs));
+        var detail = new MobileDetail(task, answer, "revision", [], [ReleaseFile]);
+        using var session = Session(folder.Path, task, detail, static _ => { });
+        await session.PairAsync(Ticket, PhoneName, default);
+        using var view = new PhoneView(session);
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            window.Show();
+            view.OpenTask(task.TaskId);
+            window.UpdateLayout();
+            var text = view.FindDescendantOfType<SelectableTextBlock>()!;
+            var reader = text.FindAncestorOfType<ScrollViewer>()!;
+            var editor = FollowUpEditor(view);
+            var send = FindAction(view, "Send or queue follow-up");
+            await Assert.That(reader.Extent.Height).IsGreaterThan(reader.Viewport.Height);
+            await Assert.That(reader.IsVisualAncestorOf(editor)).IsFalse();
+            await Assert.That(text.Inlines!.Count).IsGreaterThan(0);
+            var position = send.TranslatePoint(default, view);
+            await Pictures.SaveAsync(window, "mobile-conversation");
+            reader.ScrollToEnd();
+            window.UpdateLayout();
+            await Assert.That(reader.Offset.Y).IsGreaterThan(0D);
+            await Assert.That(send.TranslatePoint(default, view)).IsEqualTo(position);
+            editor.Text = "Check the next build.";
+            window.Height = compactHeight;
+            window.UpdateLayout();
+            await Assert.That(send.TranslatePoint(default, view)!.Value.Y + send.Bounds.Height).IsLessThanOrEqualTo(view.Bounds.Height);
+            await Pictures.SaveAsync(window, "mobile-compact");
+            Click(view, "Files and changes");
+            window.UpdateLayout();
+            await Assert.That(editor.IsEffectivelyVisible).IsFalse();
+            await Assert.That(FindAction(view, ReleaseFile).IsEffectivelyVisible).IsTrue();
+            Click(view, "Back to conversation");
+            window.UpdateLayout();
+            await Assert.That(FollowUpEditor(view).Text).IsEqualTo("Check the next build.");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Captures the pairing and task review screens at phone dimensions.</summary>
     /// <param name="paired">Whether to display a paired device.</param>
     /// <returns>The headless interaction.</returns>
@@ -373,7 +434,7 @@ internal sealed partial class MobilePhoneTests
             "The release workflow is ready. Review the changes and approve the next step.",
             "review-1",
             [new("Run verification", "Allow the agent to run the release checks?", true, [])],
-            ["src/Release.cs"]);
+            [ReleaseFile]);
         using var session = Session(folder, task, detail, static _ => { });
         if (paired)
         {
@@ -500,6 +561,9 @@ internal sealed partial class MobilePhoneTests
         await session.PairAsync(Ticket, "New device", default);
         view.OpenTask(id);
         window.UpdateLayout();
+        await Assert.That(FollowUpEditor(view).Text).IsEqualTo(string.Empty);
+        Click(view, AllTasksAction);
+        Click(view, "Device settings");
         await Assert.That(FindAction(view, "Forget this desktop").IsVisible).IsTrue();
         foreach (var control in view.GetVisualDescendants())
         {

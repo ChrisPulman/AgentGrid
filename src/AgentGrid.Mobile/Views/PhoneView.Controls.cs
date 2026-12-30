@@ -117,6 +117,12 @@ internal sealed partial class PhoneView
 
         /// <summary>Add another Master.</summary>
         AddMaster = 16,
+
+        /// <summary>Open the official Tailscale store listing.</summary>
+        NetworkStore = 17,
+
+        /// <summary>Open notification and storage settings.</summary>
+        Settings = 18,
     }
 
     /// <summary>Shows streamed output or an explicit empty-state explanation.</summary>
@@ -184,6 +190,8 @@ internal sealed partial class PhoneView
     /// <exception cref="ArgumentOutOfRangeException">The action is not recognized.</exception>
     private static string ActionGeometry(PhoneAction kind) => kind switch
     {
+        PhoneAction.Settings => "M2,5 H6 M10,5 H18 M6,3 H10 V7 H6 Z M2,15 H11 M15,15 H18 M11,13 H15 V17 H11 Z",
+        PhoneAction.NetworkStore => "M8,3 H3 V17 H17 V12 M10,10 L18,2 M11,2 H18 V9",
         PhoneAction.Alerts => "M4,14 L5,12 5,8 C5,1 15,1 15,8 L15,12 16,14 Z M8,17 L12,17",
         PhoneAction.Scan => "M2,7 V2 H7 M13,2 H18 V7 M18,13 V18 H13 M7,18 H2 V13 M6,6 H9 V9 H6 Z M12,6 H14 V8 H12 Z M6,12 H8 V14 H6 Z M11,11 H14 V14",
         PhoneAction.Master => "M2,3 H18 V14 H2 Z M10,14 V17 M6,17 H14",

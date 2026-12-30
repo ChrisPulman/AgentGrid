@@ -1,6 +1,6 @@
 # Android companion
 
-Download the signed `AgentGrid-<version>-android.apk` from [GitHub Releases](https://github.com/ChrisPulman/AgentGrid/releases). Open it on an ARM64 or x86-64 Android 8.0+ device and allow installation from the download source if prompted. In the Master open **Mobile devices** and [pair the phone](mobile.md#pair-a-phone). The public APK supports pairing and task control without Firebase. Push alerts require a Firebase-configured build.
+Download the signed `AgentGrid-<version>-android.apk` from [GitHub Releases](https://github.com/ChrisPulman/AgentGrid/releases). Open it on an ARM64 or x86-64 Android 8.0+ device and allow installation from the download source if prompted. In the Master open **Mobile devices** and [pair the phone](mobile.md#pair-a-phone). Pairing and task control do not require Firebase. The 0.8.0 APK needs Firebase options included at build time for push alerts; the next Android build supports selecting the client configuration on the phone.
 
 For 0.8.0, download **AgentGrid-0.8.0-android.apk** and **SHA256SUMS.txt** from the [same release](https://github.com/ChrisPulman/AgentGrid/releases). Compare the APK entry with the result of `Get-FileHash .\AgentGrid-0.8.0-android.apk -Algorithm SHA256` in PowerShell or `sha256sum AgentGrid-0.8.0-android.apk` on Linux. Check the signer with `apksigner verify --verbose --print-certs AgentGrid-0.8.0-android.apk`. The release certificate SHA-256 is `D7DAEF69EA3081E1E8CB7262DA121601DE3EE1EE4179471682A7B4DE75EDD0DB`.
 
@@ -26,6 +26,17 @@ it never silently replaces a key needed to decrypt existing pairing credentials.
 Clearing app data removes pairing and requires pairing again.
 
 ## Optional FCM setup
+
+For the next Android build and a Master with the new push setup controls:
+
+1. In the [Firebase console](https://console.firebase.google.com/), create or select a project and [register an Android app](https://firebase.google.com/docs/android/setup) with package name `com.chrispulman.agentgrid`. Download its `google-services.json` client configuration.
+2. In the same project, enable the Firebase Cloud Messaging API and create or choose a service account with permission to send messages. Generate its private JSON key as described in [Firebase's server authorization guide](https://firebase.google.com/docs/cloud-messaging/auth-server). Keep this separate from `google-services.json`.
+3. On the Master, open **Mobile devices → Firebase notifications for Android → Choose service-account JSON** and select the service account JSON. Restrict access to this private key to the desktop user. Never put it on the phone, share it, or include it in an APK, ticket or log.
+4. Pair the phone with alerts permitted. On the phone, open **Device settings → Notifications**, tap **Choose google-services.json**, select the downloaded client file, then tap **Enable alerts** and grant Android notification permission when prompted. The client file contains project and app identifiers, not the server's private key; use the client file and service account from the same Firebase project. If changing the client configuration after Firebase has initialized, restart the phone app before enabling alerts again.
+
+The app can also use client options packaged at build time as a fallback. Version 0.8.0 requires that build-time setup; it cannot select `google-services.json` in the app. Neither the 0.8.0 public APK nor a build without configured client options can receive FCM alerts until configured by a supported method. See [direct mobile push](mobile-push.md) for the Master setup and delivery details.
+
+### Build-time client options
 
 The project uses Microsoft's official `Xamarin.Firebase.Messaging` .NET Android
 binding, centrally pinned to `125.1.3`. See the [binding package](https://www.nuget.org/packages/Xamarin.Firebase.Messaging/125.1.3)

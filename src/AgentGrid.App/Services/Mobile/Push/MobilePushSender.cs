@@ -40,6 +40,13 @@ internal sealed class MobilePushSender : IDisposable
     {
     }
 
+    /// <summary>Initializes a new instance of the <see cref="MobilePushSender"/> class with local owner settings.</summary>
+    /// <param name="settings">The owner configuration.</param>
+    internal MobilePushSender(MobilePushSettings settings)
+        : this(settings, new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    {
+    }
+
     /// <summary>Initializes a new instance of the <see cref="MobilePushSender"/> class with an isolated transport.</summary>
     /// <param name="settings">The owner configuration.</param>
     /// <param name="handler">The owned transport; endpoints remain fixed.</param>
@@ -50,6 +57,9 @@ internal sealed class MobilePushSender : IDisposable
         _client = new(handler) { Timeout = TimeSpan.FromSeconds(TransportSeconds), MaxResponseContentBufferSize = ResponseLimit };
         _authorization = new(settings, _client, clock ?? TimeProvider.System);
     }
+
+    /// <summary>Gets the immutable owner configuration for retaining Apple settings during Firebase changes.</summary>
+    internal MobilePushSettings Settings => _settings;
 
     /// <summary>Gets the local Apple configuration hint.</summary>
     internal string AppleSetup => _settings.AppleSetup;

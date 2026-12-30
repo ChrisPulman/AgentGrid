@@ -62,6 +62,23 @@ internal sealed class MobilePushAuthorization(MobilePushSettings settings, HttpC
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Dispose() => _gate.Dispose();
 
+    /// <summary>Validates a selected local service account without contacting Google.</summary>
+    /// <param name="path">The owner-selected credential path.</param>
+    /// <exception cref="InvalidDataException">The file is not a usable Firebase service account.</exception>
+    internal static void ValidateGoogleCredential(string path)
+    {
+        using var credential = JsonDocument.Parse(MobilePushSettings.ReadCredential(path));
+        var root = credential.RootElement;
+        if (MobilePushSettings.Required(root, "type") != "service_account"
+            || !System.Net.Mail.MailAddress.TryCreate(MobilePushSettings.Required(root, "client_email"), out _))
+        {
+            throw new InvalidDataException("Select a Firebase service-account JSON file.");
+        }
+
+        ValidateProject(MobilePushSettings.Required(root, "project_id"));
+        _ = GoogleAssertion(root, TimeProvider.System.GetUtcNow().ToUnixTimeSeconds());
+    }
+
     /// <summary>Gets a cached or refreshed credential.</summary>
     /// <param name="platform">The target platform.</param>
     /// <param name="token">The cancellation token.</param>

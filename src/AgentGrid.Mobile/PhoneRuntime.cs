@@ -29,6 +29,9 @@ public static class PhoneRuntime
     /// <summary>Native scanner registered before the first view.</summary>
     private static Func<Task<string?>>? _scan;
 
+    /// <summary>Android's no-backup directory for locally imported public Firebase options.</summary>
+    private static string? _androidFolder;
+
     /// <summary>Cold-start notification destination.</summary>
     private static (string Device, Guid Task)? _destination;
 
@@ -40,6 +43,11 @@ public static class PhoneRuntime
 
     /// <summary>Gets the pairing with explicit permission to refresh its native registration.</summary>
     public static string AlertDevice => _session?.AlertDevice ?? string.Empty;
+
+    /// <summary>Reports the Android keyboard top in physical screen pixels on the UI thread.</summary>
+    /// <param name="top">Screen coordinate, or null when closed.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static void KeyboardTop(int? top) => _view?.KeyboardTop(top);
 
     /// <summary>Provides the native QR scanner for an explicit user action.</summary>
     /// <param name="scan">Reads one code locally or returns null on cancellation.</param>
@@ -83,6 +91,7 @@ public static class PhoneRuntime
             {
                 _session ??= new(folder, key);
                 _authorize = enableAlerts;
+                _androidFolder = OperatingSystem.IsAndroid() ? folder : null;
             }
         }
         finally
@@ -90,6 +99,10 @@ public static class PhoneRuntime
             CryptographicOperations.ZeroMemory(key);
         }
     }
+
+    /// <summary>Opens the phone's local Firebase client options if the user imported them.</summary>
+    /// <returns>A caller-owned stream or null for packaged defaults.</returns>
+    public static Stream? OpenAndroidOptions() => _androidFolder is { } folder ? FirebaseClientSettings.Open(folder) : null;
 
     /// <summary>Checks the distinct device and task fields without granting access.</summary>
     /// <param name="deviceId">Opaque pairing identifier from the Master.</param>
@@ -156,7 +169,7 @@ public static class PhoneRuntime
         lock (Gate)
         {
             _view?.Dispose();
-            _view = new(_session ?? throw new InvalidOperationException("The device key is unavailable."), _scan);
+            _view = new(_session ?? throw new InvalidOperationException("The device key is unavailable."), _scan, _androidFolder);
             _view.EnableAlertsRequested += static (_, _) =>
             {
                 lock (Gate)

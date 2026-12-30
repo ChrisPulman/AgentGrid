@@ -42,6 +42,7 @@ internal sealed class MobileQrTests
             var model = (MobileAccessViewModel)window.DataContext!;
             await Assert.That(window.FindControl<TextBlock>("MobileTarget")!.Text).Contains("Local testing only");
             model.MayReview = true;
+            model.AllowLocalTesting = true;
             await CheckFramesAsync(window, model);
             model.Offer();
             await Assert.That(model.TicketQr).IsNull();
@@ -94,7 +95,7 @@ internal sealed class MobileQrTests
         var clock = new ManualTime();
         await using var host = new MobileHost(folder.Path, static (_, _, _) => Task.FromResult(new MobileReply()), static () => [], clock);
         host.Start(Loopback, 0);
-        var model = new MobileAccessViewModel(host, clock);
+        var model = new MobileAccessViewModel(host, clock) { AllowLocalTesting = true };
         model.RevealTicket = true;
         await Assert.That(model.RevealTicket).IsFalse();
         model.Offer();
@@ -136,6 +137,7 @@ internal sealed class MobileQrTests
         var window = new MobileWindow(host);
         window.Show();
         var editor = (MobileAccessViewModel)window.DataContext!;
+        editor.AllowLocalTesting = true;
         editor.Offer();
         editor.RevealTicket = true;
         window.Close();

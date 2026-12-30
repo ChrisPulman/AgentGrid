@@ -13,6 +13,9 @@ internal sealed record MobileProfile
     /// <summary>Gets the listener port.</summary>
     public int Port { get; init; }
 
+    /// <summary>Gets the optional local Firebase service-account path; credential contents are never copied.</summary>
+    public string FirebaseServiceAccountPath { get; init; } = string.Empty;
+
     /// <summary>Gets approved phone registrations.</summary>
     public MobileRegistration[] Registrations { get; init; } = [];
 

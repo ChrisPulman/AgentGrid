@@ -62,7 +62,7 @@ internal static class MobileTransport
         try
         {
             var route = new NodeEndpoint([endpoint.Host], endpoint.Port, endpoint.Fingerprint, endpoint.Token);
-            await using var link = await HostFinder.FindAsync(route, timeout.Token).ConfigureAwait(false);
+            await using var link = await ConnectMasterAsync(route, timeout.Token).ConfigureAwait(false);
             var envelope = new MobileEnvelope(endpoint.Token, request);
             await MobileFrames.WriteAsync(link.Stream, envelope, MobileJson.Default.MobileEnvelope, MobileFrames.RequestLimit, timeout.Token).ConfigureAwait(false);
             var reply = await MobileFrames.ReadAsync(link.Stream, MobileJson.Default.MobileReply, MobileFrames.ReplyLimit, timeout.Token).ConfigureAwait(false);
@@ -70,7 +70,30 @@ internal static class MobileTransport
         }
         catch (OperationCanceledException exception) when (!token.IsCancellationRequested)
         {
-            throw new IOException("The Master did not respond in time.", exception);
+            throw new IOException("The Master did not respond in time. Check Mobile devices and your Tailscale or Wi-Fi connection.", exception);
+        }
+    }
+
+    /// <summary>Explains mobile listener failures independently of node sharing settings.</summary>
+    /// <param name="route">Pinned private address from the ticket or saved registration.</param>
+    /// <param name="token">Connection deadline.</param>
+    /// <returns>The authenticated channel.</returns>
+    /// <exception cref="IOException">The mobile listener is unreachable or its identity changed.</exception>
+    private static async Task<SecureChannel> ConnectMasterAsync(NodeEndpoint route, CancellationToken token)
+    {
+        try
+        {
+            return await HostFinder.FindAsync(route, token).ConfigureAwait(false);
+        }
+        catch (IOException error) when (error.InnerException is AuthenticationException)
+        {
+            throw new IOException("The Master identity could not be verified. Check the desktop and create a new ticket in Mobile devices.", error);
+        }
+        catch (IOException error)
+        {
+            throw new IOException(
+                $"Cannot reach the Master at {route.Hosts[0]}:{route.Port}. Check Mobile devices and the Tailscale or Wi-Fi connection on both devices.",
+                error);
         }
     }
 }

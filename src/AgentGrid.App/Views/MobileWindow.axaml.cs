@@ -8,6 +8,7 @@ using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 
 namespace AgentGrid.App.Views;
@@ -54,6 +55,51 @@ internal sealed partial class MobileWindow : Window
 
     /// <summary>Gets the window editor.</summary>
     private MobileAccessViewModel Model => (MobileAccessViewModel)DataContext!;
+
+    /// <summary>Selects a local service account without transferring its contents to a phone.</summary>
+    /// <param name="sender">Action control.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnChooseFirebase(object? sender, RoutedEventArgs args)
+    {
+        if (!StorageProvider.CanOpen || Model.FirebaseBusy)
+        {
+            Model.ReportFirebasePickerUnavailable();
+            return;
+        }
+
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new()
+            {
+                Title = "Choose Firebase service-account JSON for this Master",
+                AllowMultiple = false,
+                FileTypeFilter = [new FilePickerFileType("Firebase service-account JSON") { Patterns = ["*.json"], MimeTypes = ["application/json"] }],
+            });
+            using var file = files.Count == 0 ? null : files[0];
+            if (_closed || file is null)
+            {
+                return;
+            }
+
+            if (file.TryGetLocalPath() is { } path)
+            {
+                await Model.ConfigureFirebaseAsync(path);
+            }
+            else
+            {
+                Model.ReportFirebasePickerUnavailable();
+            }
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
+        {
+            Model.ReportFirebasePickerUnavailable();
+        }
+    }
+
+    /// <summary>Restores startup environment configuration for Firebase.</summary>
+    /// <param name="sender">Action control.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnClearFirebase(object? sender, RoutedEventArgs args) => await Model.ConfigureFirebaseAsync(string.Empty);
 
     /// <summary>Opens or activates the connected test-device workspace.</summary>
     /// <param name="sender">Action control.</param>
