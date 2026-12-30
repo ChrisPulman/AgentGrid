@@ -2,7 +2,7 @@
 
 Download the signed `AgentGrid-<version>-android.apk` from [GitHub Releases](https://github.com/ChrisPulman/AgentGrid/releases). Open it on an ARM64 or x86-64 Android 8.0+ device and allow installation from the download source if prompted. In the Master open **Mobile devices** and [pair the phone](mobile.md#pair-a-phone). The public APK supports pairing and task control without Firebase. Push alerts require a Firebase-configured build.
 
-For [v0.7.0](https://github.com/ChrisPulman/AgentGrid/releases/download/v0.7.0/AgentGrid-0.7.0-android.apk), compare the file with its [SHA-256 checksum](https://github.com/ChrisPulman/AgentGrid/releases/download/v0.7.0/AgentGrid-0.7.0-android.apk.sha256). To check the signer, run `apksigner verify --verbose --print-certs AgentGrid-0.7.0-android.apk`. The release certificate SHA-256 is `D7DAEF69EA3081E1E8CB7262DA121601DE3EE1EE4179471682A7B4DE75EDD0DB`.
+For 0.8.0, download **AgentGrid-0.8.0-android.apk** and **SHA256SUMS.txt** from the [same release](https://github.com/ChrisPulman/AgentGrid/releases). Compare the APK entry with the result of `Get-FileHash .\AgentGrid-0.8.0-android.apk -Algorithm SHA256` in PowerShell or `sha256sum AgentGrid-0.8.0-android.apk` on Linux. Check the signer with `apksigner verify --verbose --print-certs AgentGrid-0.8.0-android.apk`. The release certificate SHA-256 is `D7DAEF69EA3081E1E8CB7262DA121601DE3EE1EE4179471682A7B4DE75EDD0DB`.
 
 A previously installed development APK may use a different key. Uninstalling it clears saved pairings. Create fresh tickets on the affected Masters before pairing again.
 
