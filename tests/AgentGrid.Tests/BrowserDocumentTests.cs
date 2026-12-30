@@ -32,10 +32,9 @@ internal sealed class BrowserDocumentTests
         var loaded = false;
         for (var index = 0; index < attempts; index++)
         {
-            var check = await browser.EvaluateAsync(pdf
-                ? "document.contentType === 'application/pdf' && document.querySelector('embed') !== null"
-                : "document.querySelector('audio,video')?.duration === 1");
-            if (check.GetBoolean())
+            if (pdf
+                ? await HasRenderedPageAsync(browser)
+                : (await browser.EvaluateAsync("document.querySelector('audio,video')?.duration === 1")).GetBoolean())
             {
                 loaded = true;
                 break;
@@ -47,6 +46,49 @@ internal sealed class BrowserDocumentTests
 
         var state = await browser.EvaluateAsync("document.contentType + ' ' + document.body?.innerText?.slice(0, 80) + ' ' + document.querySelector('audio,video')?.error?.message");
         await Assert.That(loaded).IsTrue().Because($"Expected native PDF viewer or one second of decoded audio. Browser returned {state.GetString()}");
+    }
+
+    /// <summary>Checks the actual fixture colour independently of the browser's private PDF viewer markup.</summary>
+    /// <param name="browser">The isolated browser showing the test document.</param>
+    /// <returns>Whether the document has painted a solid region of the expected colour.</returns>
+    private static async Task<bool> HasRenderedPageAsync(PreviewBrowser browser)
+    {
+        if (!(await browser.EvaluateAsync("document.contentType === 'application/pdf'")).GetBoolean())
+        {
+            return false;
+        }
+
+        var result = await browser.CommandAsync("Page.captureScreenshot", new() { ["format"] = "png" });
+        using var frame = SKBitmap.Decode(result.GetProperty("data").GetBytesFromBase64());
+        const int step = 16;
+        for (var y = step; y < frame.Height - step; y += step)
+        {
+            for (var x = step; x < frame.Width - step; x += step)
+            {
+                if (MatchesPage(frame.GetPixel(x, y))
+                    && MatchesPage(frame.GetPixel(x + step, y))
+                    && MatchesPage(frame.GetPixel(x, y + step))
+                    && MatchesPage(frame.GetPixel(x + step, y + step)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>PDF renderers can round a channel down by one when converting to device RGB.</summary>
+    /// <param name="pixel">A sample from the rendered frame.</param>
+    /// <returns>Whether the sample matches the opaque test page.</returns>
+    private static bool MatchesPage(SKColor pixel)
+    {
+        const int tolerance = 1;
+        var page = SKColors.SteelBlue;
+        return pixel.Alpha == page.Alpha
+            && Math.Abs(pixel.Red - page.Red) <= tolerance
+            && Math.Abs(pixel.Green - page.Green) <= tolerance
+            && Math.Abs(pixel.Blue - page.Blue) <= tolerance;
     }
 
     /// <summary>Generates a single native vector page in memory.</summary>
