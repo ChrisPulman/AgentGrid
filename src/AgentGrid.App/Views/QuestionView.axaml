@@ -32,7 +32,7 @@
                   <ItemsControl ItemsSource="{Binding Options}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:OptionViewModel">
-                        <ToggleButton Classes="option" ToolTip.Tip="{Binding Label}" IsChecked="{Binding IsChosen}" Margin="0,2" AutomationProperties.Name="{Binding Label}">
+                        <ToggleButton Classes="option" ToolTip.Placement="Right" ToolTip.Tip="{Binding Label}" IsChecked="{Binding IsChosen}" Margin="0,2" AutomationProperties.Name="{Binding Label}">
                           <StackPanel>
                             <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding Description}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasDescription}" />

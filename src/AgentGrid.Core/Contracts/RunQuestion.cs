@@ -9,6 +9,9 @@ namespace AgentGrid.Core.Contracts;
 /// <param name="Questions">What it wants to know. The list is empty when it only needs a permission.</param>
 internal sealed record RunQuestion(RunActivity Activity, AgentQuestion[] Questions)
 {
+    /// <summary>Gets a value indicating whether a provider explicitly requested ordinary task information.</summary>
+    public bool IsClarification { get; init; }
+
     /// <summary>Gets the private memory operation, never recorded as an approval.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string MemoryOperation { get; init; } = string.Empty;

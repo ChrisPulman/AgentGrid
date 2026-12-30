@@ -307,6 +307,9 @@ internal sealed class PeerHost : IAsyncDisposable
     private async Task AskAsync(RemoteRun run, int approvalId, RunQuestion question)
     {
         var answer = await run.AskAsync(approvalId, question).ConfigureAwait(false);
-        _link.ResolveApproval(run.Request.RunId, approvalId, answer);
+        if (_router.IsAttached(run))
+        {
+            _link.ResolveApproval(run.Request.RunId, approvalId, answer);
+        }
     }
 }

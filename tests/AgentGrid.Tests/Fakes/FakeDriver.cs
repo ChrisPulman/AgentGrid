@@ -194,7 +194,7 @@ internal sealed class FakeDriver : IAgentDriver
 
         if (Matches(request.Prompt, KnowPrompt))
         {
-            var answer = await sink.AskAsync(new(new("Question", "Which color?"), Questions), cancellationToken).ConfigureAwait(false);
+            var answer = await sink.AskAsync(new(new("Question", "Which color?"), Questions) { IsClarification = true }, cancellationToken).ConfigureAwait(false);
             sink.Text(OutputChannel.Answer, Encoding.UTF8.GetBytes(answer.IsAllowed ? string.Join(';', answer.Texts) : "no answer"));
             return RunOutcome.Success;
         }

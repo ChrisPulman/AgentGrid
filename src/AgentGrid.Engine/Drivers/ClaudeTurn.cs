@@ -478,7 +478,7 @@ internal sealed partial class ClaudeTurn(AgentProcess process, IRunSink sink, Pe
         var questions = tool.Is("AskUserQuestion"u8) ? QuestionList.Read(input["questions"u8]) : [];
         var activity = questions.Length > 0 ? new RunActivity("Question", questions[0].Text) : new(tool.GetString(), ToolDetail.Describe(input, line));
         var answer = questions.Length > 0 || NeedsPerson(request)
-            ? sink.AskAsync(new(activity, questions), cancellationToken)
+            ? sink.AskAsync(new(activity, questions) { IsClarification = questions.Length > 0 }, cancellationToken)
             : Task.FromResult(new RunAnswer(IsAllowed: true, []));
 
         _ = AnswerAsync(requestId, input.CopyRaw(line), questions.Length > 0, answer, cancellationToken);

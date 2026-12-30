@@ -430,7 +430,7 @@ internal sealed partial class CodexTurn(AgentProcess process, IRunSink sink, Per
         {
             var names = JsonLists.ReadStrings(parameters["questions"u8], JsonNames.Id);
             write = (writer, answer) => QuestionList.WriteResult(writer, names, answer);
-            decision = sink.AskAsync(new(new("Question", questions[0].Text), questions), cancellationToken);
+            decision = sink.AskAsync(new(new("Question", questions[0].Text), questions) { IsClarification = true }, cancellationToken);
         }
         else if (method.Is("mcpServer/elicitation/request"u8))
         {

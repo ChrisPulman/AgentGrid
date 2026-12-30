@@ -99,7 +99,7 @@ internal sealed class SubTaskJob(
     /// <param name="request">The run.</param>
     internal void Follow(RunRequest request)
     {
-        var run = new RemoteRun(request, log, lane, timeProvider) { IsAdopted = true, MemoryCall = Memory?.Bind(request, _stop.Token) };
+        var run = new RemoteRun(request, log, lane, timeProvider) { IsWorker = true, IsAdopted = true, MemoryCall = Memory?.Bind(request, _stop.Token) };
         _run = run;
         host.Follow(run);
         Slot.Submitted();
@@ -170,7 +170,7 @@ internal sealed class SubTaskJob(
             request = project.Extend(request, task.Commit);
         }
 
-        var run = new RemoteRun(request, log, lane, timeProvider) { MemoryCall = Memory?.Bind(request, cancellationToken) };
+        var run = new RemoteRun(request, log, lane, timeProvider) { IsWorker = true, MemoryCall = Memory?.Bind(request, cancellationToken) };
         _run = run;
         var submitted = host.Start(run);
         Slot.Submitted();

@@ -66,13 +66,7 @@ internal static class RunEventReader
             case MessageKind.RunApproval:
                 {
                     var number = reader.ReadNumber();
-                    var question = new RunQuestion(new(reader.ReadString(), reader.ReadString()), WireCodec.ReadQuestions(ref reader));
-                    if (number >= (1 << 30) && reader.HasMore)
-                    {
-                        question = question with { MemoryOperation = reader.ReadString(), MemoryText = reader.ReadString() };
-                    }
-
-                    observer.OnApproval(lane, number, question);
+                    observer.OnApproval(lane, number, ReadQuestion(ref reader, number));
                     break;
                 }
 
@@ -106,6 +100,23 @@ internal static class RunEventReader
             default:
                 break;
         }
+    }
+
+    /// <summary>Reads an optional provider clarification marker. Older workers always require user input.</summary>
+    /// <param name="reader">The bounded approval event.</param>
+    /// <param name="number">The approval or private memory request identifier.</param>
+    /// <returns>The original question with any private fields or clarification metadata.</returns>
+    private static RunQuestion ReadQuestion(ref WireReader reader, int number)
+    {
+        var question = new RunQuestion(new(reader.ReadString(), reader.ReadString()), WireCodec.ReadQuestions(ref reader));
+        if (!reader.HasMore)
+        {
+            return question;
+        }
+
+        return number >= (1 << 30)
+            ? question with { MemoryOperation = reader.ReadString(), MemoryText = reader.ReadString() }
+            : question with { IsClarification = reader.ReadBoolean() };
     }
 
     /// <summary>Reads an assignment, including optional identity fields from updated nodes.</summary>
