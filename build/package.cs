@@ -51,7 +51,12 @@ if (!File.Exists(Path.Combine(programs, List)))
 _ = Directory.CreateDirectory(output);
 
 // Files for debuggers stay out.
-string[] files = [.. Array.FindAll(Directory.GetFiles(programs), static file => Path.GetExtension(file) is not (".pdb" or ".dbg")), Path.Combine(root, License), Path.Combine(root, "installer", Notices)];
+string[] files =
+[
+    .. Array.FindAll(Directory.GetFiles(programs), static file => Path.GetExtension(file) is not (".pdb" or ".dbg")),
+    Path.Combine(root, License),
+    Path.Combine(root, "installer", Notices),
+];
 
 var name = $"agentgrid-{version}-{runtime}";
 
