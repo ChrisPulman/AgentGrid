@@ -41,14 +41,28 @@ internal sealed class BrowserSharingViewModel(
     /// <summary>The captured answering grant.</summary>
     private bool _answering;
 
+    /// <summary>The run the user reviewed before enabling access.</summary>
+    private Guid _reviewedTask;
+
     /// <summary>Gets the independent guest moderation session.</summary>
     public GuestReviewViewModel Guests { get; init; } = new(static () => null, static _ => false, static (_, _, _) => Task.FromResult(false));
 
     /// <summary>Gets or sets the exact browser origin of a user-provisioned private HTTPS tunnel.</summary>
     public string Origin { get; set => Set(ref field, value); } = "http://127.0.0.1:8788";
 
+    /// <summary>Gets the current selection for the sharing form.</summary>
+    public ThreadViewModel? SelectedTask => selected();
+
     /// <summary>Gets or sets explicit consent to share task and project diff contents.</summary>
-    public bool Consents { get; set => Set(ref field, value); }
+    public bool Consents
+    {
+        get;
+        set
+        {
+            _reviewedTask = value ? SelectedTask?.TaskId ?? Guid.Empty : Guid.Empty;
+            _ = Set(ref field, value);
+        }
+    }
 
     /// <summary>Gets or sets whether steering may be granted.</summary>
     public bool AllowsSteering { get; set => Set(ref field, value); }
@@ -65,6 +79,9 @@ internal sealed class BrowserSharingViewModel(
     /// <summary>Gets the secret for deliberate transfer to the browser.</summary>
     public string Secret { get; private set => Set(ref field, value); } = string.Empty;
 
+    /// <summary>Gets or sets whether to reveal the current grant on screen.</summary>
+    public bool RevealSecret { get; set => Set(ref field, value); }
+
     /// <summary>Gets the session status.</summary>
     public string Status { get; private set => Set(ref field, value); } = "Browser access is off.";
 
@@ -75,11 +92,29 @@ internal sealed class BrowserSharingViewModel(
         await RevokeAsync().ConfigureAwait(false);
     }
 
+    /// <summary>Discards pending permissions on selection changes without retargeting an active grant.</summary>
+    internal void SelectionChanged()
+    {
+        if (!IsEnabled)
+        {
+            ResetPermissions();
+            Status = "Browser access is off.";
+        }
+
+        Raise(nameof(SelectedTask));
+    }
+
     /// <summary>Starts only after explicit consent for the selected task.</summary>
     internal void Enable()
     {
-        if (IsEnabled || !Consents || selected() is not { IsActive: true } thread)
+        if (IsEnabled)
         {
+            return;
+        }
+
+        if (SelectedTask is not { IsActive: true } thread || thread.TaskId != _reviewedTask || !Consents)
+        {
+            ResetPermissions();
             Status = "Select an active task and consent to sharing its contents first.";
             return;
         }
@@ -108,13 +143,25 @@ internal sealed class BrowserSharingViewModel(
         var companion = _companion;
         companion?.Grant.Revoke();
         _companion = null;
+        RevealSecret = false;
         Secret = string.Empty;
+        _thread = null;
+        ResetPermissions();
         IsEnabled = false;
         Status = "Browser access revoked.";
         if (companion is not null)
         {
             await companion.DisposeAsync();
         }
+    }
+
+    /// <summary>Clears all permissions before another run can be shared.</summary>
+    private void ResetPermissions()
+    {
+        Consents = false;
+        AllowsSteering = false;
+        AllowsStopping = false;
+        AllowsAnswering = false;
     }
 
     /// <summary>Reads the snapshot and issues its one-use ticket on the desktop thread.</summary>

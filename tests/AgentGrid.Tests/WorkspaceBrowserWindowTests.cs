@@ -53,6 +53,25 @@ internal sealed class WorkspaceBrowserWindowTests
         }
     });
 
+    /// <summary>A viewport choice made before launch survives opening a fresh workspace controller.</summary>
+    /// <returns>The persisted dimensions.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task FirstViewportIsSavedBeforeNavigation() => HeadlessApp.RunAsync(static async () =>
+    {
+        const int MobileWidth = 390;
+        const int MobileHeight = 844;
+        using var folder = new TestFolder();
+        await using var model = new WorkspaceBrowserViewModel(folder.Path);
+        await Assert.That(model.Profile).IsNull();
+        await model.ResizeAsync(MobileWidth, MobileHeight);
+        await Assert.That(model.Running).IsFalse();
+        await using var reopened = new WorkspaceBrowserViewModel(folder.Path);
+        await Assert.That(reopened.Width).IsEqualTo(MobileWidth);
+        await Assert.That(reopened.Height).IsEqualTo(MobileHeight);
+        await Assert.That(reopened.Profiles.List().Length).IsEqualTo(1);
+    });
+
     /// <summary>The idle window explains isolation and keeps optional panels closed.</summary>
     /// <returns>The headless UI test.</returns>
     [Test]

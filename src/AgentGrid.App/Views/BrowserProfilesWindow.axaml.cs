@@ -175,9 +175,9 @@ internal sealed partial class BrowserProfilesWindow : Window
         Dimensions.Text = profile is null ? string.Empty : $"Window: {profile.Width} × {profile.Height}";
         BookmarkList.ItemsSource = profile?.Bookmarks ?? [];
         UseProfileButton.IsEnabled = profile is not null;
-        DeleteProfileButton.IsEnabled = profile is not null;
+        EmptyProfiles.IsVisible = profile is null;
+        ProfileDetails.IsVisible = profile is not null;
         AddBookmarkButton.IsEnabled = profile is not null;
-        RemoveBookmarkButton.IsEnabled = profile is not null;
         ReviewImportButton.IsEnabled = profile is not null;
     }
 

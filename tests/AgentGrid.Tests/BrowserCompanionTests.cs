@@ -224,7 +224,8 @@ internal sealed class BrowserCompanionTests
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Task ConsentAndAccessibleThemes() => HeadlessApp.RunAsync(static async () =>
     {
-        await using var model = new BrowserSharingViewModel(static () => null, static (_, _, _, _) => Task.FromResult(string.Empty), static _ => string.Empty, static (_, _) => Task.FromResult(false));
+        ThreadViewModel? selected = null;
+        await using var model = new BrowserSharingViewModel(() => selected, static (_, _, _, _) => Task.FromResult(string.Empty), static _ => string.Empty, static (_, _) => Task.FromResult(false));
         model.Enable();
         await Assert.That(model.IsEnabled).IsFalse();
         await Assert.That(model.Secret).IsEmpty();
@@ -232,6 +233,14 @@ internal sealed class BrowserCompanionTests
         var view = new App.Views.BrowserSharingView { DataContext = model };
         var window = new Window { Content = view, Width = PictureWidth, Height = PictureHeight };
         window.Show();
+        var options = view.FindControl<Expander>("SharingOptions")!;
+        await Assert.That(options.IsEffectivelyVisible).IsFalse();
+        selected = CreateThread("First task");
+        model.SelectionChanged();
+        window.UpdateLayout();
+        await Assert.That(options.IsEffectivelyVisible).IsTrue();
+        await Assert.That(options.IsExpanded).IsFalse();
+        options.IsExpanded = true;
         foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
         {
             Application.Current!.RequestedThemeVariant = theme;
@@ -245,6 +254,35 @@ internal sealed class BrowserCompanionTests
         }
 
         window.Close();
+    });
+
+    /// <summary>Review applies only to the selected run and is cleared when sharing ends.</summary>
+    /// <returns>The consent boundary checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task PermissionsDoNotFollowTaskChanges() => HeadlessApp.RunAsync(static async () =>
+    {
+        var selected = CreateThread("First");
+        await using var model = new BrowserSharingViewModel(() => selected, static (_, _, _, _) => Task.FromResult(string.Empty), static _ => string.Empty, static (_, _) => Task.FromResult(false));
+        GrantAll(model);
+        selected = CreateThread("Second");
+        model.Enable();
+        await Assert.That(model.IsEnabled || model.Consents || model.AllowsAnswering || model.AllowsStopping || model.AllowsSteering).IsFalse();
+        GrantAll(model);
+        selected = CreateThread("Third");
+        model.SelectionChanged();
+        await Assert.That(model.Consents || model.AllowsAnswering || model.AllowsStopping || model.AllowsSteering).IsFalse();
+        GrantAll(model);
+        model.Enable();
+        await Assert.That(model.IsEnabled).IsTrue();
+        model.RevealSecret = true;
+        var status = model.Status;
+        selected = CreateThread("Fourth");
+        model.SelectionChanged();
+        await Assert.That(model.Status).IsEqualTo(status);
+        await model.RevokeAsync();
+        await Assert.That(model.RevealSecret || model.Consents || model.AllowsAnswering || model.AllowsStopping || model.AllowsSteering).IsFalse();
+        await Assert.That(model.Secret).IsEmpty();
     });
 
     /// <summary>Real task commands use the existing node channel and leave unrelated task state alone.</summary>

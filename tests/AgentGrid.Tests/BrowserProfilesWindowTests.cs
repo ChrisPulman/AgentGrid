@@ -88,10 +88,14 @@ internal sealed class BrowserProfilesWindowTests
         try
         {
             var count = profiles.List().Length;
+            var delete = window.FindControl<Button>(DeleteButton)!;
+            await Assert.That(delete.IsEffectivelyEnabled).IsFalse();
+            await Assert.That(window.FindControl<Button>("RemoveBookmarkButton")!.IsEffectivelyEnabled).IsFalse();
             Click(window, DeleteButton);
             await Assert.That(profiles.List().Length).IsEqualTo(count);
             var consent = window.FindControl<CheckBox>("DeleteConsent")!;
             consent.IsChecked = true;
+            await Assert.That(delete.IsEffectivelyEnabled).IsTrue();
             var list = window.FindControl<ListBox>("ProfileList")!;
             list.SelectedIndex = Array.FindIndex((BrowserProfile[])list.ItemsSource!, item => item.Id == second.Id);
             await Assert.That(((BrowserProfile)list.SelectedItem!).Id).IsEqualTo(second.Id);

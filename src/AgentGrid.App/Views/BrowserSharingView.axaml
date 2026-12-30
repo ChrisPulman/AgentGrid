@@ -4,31 +4,46 @@
   <ScrollViewer>
     <StackPanel Spacing="10" Margin="4">
       <Button Name="WorkspaceBrowser"
-              ContentTemplate="{StaticResource Glyph-web}" ToolTip.Tip="Open workspace browser" AutomationProperties.Name="Open workspace browser" Content="Open workspace browser" Classes="primary" Click="OnBrowser"/>
+              ContentTemplate="{StaticResource Caption-web}" ToolTip.Tip="Open workspace browser" AutomationProperties.Name="Open workspace browser" Content="Workspace browser" Classes="primary" HorizontalAlignment="Stretch" Click="OnBrowser"/>
       <Button Name="OpenGuestReview"
-              ContentTemplate="{StaticResource Glyph-account-eye}" ToolTip.Tip="Guest review" Content="Guest review…" Click="OnGuests" HorizontalAlignment="Left" AutomationProperties.Name="Open guest history sharing and reply review"/>
-      <TextBlock Classes="title" Text="Browser task companion" />
-      <TextBlock TextWrapping="Wrap" Text="Select an active task first. Share only with a trusted browser. Access lasts 30 minutes and ends when AgentGrid quits. A phone needs your own private HTTPS tunnel to loopback port 8788." />
-      <StackPanel IsEnabled="{Binding !IsEnabled}" Spacing="8">
-        <TextBlock Text="Browser origin" />
-        <TextBox Text="{Binding Origin}" AutomationProperties.Name="Browser origin" />
-        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="If the default port is busy, choose a free local port such as http://127.0.0.1:8789. Private HTTPS tunnels still connect to port 8788." />
-        <CheckBox IsChecked="{Binding Consents}" AutomationProperties.Name="I consent to sharing this task and its project diff">
-          <TextBlock Text="Share this task and its project diff" TextWrapping="Wrap" Margin="0,0,6,0" />
-        </CheckBox>
-        <CheckBox IsChecked="{Binding AllowsSteering}" Content="Allow steering messages" />
-        <CheckBox IsChecked="{Binding AllowsStopping}" Content="Allow stopping this task" />
-        <CheckBox IsChecked="{Binding AllowsAnswering}" AutomationProperties.Name="Allow answers and permission decisions">
-          <TextBlock Text="Allow answers and permission decisions" TextWrapping="Wrap" Margin="0,0,6,0" />
-        </CheckBox>
-        <Button
-                ContentTemplate="{StaticResource Caption-toggle-switch}" ToolTip.Tip="Enable for selected task" AutomationProperties.Name="Enable for selected task" Content="Enable for selected task" Command="{Binding Enable}" />
+              ContentTemplate="{StaticResource Caption-account-eye}" ToolTip.Tip="Guest review" Content="Guest review…" Click="OnGuests" HorizontalAlignment="Stretch" AutomationProperties.Name="Open guest history sharing and reply review"/>
+      <TextBlock Classes="title" Text="Browser task companion" Margin="0,6,0,0" />
+      <StackPanel Spacing="8" IsVisible="{Binding !IsEnabled}">
+        <TextBlock Classes="quiet" TextWrapping="Wrap" IsVisible="{Binding !SelectedTask.IsActive, FallbackValue=True}"
+                   Text="Select a running task to share it with a trusted browser." />
+        <StackPanel Spacing="8" IsVisible="{Binding SelectedTask.IsActive, FallbackValue=False}">
+          <TextBlock Text="{Binding SelectedTask.Title}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+          <Expander Name="SharingOptions" Header="Share this task" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <StackPanel Spacing="8">
+              <TextBlock TextWrapping="Wrap" Text="Share only with a trusted browser. Access lasts 30 minutes and ends when AgentGrid quits." />
+              <TextBlock Text="Browser origin" />
+              <TextBox Text="{Binding Origin}" AutomationProperties.Name="Browser origin" />
+              <TextBlock Classes="quiet" TextWrapping="Wrap" Text="If the default port is busy, choose a free local port such as http://127.0.0.1:8789. Private HTTPS tunnels still connect to port 8788." />
+              <CheckBox IsChecked="{Binding Consents}" AutomationProperties.Name="I consent to sharing this task and its project diff">
+                <TextBlock Text="Share this task and its project diff" TextWrapping="Wrap" Margin="0,0,6,0" />
+              </CheckBox>
+              <CheckBox IsChecked="{Binding AllowsSteering}" Content="Allow steering messages" />
+              <CheckBox IsChecked="{Binding AllowsStopping}" Content="Allow stopping this task" />
+              <CheckBox IsChecked="{Binding AllowsAnswering}" AutomationProperties.Name="Allow answers and permission decisions">
+                <TextBlock Text="Allow answers and permission decisions" TextWrapping="Wrap" Margin="0,0,6,0" />
+              </CheckBox>
+              <Button
+                      ContentTemplate="{StaticResource Caption-toggle-switch}" ToolTip.Tip="Enable for selected task" AutomationProperties.Name="Enable for selected task" Content="Enable for selected task" Command="{Binding Enable}" IsEnabled="{Binding Consents}" />
+            </StackPanel>
+          </Expander>
+        </StackPanel>
       </StackPanel>
       <TextBlock TextWrapping="Wrap" Text="{Binding Status}" AutomationProperties.LiveSetting="Polite" />
-      <TextBlock IsVisible="{Binding IsEnabled}" Text="Access secret. Transfer privately" />
-      <TextBox IsVisible="{Binding IsEnabled}" Text="{Binding Secret, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AutomationProperties.Name="Access secret" />
-      <Button
-              ContentTemplate="{StaticResource Caption-web-off}" ToolTip.Tip="Revoke browser access" AutomationProperties.Name="Revoke browser access" Content="Revoke browser access" Command="{Binding RevokeAsync}" IsEnabled="{Binding IsEnabled}" />
+      <StackPanel Spacing="8" IsVisible="{Binding IsEnabled}">
+        <Button ContentTemplate="{StaticResource Caption-web-off}" ToolTip.Tip="Revoke browser access" AutomationProperties.Name="Revoke browser access"
+                Content="Revoke browser access" Command="{Binding RevokeAsync}" />
+        <Expander Header="Show access secret" IsExpanded="{Binding RevealSecret, Mode=TwoWay}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Transfer privately." TextWrapping="Wrap" />
+            <TextBox Text="{Binding Secret, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AutomationProperties.Name="Access secret" />
+          </StackPanel>
+        </Expander>
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

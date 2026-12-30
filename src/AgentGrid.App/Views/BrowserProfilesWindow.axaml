@@ -12,14 +12,18 @@
     <Grid Grid.Row="1" ColumnDefinitions="230,*" ColumnSpacing="24">
       <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10">
         <TextBlock Text="YOUR PROFILES" FontWeight="SemiBold" />
-        <ListBox Grid.Row="1" Name="ProfileList" SelectionChanged="ProfileChanged">
+        <ListBox Grid.Row="1" Name="ProfileList" AutomationProperties.Name="Browser profiles" SelectionChanged="ProfileChanged">
           <ListBox.ItemTemplate><DataTemplate x:DataType="profiles:BrowserProfile"><TextBlock Text="{Binding Name}" /></DataTemplate></ListBox.ItemTemplate>
         </ListBox>
-        <TextBox Grid.Row="2" Name="ProfileName" PlaceholderText="New profile name" />
+        <TextBox Grid.Row="2" Name="ProfileName" AutomationProperties.Name="New profile name" PlaceholderText="New profile name" />
         <Button Grid.Row="3"
                 ContentTemplate="{StaticResource Caption-account-plus}" ToolTip.Tip="Create profile" AutomationProperties.Name="Create profile" Content="Create profile" Click="CreateProfile" HorizontalAlignment="Stretch" />
       </Grid>
-      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+      <StackPanel Grid.Column="1" Name="EmptyProfiles" VerticalAlignment="Center" Spacing="8" MaxWidth="340">
+        <TextBlock Classes="title" Text="Create your first profile" TextWrapping="Wrap" />
+        <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Enter a name on the left to keep bookmarks, window size and sign-ins together. You can create separate profiles for different accounts." />
+      </StackPanel>
+      <Grid Grid.Column="1" Name="ProfileDetails" RowDefinitions="Auto,*,Auto" RowSpacing="12">
         <StackPanel Spacing="4">
           <TextBlock Name="ProfileHeading" Text="Select a profile" FontSize="18" FontWeight="SemiBold" />
           <TextBlock Name="Dimensions" Classes="quiet" />
@@ -27,12 +31,12 @@
         <TabControl Grid.Row="1">
           <TabItem Header="Bookmarks">
             <Grid Margin="0,12,0,0" RowDefinitions="*,Auto,Auto" RowSpacing="10">
-              <ListBox Name="BookmarkList" />
-              <TextBox Grid.Row="1" Name="BookmarkAddress" PlaceholderText="https://example.com/path" />
+              <ListBox Name="BookmarkList" AutomationProperties.Name="Bookmarks" />
+              <TextBox Grid.Row="1" Name="BookmarkAddress" AutomationProperties.Name="Bookmark address" PlaceholderText="https://example.com/path" />
               <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
                 <Button Name="AddBookmarkButton"
-                        ContentTemplate="{StaticResource Glyph-bookmark-plus}" ToolTip.Tip="Add bookmark" AutomationProperties.Name="Add bookmark" Content="Add bookmark" Click="AddBookmark" />
-                <Button Name="RemoveBookmarkButton"
+                        ContentTemplate="{StaticResource Caption-bookmark-plus}" ToolTip.Tip="Add bookmark" AutomationProperties.Name="Add bookmark" Content="Add bookmark" Click="AddBookmark" />
+                <Button Name="RemoveBookmarkButton" IsEnabled="{Binding #BookmarkList.SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}"
                         ContentTemplate="{StaticResource Caption-minus-box}" ToolTip.Tip="Remove selected" AutomationProperties.Name="Remove selected" Content="Remove selected" Click="RemoveBookmark" />
               </StackPanel>
             </Grid>
@@ -45,16 +49,16 @@
                 <Button Name="ReviewImportButton"
                         ContentTemplate="{StaticResource Caption-import}" ToolTip.Tip="Review import" AutomationProperties.Name="Review import" Content="Review import" Click="ReviewImport" />
                 <TextBox Name="ImportPreview" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="160" PlaceholderText="Reviewed values appear here as inert text" />
-                <CheckBox Name="ImportConsent" IsEnabled="False" IsCheckedChanged="ConsentChanged" Content="Import exactly these reviewed settings into this profile" />
+                <CheckBox Name="ImportConsent" IsEnabled="False" IsCheckedChanged="ConsentChanged" AutomationProperties.Name="Import exactly these reviewed settings into this profile"><TextBlock TextWrapping="Wrap" Text="Import exactly these reviewed settings into this profile" /></CheckBox>
                 <Button Name="ApplyImportButton" IsEnabled="False"
-                        ContentTemplate="{StaticResource Glyph-cog-refresh}" ToolTip.Tip="Import reviewed settings" AutomationProperties.Name="Import reviewed settings" Content="Import reviewed settings" Click="ApplyImport" />
+                        ContentTemplate="{StaticResource Caption-cog-refresh}" ToolTip.Tip="Import reviewed settings" AutomationProperties.Name="Import reviewed settings" Content="Import reviewed settings" Click="ApplyImport" />
               </StackPanel>
             </ScrollViewer>
           </TabItem>
         </TabControl>
         <StackPanel Grid.Row="2" Spacing="8">
-          <CheckBox Name="DeleteConsent" Content="Delete this profile, including its cookies and sign-ins" />
-          <Button Name="DeleteProfileButton"
+          <CheckBox Name="DeleteConsent" AutomationProperties.Name="Delete this profile, including its cookies and sign-ins"><TextBlock TextWrapping="Wrap" Text="Delete this profile, including its cookies and sign-ins" /></CheckBox>
+          <Button Name="DeleteProfileButton" IsEnabled="{Binding #DeleteConsent.IsChecked}"
                   ContentTemplate="{StaticResource Caption-account-remove}" ToolTip.Tip="Delete profile permanently" AutomationProperties.Name="Delete profile permanently" Content="Delete profile permanently" Click="DeleteProfile" />
         </StackPanel>
       </Grid>
