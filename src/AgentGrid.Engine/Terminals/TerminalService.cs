@@ -229,6 +229,9 @@ internal sealed class TerminalService : IAsyncDisposable
             : null;
         try
         {
+            // A background node can inherit TERM=dumb even though this child has a PTY.
+            options.Environment ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            _ = options.Environment.TryAdd("TERM", options.Name ?? "xterm");
             options.UseAsyncIo = OperatingSystem.IsWindows();
             var pty = await PtyProvider.SpawnAsync(options, token).ConfigureAwait(false);
             return new(pty, master, request with { Input = string.Empty }, lease);
