@@ -19,10 +19,16 @@ using SDL3;
 
 namespace AgentGrid.Tests;
 
-/// <summary>Exercises the real composer with explicit opt-in for physical microphone capture.</summary>
+/// <summary>Exercises dictation with explicit opt-in for physical capture.</summary>
 [NotInParallel]
 internal sealed class DictationTests
 {
+    /// <summary>Voice status panel.</summary>
+    private const string PanelName = "VoicePanel";
+
+    /// <summary>Control outside the prompt.</summary>
+    private const string OutsideName = "SetUpLeader";
+
     /// <summary>The composer in the main window.</summary>
     private const string ComposerName = "Composer";
 
@@ -73,8 +79,7 @@ internal sealed class DictationTests
             _ = editor.Focus();
             window.KeyTextInput(Draft);
             Shortcut(window);
-            await Assert.That(view.IsDictating).IsFalse();
-            Shortcut(window);
+            await Assert.That(view.IsDictating).IsTrue();
 
             // Keep the status read on the owning dispatcher, including after the first await.
             const int pollMilliseconds = 20;
@@ -88,7 +93,7 @@ internal sealed class DictationTests
             window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
             await Wait.UntilAsync(() => !view.IsDictating);
             await Assert.That(status.Text).StartsWith(RecordingStatus);
-            await Assert.That(view.FindControl<StackPanel>("VoicePanel")!.IsVisible).IsFalse();
+            await Assert.That(view.FindControl<StackPanel>(PanelName)!.IsVisible).IsFalse();
             await Assert.That(editor.IsFocused).IsTrue();
             await Assert.That(main.Composer.Prompt).IsEqualTo(Draft);
             await Assert.That(main.Selected).IsNull();
@@ -118,7 +123,7 @@ internal sealed class DictationTests
         await Assert.That(text.Contains("tests", StringComparison.OrdinalIgnoreCase)).IsTrue();
     }
 
-    /// <summary>The shortcut works in both themes, with consent before capture and an editable result.</summary>
+    /// <summary>The shortcut starts capture in both themes and inserts an editable result.</summary>
     /// <param name="theme">The theme under test.</param>
     /// <returns>The test.</returns>
     [Test]
@@ -143,18 +148,189 @@ internal sealed class DictationTests
         window.KeyTextInput(Draft);
         box.CaretIndex = Draft.IndexOf(' ') + 1;
         Shortcut(window);
-        await Assert.That(status.Text).Contains("Audio stays in memory");
-        await Pictures.SaveAsync(window, $"dictate-setup-{theme}");
-        Shortcut(window);
         await WaitForStatusAsync(status, RecordingStatus);
+        await Assert.That(view.Indicator).IsNotNull();
+        await Assert.That(view.Indicator!.IsVisible).IsTrue();
         await Pictures.SaveAsync(window, $"dictate-recording-{theme}");
         Shortcut(window);
         await Wait.UntilAsync(() => main.Composer.Prompt == "Review the tests");
+        await Assert.That(view.Indicator).IsNull();
         await Assert.That(box.CaretIndex).IsEqualTo("Review the ".Length);
         await Assert.That(main.Selected).IsNull();
         window.KeyTextInput("unit ");
         await Assert.That(box.Text).IsEqualTo("Review the unit tests");
         window.Close();
+    });
+
+    /// <summary>Master and owned windows share one shortcut without moving keyboard focus.</summary>
+    /// <param name="secondary">Whether the focused control is in an owned window.</param>
+    /// <returns>The shortcut session.</returns>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ShortcutOutsideComposer(bool secondary) => HeadlessApp.RunAsync(async () =>
+    {
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        var view = window.FindControl<ComposerView>(ComposerName)!;
+        var status = view.FindControl<TextBlock>(VoiceStatusName)!;
+        var calls = 0;
+        view.Recognize = (started, processing, stop, cancel) =>
+        {
+            _ = Interlocked.Increment(ref calls);
+            return SpeakAsync(started, processing, stop, cancel);
+        };
+        var (source, outside) = InputSource(window, secondary);
+        try
+        {
+            await Assert.That(outside.Focus()).IsTrue();
+            const RawInputModifiers Modifiers = RawInputModifiers.Control | RawInputModifiers.Shift;
+            source.KeyPress(Key.D, Modifiers, PhysicalKey.None, null);
+            await WaitForStatusAsync(status, RecordingStatus);
+            source.KeyPress(Key.D, Modifiers, PhysicalKey.None, null);
+            source.KeyPress(Key.D, Modifiers, PhysicalKey.None, null);
+            await Assert.That(view.IsDictating).IsTrue();
+            await Assert.That(Volatile.Read(ref calls)).IsEqualTo(1);
+            await Assert.That(outside.IsFocused).IsTrue();
+            await Assert.That(view.Indicator!.IsVisible).IsTrue();
+            source.KeyRelease(Key.D, Modifiers, PhysicalKey.None, null);
+            Shortcut(source);
+            await Wait.UntilAsync(() => !view.IsDictating);
+            await Assert.That(main.Composer.Prompt).IsEqualTo("the");
+            await Assert.That(outside.IsFocused).IsTrue();
+            await Assert.That(view.Indicator).IsNull();
+            Shortcut(source);
+            await WaitForStatusAsync(status, RecordingStatus);
+            source.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+            source.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+            await Wait.UntilAsync(() => !view.IsDictating);
+            await Assert.That(main.Composer.Prompt).IsEqualTo("the");
+            await Assert.That(outside.IsFocused).IsTrue();
+            await Assert.That(view.Indicator).IsNull();
+            await Assert.That(view.FindControl<StackPanel>(PanelName)!.IsVisible).IsFalse();
+        }
+        finally
+        {
+            view.DismissVoice();
+            if (secondary)
+            {
+                source.Close();
+            }
+
+            window.Close();
+        }
+    });
+
+    /// <summary>Settings can start a recording while the prompt is hidden and a different window can stop it.</summary>
+    /// <returns>The preserved draft and status checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CrossWindowRecording() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        var view = window.FindControl<ComposerView>(ComposerName)!;
+        view.Recognize = SpeakAsync;
+        main.Settings.Open();
+        await Wait.UntilAsync(() => !view.IsEffectivelyVisible);
+        Shortcut(window);
+        await WaitForStatusAsync(view.FindControl<TextBlock>(VoiceStatusName)!, RecordingStatus);
+        var indicator = view.Indicator!;
+        await Assert.That(indicator.ShowActivated).IsFalse();
+        await Assert.That(indicator.Topmost).IsTrue();
+        await Assert.That(indicator.FindControl<Button>("StopButton")!.IsVisible).IsTrue();
+        var (other, input) = InputSource(window, secondary: true);
+        _ = input.Focus();
+        Shortcut(other);
+        await Assert.That(indicator.IsVisible).IsFalse();
+        await Wait.UntilAsync(() => !view.IsDictating);
+        await Assert.That(main.Composer.Prompt).IsEqualTo("the");
+        await Assert.That(input.IsFocused).IsTrue();
+        await Assert.That(main.Settings.IsOpen).IsTrue();
+        other.Close();
+        window.Close();
+    });
+
+    /// <summary>A second microphone click can stop even before samples arrive.</summary>
+    /// <returns>The delayed capture session.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task StopsWhileStarting() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        var view = window.FindControl<ComposerView>(ComposerName)!;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        view.Recognize = async (_, processing, stop, cancel) =>
+        {
+            entered.SetResult();
+            var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var registration = stop.Register(stopped.SetResult);
+            await stopped.Task.WaitAsync(cancel);
+            processing();
+            return "the";
+        };
+        try
+        {
+            var mic = view.FindControl<Button>(MicrophoneName)!;
+            mic.RaiseEvent(new(Button.ClickEvent));
+            await entered.Task.WaitAsync(Wait.Patience);
+            await Assert.That(view.IsDictating).IsTrue();
+            mic.RaiseEvent(new(Button.ClickEvent));
+            await Wait.UntilAsync(() => !view.IsDictating);
+            await Assert.That(main.Composer.Prompt).IsEqualTo("the");
+            await Assert.That(view.Indicator).IsNull();
+        }
+        finally
+        {
+            view.DismissVoice();
+            window.Close();
+        }
+    });
+
+    /// <summary>Missing setup explains the problem without an unusable retry action.</summary>
+    /// <returns>The injected setup failure.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SetupFailure() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        var view = window.FindControl<ComposerView>(ComposerName)!;
+        view.Recognize = static (_, _, _, _) => throw new DictationSetupException("Configure speech first");
+        var outside = window.FindControl<Button>(OutsideName)!;
+        try
+        {
+            await Assert.That(outside.Focus()).IsTrue();
+            Shortcut(window);
+            await WaitForStatusAsync(view.FindControl<TextBlock>(VoiceStatusName)!, "Configure speech first");
+            await Assert.That(view.FindControl<StackPanel>(PanelName)!.IsVisible).IsFalse();
+            await Assert.That(view.FindControl<Button>("VoiceAction")!.IsVisible).IsFalse();
+            await Assert.That(view.IsDictating).IsFalse();
+            await Assert.That(view.Indicator).IsNotNull();
+            await Assert.That(view.Indicator!.IsVisible).IsTrue();
+            await Assert.That(view.Indicator.FindControl<HyperlinkButton>("SetupLink")!.IsVisible).IsTrue();
+            await Assert.That(view.Indicator.FindControl<Button>("StopButton")!.IsVisible).IsFalse();
+            await Assert.That(outside.IsFocused).IsTrue();
+        }
+        finally
+        {
+            view.DismissVoice();
+            window.Close();
+        }
     });
 
     /// <summary>Both cancellation and capture failure preserve draft text and attachments.</summary>
@@ -179,14 +355,13 @@ internal sealed class DictationTests
         main.Composer.Prompt = Draft;
         view.Recognize = cancel ? SpeakAsync : static (_, _, _, _) => throw new InvalidOperationException("Microphone denied");
         view.FindControl<Button>(MicrophoneName)!.RaiseEvent(new(Button.ClickEvent));
-        view.FindControl<Button>("VoiceAction")!.RaiseEvent(new(Button.ClickEvent));
         if (cancel)
         {
             await WaitForStatusAsync(status, RecordingStatus);
-            var outside = window.FindControl<Button>("SetUpLeader")!;
+            var outside = window.FindControl<Button>(OutsideName)!;
             await Assert.That(outside.Focus()).IsTrue();
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
-            await Assert.That(view.FindControl<StackPanel>("VoicePanel")!.IsVisible).IsFalse();
+            await Assert.That(view.FindControl<StackPanel>(PanelName)!.IsVisible).IsFalse();
             await Assert.That(outside.IsFocused).IsTrue();
         }
         else
@@ -226,7 +401,6 @@ internal sealed class DictationTests
             return result.Task;
         };
         _ = box.Focus();
-        Shortcut(window);
         Shortcut(window);
         await WaitForStatusAsync(status, "Transcribing");
         if (switchProject)
@@ -278,6 +452,23 @@ internal sealed class DictationTests
         }
 
         throw new InvalidOperationException("Capture ended before Escape.");
+    }
+
+    /// <summary>Creates a shortcut target outside the prompt.</summary>
+    /// <param name="window">The test Master.</param>
+    /// <param name="secondary">Whether to use an owned dialog.</param>
+    /// <returns>The input window and control.</returns>
+    private static (Window Source, Button Outside) InputSource(Window window, bool secondary)
+    {
+        if (!secondary)
+        {
+            return (window, window.FindControl<Button>(OutsideName)!);
+        }
+
+        var outside = new Button { Content = "Outside composer" };
+        var source = new Window { Content = outside };
+        source.Show(window);
+        return (source, outside);
     }
 
     /// <summary>Observe UI changes on the dispatcher that owns the text block.</summary>

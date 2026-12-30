@@ -27,16 +27,10 @@ internal sealed partial class MainWindow : Window
     {
         InitializeComponent();
         InitializeSidebars();
+        InitializeVoiceShortcut();
         InitializeWorkspace();
         InitializeNavigation();
         Closing += (_, _) => Composer.DismissVoice();
-        Side.PropertyChanged += (_, change) =>
-        {
-            if (change.Property == IsVisibleProperty && !Side.IsVisible)
-            {
-                Composer.DismissVoice();
-            }
-        };
         ActualThemeVariantChanged += (_, _) => UpdateIcon();
         UpdateIcon();
 

@@ -1,9 +1,10 @@
 # Dictate
 
-Place the caret in your prompt and choose the **microphone**. Read the local processing notice, then choose **Start recording**. Wait for **Recording** before you speak. Choose **Stop recording** to insert the words at the caret. The microphone stops automatically after two minutes.
+Press **Ctrl+Shift+D** once anywhere in an AgentGrid Master window to start recording. On macOS you can also use **⌘+Shift+D**. The shortcut works while you review a file, use a project terminal or have a dialog open. The Master adds the transcript to the current prompt at its saved caret position. You can keep looking at the screen you are describing.
 
-- In the composer, **Ctrl+Shift+D** (or **⌘+Shift+D** on macOS) opens Dictate. Press it again to start, then once more to stop.
-- **Esc** in the main window or **Cancel** discards the recording, including during transcription. You can move keyboard focus away from the prompt and still press **Esc**.
+- Wait for **Recording** at the top right before speaking. Drag the label to move it out of the way. Press the shortcut again or choose **Stop** on the indicator to finish. The indicator closes and Whisper transcribes locally. Recording stops automatically after two minutes.
+- You can also click the prompt microphone once to start and again to stop. Press **Esc** in AgentGrid or use the discard button to cancel, including during transcription.
+- Before capture, the Master checks that the model file exists and `whisper-cli -h` succeeds. If either check fails, follow the setup instructions and try the shortcut again. The microphone stays off while setup is incomplete.
 - Switching projects, tasks or workers cancels dictation. If you edit the draft while recording, AgentGrid keeps your edits and discards the transcript.
 - Check the text before choosing **Start**, **Steer** or **Queue**. Dictate never submits a task. Your existing attachments stay in the prompt.
 

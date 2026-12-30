@@ -9,7 +9,7 @@ Use a reference when the agent needs the current contents of a file on one of yo
 3. Enter part of the relative path and press **Enter**. Search is case-insensitive and lists up to 200 matches. Narrow the search if your file is missing. Press **Down** in the search box to reach the first match, use the arrow keys to select a file and press **Enter** to open it.
 4. Keep **Whole file** selected or clear it with **Space** and enter the first and last line numbers. Both endpoints are included, starting at 1. For a single line, enter its number twice.
 5. Read the exact text in the preview, including the file label. Choose **Add reference** or press **Ctrl+Enter** (**⌘+Enter** on macOS). **Esc** cancels. Expand the file label in the prompt to check it again, or use **×** to remove it.
-6. Add your instructions and press **Enter** to start, steer or queue according to your [task settings](task-controls.md). You can add more than one reference. **Ctrl+Shift+D** opens [Dictate](dictation.md) to speak your instructions.
+6. Add your instructions and press **Enter** to start, steer or queue according to your [task settings](task-controls.md). You can add more than one reference. Press **Ctrl+Shift+D** to [start dictating](dictation.md) and press it again to stop.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/reference-picker-dark.png">

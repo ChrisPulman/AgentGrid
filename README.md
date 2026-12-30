@@ -49,7 +49,7 @@ For a first supervised task, ask for a health check endpoint, tests and a README
 
 Type a few letters to narrow the menu. Use **↑** or **↓** to move, **Enter** to choose and **Esc** to dismiss. To link existing words, select them and paste a web address.
 
-- **Give the agent context.** Press **Ctrl+Shift+D** to [dictate](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#dictate) or **Ctrl+Shift+F** to [include specific lines from a project file](https://github.com/ChrisPulman/AgentGrid/wiki/Project-references). You can also send a selection from [VS Code or JetBrains](https://github.com/ChrisPulman/AgentGrid/wiki/Editor-integrations).
+- **Give the agent context.** Press **Ctrl+Shift+D** anywhere in the Master to [start dictating](docs/dictation.md), then press it again to stop. Use **Ctrl+Shift+F** in the prompt to [include specific lines from a project file](https://github.com/ChrisPulman/AgentGrid/wiki/Project-references). You can also send a selection from [VS Code or JetBrains](https://github.com/ChrisPulman/AgentGrid/wiki/Editor-integrations).
 - **Direct work as it happens.** [Steer](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#choose-what-enter-does) changes the current task. **Queue** saves a follow-up for later. Choose which action **Enter** takes in **Settings → General → Prompt**. [Pause and resume](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#pause-and-resume) across nodes, even after a restart.
 - **Review the result.** Open **Project**, choose a changed file and [comment on specific diff rows](https://github.com/ChrisPulman/AgentGrid/wiki/Diff-review). In the health check example, you can ask for a test that verifies the build number before committing.
 

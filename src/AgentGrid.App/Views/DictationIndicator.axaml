@@ -1,0 +1,31 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AgentGrid.App.Views.DictationIndicator"
+        x:ClassModifier="internal"
+        Title="AgentGrid dictation" SizeToContent="Height"
+        CanResize="False" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        Focusable="False" WindowDecorations="None" WindowStartupLocation="Manual"
+        Background="Transparent" TransparencyLevelHint="Transparent">
+  <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+          BorderThickness="1" CornerRadius="18" Padding="12,8,8,8">
+    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
+      <Ellipse Name="RecordingDot" Width="8" Height="8" Fill="{DynamicResource BadBrush}"
+               VerticalAlignment="Center" Margin="0,0,10,0" />
+      <TextBlock Name="StatusLabel" AutomationProperties.LiveSetting="Polite" Grid.Column="1" Foreground="{DynamicResource TextBrush}"
+                 FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,8,2"
+                 Cursor="SizeAll" ToolTip.Tip="Drag to move the dictation indicator" />
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top">
+        <Button Name="StopButton" Classes="icon" Focusable="False" Content="Stop recording"
+                ContentTemplate="{StaticResource Glyph-stop-circle}" ToolTip.Tip="Stop recording and transcribe"
+                AutomationProperties.Name="Stop recording and transcribe" />
+        <Button Name="CancelButton" Classes="icon" Focusable="False" Content="Discard recording"
+                ContentTemplate="{StaticResource Glyph-close}" ToolTip.Tip="Discard recording"
+                AutomationProperties.Name="Discard recording" />
+      </StackPanel>
+      <HyperlinkButton Name="SetupLink" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left"
+                       Focusable="False" Content="Dictate setup" Margin="0,6,0,2"
+                       NavigateUri="https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#dictate"
+                       AutomationProperties.Name="Open Dictate setup instructions" />
+    </Grid>
+  </Border>
+</Window>
