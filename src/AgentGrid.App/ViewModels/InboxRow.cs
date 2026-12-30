@@ -13,6 +13,9 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="thread">The retained conversation.</param>
 internal sealed class InboxRow(InboxViewModel owner, ThreadViewModel thread) : ViewModel
 {
+    /// <summary>The uncommitted move target, independent of display-name changes.</summary>
+    private Guid? _destination;
+
     /// <summary>Gets the conversation title.</summary>
     public string Title => thread.Title;
 
@@ -26,10 +29,13 @@ internal sealed class InboxRow(InboxViewModel owner, ThreadViewModel thread) : V
     public string Status => Lane.PhaseText;
 
     /// <summary>Gets the event description without copying private agent reasoning.</summary>
-    public string EventText => NeedsApproval ? thread.Approvals[0].Title : Description;
+    public string EventText => Pending?.Title ?? Description;
 
     /// <summary>Gets whether the user has an outstanding question.</summary>
     public bool NeedsApproval => thread.Approvals.Count > 0;
+
+    /// <summary>Gets the kind of response needed for the current question.</summary>
+    public string ActionLabel => thread.Questions.Current?.IsQuestion == true ? "Question for you" : "Approval required";
 
     /// <summary>Gets whether the event is unread.</summary>
     public bool Unread => State.Unread;
@@ -38,7 +44,17 @@ internal sealed class InboxRow(InboxViewModel owner, ThreadViewModel thread) : V
     public string[] Destinations => owner.Destinations;
 
     /// <summary>Gets or sets the user's pending move.</summary>
-    public string Destination { get => field ?? Project; set => Set(ref field, value); }
+    public string Destination
+    {
+        get => _destination is { } id ? owner.GroupName(id) : Project;
+        set
+        {
+            if (owner.Resolve(value) is { } id)
+            {
+                _ = Set(ref _destination, id);
+            }
+        }
+    }
 
     /// <summary>Gets or sets whether the controls stay open across refreshes.</summary>
     public bool IsExpanded { get => thread.InboxExpanded; set => thread.InboxExpanded = value; }
@@ -98,7 +114,21 @@ internal sealed class InboxRow(InboxViewModel owner, ThreadViewModel thread) : V
     private Guid Workspace => thread.Project?.Id ?? Guid.Empty;
 
     /// <summary>Gets the pending approval lane or the latest event's lane.</summary>
-    private LaneViewModel Lane => NeedsApproval ? thread.Approvals[0].Lane : FindLane();
+    private LaneViewModel Lane => Pending?.Lane ?? FindLane();
+
+    /// <summary>Gets the displayed approval while earlier answers wait for the rest of the deck.</summary>
+    private ApprovalViewModel? Pending => NeedsApproval ? thread.Questions.Current?.Approval ?? thread.Approvals[0] : null;
+
+    /// <summary>Updates the existing controls without replacing a pending group selection.</summary>
+    internal void Refresh()
+    {
+        if (_destination is { } id && !owner.HasGroup(id))
+        {
+            _destination = null;
+        }
+
+        Raise(string.Empty);
+    }
 
     /// <summary>Opens the original task at its event lane.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -131,10 +161,13 @@ internal sealed class InboxRow(InboxViewModel owner, ThreadViewModel thread) : V
     /// <summary>Changes only the visible grouping of this task.</summary>
     internal void Move()
     {
-        if (owner.Resolve(Destination) is { } group)
+        if (owner.Resolve(Destination) is not { } group)
         {
-            owner.Update(thread, State with { Group = group == Workspace ? null : group });
+            return;
         }
+
+        _destination = null;
+        owner.Update(thread, State with { Group = group == Workspace ? null : group });
     }
 
     /// <summary>Locates the most recent event still retained by the conversation.</summary>

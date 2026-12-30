@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Controls;
@@ -28,6 +29,63 @@ internal sealed class InboxTests
 
     /// <summary>The conversation shown in the inbox.</summary>
     private const string Prompt = "Review the inbox changes";
+
+    /// <summary>Opening a partially answered deck keeps replies with the orchestrator and identifies the requesting worker.</summary>
+    /// <returns>The inbox navigation checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CurrentQuestionLane() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new TestNode(Host);
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = CreateMain(new(folder.Path), node, themes);
+        var host = Guid.NewGuid();
+        var summary = new RunSummary(Guid.NewGuid(), true, host, 0, RunPhase.Running, "Test the Windows and Linux builds");
+        var thread = new ThreadViewModel(summary, host, static (_, _) => { }, main);
+        main.Threads.Add(thread);
+        foreach (var name in (string[])["Windows", "Linux"])
+        {
+            var key = new LaneKey(summary.RunId, thread.Lanes.Count);
+            var lane = new LaneViewModel(key, new($"Build for {name}", $"Agent {name}", $"{name} host", string.Empty, "Build"));
+            thread.Lanes.Add(lane);
+            var approval = new ApprovalViewModel(lane, 1, new(new("Question", "Which configuration?"), [new("Build", $"Which {name} build?", false, [])]));
+            thread.Approvals.Add(approval);
+            thread.Questions.Add(approval);
+        }
+
+        thread.Questions.Refuse();
+        main.Inbox.Show();
+        const string linuxHost = "Linux host";
+        var target = thread.Questions.Current!.Approval;
+        var row = main.Inbox.Rows[0];
+        await Assert.That(target.Lane.Node).IsEqualTo("Agent Linux");
+        await Assert.That(row.ActionLabel).IsEqualTo("Question for you");
+        await Assert.That(row.EventText).IsEqualTo(target.Title);
+        await Assert.That(row.Detail).Contains(linuxHost);
+        thread.SelectedLane = target.Lane;
+        row.Open();
+        await Assert.That(thread.SelectedLane).IsSameReferenceAs(thread.Main);
+        thread.Questions.Back();
+        await Assert.That(thread.SelectedLane).IsSameReferenceAs(thread.Main);
+        thread.Questions.Refuse();
+        await Assert.That(thread.SelectedLane).IsSameReferenceAs(thread.Main);
+        thread.SelectedLane = target.Lane;
+        main.Composer.Prompt = "Keep this message for Linux";
+        thread.Questions.Back();
+        main.Inbox.OpenNotice(thread);
+        await Assert.That(thread.SelectedLane).IsSameReferenceAs(target.Lane);
+        main.Composer.Prompt = string.Empty;
+        thread.Questions.Refuse();
+        main.Inbox.Show();
+        main.Inbox.Host = linuxHost;
+        thread.Questions.Back();
+        await Wait.UntilAsync(() => main.Inbox.Hosts.Contains("Windows host"));
+        await Assert.That(main.Inbox.Hosts).Contains(linuxHost);
+        main.Inbox.OpenNotice(thread);
+        await Assert.That(thread.SelectedLane).IsSameReferenceAs(thread.Main);
+        await Assert.That(thread.Approvals.Count).IsEqualTo(thread.Lanes.Count - 1);
+    });
 
     /// <summary>Triage and logical project grouping survive reopening the master.</summary>
     /// <returns>The test.</returns>
@@ -56,6 +114,9 @@ internal sealed class InboxTests
             row.ToggleSettled();
             row.ToggleArchive();
             row.Destination = DestinationName;
+            main.Inbox.Refresh();
+            await Assert.That(main.Inbox.Rows[0].Destination).IsEqualTo(DestinationName);
+            await Assert.That(main.Inbox.Rows[0]).IsSameReferenceAs(row);
             row.Move();
             await Assert.That(main.Threads[0].TaskId).IsEqualTo(task);
         }
@@ -103,6 +164,7 @@ internal sealed class InboxTests
         main.Inbox.Host = Host;
         await Assert.That(main.Inbox.Rows.Length).IsEqualTo(1);
         main.Inbox.Project = "Missing project";
+        await Assert.That(main.Inbox.Projects).Contains("Missing project");
         await Assert.That(main.Inbox.Rows).IsEmpty();
         main.Inbox.Reset();
         await Assert.That((main.Inbox.Host, main.Inbox.Project, main.Inbox.Agent, main.Inbox.State)).IsEqualTo(("All", "All", "All", "Inbox"));
@@ -179,7 +241,7 @@ internal sealed class InboxTests
             await OpenViaKeyboardAsync(window);
             await Assert.That(main.Inbox.IsOpen).IsFalse();
             await Assert.That(main.Selected).IsEqualTo(thread);
-            await Assert.That(thread.SelectedLane).IsEqualTo(thread.Approvals[0].Lane);
+            await Assert.That(thread.SelectedLane).IsEqualTo(thread.Main);
             thread.Questions.Accept();
             await Wait.UntilAsync(() => !thread.IsActive);
             await Assert.That(thread.Approvals).IsEmpty();
