@@ -36,8 +36,8 @@ internal sealed partial class ServicesWindow : Window
     /// <param name="args">Click event.</param>
     internal async void OnOpen(object? sender, RoutedEventArgs args)
     {
-        await Model.OpenAsync();
-        if (!Model.CanPreview || Model.Selected is not { } mapping)
+        var mapping = await Model.OpenAsync();
+        if (mapping is null || Model.Selected != mapping || !Model.CanPreview)
         {
             return;
         }
@@ -45,6 +45,11 @@ internal sealed partial class ServicesWindow : Window
         ServicesTabs.SelectedIndex = 1;
         ServicesActive.ScrollIntoView(mapping);
     }
+
+    /// <summary>Returns to discovery without opening a port.</summary>
+    /// <param name="sender">Navigation control.</param>
+    /// <param name="args">Click event.</param>
+    internal void OnAvailable(object? sender, RoutedEventArgs args) => ServicesTabs.SelectedIndex = 0;
 
     /// <summary>Closes one selected forward.</summary>
     /// <param name="sender">Stop action.</param>

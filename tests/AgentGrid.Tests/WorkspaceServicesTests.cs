@@ -34,11 +34,14 @@ internal sealed class WorkspaceServicesTests
         PreviewGrants.Set(first.Folder, workspace.Path, string.Empty, service.Port, true);
         PreviewGrants.Set(second.Folder, workspace.Path, string.Empty, service.Port, true);
         await Assert.That(await manager.ListAsync(one, token)).Contains(service.Port);
-        var firstMapping = await manager.OpenAsync(one, service.Port, 0, token);
-        var secondMapping = await manager.OpenAsync(two, service.Port, 0, token);
+        var (firstMapping, created) = await manager.OpenAsync(one, service.Port, 0, token);
+        var (secondMapping, _) = await manager.OpenAsync(two, service.Port, 0, token);
         await Assert.That(firstMapping.LocalPort).IsNotEqualTo(secondMapping.LocalPort);
         await Assert.That(firstMapping.RemotePort).IsEqualTo(secondMapping.RemotePort);
-        await Assert.That(await manager.OpenAsync(one, service.Port, 0, token)).IsEqualTo(firstMapping);
+        await Assert.That(created).IsTrue();
+        var reused = await manager.OpenAsync(one, service.Port, 0, token);
+        await Assert.That(reused.Created).IsFalse();
+        await Assert.That(reused.Mapping).IsEqualTo(firstMapping);
         await Assert.That(PreviewStatus.Read(folder.Path).Length).IsEqualTo(targets.Length);
         using var client = new TcpClient();
         await client.ConnectAsync(IPAddress.Loopback, firstMapping.LocalPort, token);
@@ -78,7 +81,7 @@ internal sealed class WorkspaceServicesTests
         var busy = ((IPEndPoint)occupied.LocalEndpoint).Port;
         await Assert.That(() => manager.OpenAsync(target, service.Port, busy, token)).Throws<IOException>();
         await Assert.That(manager.Active).IsEmpty();
-        var mapping = await manager.OpenAsync(target, service.Port, 0, token);
+        var (mapping, _) = await manager.OpenAsync(target, service.Port, 0, token);
         await manager.CloseAsync(mapping);
         await Assert.That(manager.Active).IsEmpty();
         targets = [];

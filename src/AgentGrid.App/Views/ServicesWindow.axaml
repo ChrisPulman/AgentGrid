@@ -63,8 +63,14 @@
       </TabItem>
       <TabItem Header="Active forwards">
         <Grid Margin="0,14,0,0" RowDefinitions="Auto,*,Auto" RowSpacing="12">
-          <TextBlock Text="No services are forwarded in this project. Choose an approved service to open a preview." Classes="quiet" IsVisible="{Binding !HasActive}" TextWrapping="Wrap"/>
-          <ListBox Name="ServicesActive" Grid.Row="1" ItemsSource="{Binding Active}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Active workspace forwards">
+          <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" IsVisible="{Binding !HasActive}">
+            <TextBlock Text="No active forwards" Classes="title" HorizontalAlignment="Center"/>
+            <TextBlock Text="Choose a workspace and an approved port to start a preview." Classes="quiet" TextWrapping="Wrap"/>
+            <Button Name="BrowseServices" Content="Available services" HorizontalAlignment="Center" Classes="primary"
+                    ContentTemplate="{StaticResource Caption-arrow-left-bold}" ToolTip.Tip="Choose a workspace and service"
+                    AutomationProperties.Name="Show available services" Click="OnAvailable"/>
+          </StackPanel>
+          <ListBox Name="ServicesActive" Grid.Row="1" IsVisible="{Binding HasActive}" ItemsSource="{Binding Active}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Active workspace forwards">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="client:PreviewMapping">
                 <StackPanel Margin="8,10" Spacing="6">
@@ -79,9 +85,9 @@
             </ListBox.ItemTemplate>
           </ListBox>
           <WrapPanel Grid.Row="2" ItemSpacing="10" LineSpacing="10">
-            <Button Name="ServicesPreview"
+            <Button Name="ServicesPreview" IsVisible="{Binding HasActive}"
                     ContentTemplate="{StaticResource Glyph-box-shadow}" ToolTip.Tip="Open preview" AutomationProperties.Name="Open preview" Content="Open preview" Click="OnPreview" Classes="primary" IsEnabled="{Binding CanPreview}"/>
-            <Button Name="ServicesClose"
+            <Button Name="ServicesClose" IsVisible="{Binding HasActive}"
                     ContentTemplate="{StaticResource Glyph-network-off}" ToolTip.Tip="Stop selected forward" AutomationProperties.Name="Stop selected forward" Content="Stop selected forward" Click="OnClose" IsEnabled="{Binding CanClose}"/>
             <Button
                     ContentTemplate="{StaticResource Glyph-refresh}" ToolTip.Tip="Refresh forwards" AutomationProperties.Name="Refresh forwards" Content="Refresh forwards" Click="OnRefresh"/>
