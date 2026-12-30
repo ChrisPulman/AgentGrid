@@ -152,6 +152,8 @@ internal sealed class TerminalViewTests
     {
         var first = model.Panes[0];
         var second = model.Panes[1];
+        await second.KeyAsync("\r");
+        await Assert.That(second.CanSend).IsTrue();
         var pending = model.ReadAsync();
         ClickClosePane(terminal, first);
         await Wait.UntilAsync(() => model.CanSplit);

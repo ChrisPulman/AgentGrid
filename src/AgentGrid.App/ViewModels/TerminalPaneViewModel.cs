@@ -168,7 +168,7 @@ internal sealed class TerminalPaneViewModel(NodeLink link, string folder, Action
     /// <returns>The input operation.</returns>
     internal async Task KeyAsync(string key)
     {
-        if (IsProgram && CanSend)
+        if (CanSend && key.Length > 0)
         {
             await CallAsync("send", key);
         }
