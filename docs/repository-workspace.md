@@ -9,9 +9,13 @@ Choose **Project → Open → GitHub and Azure DevOps**. Search repositories, op
 | GitHub.com | Sign in with `gh auth login` in a terminal. Select the intended CLI account before searching. | Search by name, leave the query empty to list your repositories, or paste an HTTPS repository URL. |
 | Azure DevOps Services | Sign in with `az login` using an account that can access the organization. An Azure subscription alone does not grant project access. | Enter the organization name, `https://dev.azure.com/example/` or `https://example.visualstudio.com/`. Search by project or repository name, or paste the repository URL. |
 
+Paste a complete HTTPS repository URL to select the matching provider. Both Azure DevOps address forms are supported. If you entered an Azure organization, it must match the repository. Press **Enter** in the search or organization field to search. Select a result and press **Enter** in the results list to manage it. Changing the query clears the selection so you can review the new destination before cloning.
+
 The GitHub catalog pages through owned repositories, collaborations and organization memberships. Paste a URL to open a public repository outside that list. Use **Find repositories** after changing accounts. The active account must still match the selection before an API operation. Organization policies, product licenses, CLI scopes and repository permissions still apply.
 
 Choose **Clone and open project**, pick the parent folder and check the account, source and destination before confirming. AgentGrid clones on the Master computer, creates a new subfolder named after the repository and opens it as a project. Choose another destination if it already exists. Credentials are supplied to the clone process separately from the URL. Further Git operations use the checkout host's Git credentials. Use the ordinary project picker to open an existing folder or work on a remote host.
+
+GitHub **Issues** and **Pull requests** each show up to 100 recent entries. Use **Open full page** to browse older entries. If cancellation arrives after the clone has finished, AgentGrid shows the checkout folder so you can open it without cloning again.
 
 ## Review a change
 

@@ -15,7 +15,10 @@
             <Button Name="Search" Grid.Column="3" Classes="primary" Content="Find repositories" ContentTemplate="{StaticResource Glyph-magnify}" ToolTip.Tip="Find accessible repositories" AutomationProperties.Name="Find accessible repositories" />
           </Grid>
           <TextBlock Grid.Row="2" Name="Hint" Classes="quiet" TextWrapping="Wrap" />
-          <ListBox Grid.Row="3" Name="Repositories" AutomationProperties.Name="Accessible repositories">
+          <Panel Grid.Row="3">
+          <TextBlock Classes="quiet" Text="Enter a name or repository URL and press Enter to search." HorizontalAlignment="Center" VerticalAlignment="Center"
+                     IsVisible="{Binding #Repositories.ItemsSource, Converter={x:Static ObjectConverters.IsNull}}" />
+          <ListBox Name="Repositories" AutomationProperties.Name="Accessible repositories">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="r:HostedRepository">
                 <StackPanel Margin="4" Spacing="3">
@@ -25,6 +28,7 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
+          </Panel>
           <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="6">
             <Button Name="Manage" Classes="primary" Content="Manage repository" ContentTemplate="{StaticResource Caption-source-repository}" ToolTip.Tip="View issues, pull requests, automation and wiki" />
             <Button Name="Clone" Content="Clone and open project" ContentTemplate="{StaticResource Caption-source-branch}" ToolTip.Tip="Choose a folder on this computer" />

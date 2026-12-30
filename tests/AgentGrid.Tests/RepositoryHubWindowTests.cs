@@ -19,6 +19,15 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class RepositoryHubWindowTests
 {
+    /// <summary>Repository list control.</summary>
+    private const string ListName = "Repositories";
+
+    /// <summary>Search input control.</summary>
+    private const string QueryName = "Query";
+
+    /// <summary>Simulated account name.</summary>
+    private const string Account = "account";
+
     /// <summary>Changing providers clears account-bound rows and explains Azure authentication.</summary>
     /// <param name="theme">The requested application theme.</param>
     /// <returns>The headless UI checks.</returns>
@@ -39,14 +48,14 @@ internal sealed class RepositoryHubWindowTests
             await Pictures.SaveAsync(window, $"repository-github-{theme}");
             window.Width = window.MinWidth;
             window.Height = window.MinHeight;
-            var repositories = window.FindControl<ListBox>("Repositories")!;
+            var repositories = window.FindControl<ListBox>(ListName)!;
             repositories.ItemsSource = new[]
             {
-                new HostedRepository(RepositoryPages.GitHub, "owner", string.Empty, "repo", "account", new("https://github.com/owner/repo")),
+                new HostedRepository(RepositoryPages.GitHub, "owner", string.Empty, "repo", Account, new("https://github.com/owner/repo")),
             };
             window.FindControl<ComboBox>("Provider")!.SelectedIndex = 1;
             await Pictures.SaveAsync(window, $"repository-azure-compact-{theme}");
-            var query = window.FindControl<TextBox>("Query")!;
+            var query = window.FindControl<TextBox>(QueryName)!;
             var search = window.FindControl<Button>("Search")!;
             await Assert.That(query.Bounds.Width).IsGreaterThan(0);
             await Assert.That(query.Bounds.Right).IsLessThanOrEqualTo(search.Bounds.Left);
@@ -74,11 +83,81 @@ internal sealed class RepositoryHubWindowTests
         window.Show();
         try
         {
-            var repositories = window.FindControl<ListBox>("Repositories")!;
+            var repositories = window.FindControl<ListBox>(ListName)!;
             repositories.ItemsSource = Array.Empty<HostedRepository>();
-            window.FindControl<TextBox>("Query")!.Text = "new query";
+            window.FindControl<TextBox>(QueryName)!.Text = "new query";
             await Assert.That(repositories.ItemsSource).IsNull();
             await Assert.That(window.FindControl<TextBlock>("Hint")!.Text).Contains("gh auth login");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>Verifies pasted URLs, manual searches, and actions that require a selection.</summary>
+    /// <returns>The headless checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task PasteRepositoryAddress() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var window = new RepositoryHubWindow(main.Projects.Finder);
+        window.Show();
+        try
+        {
+            var query = window.FindControl<TextBox>(QueryName)!;
+            var provider = window.FindControl<ComboBox>("Provider")!;
+            var repositories = window.FindControl<ListBox>(ListName)!;
+            var manage = window.FindControl<Button>("Manage")!;
+            var clone = window.FindControl<Button>("Clone")!;
+            await Assert.That(manage.IsEnabled).IsFalse();
+            await Assert.That(clone.IsEnabled).IsFalse();
+            query.Text = "https://example.visualstudio.com/DefaultCollection/project/_git/repo";
+            await Assert.That(provider.SelectedItem).IsEqualTo(RepositoryPages.Azure);
+            query.Text = "part of the name";
+            await Assert.That(provider.SelectedItem).IsEqualTo(RepositoryPages.Azure);
+            query.Text = "https://github.com/owner/repo";
+            await Assert.That(provider.SelectedItem).IsEqualTo(RepositoryPages.GitHub);
+            repositories.ItemsSource = new[] { new HostedRepository(RepositoryPages.GitHub, "owner", string.Empty, "repo", Account, new(query.Text)) };
+            repositories.SelectedIndex = 0;
+            await Assert.That(manage.IsEnabled).IsTrue();
+            await Assert.That(clone.IsEnabled).IsTrue();
+            query.Text = "https://example.visualstudio.com.invalid/project/_git/repo";
+            await Assert.That(provider.SelectedItem).IsEqualTo(RepositoryPages.GitHub);
+            await Assert.That(manage.IsEnabled).IsFalse();
+            await Assert.That(clone.IsEnabled).IsFalse();
+            query.Text = "https://dev.azure.com/example/project/_git/repo";
+            await Assert.That(provider.SelectedItem).IsEqualTo(RepositoryPages.Azure);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>A late cancellation reports a completed checkout without selecting it.</summary>
+    /// <returns>The simulated clone completion.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CancellationAfterClone() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var window = new RepositoryHubWindow(main.Projects.Finder);
+        window.Show();
+        try
+        {
+            const string warning = " Cleanup pending.";
+            var source = new HostedRepository(RepositoryPages.GitHub, "example", string.Empty, "repo", Account, new("https://github.com/example/repo"));
+            window.CompleteClone(source, folder.Path, warning, new(canceled: true));
+            var status = window.FindControl<TextBlock>("Status")!.Text;
+            await Assert.That(status).Contains(folder.Path);
+            await Assert.That(status).Contains(warning);
+            await Assert.That(main.Projects.Selected.IsNone).IsTrue();
         }
         finally
         {
