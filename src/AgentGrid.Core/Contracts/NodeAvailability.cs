@@ -30,7 +30,7 @@ internal sealed record NodeAvailability(int Days, int FromMinute, int ToMinute, 
 
     /// <summary>Gets the conservative deadline of the current window, or null when closed or malformed.</summary>
     /// <param name="now">The current instant.</param>
-    /// <returns>The exclusive UTC deadline.</returns>
+    /// <returns>The exclusive UTC deadline, or <see cref="DateTimeOffset.MaxValue"/> for continuous coverage.</returns>
     internal DateTimeOffset? AvailableUntil(DateTimeOffset now)
     {
         var windows = Windows(now, FromMinute == ToMinute);
@@ -45,11 +45,35 @@ internal sealed record NodeAvailability(int Days, int FromMinute, int ToMinute, 
         return null;
     }
 
+    /// <summary>Reserves the estimated work plus one minute for handoff before a finite window closes.</summary>
+    /// <param name="now">The scheduling instant.</param>
+    /// <param name="workMinutes">Estimated work duration, or zero for a leader turn.</param>
+    /// <returns>No deadline for continuous coverage, or a past deadline if the action cannot start.</returns>
+    internal DateTimeOffset? StartBy(DateTimeOffset now, int workMinutes)
+    {
+        var end = AvailableUntil(now);
+        if (end == DateTimeOffset.MaxValue)
+        {
+            return null;
+        }
+
+        var required = workMinutes + 1D;
+        return end is { } until && (until - now).TotalMinutes >= required
+            ? until.AddMinutes(-required)
+            : DateTimeOffset.MinValue;
+    }
+
     /// <summary>Describes the window and its current or next opening.</summary>
     /// <param name="now">The current instant.</param>
     /// <returns>A compact status suitable for a node card.</returns>
     internal string Describe(DateTimeOffset now)
     {
+        var deadline = AvailableUntil(now);
+        if (deadline == DateTimeOffset.MaxValue)
+        {
+            return "Available all day, every day";
+        }
+
         string[] names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
         List<string> selected = [];
         for (var index = 0; index < names.Length; index++)
@@ -63,7 +87,7 @@ internal sealed record NodeAvailability(int Days, int FromMinute, int ToMinute, 
         var days = string.Join(",", selected);
         var range = string.Create(CultureInfo.InvariantCulture, $"{FromMinute / MinutesPerHour:00}:{FromMinute % MinutesPerHour:00}–{ToMinute / MinutesPerHour:00}:{ToMinute % MinutesPerHour:00}");
         var prefix = $"{days} {range} {TimeZoneId}";
-        if (AvailableUntil(now) is { } until)
+        if (deadline is { } until)
         {
             return string.Create(CultureInfo.InvariantCulture, $"{prefix} · {Math.Floor((until - now).TotalMinutes):0} min left · until {until:yyyy-MM-dd HH:mm} UTC");
         }
@@ -139,6 +163,12 @@ internal sealed record NodeAvailability(int Days, int FromMinute, int ToMinute, 
         try
         {
             var zone = ReadZone();
+            if (Days == AllDays && FromMinute == ToMinute)
+            {
+                // Continuous coverage has no closing boundary, including during a clock change.
+                return [(DateTimeOffset.MinValue, DateTimeOffset.MaxValue)];
+            }
+
             var today = TimeZoneInfo.ConvertTime(now, zone).Date;
             for (var offset = -1; offset <= (includeFuture ? SearchDays : 0); offset++)
             {

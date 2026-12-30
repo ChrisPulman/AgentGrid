@@ -14,6 +14,25 @@ internal sealed class WorkerAvailabilityTests
     /// <summary>All weekdays.</summary>
     private const int EveryDay = 127;
 
+    /// <summary>Continuous coverage has no artificial weekly deadline for either role.</summary>
+    /// <returns>The schedule and delegation checks.</returns>
+    [Test]
+    internal async Task ContinuousCoverageHasNoCutoff()
+    {
+        const int Boundary = 90;
+        var now = new DateTimeOffset(2026, 3, 29, 1, 45, 0, TimeSpan.Zero);
+        var schedule = new NodeAvailability(EveryDay, Boundary, Boundary, OperatingSystem.IsWindows() ? "GMT Standard Time" : "Europe/London");
+        var node = new NodeProfile(Guid.NewGuid(), "id", "Node", string.Empty, string.Empty, PermissionLevel.Supervised, string.Empty, string.Empty) { Availability = schedule };
+        var task = new SubTaskState();
+        await Assert.That(schedule.AvailableUntil(now)).IsEqualTo(DateTimeOffset.MaxValue);
+        await Assert.That(schedule.Describe(now)).IsEqualTo("Available all day, every day");
+        await Assert.That(TaskRunner.LeaderStartDeadline(node, now)).IsNull();
+        await Assert.That(task.StartBy(node, now)).IsNull();
+        var invalid = node with { Availability = schedule with { TimeZoneId = "Invalid/Zone" } };
+        await Assert.That(TaskRunner.LeaderStartDeadline(invalid, now)).IsEqualTo(DateTimeOffset.MinValue);
+        await Assert.That(task.StartBy(invalid, now)).IsEqualTo(DateTimeOffset.MinValue);
+    }
+
     /// <summary>Checks both the handoff margin and the default for a plan without an estimate.</summary>
     /// <returns>The deadline checks.</returns>
     [Test]

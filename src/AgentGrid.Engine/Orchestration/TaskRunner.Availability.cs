@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using AgentGrid.Core.Contracts;
 
 namespace AgentGrid.Engine.Orchestration;
@@ -9,9 +10,6 @@ namespace AgentGrid.Engine.Orchestration;
 /// <summary>Checks weekly windows only before a new leader action starts.</summary>
 internal sealed partial class TaskRunner
 {
-    /// <summary>The time reserved for a leader action to begin before its window closes.</summary>
-    private static readonly TimeSpan MinimumTurnWindow = TimeSpan.FromMinutes(1);
-
     /// <summary>The bounded polling interval while every selected leader is closed.</summary>
     private static readonly TimeSpan AvailabilityRetryDelay = TimeSpan.FromSeconds(30);
 
@@ -19,8 +17,9 @@ internal sealed partial class TaskRunner
     /// <param name="leader">The proposed leader.</param>
     /// <param name="now">The current instant.</param>
     /// <returns>No restriction for an unscheduled node; a past deadline for a closed window.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static DateTimeOffset? LeaderStartDeadline(NodeProfile leader, DateTimeOffset now) =>
-        leader.Availability is { } availability ? availability.AvailableUntil(now)?.Subtract(MinimumTurnWindow) ?? DateTimeOffset.MinValue : null;
+        leader.Availability?.StartBy(now, 0);
 
     /// <summary>Checks whether a new turn has at least one minute left.</summary>
     /// <param name="leader">The proposed leader.</param>

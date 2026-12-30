@@ -19,6 +19,8 @@ Open **Settings → Nodes**, select the agent, expand **Weekly availability** an
 
 For example, select Monday through Friday and set 18:00 to 07:00 for overnight work. Friday's window ends on Saturday at 07:00. Equal times allow a full day starting at the selected time. Adjacent full days run continuously. The Grid shows whether a scheduled agent is within its hours. Hover over the clock icon for details.
 
+To keep a node available around the clock, select all seven days and set **From** and **To** to the same time. AgentGrid shows **Available all day, every day**. This schedule has no closing deadline, even when the clocks change.
+
 The Master includes these settings in each new task. Update both the orchestrator and worker Nodes so they can enforce start deadlines even after a queue delay. A task already in progress retains its original schedule. The orchestrator sees the weekly hours, the remaining minutes and the closing time in UTC, or the next opening. It estimates each step including setup, tests and cleanup. AgentGrid reserves one extra minute for handoff, allows 15 minutes when the estimate is missing, and checks again before launching queued work. A 20-minute step at 06:45 needs a different Node if the window closes at 07:00. If no selected Node has enough time, the orchestrator gets a request to split or reconsider that step.
 
 An orchestrator needs at least one minute left to start a turn. If its hours end, another eligible orchestrator can take over. When all are outside their hours, the task waits. Estimates cannot guarantee a finish time. AgentGrid lets an action already in progress finish to preserve work.

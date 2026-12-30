@@ -94,8 +94,6 @@ internal sealed class SubTaskState
 
         const int DefaultMinutes = 15;
         var minutes = EstimatedMinutes > 0 ? EstimatedMinutes : DefaultMinutes;
-        return schedule.AvailableUntil(now) is { } end && (end - now).TotalMinutes >= minutes + 1D
-            ? end.AddMinutes(-1D - minutes)
-            : DateTimeOffset.MinValue;
+        return schedule.StartBy(now, minutes);
     }
 }
