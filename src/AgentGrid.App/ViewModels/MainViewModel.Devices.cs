@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.App.Services;
 using AgentGrid.App.Services.Generation;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
@@ -12,24 +13,27 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Routes simulator recommendations and explicit selections to the captured task.</summary>
 internal sealed partial class MainViewModel
 {
+    /// <summary>Local node profile captured at startup, independent of paired host labels.</summary>
+    private readonly LocalNode? _deviceNode;
+
     /// <summary>Builds a device workspace with an optional task binding.</summary>
     /// <returns>A standalone or task-aware workspace.</returns>
     internal TestDevicesViewModel CreateTestDevices()
     {
         var nodes = OnlineNodes();
-        var first = nodes.Count == 1 ? new List<string>(nodes.Keys)[0] : null;
         if (Selected is not { IsActive: true } thread)
         {
-            return DraftDevices(nodes, first);
+            return DraftDevices(nodes, PreferredDeviceHost(nodes));
         }
 
         var (run, route) = (thread.TaskId, thread.TitleRoute);
         var constraint = thread.DeviceConstraint is { } choice && choice.Run == run ? choice.Device : null;
         var previous = RestoreDevice(thread, constraint);
-        first = previous?.Host ?? (constraint is null && thread.ConfirmedDevice is null ? first : null);
+        var first = previous?.Host ?? (constraint is null && thread.ConfirmedDevice is null ? PreferredDeviceHost(nodes) : null);
         return new(nodes, Composer.AddPreview)
         {
             ReadHosts = OnlineNodes,
+            Local = _deviceNode,
             TaskName = thread.Title,
             GrantTaskId = run,
             Constraint = constraint,
@@ -161,5 +165,18 @@ internal sealed partial class MainViewModel
         }
 
         return FindHost(constraint.HostId) is { IsOnline: true } host ? (DeviceHostLabel(host), constraint.TargetId) : null;
+    }
+
+    /// <summary>Prefers the online local node unless a task already has a selection.</summary>
+    /// <param name="nodes">Online hosts.</param>
+    /// <returns>The local or sole available host.</returns>
+    private string? PreferredDeviceHost(Dictionary<string, NodeEndpoint> nodes)
+    {
+        if (_deviceNode is not null && FindHost(_deviceNode.Id) is { IsLocal: true, IsOnline: true } here)
+        {
+            return DeviceHostLabel(here);
+        }
+
+        return nodes.Count == 1 ? new List<string>(nodes.Keys)[0] : null;
     }
 }

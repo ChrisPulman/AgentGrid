@@ -49,6 +49,13 @@ internal sealed partial class TestDevicesWindow : Window
             PlaceNotice();
         };
         Closed += OnClosed;
+        Opened += async (_, _) =>
+        {
+            if (Model.ShowLocal)
+            {
+                await Model.DiscoverAsync();
+            }
+        };
     }
 
     /// <summary>Gets the owned device session.</summary>
@@ -150,6 +157,11 @@ internal sealed partial class TestDevicesWindow : Window
     /// <param name="sender">Event source.</param>
     /// <param name="args">Click event.</param>
     internal async void OnDiscover(object? sender, RoutedEventArgs args) => await Model.DiscoverAsync();
+
+    /// <summary>Applies an explicit local device permission change.</summary>
+    /// <param name="sender">The allow or revoke button.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnLocalAccess(object? sender, RoutedEventArgs args) => await Model.SetLocalAccessAsync(sender == AllowLocalDevices);
 
     /// <summary>Connects to the selected target.</summary>
     /// <param name="sender">Event source.</param>

@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Runtime.CompilerServices;
+using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
 using AgentGrid.Core.Client;
@@ -74,6 +75,57 @@ internal sealed class TestDevicesViewModelTests
         model.RefreshHosts();
         await Assert.That(model.Host).IsNull();
         await Assert.That(model.CanDiscover).IsFalse();
+    }
+
+    /// <summary>Shows installed profiles when the local service is offline without connecting.</summary>
+    /// <returns>The inventory assertions.</returns>
+    [Test]
+    internal async Task OfflineLocalInventory()
+    {
+        await using var model = new TestDevicesViewModel([], static (_, _) => { }) { ReadInstalled = static _ => Task.FromResult<string[]>(["Android · Offline"]) };
+        await model.DiscoverAsync();
+        await Assert.That(model.Installed).Contains("Offline");
+        await Assert.That(model.IsLocalHost).IsFalse();
+        await Assert.That(model.CanConnect).IsFalse();
+        await Assert.That(model.CanDiscover).IsTrue();
+    }
+
+    /// <summary>Installed profiles are visible before permission and cannot be used as live targets.</summary>
+    /// <returns>The discovery and permission checks.</returns>
+    [Test]
+    internal async Task LocalProfilesAndAccess()
+    {
+        await using var node = new TestNode();
+        await using var local = new LocalNode(null, node.Folder, node.Settings.Id, Node, node.Endpoint);
+        const string profile = "Android · Pixel";
+        var reads = 0;
+        await using var model = new TestDevicesViewModel(new() { [Node] = node.Endpoint, [Other] = node.Endpoint with { Token = "remote" } }, static (_, _) => { })
+        {
+            Local = local,
+            Host = Node,
+            ReadInstalled = static _ => Task.FromResult<string[]>([profile]),
+            Discover = (_, _) =>
+            {
+                reads++;
+                return Task.FromResult<(DeviceTarget[], string)>(([new(Id, AndroidName)], Notice));
+            },
+        };
+        await model.DiscoverAsync();
+        await Assert.That(model.Installed).IsEqualTo(profile);
+        await Assert.That(model.LocalAllowed).IsFalse();
+        await Assert.That(model.CanConnect).IsFalse();
+        await Assert.That(reads).IsZero();
+        await model.SetLocalAccessAsync(true);
+        await Assert.That(model.LocalAllowed).IsTrue();
+        await Assert.That(model.CanConnect).IsTrue();
+        await Assert.That(reads).IsEqualTo(1);
+        await model.SetLocalAccessAsync(false);
+        await Assert.That(model.CanConnect).IsFalse();
+        await Assert.That(model.Targets).IsEmpty();
+        model.Host = Other;
+        await Assert.That(model.ShowLocal).IsFalse();
+        await model.SetLocalAccessAsync(true);
+        await Assert.That(DeviceGrants.Allows(node.Folder, Secrets.Hash(node.Endpoint.Token))).IsFalse();
     }
 
     /// <summary>Recommendations are bounded by fresh inventory and never grant access.</summary>

@@ -64,9 +64,21 @@
      </DockPanel>
      <Button
              ContentTemplate="{StaticResource Caption-devices}" ToolTip.Tip="Discover devices" AutomationProperties.Name="Discover devices" Content="Discover devices" Click="OnDiscover" IsEnabled="{Binding CanDiscover}" HorizontalAlignment="Stretch"/>
+     <StackPanel IsVisible="{Binding ShowLocal}" Spacing="6">
+      <TextBlock Text="Installed on this computer" FontWeight="SemiBold"/>
+      <ScrollViewer MaxHeight="100" HorizontalScrollBarVisibility="Disabled">
+       <TextBlock Text="{Binding Installed}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      </ScrollViewer>
+      <TextBlock Text="Start a profile in Configure devices, then discover again." TextWrapping="Wrap" Classes="quiet"/>
+      <StackPanel IsVisible="{Binding IsLocalHost}" IsEnabled="{Binding !Locked}" Spacing="6">
+       <TextBlock IsVisible="{Binding !LocalAllowed}" Text="Allow this Master to view and control all supported devices on this computer until revoked. Agents need separate approval." Classes="quiet" TextWrapping="Wrap"/>
+       <Button Name="AllowLocalDevices" IsVisible="{Binding !LocalAllowed}" Content="Allow local device access" Click="OnLocalAccess" ToolTip.Tip="Allow this Master to access all local test devices until revoked" HorizontalAlignment="Stretch"/>
+       <Button IsVisible="{Binding LocalAllowed}" Content="Revoke local device access" Click="OnLocalAccess" ToolTip.Tip="Remove this Master’s permission to use local test devices" HorizontalAlignment="Stretch"/>
+      </StackPanel>
+     </StackPanel>
      <DockPanel LastChildFill="True">
       <Button DockPanel.Dock="Right" Content="Auto" IsVisible="{Binding HasTask}" IsEnabled="{Binding CanRecommend}" Click="OnAuto" ToolTip.Tip="Ask the orchestrator to choose from multiple devices using the task description and device names" AutomationProperties.Name="Suggest a device for this task"/>
-      <TextBlock Text="Device or simulator" VerticalAlignment="Center"/>
+      <TextBlock Text="Running devices" VerticalAlignment="Center"/>
      </DockPanel>
      <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" ToolTip.Tip="{Binding Target}" IsEnabled="{Binding !Locked}" HorizontalAlignment="Stretch" AutomationProperties.Name="Test device target"/>
      <StackPanel IsVisible="{Binding HasDraftPicker}" Spacing="6">
