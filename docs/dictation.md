@@ -8,27 +8,29 @@ Place the caret in your prompt and choose the **microphone**. Read the local pro
 
 ## Set up local speech recognition
 
-Install these tools **on the computer where you type**, even if your agents run elsewhere. You only need them for Dictate.
+Set up speech recognition **on the computer where you type**, even if your agents run elsewhere. AgentGrid bundles native SDL3 for audio capture and playback and HyperCodecs for audio processing; you do not need to install FFmpeg or ffplay.
 
-1. Install [FFmpeg](https://ffmpeg.org/download.html) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp#quick-start). Use the executable named `whisper-cli`. Put both programs on your search path. Check that `ffmpeg -version` and `whisper-cli -h` work in a new terminal.
+1. Install [whisper.cpp](https://github.com/ggml-org/whisper.cpp#quick-start). Use the executable named `whisper-cli`, put it on your search path, and check that `whisper-cli -h` works in a new terminal.
 2. Download a compatible multilingual [ggml-base.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin) model. Create the folder `.agentgrid` inside your home folder and put the file there. The default Windows path is `%USERPROFILE%\.agentgrid\ggml-base.bin`. Linux and macOS use `~/.agentgrid/ggml-base.bin`.
 3. For a different [Whisper model](https://github.com/ggml-org/whisper.cpp/tree/master/models), set `AGENTGRID_WHISPER_MODEL` to the full path of its local file. Restart AgentGrid after changing environment variables. If you set them in a terminal, start AgentGrid from that terminal.
 
+Leave `AGENTGRID_MICROPHONE` unset to use the system default input. On any supported system, set it to an exact SDL input name or a zero-based input index to override the default. Restart AgentGrid after changing it. You can also choose an input in the Audio review dialog; that choice applies to all recording on this Master until it restarts.
+
 | System | Input and permissions |
 | --- | --- |
-| Windows | Use FFmpeg with DirectShow. AgentGrid chooses the first audio input. If access fails, allow desktop apps to use the microphone in Windows privacy settings. To choose a device, run `ffmpeg -list_devices true -f dshow -i dummy` and set `AGENTGRID_MICROPHONE` to its exact audio name without the quotes. |
-| Linux | Use FFmpeg with PulseAudio support. Start a PulseAudio session or the PipeWire PulseAudio service. Check the default source in sound settings. Set `AGENTGRID_MICROPHONE` to a source name from `pactl list short sources` to override it. |
-| macOS | Use FFmpeg with AVFoundation. Grant microphone permission to the requesting application under **Privacy & Security → Microphone**. The default input follows system settings. To select another, run `ffmpeg -f avfoundation -list_devices true -i ""` and set `AGENTGRID_MICROPHONE` to the audio index, such as `0`. |
+| Windows | If access fails, allow microphone access and allow desktop apps to use the microphone in Windows privacy settings. Check the selected input in sound settings. |
+| Linux | Check that the local audio service is running and the intended input is available and selected in sound settings. Check any permissions or sandbox restrictions that apply to the application. |
+| macOS | Grant microphone permission to the requesting application under **Privacy & Security → Microphone**. Check the selected input in sound settings. |
 
 ## Quick dictation privacy and recovery
 
-With the composer microphone shortcut, FFmpeg captures audio only after you start recording. AgentGrid passes the samples in memory to the local Whisper process. It does not save an audio file or send audio to the grid. Once you submit the text it follows the same route as a typed prompt.
+With the composer microphone shortcut, AgentGrid captures audio only after you start recording. AgentGrid passes the samples in memory to the local Whisper process. It does not save an audio file or send audio to the grid. Once you submit the text it follows the same route as a typed prompt.
 
-If setup fails, check that both tools are available to the desktop user and the model file is readable. If the microphone fails, check the input level, close other applications using it exclusively and grant permission before choosing **Try again**. If transcription times out, use a shorter phrase or a smaller model. A failed attempt leaves your draft intact.
+If setup fails, check that `whisper-cli` is available to the desktop user and the model file is readable. If the microphone fails, check the input level, close other applications using it exclusively and grant permission before choosing **Try again**. If transcription times out, use a shorter phrase or a smaller model. A failed attempt leaves your draft intact.
 
 ## Review audio before adding it
 
-Choose **Audio** in the composer, **Dictate feedback** in a diff review, or **Dictate note** in the preview window. The dialog opens without starting the microphone. **Start recording** uses the device permissions above. Stop within two minutes, or choose **Import WAV** for an existing mono 16 kHz, 16-bit PCM recording up to two minutes long in a WAV file of at most 4 MiB. **Play clip** requires `ffplay` on the search path.
+Choose **Audio** in the composer, **Dictate feedback** in a diff review, or **Dictate note** in the preview window. The dialog opens without starting the microphone. Select an input if needed, then choose **Start recording** using the device permissions above. Stop within two minutes, or choose **Import WAV** for an existing mono 16 kHz, 16-bit PCM recording up to two minutes long in a WAV file of at most 4 MiB. Choose **Play clip** to listen; while playing, the control changes to **Stop playback**. Stopping playback keeps the clip and transcript for review.
 
 The dialog keeps a temporary WAV for review. Discarding a clip, replacing it or closing the dialog removes its temporary copy. An imported original is left alone. Choose one outcome.
 

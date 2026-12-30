@@ -16,20 +16,31 @@
           <StackPanel Spacing="10">
             <TextBlock Text="1. Record or import audio" FontWeight="SemiBold" />
             <TextBlock Classes="quiet" Text="Start recording uses your microphone until you stop or close this window. Audio stays on this device until you choose to share it." TextWrapping="Wrap" />
-            <WrapPanel>
-              <Button Name="RecordButton"
-                      ContentTemplate="{StaticResource Glyph-record}" ToolTip.Tip="Start recording" Content="Start recording" Classes="primary" IsEnabled="{Binding !Busy}" Margin="0,0,10,8" AutomationProperties.Name="Authorize microphone capture and start recording" />
-              <Button Name="StopButton"
-                      ContentTemplate="{StaticResource Glyph-stop-circle}" ToolTip.Tip="Stop recording" Content="Stop recording" IsEnabled="{Binding CanStop}" Margin="0,0,10,8" AutomationProperties.Name="Stop microphone recording" />
-              <Button Name="ImportButton"
-                      ContentTemplate="{StaticResource Glyph-file-music}" ToolTip.Tip="Import WAV" Content="Import WAV…" IsEnabled="{Binding !Busy}" Margin="0,0,0,8" AutomationProperties.Name="Choose a local WAV file" />
-            </WrapPanel>
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+              <ComboBox Name="InputBox" HorizontalAlignment="Stretch" IsEnabled="{Binding !Busy}"
+                        AutomationProperties.Name="Microphone input" ToolTip.Tip="Microphone for all recordings until AgentGrid restarts" />
+              <Button Grid.Column="1" Name="RecordButton"
+                      ContentTemplate="{StaticResource Glyph-record}" ToolTip.Tip="Start recording" Content="Start recording" Classes="primary" IsEnabled="{Binding !Busy}" AutomationProperties.Name="Authorize microphone capture and start recording" />
+              <Button Grid.Column="2" Name="StopButton"
+                      ContentTemplate="{StaticResource Glyph-stop-circle}" ToolTip.Tip="Stop recording" Content="Stop recording" IsEnabled="{Binding CanStop}" AutomationProperties.Name="Stop microphone recording" />
+              <Button Grid.Column="3" Name="ImportButton"
+                      ContentTemplate="{StaticResource Glyph-file-music}" ToolTip.Tip="Import WAV" Content="Import WAV…" IsEnabled="{Binding !Busy}" AutomationProperties.Name="Choose a local WAV file" />
+            </Grid>
             <TextBlock Text="Microphone capture requested" IsVisible="{Binding Recording}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Assertive" />
             <SelectableTextBlock Text="{Binding ClipDescription}" TextWrapping="Wrap" AutomationProperties.Name="Voice clip details" />
-            <WrapPanel IsVisible="{Binding HasClip}" IsEnabled="{Binding !Busy}">
-              <Button Name="PlayButton"
-                      ContentTemplate="{StaticResource Glyph-play-circle}" ToolTip.Tip="Play clip" Content="Play clip" Margin="0,0,10,8" AutomationProperties.Name="Listen to the current voice clip" />
-              <Button Name="DiscardButton"
+            <WrapPanel IsVisible="{Binding HasClip}">
+              <Button Name="PlayButton" Classes.playing="{Binding Playing}" IsEnabled="{Binding CanTogglePlayback}"
+                      ToolTip.Tip="{Binding PlaybackAction}" Content="{Binding PlaybackAction}" Margin="0,0,10,8" AutomationProperties.Name="{Binding PlaybackAction}">
+                <Button.Styles>
+                  <Style Selector="Button">
+                    <Setter Property="ContentTemplate" Value="{StaticResource Glyph-play-circle}" />
+                  </Style>
+                  <Style Selector="Button.playing">
+                    <Setter Property="ContentTemplate" Value="{StaticResource Glyph-stop-circle}" />
+                  </Style>
+                </Button.Styles>
+              </Button>
+              <Button Name="DiscardButton" IsEnabled="{Binding !Busy}"
                       ContentTemplate="{StaticResource Caption-music-off}" ToolTip.Tip="Discard clip" Content="Discard clip" Margin="0,0,0,8" AutomationProperties.Name="Discard the current voice clip" />
             </WrapPanel>
           </StackPanel>

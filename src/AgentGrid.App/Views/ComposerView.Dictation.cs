@@ -114,7 +114,7 @@ internal sealed partial class ComposerView
 
         if (!VoicePanel.IsVisible)
         {
-            ShowVoice("FFmpeg records up to two minutes. Whisper turns speech into text on this computer. Audio stays in memory. Review the text before sending.", "Start recording");
+            ShowVoice("Record up to two minutes locally. Whisper turns speech into text on this computer. Audio stays in memory. Review the text before sending.", "Start recording");
             return;
         }
 

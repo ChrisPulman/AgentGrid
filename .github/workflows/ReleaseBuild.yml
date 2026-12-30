@@ -90,10 +90,19 @@ jobs:
         run: dotnet build AgentGrid.slnx -c Release
 
       - name: Test
+        env:
+          SDL_AUDIO_DRIVER: dummy
         run: dotnet test --project tests/AgentGrid.Tests -c Release --no-build
 
       - name: Publish native programs
         run: dotnet run build/publish.cs ${{ matrix.runtime }}
+
+      - name: Verify embedded microphone permission description
+        if: runner.os == 'macOS'
+        run: |
+          executable="artifacts/${{ matrix.runtime }}/AgentGrid"
+          otool -l "$executable" | grep 'sectname __info_plist'
+          LC_ALL=C grep -a -q 'NSMicrophoneUsageDescription' "$executable"
 
       - name: Check the bundled computer testing server
         run: dotnet run build/check-computer-run.cs ${{ matrix.runtime }}

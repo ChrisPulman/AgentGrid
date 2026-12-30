@@ -51,8 +51,14 @@
         <Component Id="Skia">
           <File Source="$(Programs)\libSkiaSharp.dll" KeyPath="yes" />
         </Component>
+        <Component Id="SDL3">
+          <File Source="$(Programs)\SDL3.dll" KeyPath="yes" />
+        </Component>
         <Component Id="Update">
           <File Source="$(Programs)\agentgrid.update" KeyPath="yes" />
+        </Component>
+        <Component Id="AudioNotices">
+          <File Source="AudioNotices.txt" KeyPath="yes" />
         </Component>
         <Component Id="License">
           <File Source="..\LICENSE" Name="LICENSE.txt" KeyPath="yes" />
@@ -81,7 +87,9 @@
       <ComponentRef Id="ConPty" />
       <ComponentRef Id="HarfBuzz" />
       <ComponentRef Id="Skia" />
+      <ComponentRef Id="SDL3" />
       <ComponentRef Id="Update" />
+      <ComponentRef Id="AudioNotices" />
       <ComponentRef Id="License" />
       <ComponentRef Id="StartMenu" />
     </Feature>

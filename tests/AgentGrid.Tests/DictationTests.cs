@@ -253,7 +253,7 @@ internal sealed class DictationTests
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancel, deadline.Token);
         try
         {
-            var audio = await Microphone.RecordAsync(LocalDictation.Find("ffmpeg"), started, stop, lifetime.Token);
+            var audio = await Microphone.RecordAsync(started, stop, lifetime.Token);
             Array.Clear(audio);
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
