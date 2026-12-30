@@ -265,11 +265,14 @@ internal sealed class ConversationBranchTests
         form.Open(handoff: true);
         form.Destination = form.Destinations[0];
         await Assert.That(form.UsesNative).IsTrue();
-        form.SharedMemory = true;
+        await Assert.That(form.SharedMemory).IsTrue();
+        await Assert.That(form.AllowCloudMemory).IsFalse();
         form.AllowCloudMemory = true;
         await Assert.That(form.UsesNative).IsFalse();
         form.SharedMemory = false;
         await Assert.That(form.AllowCloudMemory).IsFalse();
+        await Assert.That(form.UsesNative).IsFalse();
+        form.SharedMemory = true;
         await Assert.That(form.UsesNative).IsTrue();
         form.Prompt = Experiment;
         await form.StartAsync();
