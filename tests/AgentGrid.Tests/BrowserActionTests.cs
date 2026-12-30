@@ -6,9 +6,14 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json.Nodes;
 using AgentGrid.App.Services.Browsing;
+using AgentGrid.App.Views;
 using AgentGrid.Engine.Browser;
 using AgentGrid.Tests.Fakes;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 
 namespace AgentGrid.Tests;
 
@@ -16,6 +21,12 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class BrowserActionTests
 {
+    /// <summary>Opt-in path to Chromium.</summary>
+    private const string BrowserVariable = "AGENTGRID_PREVIEW_BROWSER";
+
+    /// <summary>Capture request for the current viewport.</summary>
+    private const string ScreenshotRequest = """["screenshot"]""";
+
     /// <summary>The synthetic page viewport width.</summary>
     private const int ViewportWidth = 640;
 
@@ -31,12 +42,61 @@ internal sealed class BrowserActionTests
     /// <summary>The fixed structural inspection action.</summary>
     private const string InspectRequest = """["inspect"]""";
 
+    /// <summary>Plain shortcuts reach the DOM and composed text is inserted exactly once.</summary>
+    /// <returns>The keyboard integration check.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ForwardsPhysicalKeysAndCommittedText() => HeadlessApp.RunAsync(static async () =>
+    {
+        var executable = Environment.GetEnvironmentVariable(BrowserVariable);
+        if (string.IsNullOrEmpty(executable))
+        {
+            Skip.Test("Set AGENTGRID_PREVIEW_BROWSER to run the keyboard check.");
+            return;
+        }
+
+        using var folder = new TestFolder();
+        var profiles = new BrowserProfiles(folder.Path);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TimeoutSeconds));
+        var token = timeout.Token;
+        await using var fixture = new LoopbackPages();
+        await using var browser = new BrowserSession();
+        await browser.StartAsync(executable, profiles.DirectoryFor(profiles.Create("Keyboard")), token);
+        var tab = await browser.OpenAsync(new(fixture.Address, "keys"), ViewportWidth, ViewportHeight, token);
+        await WaitForTitleAsync(browser, tab, "ready", token);
+        var image = Convert.FromBase64String(await ExecuteAsync(browser, tab, ScreenshotRequest, token));
+        using var canvas = new BrowserCanvas();
+        var input = new List<(string Method, JsonObject Arguments)>();
+        canvas.Key += args => input.Add(("Input.dispatchKeyEvent", args));
+        canvas.Insert += text => input.Add(("Input.insertText", new() { [nameof(text)] = text }));
+        canvas.Present(image, ViewportWidth, ViewportHeight);
+        var window = new Window { Width = ViewportWidth, Height = ViewportHeight, Content = canvas };
+        window.Show();
+        try
+        {
+            _ = canvas.Focus();
+            window.KeyPress(Key.A, RawInputModifiers.None, PhysicalKey.A, "a");
+            window.KeyTextInput("aé");
+            window.KeyRelease(Key.A, RawInputModifiers.None, PhysicalKey.A, null);
+            foreach (var (method, arguments) in input)
+            {
+                await browser.InputAsync(tab, method, arguments, token);
+            }
+
+            await WaitForTitleAsync(browser, tab, "a-KeyA:a:aé", token);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Navigation, inspection, clicking, typing and screenshots operate on the selected tab.</summary>
     /// <returns>The integration test.</returns>
     [Test]
     internal async Task ExecutesFixedActionsInSelectedTab()
     {
-        var executable = Environment.GetEnvironmentVariable("AGENTGRID_PREVIEW_BROWSER");
+        var executable = Environment.GetEnvironmentVariable(BrowserVariable);
         if (string.IsNullOrEmpty(executable))
         {
             Skip.Test("Set AGENTGRID_PREVIEW_BROWSER to an installed Chromium executable for browser action integration tests.");
@@ -63,7 +123,7 @@ internal sealed class BrowserActionTests
         _ = await ExecuteAsync(browser, tab, """["type","hello fixture"]""", token);
         await WaitForTitleAsync(browser, tab, "typed:hello fixture", token);
         await Assert.That(other.Title).IsEqualTo("action-home");
-        var image = Convert.FromBase64String(await ExecuteAsync(browser, tab, """["screenshot"]""", token));
+        var image = Convert.FromBase64String(await ExecuteAsync(browser, tab, ScreenshotRequest, token));
         await Assert.That(image[0]).IsEqualTo((byte)0xff);
         await Assert.That(image[1]).IsEqualTo((byte)0xd8);
         _ = await ExecuteAsync(browser, tab, $"[\"navigate\",\"{new Uri(fixture.Address, "next")}\"]", token);
@@ -80,7 +140,7 @@ internal sealed class BrowserActionTests
     [Test]
     internal async Task EnforcesBrowserActionBoundaries()
     {
-        var executable = Environment.GetEnvironmentVariable("AGENTGRID_PREVIEW_BROWSER");
+        var executable = Environment.GetEnvironmentVariable(BrowserVariable);
         if (string.IsNullOrEmpty(executable))
         {
             Skip.Test("Set AGENTGRID_PREVIEW_BROWSER to an installed Chromium executable for browser action integration tests.");
@@ -100,7 +160,7 @@ internal sealed class BrowserActionTests
         await Assert.That(inspection.Contains("fixture-private-value", StringComparison.Ordinal)).IsFalse();
         await Assert.That(() => BrowserAction.Parse("""["navigate","file:///private-workspace.html"]""", tab, ViewportWidth, ViewportHeight)).Throws<ArgumentException>();
         await Assert.That(() => ExecuteAsync(browser, tab, """["click","100","95"]""", token)).Throws<InvalidOperationException>();
-        await Assert.That(() => ExecuteAsync(browser, tab, """["screenshot"]""", token)).Throws<InvalidOperationException>();
+        await Assert.That(() => ExecuteAsync(browser, tab, ScreenshotRequest, token)).Throws<InvalidOperationException>();
         await Assert.That(() => ExecuteAsync(browser, tab, """["type","should never be inserted"]""", token)).Throws<InvalidOperationException>();
         await Assert.That(() => ExecuteAsync(browser, tab, """["click","100","215"]""", token)).Throws<InvalidOperationException>();
         _ = await ExecuteAsync(browser, tab, """["status"]""", token);
@@ -158,6 +218,19 @@ internal sealed class BrowserActionTests
     /// <summary>Owns synthetic pages for fixed browser actions and denied navigation.</summary>
     private sealed class LoopbackPages : IAsyncDisposable
     {
+        /// <summary>Report physical key events and the committed value independently.</summary>
+        private const string KeyboardPage = """
+            <!doctype html><title>ready</title>
+            <input autofocus>
+            <script>
+            const field = document.querySelector('input');
+            field.focus();
+            const events = [];
+            field.onkeydown = e => events.push(e.key + '-' + e.code);
+            field.onkeyup = e => document.title = events.join(',') + ':' + e.key + ':' + field.value;
+            </script>
+            """;
+
         /// <summary>The HTTP header reader buffer size.</summary>
         private const int HeaderBufferSize = 1024;
 
@@ -258,6 +331,11 @@ internal sealed class BrowserActionTests
                         + "onclick=\"document.title='clicked'\">Action button</button>"
                         + "<a href='/download' download='agentgrid-denied.txt' "
                         + "style='position:absolute;left:20px;top:200px;width:200px;height:30px'>Download fixture</a></body>";
+                    if (path == "/keys")
+                    {
+                        body = KeyboardPage;
+                    }
+
                     var redirect = path == "/redirect" && _redirect is not null;
                     var status = redirect ? "302 Found" : "200 OK";
                     var headers = path == "/download" ? "Content-Disposition: attachment; filename=agentgrid-denied.txt\r\n" : string.Empty;
