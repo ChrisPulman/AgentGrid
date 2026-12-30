@@ -87,6 +87,12 @@ internal sealed class VoiceEditorTests
             model.Cleanup();
             await Assert.That(model.Transcript).IsEqualTo($"Note{Environment.NewLine}here");
             await Pictures.SaveAsync(window, "voice-review");
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
+            await Pictures.SaveAsync(window, "voice-compact");
+            var insert = window.FindControl<Button>("InsertButton")!;
+            await Assert.That(insert.IsEffectivelyVisible).IsTrue();
+            await Assert.That(insert.IsEnabled).IsTrue();
             composer.AttachVoice(model.Clip!.Path);
             model.Discard();
             var item = composer.Attachments[0];
@@ -101,17 +107,58 @@ internal sealed class VoiceEditorTests
         }
     });
 
-    /// <summary>Existing feedback survives insertion and overlong text.</summary>
-    /// <returns>The test.</returns>
+    /// <summary>Reviewed text uses the captured caret and never destroys an existing selection.</summary>
+    /// <param name="before">Draft to the left of the insertion point.</param>
+    /// <param name="after">Draft to the right of the insertion point.</param>
+    /// <param name="expected">Result with automatic separators.</param>
+    /// <param name="select">Whether the prefix is selected in reverse.</param>
+    /// <returns>The modal interaction.</returns>
     [Test]
+    [Arguments("Existing", "", "Existing feedback", false)]
+    [Arguments("Review", "today", "Review feedback today", false)]
+    [Arguments("Review ", "today", "Review feedback today", true)]
+    [Arguments("", "requested", "feedback requested", false)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal Task PreservesEditor() => HeadlessApp.RunAsync(static async () =>
+    internal Task PreservesEditor(string before, string after, string expected, bool select) => HeadlessApp.RunAsync(async () =>
     {
-        var editor = new TextBox { Text = "Existing" };
-        VoiceEditor.Insert(editor, "feedback");
-        await Assert.That(editor.Text).IsEqualTo("Existing feedback");
-        editor.MaxLength = editor.Text!.Length;
-        VoiceEditor.Insert(editor, "extra");
-        await Assert.That(editor.Text).IsEqualTo("Existing feedback");
+        const string Speech = "feedback";
+        var editor = new TextBox { Text = before + after, MaxLength = expected.Length };
+        var owner = new Window { Content = editor };
+        owner.Show();
+        try
+        {
+            _ = editor.Focus();
+            editor.CaretIndex = before.Length;
+            if (select)
+            {
+                editor.SelectionStart = before.Length;
+                editor.SelectionEnd = 0;
+            }
+
+            var review = VoiceEditor.OpenAsync(editor, "Review");
+            await Wait.UntilAsync(() => owner.OwnedWindows.Count == 1);
+            var dialog = owner.OwnedWindows[0];
+            var model = (VoiceViewModel)dialog.DataContext!;
+            var insert = dialog.FindControl<Button>("InsertButton")!;
+            model.Transcript = $"{Speech}!";
+            await Assert.That(model.CanAccept).IsFalse();
+            await Assert.That(model.LimitMessage).IsNotEmpty();
+            model.Transcript = $"   {Speech}   ";
+            await Assert.That(model.CanAccept).IsFalse();
+            await Assert.That(model.CanCleanUp).IsTrue();
+            dialog.FindControl<Button>("CleanupButton")!.RaiseEvent(new(Button.ClickEvent));
+            await Assert.That(model.Transcript).IsEqualTo(Speech);
+            await Assert.That(model.CanAccept).IsTrue();
+            await Assert.That(model.LimitMessage).IsEmpty();
+            insert.RaiseEvent(new(Button.ClickEvent));
+            await review.WaitAsync(Wait.Patience);
+            await Assert.That(editor.Text).IsEqualTo(expected);
+            await Assert.That(editor.CaretIndex).IsEqualTo(expected.Length - after.Length);
+            await Assert.That(editor.IsFocused).IsTrue();
+        }
+        finally
+        {
+            owner.Close();
+        }
     });
 }

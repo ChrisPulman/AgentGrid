@@ -8,14 +8,14 @@
   <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="16">
     <StackPanel Spacing="6">
       <TextBlock Classes="title" Text="{Binding Heading}" TextWrapping="Wrap" />
-      <TextBlock Classes="quiet" Text="Record or import a voice clip, listen back, then choose what to add to the current draft." TextWrapping="Wrap" />
+      <TextBlock Classes="quiet" Text="Review what goes into your draft before sending it." TextWrapping="Wrap" />
     </StackPanel>
     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Spacing="16">
+      <StackPanel Spacing="12" Margin="0,0,12,0">
         <Border Classes="box" Padding="16">
           <StackPanel Spacing="10">
-            <TextBlock Text="1. Capture on this device" FontWeight="SemiBold" />
-            <TextBlock Classes="quiet" Text="Start recording authorizes microphone capture until you stop it or close this dialog. Recording and imported WAV files stay on this device until you explicitly send or attach them." TextWrapping="Wrap" />
+            <TextBlock Text="1. Record or import audio" FontWeight="SemiBold" />
+            <TextBlock Classes="quiet" Text="Start recording uses your microphone until you stop or close this window. Audio stays on this device until you choose to share it." TextWrapping="Wrap" />
             <WrapPanel>
               <Button Name="RecordButton"
                       ContentTemplate="{StaticResource Glyph-record}" ToolTip.Tip="Start recording" Content="Start recording" Classes="primary" IsEnabled="{Binding !Busy}" Margin="0,0,10,8" AutomationProperties.Name="Authorize microphone capture and start recording" />
@@ -36,8 +36,8 @@
         </Border>
         <Border Classes="box" Padding="16">
           <StackPanel Spacing="10" IsEnabled="{Binding !Busy}">
-            <TextBlock Text="2. Transcribe locally or review a remote request" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <TextBlock Classes="quiet" Text="Local transcription is the default. If local transcription is unavailable, you can still attach the WAV or edit the transcript yourself." TextWrapping="Wrap" />
+            <TextBlock Text="2. Transcribe audio" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Classes="quiet" Text="Transcription runs on this computer by default. You can also type the transcript yourself." TextWrapping="Wrap" />
             <CheckBox Content="Use a remote transcription provider" IsChecked="{Binding Remote, Mode=TwoWay}" AutomationProperties.Name="Enable remote transcription instead of local transcription" />
             <StackPanel Spacing="8" IsVisible="{Binding Remote}">
               <TextBlock Classes="quiet" Text="Remote transcription sends the audio clip to the endpoint you specify, only after you review and choose Send audio below." TextWrapping="Wrap" />
@@ -69,10 +69,10 @@
         <Border Classes="box" Padding="16">
           <StackPanel Spacing="10">
             <TextBlock Text="3. Review your transcript" FontWeight="SemiBold" />
-            <TextBlock Classes="quiet" Text="Correct any transcription errors. Insert transcript adds only this text to the current draft." TextWrapping="Wrap" />
-            <TextBox Text="{Binding Transcript, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="150" MaxHeight="340" IsEnabled="{Binding !Busy}" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Editable voice transcript" />
+            <TextBlock Classes="quiet" Text="Insert at the caret or after any selected text. Your existing words are kept." TextWrapping="Wrap" />
+            <TextBox Text="{Binding Transcript, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" MaxHeight="280" IsEnabled="{Binding !Busy}" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Editable voice transcript" />
             <Button Name="CleanupButton"
-                    ContentTemplate="{StaticResource Glyph-format-align-left}" AutomationProperties.Name="Clean up transcript" Content="Clean up transcript" IsEnabled="{Binding CanAccept}" ToolTip.Tip="Trim spaces and remove blank lines on this device" />
+                    ContentTemplate="{StaticResource Glyph-format-align-left}" AutomationProperties.Name="Clean up transcript" Content="Clean up transcript" IsEnabled="{Binding CanCleanUp}" ToolTip.Tip="Trim spaces and remove blank lines on this device" />
             <TextBlock Classes="quiet" IsVisible="{Binding SupportsAttachments}" Text="Attach WAV adds the audio clip to your unsent message. Sending that message may share the audio with its configured destination." TextWrapping="Wrap" />
           </StackPanel>
         </Border>
@@ -89,7 +89,7 @@
       <Button Name="AttachButton"
               ContentTemplate="{StaticResource Glyph-paperclip}" ToolTip.Tip="Attach WAV" Content="Attach WAV" IsVisible="{Binding SupportsAttachments}" IsEnabled="{Binding CanAttach}" Margin="0,0,10,8" AutomationProperties.Name="Attach reviewed WAV clip to the unsent message" />
       <Button Name="InsertButton"
-              ContentTemplate="{StaticResource Glyph-text-box-plus}" ToolTip.Tip="Insert transcript" Content="Insert transcript" Classes="primary" IsEnabled="{Binding CanAccept}" Margin="0,0,0,8" AutomationProperties.Name="Insert edited voice transcript into the unsent message" />
+              ContentTemplate="{StaticResource Glyph-text-box-plus}" ToolTip.Tip="Insert transcript" Content="Insert transcript" Classes="primary" IsEnabled="{Binding CanAccept}" Margin="0,0,0,8" AutomationProperties.Name="Insert edited transcript at the caret" />
     </WrapPanel>
   </Grid>
 </Window>

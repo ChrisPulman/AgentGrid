@@ -25,7 +25,9 @@ internal static class VoiceEditor
         var context = editor.DataContext;
         var original = editor.Text;
         var target = Context(main);
-        using var voice = new VoiceViewModel(heading, main is not null, Remaining(editor));
+        var caret = editor.SelectionStart == editor.SelectionEnd ? editor.CaretIndex : Math.Max(editor.SelectionStart, editor.SelectionEnd);
+        var insertion = new VoiceInsertion(original ?? string.Empty, caret, editor.MaxLength);
+        using var voice = new VoiceViewModel(heading, main is not null, insertion);
         var result = await new VoiceWindow(voice).ShowDialog<string?>(owner);
         if (result is null || editor.DataContext != context || editor.Text != original || Context(main) != target
             || !ReferenceEquals(TopLevel.GetTopLevel(editor), owner))
@@ -33,34 +35,8 @@ internal static class VoiceEditor
             return;
         }
 
-        Apply(editor, main, voice, result);
+        Apply(editor, main, voice, result, caret);
         _ = editor.Focus();
-    }
-
-    /// <summary>Appends without replacing an existing selection or truncating a bounded note.</summary>
-    /// <param name="editor">Destination field.</param>
-    /// <param name="speech">Accepted text.</param>
-    internal static void Insert(TextBox editor, string speech)
-    {
-        var original = editor.Text ?? string.Empty;
-        var text = original.Length == 0 || char.IsWhiteSpace(original[^1]) ? original + speech : $"{original} {speech}";
-        if (editor.MaxLength > 0 && text.Length > editor.MaxLength)
-        {
-            return;
-        }
-
-        editor.Text = text;
-        editor.CaretIndex = text.Length;
-    }
-
-    /// <summary>Reserves space for the existing draft and a word separator.</summary>
-    /// <param name="editor">Destination field.</param>
-    /// <returns>Available characters.</returns>
-    private static int Remaining(TextBox editor)
-    {
-        var existing = editor.Text ?? string.Empty;
-        var space = existing.Length > 0 && !char.IsWhiteSpace(existing[^1]) ? 1 : 0;
-        return editor.MaxLength == 0 ? int.MaxValue : Math.Max(0, editor.MaxLength - existing.Length - space);
     }
 
     /// <summary>Identifies the active composer context.</summary>
@@ -74,7 +50,8 @@ internal static class VoiceEditor
     /// <param name="main">Attachment target.</param>
     /// <param name="voice">Reviewed audio.</param>
     /// <param name="result">Approved action.</param>
-    private static void Apply(TextBox editor, MainViewModel? main, VoiceViewModel voice, string result)
+    /// <param name="caret">Captured insertion point before opening the dialog.</param>
+    private static void Apply(TextBox editor, MainViewModel? main, VoiceViewModel voice, string result, int caret)
     {
         if (result == "attach" && main is not null && voice.Clip is { } clip)
         {
@@ -89,7 +66,13 @@ internal static class VoiceEditor
         }
         else if (result == "text")
         {
-            Insert(editor, voice.Transcript);
+            var insertion = new VoiceInsertion(editor.Text ?? string.Empty, caret, editor.MaxLength);
+            if (insertion.Fits(voice.Transcript))
+            {
+                editor.SelectionStart = caret;
+                editor.SelectionEnd = caret;
+                editor.SelectedText = insertion.Format(voice.Transcript);
+            }
         }
     }
 }

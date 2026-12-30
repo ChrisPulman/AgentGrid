@@ -12,8 +12,8 @@ namespace AgentGrid.App.ViewModels;
 /// <summary>Owns one recording and its revocable transcription review.</summary>
 /// <param name="heading">Target editor.</param>
 /// <param name="attachments">Whether the target accepts files.</param>
-/// <param name="available">Remaining characters in the original editor.</param>
-internal sealed class VoiceViewModel(string heading, bool attachments, int available = int.MaxValue) : ViewModel, IDisposable
+/// <param name="insertion">Spacing and length constraints at the original insertion point.</param>
+internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInsertion insertion = default) : ViewModel, IDisposable
 {
     /// <summary>Current operation cancellation.</summary>
     private Action? _running;
@@ -44,6 +44,7 @@ internal sealed class VoiceViewModel(string heading, bool attachments, int avail
                 return;
             }
 
+            Raise(nameof(CanCleanUp));
             Raise(nameof(CanAccept));
             Raise(nameof(LimitMessage));
         }
@@ -76,11 +77,14 @@ internal sealed class VoiceViewModel(string heading, bool attachments, int avail
     /// <summary>Gets a value indicating whether audio can be attached.</summary>
     public bool CanAttach => attachments && HasClip && !Busy;
 
+    /// <summary>Gets whether the draft can be shortened, even when it is too long to insert.</summary>
+    public bool CanCleanUp => !Busy && !string.IsNullOrWhiteSpace(Transcript);
+
     /// <summary>Gets a value indicating whether text can be inserted.</summary>
-    public bool CanAccept => !Busy && !string.IsNullOrWhiteSpace(Transcript) && Transcript.Length <= available;
+    public bool CanAccept => CanCleanUp && insertion.Fits(Transcript);
 
     /// <summary>Gets an explanation when inserting would exceed the original editor limit.</summary>
-    public string LimitMessage => Transcript.Length > available ? $"Shorten the transcript to {available} characters to fit the current draft." : string.Empty;
+    public string LimitMessage => insertion.Fits(Transcript) ? string.Empty : $"Shorten the transcript to {insertion.Limit(Transcript)} characters to fit the current draft.";
 
     /// <summary>Gets a value indicating whether recording can be stopped.</summary>
     public bool CanStop => _stop is { IsCancellationRequested: false };
@@ -135,7 +139,7 @@ internal sealed class VoiceViewModel(string heading, bool attachments, int avail
     /// <summary>Trims each line without sending text anywhere.</summary>
     internal void Cleanup()
     {
-        if (CanAccept)
+        if (CanCleanUp)
         {
             Transcript = string.Join(Environment.NewLine, Transcript.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
         }
@@ -330,6 +334,7 @@ internal sealed class VoiceViewModel(string heading, bool attachments, int avail
         Raise(nameof(CanStop));
         Raise(nameof(HasClip));
         Raise(nameof(ClipDescription));
+        Raise(nameof(CanCleanUp));
         Raise(nameof(CanAccept));
         Raise(nameof(CanAttach));
         Raise(nameof(HasReview));

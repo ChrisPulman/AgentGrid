@@ -48,21 +48,6 @@ internal sealed partial class ComposerView
         }
     }
 
-    /// <summary>Keeps dictated words apart from adjacent text at the insertion point.</summary>
-    /// <param name="draft">Existing text.</param>
-    /// <param name="caret">Insertion point.</param>
-    /// <param name="speech">Recognized phrase.</param>
-    /// <returns>The phrase with any necessary spaces.</returns>
-    private static string SeparateWords(string draft, int caret, string speech)
-    {
-        if (caret > 0 && char.IsLetterOrDigit(draft[caret - 1]) && char.IsLetterOrDigit(speech[0]))
-        {
-            speech = $" {speech}";
-        }
-
-        return caret < draft.Length && char.IsLetterOrDigit(draft[caret]) && !char.IsWhiteSpace(speech[^1]) ? $"{speech} " : speech;
-    }
-
     /// <summary>Connects voice actions to the composer without accessing the microphone.</summary>
     private void InitializeDictation()
     {
@@ -212,7 +197,7 @@ internal sealed partial class ComposerView
 
         VoicePanel.IsVisible = false;
         _ = PromptBox.Focus();
-        speech = SeparateWords(draft, caret, speech);
+        speech = new VoiceInsertion(draft, caret, PromptBox.MaxLength).Format(speech);
         PromptBox.SelectionStart = caret;
         PromptBox.SelectionEnd = caret;
         PromptBox.SelectedText = speech;
