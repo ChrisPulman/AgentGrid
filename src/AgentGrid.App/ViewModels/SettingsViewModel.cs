@@ -207,6 +207,9 @@ internal sealed class SettingsViewModel : ViewModel
         Open();
     }
 
+    /// <summary>Opens the appropriate setup page without reloading settings already being edited.</summary>
+    internal void ShowNodeSetup() => Page = HasLocal ? LocalPage : HostsPage;
+
     /// <summary>Shows the hosts.</summary>
     internal void ShowHosts()
     {
