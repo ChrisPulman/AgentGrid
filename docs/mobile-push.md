@@ -2,13 +2,15 @@
 
 Desktop AgentGrid can send generic task alerts directly to Apple APNs and Firebase HTTP v1. Provider credentials stay on the desktop; paired devices never receive them. Delivery requires owner-provided credentials and native registrations. No credentials or live delivery are required for the fake-HTTP tests.
 
-Open **Settings → General → Connections → Mobile devices** in the Master to inspect Android and iOS setup separately. The Master checks whether the local files exist and whether the Apple identifiers are present and well formed. It shows the Apple sandbox or production environment. It does not display credentials or validate a provider login during this check. Expand **Push notification setup** for the environment variable names.
+Open **Settings → General → Connections → Mobile devices** in the Master to inspect Android and iOS setup separately. The Master checks whether the local files exist and whether the Apple identifiers are present and well formed. It shows the Apple sandbox or production environment. It does not display credentials or validate a provider login during this check. In a Master with the new push setup controls, under **Firebase notifications for Android**, choose **Choose service-account JSON**. The Master checks the file locally and applies it to new alerts immediately. **Clear local selection** restores the startup configuration. The environment variables below remain available for provider setup.
+
+For Android, register `com.chrispulman.agentgrid` in Firebase, and use the same project for the phone's client configuration and the Master's service account. The next Android build lets you select `google-services.json` under **Notifications** before tapping **Enable alerts**; 0.8.0 needs client options packaged at build time. See [Android FCM setup](mobile-android.md#optional-fcm-setup) for the complete steps. The client file contains non-secret identifiers; the service account JSON is a private server credential and must stay on the Master.
 
 Task alerts carry the 12-character hexadecimal device ID issued during pairing and a separate task GUID. A tap must match the current device registration and a task the paired Master shares. Neither field grants access. If a tap arrives while the phone is loading work, the app opens the latest requested task after the current operation finishes. Switching tasks keeps each unsent follow-up with its original task.
 
 A registration confirms that the phone supplied a destination. After a task transition the Master reports how many attempted notifications the providers accepted. Acceptance does not prove that a phone displayed a notification. The monitor samples every five seconds and queues up to 64 transitions in memory while providers respond. At capacity observation waits for delivery to catch up. Brief changes between samples may be missed. Each send rechecks device permissions and token ownership. Stopping the listener cancels outstanding delivery and discards pending alerts.
 
-Set these environment variables before starting AgentGrid.
+When using environment variables, set them before starting AgentGrid.
 
 | Variable | Value |
 | --- | --- |
@@ -19,7 +21,7 @@ Set these environment variables before starting AgentGrid.
 | `AGENTGRID_APNS_SANDBOX` | `true` for development APNs; production otherwise |
 | `AGENTGRID_FCM_SERVICE_ACCOUNT_PATH` | Absolute local path to the owner's Google service-account JSON |
 
-Restrict credential files to the desktop user account. Do not commit keys or put them in pairing links, native app settings or logs. Restart AgentGrid after changing credentials; tokens are cached in memory. Revoke compromised keys through the provider console and restart the desktop to drop its token cache. Missing configuration disables that platform; malformed credentials or failed delivery return a generic failure.
+Restrict credential files to the desktop user account. Do not commit keys or put them in pairing links, native app settings or logs. Restart AgentGrid after changing environment variables or replacing a credential file in place. Selecting a Firebase file in Mobile devices refreshes the sender immediately. Revoke compromised keys through the provider console and restart the desktop to drop its token cache. Missing configuration disables that platform; malformed credentials or failed delivery return a generic failure.
 
 APNs uses .NET ECDsa P-256 to create ES256 provider tokens, cached for forty minutes. APNs requests require HTTP/2 and include the bundle topic, alert push type and `AGENTGRID_TASK` category. The alert says only “A task needs your attention.” Its custom fields are `deviceId` and `taskId` (GUID D format).
 

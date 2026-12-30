@@ -55,6 +55,10 @@ public sealed class MainActivity : AvaloniaMainActivity
         {
             AndroidPush.Enable(this);
         }
+        else if (requestCode == AlertPermissionRequest)
+        {
+            AgentGrid.Mobile.PhoneRuntime.AlertError("Allow notifications in Android settings, then tap Enable alerts again.");
+        }
     }
 
     /// <summary>Registers capture before Avalonia constructs the first pairing view.</summary>

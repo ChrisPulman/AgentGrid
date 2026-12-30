@@ -41,7 +41,7 @@ internal static class AndroidPush
         {
             if (!InitializeFirebase(context))
             {
-                PhoneRuntime.AlertError("Android alerts are unavailable until Firebase is configured.");
+                PhoneRuntime.AlertError("Open Notifications and choose the Android google-services.json from your Firebase project.");
                 return;
             }
 
@@ -64,12 +64,12 @@ internal static class AndroidPush
             return true;
         }
 
-        if (context.Assets?.List(string.Empty)?.Contains("firebase-options.local.json", StringComparer.Ordinal) != true)
+        using var stream = PhoneRuntime.OpenAndroidOptions() ?? PackagedOptions(context);
+        if (stream is null)
         {
             return false;
         }
 
-        using var stream = context.Assets.Open("firebase-options.local.json");
         using var document = System.Text.Json.JsonDocument.Parse(stream);
         var root = document.RootElement;
         using var builder = new FirebaseOptions.Builder();
@@ -78,6 +78,15 @@ internal static class AndroidPush
             .SetProjectId(root.GetProperty("projectId").GetString()!)!
             .SetGcmSenderId(root.GetProperty("senderId").GetString()!)!.Build();
         return FirebaseApp.InitializeApp(context, options) is not null;
+    }
+
+    /// <summary>Uses compiled client options when no local configuration is present.</summary>
+    /// <param name="context">The Android application.</param>
+    /// <returns>Bundled public configuration, if any.</returns>
+    private static Stream? PackagedOptions(Context context)
+    {
+        const string file = "firebase-options.local.json";
+        return context.Assets?.List(string.Empty)?.Contains(file, StringComparer.Ordinal) == true ? context.Assets.Open(file) : null;
     }
 
     /// <summary>Forwards asynchronous registration without exposing native errors.</summary>

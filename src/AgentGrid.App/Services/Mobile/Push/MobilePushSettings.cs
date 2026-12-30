@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace AgentGrid.App.Services.Mobile.Push;
 
 /// <summary>Owner-provided push credentials, read only from local configuration.</summary>
-internal sealed class MobilePushSettings
+internal sealed record MobilePushSettings
 {
     /// <summary>Maximum identifier length.</summary>
     private const int IdentifierLimit = 255;

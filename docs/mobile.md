@@ -4,8 +4,10 @@ The Android and iOS clients connect to a running Master over a reachable private
 
 ## Pair a phone
 
-1. On the Master, open **Settings → General → Connections → Mobile devices**. Choose the private interface reachable by the phone and an available TCP port. If the pairing panel says **Local testing only**, a phone cannot reach that listener. Cancel any active ticket, stop the listener and select a private network address before enabling it again. Keep the port private.
-2. Select **Enable listener**. The Master saves the address for the next startup. Every paired device can see titles, status, pending questions and answers for current and retained tasks. Check which projects are open before sharing.
+Connect the phone and Master either to the same trusted private LAN or to the same Tailscale network. For Tailscale, sign in on both devices. On Android, tap **Get Tailscale on Google Play** on the pairing screen or [install Tailscale](https://play.google.com/store/apps/details?id=com.tailscale.ipn). Select the Master's Tailscale IPv4 address as the interface when using that route. The phone and Master do not need to be on the same Wi-Fi when both can reach each other through Tailscale.
+
+1. On the Master, open **Settings → General → Connections → Mobile devices**. Choose a private IPv4 interface reachable by the phone and an available TCP port. `127.0.0.1` is local to the Master, so a real phone cannot reach it. If the listener is running on that address or another unreachable interface, cancel any active ticket, select **Stop listener**, and choose the reachable interface. Keep the port private.
+2. Select **Enable listener**. The Master saves the address for the next startup. Create a fresh ticket after changing the interface. Every paired device can see titles, status, pending questions and answers for current and retained tasks. Check which projects are open before sharing.
 3. Grant only the additional capabilities the device needs. Changed files and diffs, answering requests, follow-ups and push alerts have independent switches.
 4. Select **Create pairing ticket**, then the eye button to show the one-time QR code in private.
 5. In the phone app, choose **Scan QR code** and allow camera access. Check the displayed address against the Master. Choose a recognizable device name and tap **Pair this device**. You can also paste the full ticket if you do not want to use the camera.

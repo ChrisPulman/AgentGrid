@@ -94,6 +94,11 @@ internal sealed partial class PhoneView
             return;
         }
 
+        if (RejectLocalTicket(ticket.Host))
+        {
+            return;
+        }
+
         _ticket.Text = string.Empty;
         _scanned = value;
         if (string.IsNullOrWhiteSpace(_name.Text))
@@ -110,6 +115,12 @@ internal sealed partial class PhoneView
     /// <returns>Pairing and the first task refresh.</returns>
     private async Task PairAsync(CancellationToken token)
     {
+        var value = _scanned ?? _ticket.Text ?? string.Empty;
+        if (PairingTicket.TryParse(value, out var ticket) && RejectLocalTicket(ticket.Host))
+        {
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(_name.Text))
         {
             _status.Text = "Enter a name for this device.";
@@ -117,7 +128,7 @@ internal sealed partial class PhoneView
         }
 
         SelectTask(Guid.Empty);
-        await _session.PairAsync(_scanned ?? _ticket.Text ?? string.Empty, _name.Text, token);
+        await _session.PairAsync(value, _name.Text, token);
         ShowPairing();
         await RefreshAsync(token);
     }

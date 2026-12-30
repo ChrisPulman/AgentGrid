@@ -23,6 +23,9 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>Native camera access invoked only from the scan button.</summary>
     private readonly Func<Task<string?>>? _scan;
 
+    /// <summary>Android's app-private configuration folder.</summary>
+    private readonly string? _androidFolder;
+
     /// <summary>The paired connection and encrypted outbox.</summary>
     private readonly MobileSession _session;
 
@@ -95,13 +98,19 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>Initializes a new instance of the <see cref="PhoneView"/> class.</summary>
     /// <param name="session">The device's private pairing and offline queue.</param>
     /// <param name="scan">Optional camera adapter.</param>
-    internal PhoneView(MobileSession session, Func<Task<string?>>? scan = null)
+    /// <param name="androidFolder">Private phone directory for optional Android alert setup.</param>
+    internal PhoneView(MobileSession session, Func<Task<string?>>? scan = null, string? androidFolder = null)
     {
         _session = session;
+        _androidFolder = androidFolder;
         _scan = scan;
         Background = Brush.Parse("#101827");
         Foreground = Brush.Parse("#F0F4FC");
-        Content = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        Content = new ThemeVariantScope
+        {
+            RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark,
+            Child = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
+        };
         _ticket.MaxHeight = Size52 + Size24;
         _pairFields.Children.Add(_name);
         _pairFields.Children.Add(_ticket);
@@ -130,6 +139,8 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             return;
         }
 
+        _alertMessage = message;
+        _alertNotice.Text = message;
         _status.Text = message;
     }
 
@@ -330,6 +341,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>Removes sensitive controls, drafts and pending confirmations on loss of pairing.</summary>
     private void ShowPairing()
     {
+        _alertMessage = string.Empty;
         _addingMaster = false;
         _choosingMaster = false;
         _scanned = null;
@@ -363,7 +375,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         if (!_session.Paired || _addingMaster)
         {
             _body.Children.Add(Label("Pair with your desktop", Size30));
-            _status.Text = "On your Master, open Mobile devices and create a pairing ticket.";
+            _status.Text = "Connect both devices to the same Tailscale network or trusted Wi-Fi. On the Master, open Mobile devices to create a ticket.";
             _body.Children.Add(_status);
             Pairing();
             return;
@@ -374,7 +386,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             return;
         }
 
-        _body.Children.Add(Action("Enable alerts", PhoneAction.Alerts, () => EnableAlertsRequested?.Invoke(this, EventArgs.Empty)));
+        Notifications();
         if (_selected == Guid.Empty)
         {
             Tasks();
@@ -415,7 +427,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             _body.Children.Add(Action("Cancel", PhoneAction.Cancel, CancelPairing));
         }
 
-        _body.Children.Add(Label("Pair only with a desktop you trust. Keep the ticket private.", Size14, Muted));
+        NetworkGuide();
     }
 
     /// <summary>Shows shared tasks and their attention states.</summary>
