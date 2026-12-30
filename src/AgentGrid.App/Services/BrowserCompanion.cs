@@ -133,11 +133,15 @@ internal sealed class BrowserCompanion : IAsyncDisposable
         return result;
     }
 
-    /// <summary>Identifies the credential-free static shell.</summary>
-    /// <param name="request">The request.</param>
-    /// <returns>Whether a fixed static resource was requested.</returns>
-    private static bool IsShellRequest(HttpListenerRequest request) =>
-        request.HttpMethod == "GET" && request.Url?.AbsolutePath is "/" or "/app.js" or "/app.css";
+    /// <summary>Returns an empty error response without exposing protected content.</summary>
+    /// <param name="response">The current response.</param>
+    /// <param name="status">The rejection status.</param>
+    /// <returns>An empty response.</returns>
+    private static (string Body, string ContentType) Reject(HttpListenerResponse response, HttpStatusCode status)
+    {
+        response.StatusCode = (int)status;
+        return (string.Empty, PlainText);
+    }
 
     /// <summary>Reads requests serially so mutations never overlap.</summary>
     /// <returns>The listener's lifetime.</returns>
@@ -218,36 +222,43 @@ internal sealed class BrowserCompanion : IAsyncDisposable
     /// <param name="request">The request.</param>
     /// <param name="response">Receives its status.</param>
     /// <returns>The body and media type.</returns>
-    private async Task<(string Body, string ContentType)> ReadResponseAsync(HttpListenerRequest request, HttpListenerResponse response)
-    {
-        var path = request.Url?.AbsolutePath;
-        if (IsShellRequest(request))
+    private async Task<(string Body, string ContentType)> ReadResponseAsync(HttpListenerRequest request, HttpListenerResponse response) =>
+        (request.HttpMethod, request.Url?.AbsolutePath) switch
         {
-            return path switch
-            {
-                "/app.js" => (_surface.Script, "text/javascript; charset=utf-8"),
-                "/app.css" => (_surface.Style, "text/css; charset=utf-8"),
-                _ => (_surface.Html, "text/html; charset=utf-8"),
-            };
-        }
+            ("GET", "/") => (_surface.Html, "text/html; charset=utf-8"),
+            ("GET", "/app.js") => (_surface.Script, "text/javascript; charset=utf-8"),
+            ("GET", "/app.css") => (_surface.Style, "text/css; charset=utf-8"),
+            ("GET", "/state") => await ReadStateAsync(request, response).ConfigureAwait(false),
+            ("POST", "/action") => await SubmitActionAsync(request, response).ConfigureAwait(false),
+            _ => Reject(response, HttpStatusCode.BadRequest),
+        };
 
+    /// <summary>Requires a live grant before reading and again before disclosing state.</summary>
+    /// <param name="request">The state request.</param>
+    /// <param name="response">The current response.</param>
+    /// <returns>Authorized state or an empty rejection.</returns>
+    private async Task<(string Body, string ContentType)> ReadStateAsync(HttpListenerRequest request, HttpListenerResponse response)
+    {
         var secret = request.Headers[nameof(HttpRequestHeader.Authorization)] ?? string.Empty;
         if (!Grant.Authorizes(secret))
         {
-            response.StatusCode = (int)HttpStatusCode.Unauthorized;
-            return (string.Empty, PlainText);
+            return Reject(response, HttpStatusCode.Unauthorized);
         }
 
-        if (request.HttpMethod == "GET" && path == "/state")
-        {
-            var markup = await _read().ConfigureAwait(false);
-            if (!Grant.Authorizes(secret))
-            {
-                response.StatusCode = (int)HttpStatusCode.Unauthorized;
-                return (string.Empty, PlainText);
-            }
+        var markup = await _read().ConfigureAwait(false);
+        return Grant.Authorizes(secret) ? (markup, "text/html; charset=utf-8") : Reject(response, HttpStatusCode.Unauthorized);
+    }
 
-            return (markup, "text/html; charset=utf-8");
+    /// <summary>Requires a live grant before accepting a form.</summary>
+    /// <param name="request">The action request.</param>
+    /// <param name="response">The current response.</param>
+    /// <returns>The action result or an empty rejection.</returns>
+    private async Task<(string Body, string ContentType)> SubmitActionAsync(HttpListenerRequest request, HttpListenerResponse response)
+    {
+        var secret = request.Headers[nameof(HttpRequestHeader.Authorization)] ?? string.Empty;
+        if (!Grant.Authorizes(secret))
+        {
+            return Reject(response, HttpStatusCode.Unauthorized);
         }
 
         if (!IsActionRequest(request))
@@ -262,8 +273,7 @@ internal sealed class BrowserCompanion : IAsyncDisposable
     /// <summary>Requires a bounded same-origin form before any body is read.</summary>
     /// <param name="request">The request.</param>
     /// <returns>Whether it is an action request.</returns>
-    private bool IsActionRequest(HttpListenerRequest request) => request.HttpMethod == "POST" && request.Url?.AbsolutePath == "/action"
-        && request.Headers["Origin"] == _origin && request.ContentType == "application/x-www-form-urlencoded"
+    private bool IsActionRequest(HttpListenerRequest request) => request.Headers["Origin"] == _origin && request.ContentType == "application/x-www-form-urlencoded"
         && request.ContentLength64 > 0 && request.ContentLength64 <= _surface.BodyLimit;
 
     /// <summary>Reads a bounded form under a deadline and asks the desktop to consume its ticket.</summary>
@@ -277,6 +287,12 @@ internal sealed class BrowserCompanion : IAsyncDisposable
         deadline.CancelAfter(_readTimeout);
         using var reader = new StreamReader(request.InputStream, Encoding.UTF8, false, BufferSize, leaveOpen: true);
         var content = await reader.ReadToEndAsync(deadline.Token).WaitAsync(_readTimeout, _stop.Token).ConfigureAwait(false);
+        if (!Grant.Authorizes(secret))
+        {
+            response.StatusCode = (int)HttpStatusCode.Unauthorized;
+            return string.Empty;
+        }
+
         var accepted = await _act(secret, Parse(content)).ConfigureAwait(false);
         response.StatusCode = (int)(accepted ? HttpStatusCode.OK : HttpStatusCode.Conflict);
         return accepted ? _surface.Accepted : "Action rejected. Refresh and review the task before trying again.";
