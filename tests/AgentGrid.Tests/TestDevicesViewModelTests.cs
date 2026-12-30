@@ -318,6 +318,7 @@ internal sealed class TestDevicesViewModelTests
             await Assert.That(model.RotationNotice).IsEmpty();
             await Pictures.SaveAsync(window, "android-landscape");
             await Assert.That(viewport.Bounds.Width).IsEqualTo(window.ClientSize.Width);
+            await CheckCompactSettingsAsync(window, viewport);
             await model.InputAsync("recents");
             await model.InputAsync("back");
             await model.InputAsync("home");
@@ -382,6 +383,14 @@ internal sealed class TestDevicesViewModelTests
             await Assert.That(viewport.Bounds.Intersects(rail.Bounds)).IsFalse();
             await Assert.That(viewport.Bounds.Right).IsEqualTo(window.ClientSize.Width);
             await Assert.That(viewport.Bounds.Bottom).IsEqualTo(window.ClientSize.Height);
+            window.OnSettings(window, new());
+            window.UpdateLayout();
+            await Pictures.SaveAsync(window, $"device-settings-{width}");
+            await Assert.That(setup.IsVisible).IsTrue();
+            await Assert.That(viewport.Bounds.Intersects(setup.Bounds)).IsFalse();
+            const int Halves = 2;
+            await Assert.That(viewport.Bounds.Width).IsGreaterThan(window.ClientSize.Width / Halves);
+            await Assert.That(viewport.Bounds.Height).IsGreaterThan(window.ClientSize.Height / Halves);
             window.OnFullScreen(window, new());
             await Assert.That(window.WindowState).IsEqualTo(WindowState.FullScreen);
             window.OnFullScreen(window, new());
@@ -550,6 +559,24 @@ internal sealed class TestDevicesViewModelTests
         await model.ConnectAsync().WaitAsync(Wait.Patience);
         await Wait.UntilAsync(() => model.Ready || !model.Connected);
         await Assert.That(model.Ready).IsTrue();
+    }
+
+    /// <summary>Checks the narrow landscape preview with settings open.</summary>
+    /// <param name="window">Device workspace.</param>
+    /// <param name="viewport">Live device view.</param>
+    /// <returns>The layout check.</returns>
+    private static async Task CheckCompactSettingsAsync(TestDevicesWindow window, Border viewport)
+    {
+        var original = window.ClientSize;
+        window.OnSettings(window, new());
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        window.UpdateLayout();
+        await Pictures.SaveAsync(window, "android-compact-settings");
+        await Assert.That(viewport.Bounds.Width).IsEqualTo(window.ClientSize.Width);
+        window.OnSettings(window, new());
+        window.Width = original.Width;
+        window.Height = original.Height;
     }
 
     /// <summary>Verifies the optional portrait-locked Pixel launcher after testing a rotatable app.</summary>

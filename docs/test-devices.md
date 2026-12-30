@@ -34,7 +34,7 @@ The Master polls PNG screenshots with one outstanding capture at a time. Click t
 
 ## Work with the live screen
 
-Connecting hides setup and fits the entire frame without stretching or cropping it. The toolbar moves between the left and top edges as the window or device rotates. **F11** toggles full screen. **Escape** restores the previous window. Open **Connection and agent access** to see the selected target or change sharing. A pending approval remains visible when the settings panel is closed.
+Connecting hides setup and fits the entire frame without stretching or cropping it. The toolbar moves between the left and top edges as the window or device rotates. **F11** toggles full screen. **Escape** restores the previous window. Open **Connection and agent access** to see the selected target or change sharing. In narrow windows, settings scroll above the live device. Widen the window to move them beside it, or use the same button again to give the device the full preview area. A pending approval remains visible when the settings panel is closed.
 
 On Android, press and hold in place for half a second to send a long press. Use **Android back**, **Android home** and **Recent apps** to navigate without a hardware keyboard. Use the device’s on-screen keyboard for text. The image refreshes periodically and is intended for interaction checks, not frame-rate measurements. Use matching updated Master and node builds for Android navigation.
 
