@@ -17,6 +17,9 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
     /// <summary>Explains the original opt-out without suggesting a network failure.</summary>
     private const string Disabled = "Shared memory is off for this task.";
 
+    /// <summary>Most recent host-reported sharing state for display only.</summary>
+    private bool? _reportedCloud;
+
     /// <summary>Task awaiting explicit opt-in.</summary>
     private Guid _enableTask;
 
@@ -74,26 +77,27 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
     public bool IsConfirmingEnable { get; private set => Set(ref field, value); }
 
     /// <summary>Gets whether hosted recall can be approved separately.</summary>
-    public bool CanEnableCloud => CanManage && selected() is { SharedMemory: true, AllowCloudMemory: false };
+    public bool CanEnableCloud => CanManage && (_reportedCloud is false || (_reportedCloud is null && selected() is { SharedMemory: true, AllowCloudMemory: false }));
 
     /// <summary>Gets a result distinct from the health summary.</summary>
-    public string Result => Status == Health ? string.Empty : Status;
+    public string Result { get; private set => Set(ref field, value); } = string.Empty;
+
+    /// <summary>Gets whether a successful status report is available for inspection.</summary>
+    public bool HasReport { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets the sharing scope configured for the selected conversation.</summary>
+    public string Sharing => _reportedCloud switch
+    {
+        true => "Cloud sharing allowed",
+        false => "Cloud sharing off",
+        _ => string.Empty,
+    };
 
     /// <summary>Gets or sets a value indicating whether the fact is explicitly approved.</summary>
     public bool ApprovesFact { get; set => Set(ref field, value); }
 
     /// <summary>Gets the operation result and recovery guidance.</summary>
-    public string Status
-    {
-        get;
-        private set
-        {
-            if (Set(ref field, value))
-            {
-                Raise(nameof(Result));
-            }
-        }
-    } = string.Empty;
+    public string Status { get; private set => Set(ref field, value); } = string.Empty;
 
     /// <summary>Gets the last inspected owner, scope, generation and provider diagnostics.</summary>
     public string Health { get; private set => Set(ref field, value); } = selected() is { SharedMemory: false, Leader: not null } ? Disabled : "Refresh to check memory.";
@@ -112,6 +116,7 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
     internal void SelectionChanged()
     {
         _selectionRevision++;
+        _reportedCloud = null;
         Raise(nameof(HasTask));
         Raise(nameof(CanEnableCloud));
         CancelEnable();
@@ -124,7 +129,9 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
         _snapshot = null;
         Health = IsDisabled ? Disabled : "The selected task changed. Refresh status to inspect its memory.";
         Status = Health;
-        Raise(nameof(Result));
+        Result = string.Empty;
+        HasReport = false;
+        Raise(nameof(Sharing));
     }
 
     /// <summary>Requests confirmation for this exact task.</summary>
@@ -176,6 +183,7 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
         if (!ApprovesFact || string.IsNullOrWhiteSpace(Fact) || Fact.Length > 4_000)
         {
             Status = "Enter a fact of at most 4,000 characters and approve storing it first. Exclude secrets and personal data.";
+            Result = Status;
             return;
         }
 
@@ -189,6 +197,7 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
         if (selected() is not { } thread)
         {
             Status = "Select a task first.";
+            Result = Status;
             return;
         }
 
@@ -212,6 +221,7 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
         if (selected()?.TaskId != _confirmationTask)
         {
             Status = "The selected task changed. Review and request clear again.";
+            Result = Status;
             return;
         }
 
@@ -239,6 +249,39 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
         _ => "Memory access is degraded. Reconnect the task orchestrator and refresh status.",
     };
 
+    /// <summary>Reads only the orchestrator's status header. Provider text never grants consent.</summary>
+    /// <param name="response">The authenticated status report.</param>
+    /// <returns>The reported scope or null for an older or unrecognized response.</returns>
+    private static bool? ReadSharing(string response)
+    {
+        var lines = response.AsSpan().EnumerateLines();
+        if (!lines.MoveNext() || !lines.Current.StartsWith("Owner ", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var header = lines.Current;
+        const string generation = " · generation ";
+        var position = header.LastIndexOf(generation, StringComparison.Ordinal);
+        if (position < 0)
+        {
+            return null;
+        }
+
+        var scope = header[(position + generation.Length)..];
+        const string marker = " · cloud export ";
+        var separator = scope.IndexOf(marker, StringComparison.Ordinal);
+        var value = separator <= 0 || scope[..separator].ContainsAnyExceptInRange('0', '9')
+            ? ReadOnlySpan<char>.Empty
+            : scope[(separator + marker.Length)..];
+        return value switch
+        {
+            "allowed" => true,
+            "off" => false,
+            _ => null,
+        };
+    }
+
     /// <summary>Runs a bounded operation and provides recovery guidance.</summary>
     /// <param name="operation">The memory operation.</param>
     /// <param name="text">The reviewed text.</param>
@@ -253,12 +296,14 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
         if (selected() is not { } thread)
         {
             Status = "Select a task first.";
+            Result = Status;
             return;
         }
 
         if (text.Length > 4_000)
         {
             Status = "Limit memory text to 4,000 characters.";
+            Result = Status;
             return;
         }
 
@@ -284,7 +329,6 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
         }
         finally
         {
-            Raise(nameof(Result));
             IsBusy = false;
         }
     }
@@ -298,14 +342,19 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
         Status = MemoryResults.Format(operation, response);
         if (operation is not ("status" or HostCalls.EnableLocalMemory or HostCalls.EnableCloudMemory))
         {
+            Result = Status;
             return;
         }
 
+        Result = string.Empty;
+        _reportedCloud = ReadSharing(response);
         CancelEnable();
         IsDisabled = false;
         Raise(nameof(CanEnableCloud));
         _snapshot = (taskId, response);
         Health = response;
+        HasReport = true;
+        Raise(nameof(Sharing));
     }
 
     /// <summary>Shows one safe diagnostic without reflecting transport data or secrets.</summary>
@@ -332,5 +381,10 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
         }
 
         Status = Health;
+        Result = string.Empty;
+        HasReport = false;
+        _reportedCloud = null;
+        Raise(nameof(Sharing));
+        Raise(nameof(CanEnableCloud));
     }
 }
