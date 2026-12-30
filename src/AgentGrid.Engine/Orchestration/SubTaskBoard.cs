@@ -173,6 +173,12 @@ internal sealed class SubTaskBoard(
                 continue;
             }
 
+            // Retire disconnected workers before a clarification can be returned to their old route.
+            if (leader is { IsConsultation: true })
+            {
+                Check();
+            }
+
             if (completed)
             {
                 return;

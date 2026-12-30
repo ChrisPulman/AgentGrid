@@ -74,7 +74,7 @@ internal sealed partial class TaskRunner
             return;
         }
 
-        var outcome = reply is null ? "Needs your input" : "Answered from task instructions";
+        var outcome = reply is null ? "Asked for your input" : "Answered from task instructions";
         log.Activity(0, new("Worker question", $"{assignment} · {outcome}"));
     }
 

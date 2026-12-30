@@ -48,7 +48,10 @@ internal sealed class RemoteRun(
     /// <summary>Private request identifiers already handled, preventing replayed writes.</summary>
     private readonly ConcurrentDictionary<int, byte> _memoryRequests = new();
 
-    /// <summary>Guards the text.</summary>
+    /// <summary>Holds concurrent field requests in arrival order for the leader's serialized turns.</summary>
+    private readonly List<WorkerInquiry> _inquiries = [];
+
+    /// <summary>Guards the text and the worker's active inquiries.</summary>
     private readonly Lock _gate = new();
 
     /// <summary>The agent's text.</summary>
@@ -56,9 +59,6 @@ internal sealed class RemoteRun(
 
     /// <summary>How many routine clarifications the worker has already requested.</summary>
     private int _consultations;
-
-    /// <summary>At most one consultation per physical worker, independent of user approvals.</summary>
-    private WorkerInquiry? _inquiry;
 
     /// <summary>Whether the current route has been retired.</summary>
     private bool _retired;
@@ -76,7 +76,16 @@ internal sealed class RemoteRun(
     private RunUsage? _reportedUsage;
 
     /// <summary>Gets the worker question awaiting the task leader.</summary>
-    public WorkerInquiry? Inquiry => Volatile.Read(ref _inquiry);
+    public WorkerInquiry? Inquiry
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _inquiries.Find(static item => !item.Reply.IsCompleted);
+            }
+        }
+    }
 
     /// <summary>Gets a value indicating whether this run is a delegated worker.</summary>
     public bool IsWorker { get; init; }
@@ -310,11 +319,11 @@ internal sealed class RemoteRun(
                 return Task.FromResult(RunAnswer.Declined);
             }
 
-            if (IsWorker && _inquiry is null && _consultations < MaxClarifications && WorkerInquiry.CanConsult(question))
+            if (IsWorker && _consultations < MaxClarifications && WorkerInquiry.CanConsult(question))
             {
                 _consultations++;
                 var pending = new WorkerInquiry(approvalId, question.Questions);
-                Volatile.Write(ref _inquiry, pending);
+                _inquiries.Add(pending);
                 result = ConsultAsync(pending, question);
             }
             else
@@ -333,10 +342,10 @@ internal sealed class RemoteRun(
     {
         lock (_gate)
         {
-            if (_inquiry?.Number == approvalId)
+            if (_inquiries.Find(item => item.Number == approvalId) is { } inquiry)
             {
-                _ = _inquiry.Complete(RunAnswer.Declined);
-                Volatile.Write(ref _inquiry, null);
+                _ = _inquiries.Remove(inquiry);
+                _ = inquiry.Complete(RunAnswer.Declined);
             }
         }
 
@@ -397,8 +406,12 @@ internal sealed class RemoteRun(
     private void Retire()
     {
         _retired = true;
-        _ = _inquiry?.Complete(RunAnswer.Declined);
-        Volatile.Write(ref _inquiry, null);
+        foreach (var inquiry in _inquiries)
+        {
+            _ = inquiry.Complete(RunAnswer.Declined);
+        }
+
+        _inquiries.Clear();
     }
 
     /// <summary>Waits a bounded time even when all leader slots are occupied by workers.</summary>
@@ -420,12 +433,11 @@ internal sealed class RemoteRun(
         Task<RunAnswer> user;
         lock (_gate)
         {
-            if (_retired || _inquiry != pending)
+            if (_retired || !_inquiries.Remove(pending))
             {
                 return RunAnswer.Declined;
             }
 
-            Volatile.Write(ref _inquiry, null);
             if (reply is { } answer)
             {
                 return answer;

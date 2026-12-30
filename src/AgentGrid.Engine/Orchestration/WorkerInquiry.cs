@@ -43,6 +43,7 @@ internal sealed class WorkerInquiry(int number, AgentQuestion[] questions)
         && Array.TrueForAll(request.Questions, static question =>
             question.Text.Length is > 0 and <= MaxQuestion && question.Options.Length <= MaxChoices
             && !DraftSecrets.Contains(question.Text) && !Sensitive(question.Text) && !Sensitive(question.Title)
+            && question.Title.Length <= MaxAnswer && !DraftSecrets.Contains(question.Title)
             && Array.TrueForAll(question.Options, static option => option.Label.Length <= MaxAnswer && !DraftSecrets.Contains(option.Label) && !Sensitive(option.Label)));
 
     /// <summary>Completes once. A late response cannot replace a user's decision.</summary>
@@ -61,6 +62,11 @@ internal sealed class WorkerInquiry(int number, AgentQuestion[] questions)
         _ = text.AppendLine(context).AppendLine("Assignment:").AppendLine(assignment).AppendLine("Worker questions:");
         foreach (var question in questions)
         {
+            if (question.Title.Length > 0)
+            {
+                _ = text.Append(question.Title).Append(": ");
+            }
+
             _ = text.AppendLine(question.Text);
             foreach (var option in question.Options)
             {
@@ -108,8 +114,57 @@ internal sealed class WorkerInquiry(int number, AgentQuestion[] questions)
         }
 
         var choices = question.IsMultiple ? line.Split(", ", StringSplitOptions.TrimEntries) : [line];
-        return Array.TrueForAll(choices, choice => choice.Length > 0 && HasFact(context, choice)
-            && (question.Options.Length == 0 || Array.Exists(question.Options, option => option.Label == choice)));
+        if (Array.Exists(question.Options, option => !choices.AsSpan().Contains(option.Label) && HasFact(context, option.Label)))
+        {
+            // A competing choice was also mentioned. Let the user disambiguate.
+            return false;
+        }
+
+        var statements = context.Split([". ", ";", "\n", "!"], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return Array.TrueForAll(choices, choice => choice.Length > 0
+            && (question.Options.Length == 0 || Array.Exists(question.Options, option => option.Label == choice))
+            && Array.Exists(statements, statement => Supports(question, choice, statement)));
+    }
+
+    /// <summary>Checks the statement that actually mentions the answer, including its field and polarity.</summary>
+    /// <param name="question">The provider's field.</param>
+    /// <param name="choice">The proposed answer.</param>
+    /// <param name="statement">A statement from the task instructions.</param>
+    /// <returns>Whether this statement supports a direct answer.</returns>
+    private static bool Supports(AgentQuestion question, string choice, string statement)
+    {
+        if (!HasFact(statement, choice) || statement.Contains('?') || IsUncertain(statement))
+        {
+            return false;
+        }
+
+        if (question.Options.Length > 0)
+        {
+            return true;
+        }
+
+        var field = question.Title.Length > 0 ? question.Title : question.Text;
+        var words = field.Split([' ', '?', ':', ',', '.'], StringSplitOptions.RemoveEmptyEntries);
+        return Array.Exists(words, word => word.Length > 2 && word.ToLowerInvariant() is not
+            ("what" or "the" or "which" or "its" or "this" or "that" or "use" or "for" or "should" or "would" or "you" or "are" or "and" or "how")
+            && HasFact(statement, word) && !HasFact(choice, word));
+    }
+
+    /// <summary>Defers negative or unresolved instructions to the user.</summary>
+    /// <param name="statement">The source of the proposed answer.</param>
+    /// <returns>Whether the statement needs review.</returns>
+    private static bool IsUncertain(string statement)
+    {
+        ReadOnlySpan<string> markers = ["not", "no", "never", "avoid", "without", "instead", "except", "exclude", "don't", "don’t", "or", "maybe", "if", "unless", "redacted"];
+        foreach (var marker in markers)
+        {
+            if (HasFact(statement, marker))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Rejects fragments of longer words or identifiers.</summary>
@@ -118,11 +173,16 @@ internal sealed class WorkerInquiry(int number, AgentQuestion[] questions)
     /// <returns>Whether the source contains the complete phrase.</returns>
     private static bool HasFact(string context, string choice)
     {
+        if (choice.Length == 0)
+        {
+            return false;
+        }
+
         var start = 0;
         while (context.IndexOf(choice, start, StringComparison.OrdinalIgnoreCase) is var index && index >= 0)
         {
             var end = index + choice.Length;
-            if ((index == 0 || !char.IsLetterOrDigit(context[index - 1])) && (end == context.Length || !char.IsLetterOrDigit(context[end])))
+            if (Boundary(context, index - 1, -1) && Boundary(context, end, 1))
             {
                 return true;
             }
@@ -131,6 +191,24 @@ internal sealed class WorkerInquiry(int number, AgentQuestion[] questions)
         }
 
         return false;
+    }
+
+    /// <summary>Prevents answers from matching only part of a path, version or identifier.</summary>
+    /// <param name="text">The source.</param>
+    /// <param name="index">The adjoining character.</param>
+    /// <param name="direction">The direction away from the match.</param>
+    /// <returns>Whether a complete term ends here.</returns>
+    private static bool Boundary(string text, int index, int direction)
+    {
+        if ((uint)index >= (uint)text.Length)
+        {
+            return true;
+        }
+
+        var c = text[index];
+        var next = index + direction;
+        return !char.IsLetterOrDigit(c) && c is not ('_' or '-' or '/' or '\\' or '@')
+            && (c != '.' || (uint)next >= (uint)text.Length || !char.IsLetterOrDigit(text[next]));
     }
 
     /// <summary>Leaves sensitive decisions with the user even when presented as ordinary questions.</summary>

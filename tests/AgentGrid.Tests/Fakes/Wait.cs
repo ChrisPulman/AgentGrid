@@ -31,7 +31,8 @@ internal static class Wait
         using var timer = new PeriodicTimer(_interval);
         while (!condition())
         {
-            _ = await timer.WaitForNextTickAsync(deadline.Token).ConfigureAwait(false);
+            // UI predicates must keep reading live collections on the calling dispatcher.
+            _ = await timer.WaitForNextTickAsync(deadline.Token);
         }
     }
 }
