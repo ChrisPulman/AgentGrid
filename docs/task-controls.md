@@ -38,7 +38,7 @@ Choose **Pause** to hold the leader and all working nodes. **Pausing…** stays 
 
 Choose **Resume** to continue. AgentGrid restarts interrupted agent attempts in the existing workspace and reuses their sessions when available. Check any external actions that were in progress before resuming. **Stop** stays available throughout the pause.
 
-Keep the Master and nodes on matching versions. AgentGrid 0.7.0 uses protocol 5.
+Keep the Master and nodes on matching versions. AgentGrid 0.8.0 uses protocol 5.
 
 ## Return to a task
 

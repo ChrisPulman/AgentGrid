@@ -10,29 +10,27 @@
 
 **AgentGrid brings Claude Code, OpenAI Codex, GitHub Copilot and other coding agents into one desktop workspace.** Start with one agent on your computer. When you have more work to share, let one agent lead and others help, even across different computers.
 
-## What's new in AgentGrid 0.7.0
+## What's new in AgentGrid 0.8.0
 
-- **Direct parallel tasks.** Reuse one orchestrator across projects, match worker IDs to assignments and steer a specific worker. [See the walkthrough](#run-two-tasks-with-one-orchestrator).
-- **Share task memory.** The selected orchestrator sets up [ReactiveMemory](docs/reactive-memory.md) for the Master and participating providers. You choose when to share and whether cloud agents receive recalled context.
-- **Arrange your workspace.** Pin or collapse either sidebar and drag its inside edge to resize it. Review the [inbox](docs/activity-inbox.md), run a [notebook](docs/notebooks.md), inspect a [browser tab](docs/workspace-browser.md) or control a [test device](docs/test-devices.md).
-- **Test a mobile project.** In the prompt, open **More options → Test devices**. Choose a running Android emulator or iOS simulator for the task, or select **Auto**. [Approve temporary access](docs/test-devices.md#give-an-agent-temporary-access) for the orchestrator or worker on that host and review each action.
-- **Work away from the desktop.** [Install the signed Android APK](docs/mobile-android.md), scan a one-use QR code, [switch between paired Masters](https://github.com/ChrisPulman/AgentGrid/wiki/Mobile) or connect approved projects to [Microsoft Teams](docs/teams.md).
-- **Automate repeat work.** Connect [signed GitHub events and schedules](docs/automation-routes.md) to tasks or build [workflows](docs/workflows.md) with checkpoints, approvals and cleanup.
+| If you want to… | Start here |
+| --- | --- |
+| Pick up work with a second account | Create a [lightweight Codex or Claude profile](docs/agents.md#lightweight-account-profiles). Sign in separately and choose which profiles can lead or help before starting the task. |
+| Keep a computer free during working hours | Set [days and hours](docs/remote-nodes.md#set-weekly-availability) in **Settings → Nodes**. Check the platform in Grid and designate a [lower-cost model](docs/remote-nodes.md#choose-a-lower-cost-model-for-routine-work) for routine assignments. |
+| Take a repository from clone to review | Open [GitHub or Azure DevOps](docs/repository-workspace.md) from the project picker. Inspect a pull request, review its changes and check the build. [Verify the Git account](docs/git-review.md#commit-and-pull-request-identity) on the host that will publish. |
+| Give a task more context | Type **@** for files, folders, goals, plans and available tools. [Markdown formats as you type](docs/draft-workflow.md#write-a-prompt). Record, play and [review a voice clip](docs/dictation.md) with the bundled audio controls. Local speech recognition uses Whisper. |
+| Check the app you just built | Choose a [test device](docs/test-devices.md) for the task or approve a specific [window or local browser target](docs/desktop-context.md). Inspect the result before sharing it. |
+| Review work away from your desk | [Install the signed Android companion](docs/mobile-android.md), then scan a single-use pairing code from **Settings → General → Connections → Mobile devices**. |
 
-> **Upgrading from 0.6.0?** Version 0.7.0 uses protocol 5. Update the Master first, then each participating node before starting new work. Open **AgentGrid updates** beside Settings to check, download, install and restart. [Upgrade and recovery](https://github.com/ChrisPulman/AgentGrid/wiki/Updates) · [All feature guides](docs/README.md)
+**Upgrading from 0.7.0?** Both versions use protocol 5. Finish active work, update the Master, then check the version on each participating node. Keep the packaged libraries beside the executables. [Upgrade and recovery](docs/updates.md) · [Full 0.8.0 guide](docs/release-0.8.0.md) · [All feature guides](docs/README.md)
 
 ## Get started
 
 You need one computer and a [supported coding agent](https://github.com/ChrisPulman/AgentGrid/wiki/Agents). Use your existing agent account. The native downloads run without the .NET SDK.
 
-1. **[Download AgentGrid 0.7.0](https://github.com/ChrisPulman/AgentGrid/releases)** for [Windows](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#windows) or [Linux](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#linux) on x64 or ARM64, or [macOS on Apple silicon](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#macos).
+1. **[Download AgentGrid 0.8.0](https://github.com/ChrisPulman/AgentGrid/releases)** for [Windows](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#windows) or [Linux](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#linux) on x64 or ARM64, or [macOS on Apple silicon](https://github.com/ChrisPulman/AgentGrid/wiki/Getting-started#macos).
 2. **Open AgentGrid** and go to **Settings → This computer**. Enable your agent or choose **Install agents…**. Sign in to the agent in a terminal as the same user who runs AgentGrid.
 3. **Choose a leader.** In **Settings → Nodes**, set the agent’s access to `ReadOnly` for this walkthrough. In **Settings → Orchestrators**, add that agent as the first entry.
 4. **Open a project folder**, paste the prompt below and press **Enter** or choose **Start**. Use **Shift+Enter** for a new line.
-
-In **Settings → Nodes**, you can [choose a lower-cost alternative](docs/remote-nodes.md#choose-a-lower-cost-model-for-routine-work) for routine subtasks. The orchestrator keeps your normal model for other work.
-
-To reserve a computer for other uses, set [weekly availability](docs/remote-nodes.md#set-weekly-availability) for its agents in **Settings → Nodes**. The orchestrator plans work around the remaining time.
 
 > Where does this project start? Trace one request or user action through the code. Show me the files I should read first and explain how they fit together. Leave the files unchanged.
 
@@ -46,6 +44,10 @@ For a first supervised task, ask for a health check endpoint, tests and a README
 </picture>
 
 ## From prompt to code review
+
+![Typing @ in the Master opens a keyboard-navigable menu of files, folders, goals, plans and available tools](docs/images/prompt-mentions-080.png)
+
+Type a few letters to narrow the menu. Use **↑** or **↓** to move, **Enter** to choose and **Esc** to dismiss. To link existing words, select them and paste a web address.
 
 - **Give the agent context.** Press **Ctrl+Shift+D** to [dictate](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#dictate) or **Ctrl+Shift+F** to [include specific lines from a project file](https://github.com/ChrisPulman/AgentGrid/wiki/Project-references). You can also send a selection from [VS Code or JetBrains](https://github.com/ChrisPulman/AgentGrid/wiki/Editor-integrations).
 - **Direct work as it happens.** [Steer](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#choose-what-enter-does) changes the current task. **Queue** saves a follow-up for later. Choose which action **Enter** takes in **Settings → General → Prompt**. [Pause and resume](https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#pause-and-resume) across nodes, even after a restart.
@@ -88,9 +90,9 @@ Select **Enable shared local task memory** before submitting. The selected orche
 
 ## Navigate the Master
 
-In the development build, **Set up an orchestrator** takes you to the next setup step when no agent leads your tasks. You can draft your first prompt before connecting. The [prompt editor](docs/draft-workflow.md#write-a-prompt) formats Markdown as you type. Paste a web address over selected words to link them or type **@** to add files, goals, skills and MCP servers. Open **Task tools** for workflows, automation and scheduled tasks. Use **More options** under the prompt for drafts, skills, memory, budget, goals and audio. In **Project**, open **Project tools** for less frequent actions. **Suggest title** asks the task’s orchestrator once. Edit the result and select **Use title**, or leave the current title unchanged.
+**Set up an orchestrator** takes you to the next setup step when no agent leads your tasks. You can draft your first prompt before connecting. The [prompt editor](docs/draft-workflow.md#write-a-prompt) formats Markdown as you type. Paste a web address over selected words to link them or type **@** to add files, goals, skills and MCP servers. Open **Task tools** for workflows, automation and scheduled tasks. Use **More options** under the prompt for drafts, skills, memory, budget, goals and audio. In **Project**, open **Project tools** for less frequent actions. **Suggest title** asks the task’s orchestrator once. Edit the result and select **Use title**, or leave the current title unchanged.
 
-**Settings → General → Connections** groups remote nodes, mobile devices, assistant access and Teams. **Setup help** gives a local tip for the current page. **Ask agent for steps** sends that built-in tip to the displayed agent in a separate read-only request. It can consume provider quota. Review the advice and make any changes yourself.
+Pin either sidebar or drag its inside edge to resize it. With a single workspace open, the content has more room. **Settings → General → Connections** groups remote nodes, mobile devices, assistant access and Teams. **Setup help** gives a local tip for the current page. **Ask agent for steps** sends that built-in tip to the displayed agent in a separate read-only request. It can consume provider quota. Review the advice and make any changes yourself.
 
 For keyboard navigation, press **F6** or **Shift+F6** to cycle between regions, **Ctrl+P** to find a file or tab, and **Ctrl+Shift+O** in the composer to toggle more options. Use **⌘** on macOS. See [keyboard navigation](docs/keyboard-and-accessibility.md) for remappable shortcuts and [project terminals](docs/project-terminals.md) for terminal input and limitations.
 
