@@ -5,6 +5,7 @@
 using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Security;
 using AgentGrid.Core.Wire;
@@ -133,6 +134,22 @@ internal sealed class DeviceServerTests
         await Assert.That(reservation).IsNotNull();
     }
 
+    /// <summary>Setup remains bounded even when the ready session would allow a longer idle period.</summary>
+    /// <returns>The startup cancellation check.</returns>
+    [Test]
+    internal async Task StartupDeadlineCancelsPendingOpen()
+    {
+        using var deadline = new CancellationTokenSource(Wait.Patience);
+        await using var pair = await Pair.OpenAsync(deadline.Token);
+        var driver = new Driver { Startup = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        const int startupMilliseconds = 100;
+        var options = new DeviceServerOptions(driver, static () => true, StartupTimeout: TimeSpan.FromMilliseconds(startupMilliseconds));
+        var serving = ServeIdleAsync(pair.Server.GetStream(), options, deadline.Token);
+        await Assert.That(() => serving.WaitAsync(deadline.Token)).Throws<OperationCanceledException>();
+        await Assert.That(deadline.IsCancellationRequested).IsFalse();
+        await Assert.That(driver.Opens).IsEqualTo(1);
+    }
+
     /// <summary>Revocation and idle expiry close a session without another request.</summary>
     /// <param name="revoke">Whether to revoke instead of waiting for the idle deadline.</param>
     /// <returns>The released session.</returns>
@@ -141,7 +158,7 @@ internal sealed class DeviceServerTests
     [Arguments(true)]
     internal async Task ReleasesIdleSessions(bool revoke)
     {
-        var driver = new Driver();
+        var driver = new Driver { Startup = new(TaskCreationOptions.RunContinuationsAsynchronously) };
         using var deadline = new CancellationTokenSource(Wait.Patience);
         await using var pair = await Pair.OpenAsync(deadline.Token);
         var approved = true;
@@ -149,6 +166,13 @@ internal sealed class DeviceServerTests
         const int idleSeconds = 120;
         var idle = revoke ? TimeSpan.FromSeconds(idleSeconds) : TimeSpan.FromMilliseconds(idleMilliseconds);
         var task = ServeIdleAsync(pair.Server.GetStream(), new(driver, () => Volatile.Read(ref approved), idle), deadline.Token);
+        if (!revoke)
+        {
+            // A cold start may outlast the idle limit. Only a ready session can be idle.
+            await Task.Delay(idle + idle, deadline.Token);
+        }
+
+        driver.FinishStartup();
         await Assert.That((await Handshake.ReadAsync(pair.Client.GetStream(), deadline.Token)).Kind).IsEqualTo(MessageKind.PreviewReady);
         if (revoke)
         {
@@ -263,9 +287,10 @@ internal sealed class DeviceServerTests
     /// <returns>The idle server.</returns>
     private static async Task ServeIdleAsync(Stream stream, DeviceServerOptions options, CancellationToken token)
     {
+        await using var connection = stream;
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(token);
         var id = Guid.NewGuid().ToString("N");
-        await DeviceServer.RunAsync(id, PairedIdentity, Selector(id), stream, ending, options);
+        await DeviceServer.RunAsync(id, PairedIdentity, Selector(id), connection, ending, options);
     }
 
     /// <summary>Observes normal peer disconnection.</summary>
@@ -316,12 +341,16 @@ internal sealed class DeviceServerTests
             return Startup?.Task.WaitAsync(token) ?? Task.FromResult<IDeviceSession>(new Session(this));
         }
 
+        /// <summary>Completes a deliberately delayed device open.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void FinishStartup() => Startup!.SetResult(new Session(this));
+
         /// <summary>Tracks release of a fake device reservation.</summary>
         /// <param name="owner">Owning driver.</param>
         private sealed class Session(Driver owner) : IDeviceSession
         {
             /// <inheritdoc/>
-            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public Task<byte[]> ExecuteAsync(string command, CancellationToken token) =>
                 Task.FromResult(command == "frame" ? Convert.FromHexString("89504E470D0A1A0A") : Array.Empty<byte>());
 
