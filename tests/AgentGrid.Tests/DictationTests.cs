@@ -18,7 +18,7 @@ using ReactiveUI.Primitives.Concurrency;
 
 namespace AgentGrid.Tests;
 
-/// <summary>Exercises the real composer without opening the test machine's microphone.</summary>
+/// <summary>Exercises the real composer with explicit opt-in for the native microphone test.</summary>
 [NotInParallel]
 internal sealed class DictationTests
 {
@@ -28,11 +28,88 @@ internal sealed class DictationTests
     /// <summary>The live status in the composer.</summary>
     private const string VoiceStatusName = "VoiceStatus";
 
+    /// <summary>The prompt editor.</summary>
+    private const string PromptName = "PromptBox";
+
     /// <summary>The microphone button and its accessible name.</summary>
     private const string MicrophoneName = "Dictate";
 
     /// <summary>The text on either side of the caret.</summary>
     private const string Draft = "Review tests";
+
+    /// <summary>Prefix shown after the first samples arrive.</summary>
+    private const string RecordingStatus = "Recording";
+
+    /// <summary>Checks native input and Escape without ever forwarding microphone samples to a recognizer.</summary>
+    /// <returns>The isolated Master session.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task NativeCaptureCancellation() => HeadlessApp.RunAsync(static async () =>
+    {
+        if (Environment.GetEnvironmentVariable("AGENTGRID_TEST_MICROPHONE") != "1")
+        {
+            Skip.Test("Opt in to a brief microphone capture with AGENTGRID_TEST_MICROPHONE=1.");
+            return;
+        }
+
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        var view = window.FindControl<ComposerView>(ComposerName)!;
+        try
+        {
+            var editor = view.FindControl<TextBox>(PromptName)!;
+            var status = view.FindControl<TextBlock>(VoiceStatusName)!;
+            view.Recognize = CaptureOnlyAsync;
+            _ = editor.Focus();
+            window.KeyTextInput(Draft);
+            Shortcut(window);
+            await Assert.That(view.IsDictating).IsFalse();
+            Shortcut(window);
+
+            // Keep the status read on the owning dispatcher, including after the first await.
+            const int pollMilliseconds = 20;
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(pollMilliseconds));
+            while (view.IsDictating && status.Text?.StartsWith(RecordingStatus, StringComparison.Ordinal) != true)
+            {
+                _ = await timer.WaitForNextTickAsync();
+            }
+
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+            await Wait.UntilAsync(() => !view.IsDictating);
+            await Assert.That(status.Text).StartsWith(RecordingStatus);
+            await Assert.That(view.FindControl<StackPanel>("VoicePanel")!.IsVisible).IsFalse();
+            await Assert.That(editor.IsFocused).IsTrue();
+            await Assert.That(main.Composer.Prompt).IsEqualTo(Draft);
+            await Assert.That(main.Selected).IsNull();
+        }
+        finally
+        {
+            view.DismissVoice();
+            window.Close();
+        }
+    });
+
+    /// <summary>Exercises the local Whisper process using an explicitly supplied, nonprivate test phrase.</summary>
+    /// <returns>The local transcription check.</returns>
+    [Test]
+    internal async Task LocalSpeechSample()
+    {
+        if (Environment.GetEnvironmentVariable("AGENTGRID_TEST_SPEECH_WAV") is not { Length: > 0 } path)
+        {
+            Skip.Test("Set AGENTGRID_TEST_SPEECH_WAV to a synthetic WAV saying 'Please review the changes and run the tests'.");
+            return;
+        }
+
+        var (program, model) = LocalDictation.ResolveModel();
+        using var sample = await VoiceClip.FromFileAsync(path, CancellationToken.None);
+        var text = await LocalDictation.TranscribeAsync(program, model, sample.Audio, CancellationToken.None);
+        await Assert.That(text.Contains("review", StringComparison.OrdinalIgnoreCase)).IsTrue();
+        await Assert.That(text.Contains("tests", StringComparison.OrdinalIgnoreCase)).IsTrue();
+    }
 
     /// <summary>The shortcut works in both themes, with consent before capture and an editable result.</summary>
     /// <param name="theme">The theme under test.</param>
@@ -50,7 +127,7 @@ internal sealed class DictationTests
         window.Show();
         await Assert.That(window.ActualThemeVariant).IsEqualTo(theme == ThemeChoice.Dark ? ThemeVariant.Dark : ThemeVariant.Light);
         var view = window.FindControl<ComposerView>(ComposerName)!;
-        var box = view.FindControl<TextBox>("PromptBox")!;
+        var box = view.FindControl<TextBox>(PromptName)!;
         var mic = view.FindControl<Button>(MicrophoneName)!;
         var status = view.FindControl<TextBlock>(VoiceStatusName)!;
         await Assert.That(AutomationProperties.GetName(mic)).IsEqualTo(MicrophoneName);
@@ -62,7 +139,7 @@ internal sealed class DictationTests
         await Assert.That(status.Text).Contains("Audio stays in memory");
         await Pictures.SaveAsync(window, $"dictate-setup-{theme}");
         Shortcut(window);
-        await WaitForStatusAsync(status, "Recording");
+        await WaitForStatusAsync(status, RecordingStatus);
         await Pictures.SaveAsync(window, $"dictate-recording-{theme}");
         Shortcut(window);
         await Wait.UntilAsync(() => main.Composer.Prompt == "Review the tests");
@@ -98,7 +175,7 @@ internal sealed class DictationTests
         view.FindControl<Button>("VoiceAction")!.RaiseEvent(new(Button.ClickEvent));
         if (cancel)
         {
-            await WaitForStatusAsync(status, "Recording");
+            await WaitForStatusAsync(status, RecordingStatus);
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
             await Assert.That(view.FindControl<StackPanel>("VoicePanel")!.IsVisible).IsFalse();
         }
@@ -129,7 +206,7 @@ internal sealed class DictationTests
         window.Show();
         var view = window.FindControl<ComposerView>(ComposerName)!;
         var status = view.FindControl<TextBlock>(VoiceStatusName)!;
-        var box = view.FindControl<TextBox>("PromptBox")!;
+        var box = view.FindControl<TextBox>(PromptName)!;
         var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         view.Recognize = (_, processing, _, _) =>
         {
@@ -161,6 +238,31 @@ internal sealed class DictationTests
     [Test]
     internal async Task RejectsSilence() =>
         await Assert.That(static () => LocalDictation.TranscribeAsync("missing", "model", [0, 0], CancellationToken.None)).Throws<InvalidOperationException>();
+
+    /// <summary>Stops unconditionally after a short deadline even if the UI cannot process Escape.</summary>
+    /// <param name="started">First samples arrived.</param>
+    /// <param name="processing">Unused, as the recording is always discarded.</param>
+    /// <param name="stop">Normal stop request.</param>
+    /// <param name="cancel">Discard request.</param>
+    /// <returns>No transcript.</returns>
+    /// <exception cref="InvalidOperationException">Capture timed out or ended unexpectedly.</exception>
+    private static async Task<string> CaptureOnlyAsync(Action started, Action processing, CancellationToken stop, CancellationToken cancel)
+    {
+        const int seconds = 5;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancel, deadline.Token);
+        try
+        {
+            var audio = await Microphone.RecordAsync(LocalDictation.Find("ffmpeg"), started, stop, lifetime.Token);
+            Array.Clear(audio);
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            throw new InvalidOperationException("No microphone data received before the test deadline.");
+        }
+
+        throw new InvalidOperationException("Capture ended before Escape.");
+    }
 
     /// <summary>Observe UI changes on the dispatcher that owns the text block.</summary>
     /// <param name="status">The dictation status.</param>
