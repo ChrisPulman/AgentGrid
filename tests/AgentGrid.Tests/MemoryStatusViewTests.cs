@@ -5,6 +5,7 @@
 using System.Runtime.CompilerServices;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
+using AgentGrid.Core.Client;
 using AgentGrid.Core.Contracts;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
@@ -19,6 +20,71 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class MemoryStatusViewTests
 {
+    /// <summary>The query field in the task panel.</summary>
+    private const string SearchField = "MemorySearch";
+
+    /// <summary>Disabled and local-only tasks require independent confirmation before each scope changes.</summary>
+    /// <returns>The consent interaction checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CurrentTaskConsent() => HeadlessApp.RunAsync(static async () =>
+    {
+        const int width = 320;
+        const int height = 560;
+        var thread = new ThreadViewModel(new(Guid.NewGuid(), IsTask: true, Guid.NewGuid(), 0, RunPhase.Running, "Task"), Guid.NewGuid(), static (_, _) => { }, new NoQueues());
+        var calls = new List<string>();
+        var memory = new TaskMemoryViewModel(() => thread, (_, operation, text) =>
+        {
+            if (operation == "status")
+            {
+                throw new InvalidOperationException(HostCalls.MemoryDisabled);
+            }
+
+            calls.Add(operation);
+            thread.SharedMemory = true;
+            thread.AllowCloudMemory = operation == HostCalls.EnableCloudMemory;
+            return Task.FromResult(text);
+        });
+        await memory.RefreshAsync();
+        var view = new TaskMemoryView { DataContext = memory };
+        var window = new Window { Width = width, Height = height, Content = view };
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            await Assert.That(memory.Result).IsEmpty();
+            await Assert.That(memory.Health).Contains("off for this task");
+            await Assert.That(view.FindControl<TextBox>(SearchField)!.IsEffectivelyVisible).IsFalse();
+            var enable = view.FindControl<Button>("EnableTaskMemory")!;
+            var point = enable.TranslatePoint(new Rect(enable.Bounds.Size).Center, window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            await Pictures.SaveAsync(window, "memory-local-consent");
+            await Assert.That(memory.IsConfirmingEnable).IsTrue();
+            memory.CancelEnable();
+            await memory.ConfirmEnableAsync();
+            await Assert.That(calls).IsEmpty();
+            memory.RequestEnable();
+            await memory.ConfirmEnableAsync();
+            await Assert.That(calls[0]).IsEqualTo(HostCalls.EnableLocalMemory);
+            await Assert.That(memory.CanEnableCloud).IsTrue();
+            await Assert.That(thread.AllowCloudMemory).IsFalse();
+            memory.RequestEnable();
+            memory.SelectionChanged();
+            await memory.ConfirmEnableAsync();
+            await Assert.That(calls.Count).IsEqualTo(1);
+            memory.RequestEnable();
+            await Pictures.SaveAsync(window, "memory-cloud-consent");
+            await memory.ConfirmEnableAsync();
+            await Assert.That(calls[^1]).IsEqualTo(HostCalls.EnableCloudMemory);
+            await Assert.That(memory.CanEnableCloud).IsFalse();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Enter submits a memory query while keeping focus in its field.</summary>
     /// <returns>The keyboard test.</returns>
     [Test]
@@ -41,7 +107,7 @@ internal sealed class MemoryStatusViewTests
         window.Show();
         try
         {
-            var search = view.FindControl<TextBox>("MemorySearch")!;
+            var search = view.FindControl<TextBox>(SearchField)!;
             search.Text = "design";
             _ = search.Focus();
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
@@ -77,7 +143,7 @@ internal sealed class MemoryStatusViewTests
             var health = view.FindControl<SelectableTextBlock>("MemoryHealth")!;
             var title = view.FindControl<TextBlock>("MemoryTitle")!;
             var refresh = view.FindControl<Button>("RefreshMemory")!;
-            var search = view.FindControl<TextBox>("MemorySearch")!;
+            var search = view.FindControl<TextBox>(SearchField)!;
             var details = view.FindControl<ScrollViewer>("MemoryDetails")!;
             await Assert.That(health.Text).IsEqualTo(status);
             await Assert.That(health.TextWrapping).IsEqualTo(TextWrapping.Wrap);

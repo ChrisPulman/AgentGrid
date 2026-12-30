@@ -277,8 +277,6 @@ internal sealed partial class ThreadViewModel : ViewModel
     {
         Session = string.Empty;
         Leader = null;
-        SharedMemory = false;
-        AllowCloudMemory = false;
         _entries.Add(new() { Summary = summary, HostId = hostId });
         if (Origin is null && summary.BranchSourceId != Guid.Empty)
         {
@@ -287,6 +285,8 @@ internal sealed partial class ThreadViewModel : ViewModel
 
         if (TaskId != summary.RunId)
         {
+            SharedMemory = false;
+            AllowCloudMemory = false;
             DeviceConstraint = null;
             ConfirmedDevice = null;
             DeviceChoice = null;

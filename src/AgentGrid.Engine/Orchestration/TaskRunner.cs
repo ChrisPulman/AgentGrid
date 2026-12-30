@@ -361,6 +361,7 @@ internal sealed partial class TaskRunner(
     /// <returns>The request for the current leader.</returns>
     private RunRequest CreateTurnRequest()
     {
+        using var consent = state.EnterMemoryScope();
         var leader = state.Leader;
         return new(
             Guid.NewGuid(),
@@ -624,13 +625,23 @@ internal sealed partial class TaskRunner(
     {
         var hostId = state.Leader.HostId;
         var previous = state.Active;
-        if (state.Memory is { } memory && state.Request.Orchestrators[next].HostId != hostId)
+        TaskMemory? transfer;
+        using (state.EnterMemoryScope())
         {
-            state.MemorySnapshot = await memory.ReleaseAsync(state.Request.Orchestrators[next].HostId, state.Request.TaskId, cancellationToken).ConfigureAwait(false);
-            state.MemoryGeneration++;
+            transfer = state.Request.Orchestrators[next].HostId == hostId ? null : state.Memory;
+            if (transfer is null)
+            {
+                state.SwitchTo(next);
+            }
         }
 
-        state.SwitchTo(next);
+        if (transfer is not null)
+        {
+            state.MemorySnapshot = await transfer.ReleaseAsync(state.Request.Orchestrators[next].HostId, state.Request.TaskId, cancellationToken).ConfigureAwait(false);
+            state.MemoryGeneration++;
+            state.SwitchTo(next);
+        }
+
         log.Activity(0, new("New orchestrator", $"{end.Message} {state.Leader.Name} takes over."));
         if (state.Leader.HostId == hostId)
         {

@@ -12,6 +12,9 @@ internal sealed partial class MainViewModel
     /// <summary>Bounds a Master request to an offline or slow leader.</summary>
     private const int MemoryTimeoutSeconds = 30;
 
+    /// <summary>Allows the four-minute installer deadline plus the normal response budget.</summary>
+    private const int SetupTimeoutSeconds = 270;
+
     /// <summary>The lazily created task memory controls.</summary>
     private TaskMemoryViewModel? _memory;
 
@@ -26,13 +29,23 @@ internal sealed partial class MainViewModel
     /// <exception cref="InvalidOperationException">The selected leader is offline.</exception>
     private async Task<string> ReadTaskMemoryAsync(ThreadViewModel thread, string operation, string text)
     {
-        var hostId = thread.Leader?.HostId ?? thread.HostId;
+        var hostId = thread.ReportedRoute?.HostId ?? thread.HostId;
         if (FindHost(hostId) is not { IsOnline: true } host)
         {
-            throw new InvalidOperationException("The task orchestrator is offline.");
+            throw new InvalidOperationException(TaskMemoryViewModel.Offline);
         }
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(MemoryTimeoutSeconds));
-        return await HostCalls.MemoryAsync(host.Link, thread.TaskId, operation, text, timeout.Token);
+        var setup = operation is "status" or HostCalls.EnableLocalMemory or HostCalls.EnableCloudMemory;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(setup ? SetupTimeoutSeconds : MemoryTimeoutSeconds));
+        var taskId = thread.TaskId;
+        var response = await HostCalls.MemoryAsync(host.Link, taskId, operation, text, timeout.Token);
+        if (operation is HostCalls.EnableLocalMemory or HostCalls.EnableCloudMemory && taskId == thread.TaskId)
+        {
+            thread.SharedMemory = true;
+            thread.AllowCloudMemory = operation == HostCalls.EnableCloudMemory;
+            SaveConversations();
+        }
+
+        return response;
     }
 }

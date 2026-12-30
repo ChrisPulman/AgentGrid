@@ -86,7 +86,7 @@ The orchestrator card appears first. Worker cards appear as work is assigned. Sc
 
 ### Share context across computers
 
-Select **Enable shared local task memory** before submitting. The selected orchestrator automatically installs ReactiveMemory on first use and hosts the conversation’s store. The Master and workers use that owner. Open **Memory** to inspect the route and recorded operations. Read-only runs can recall facts. Cloud recall needs separate export consent. Enable memory again for follow-ups and plan a handoff before changing hosts. See [setup, permissions and recovery](https://github.com/ChrisPulman/AgentGrid/wiki/Reactive-memory).
+New tasks in the Master use local memory by default. To opt out, clear **Enable shared local task memory** before submitting. For a running task, use **Details → Memory** to enable local memory or separately approve sharing with cloud agents. The selected orchestrator automatically installs ReactiveMemory on first use and hosts the conversation’s store. The Master and workers use that owner. Open **Memory** to inspect the route and recorded operations. Read-only runs can recall facts. Cloud recall needs separate export consent. Review cloud access for each follow-up and plan a handoff before changing hosts. See [setup, permissions and recovery](https://github.com/ChrisPulman/AgentGrid/wiki/Reactive-memory).
 
 ## Navigate the Master
 

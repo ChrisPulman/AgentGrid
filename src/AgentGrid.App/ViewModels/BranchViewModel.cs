@@ -206,7 +206,8 @@ internal sealed class BranchViewModel(ThreadViewModel thread) : ViewModel
     internal void Open(bool handoff = false)
     {
         IsHandoff = handoff;
-        SharedMemory = false;
+        AllowCloudMemory = false;
+        SharedMemory = !handoff || thread.SharedMemory;
         UsesWorktree = false;
         _resume = string.Empty;
         Raise(nameof(UsesNative));

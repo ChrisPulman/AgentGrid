@@ -60,7 +60,7 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
         set => Set(ref field, value);
     }
 
-    /// <summary>Gets or sets a value indicating whether shared local task memory is explicitly enabled.</summary>
+    /// <summary>Gets or sets a value indicating whether shared local task memory is enabled.</summary>
     public bool SharedMemory
     {
         get;
@@ -71,7 +71,7 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
                 AllowCloudMemory = false;
             }
         }
-    }
+    } = true;
 
     /// <summary>Gets or sets a value indicating whether recalled memory may be exported to cloud providers.</summary>
     public bool AllowCloudMemory { get; set => Set(ref field, SharedMemory && value); }
@@ -302,7 +302,7 @@ internal sealed partial class ComposerViewModel(string folder) : ViewModel, IDis
         Device = null;
         References.Clear();
         IsGoal = false;
-        SharedMemory = false;
+        SharedMemory = true;
         AllowCloudMemory = false;
         foreach (var attachment in Attachments)
         {

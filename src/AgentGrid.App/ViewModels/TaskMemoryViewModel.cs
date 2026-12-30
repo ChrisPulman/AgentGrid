@@ -2,6 +2,8 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using AgentGrid.Core.Client;
+
 namespace AgentGrid.App.ViewModels;
 
 /// <summary>Reviews and manages memory on the selected task's orchestrator.</summary>
@@ -9,6 +11,18 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="call">The authenticated memory operation.</param>
 internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<ThreadViewModel, string, string, Task<string>> call) : ViewModel
 {
+    /// <summary>Known local connection failure, never untrusted server text.</summary>
+    internal const string Offline = "The task orchestrator is offline.";
+
+    /// <summary>Explains the original opt-out without suggesting a network failure.</summary>
+    private const string Disabled = "Shared memory is off for this task.";
+
+    /// <summary>Task awaiting explicit opt-in.</summary>
+    private Guid _enableTask;
+
+    /// <summary>Whether the pending consent is for cloud export.</summary>
+    private bool _enableCloud;
+
     /// <summary>The revision of the selected task.</summary>
     private long _selectionRevision;
 
@@ -37,6 +51,31 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
     /// <summary>Gets whether an operation has a selected conversation.</summary>
     public bool HasTask => selected() is not null;
 
+    /// <summary>Gets whether local memory has not been enabled.</summary>
+    public bool IsDisabled
+    {
+        get;
+        private set
+        {
+            if (!Set(ref field, value))
+            {
+                return;
+            }
+
+            Raise(nameof(CanManage));
+            Raise(nameof(CanEnableCloud));
+        }
+    } = selected() is { SharedMemory: false, Leader: not null };
+
+    /// <summary>Gets whether memory actions apply to the current selection.</summary>
+    public bool CanManage => HasTask && !IsDisabled;
+
+    /// <summary>Gets whether consent is awaiting confirmation.</summary>
+    public bool IsConfirmingEnable { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets whether hosted recall can be approved separately.</summary>
+    public bool CanEnableCloud => CanManage && selected() is { SharedMemory: true, AllowCloudMemory: false };
+
     /// <summary>Gets a result distinct from the health summary.</summary>
     public string Result => Status == Health ? string.Empty : Status;
 
@@ -57,7 +96,7 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
     } = string.Empty;
 
     /// <summary>Gets the last inspected owner, scope, generation and provider diagnostics.</summary>
-    public string Health { get; private set => Set(ref field, value); } = "Refresh status to inspect the current memory owner and provider modes.";
+    public string Health { get; private set => Set(ref field, value); } = selected() is { SharedMemory: false, Leader: not null } ? Disabled : "Refresh to check memory.";
 
     /// <summary>Gets guidance for retrying the authenticated status operation.</summary>
     public string Recovery { get; } = "Refresh status to retry pinned ReactiveMemory provisioning on the selected orchestrator. "
@@ -74,14 +113,50 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
     {
         _selectionRevision++;
         Raise(nameof(HasTask));
+        Raise(nameof(CanEnableCloud));
+        CancelEnable();
+        IsDisabled = selected() is { SharedMemory: false, Leader: not null };
+        Raise(nameof(CanManage));
         CancelClear();
         Search = string.Empty;
         Fact = string.Empty;
         ApprovesFact = false;
         _snapshot = null;
-        Health = "The selected task changed. Refresh status to inspect its memory.";
+        Health = IsDisabled ? Disabled : "The selected task changed. Refresh status to inspect its memory.";
         Status = Health;
         Raise(nameof(Result));
+    }
+
+    /// <summary>Requests confirmation for this exact task.</summary>
+    internal void RequestEnable()
+    {
+        if ((!IsDisabled && !CanEnableCloud) || IsBusy || selected() is not { } thread)
+        {
+            return;
+        }
+
+        CancelClear();
+        _enableCloud = !IsDisabled;
+        _enableTask = thread.TaskId;
+        IsConfirmingEnable = true;
+    }
+
+    /// <summary>Leaves the task unchanged.</summary>
+    internal void CancelEnable() => IsConfirmingEnable = false;
+
+    /// <summary>Enables the requested scope only after confirmation for the same selected task.</summary>
+    /// <returns>The authenticated activation.</returns>
+    internal async Task ConfirmEnableAsync()
+    {
+        if (!IsConfirmingEnable || (_enableCloud ? !CanEnableCloud : !IsDisabled) || selected()?.TaskId != _enableTask)
+        {
+            CancelEnable();
+            return;
+        }
+
+        CancelEnable();
+        var operation = _enableCloud ? HostCalls.EnableCloudMemory : HostCalls.EnableLocalMemory;
+        await ExecuteAsync(operation, operation);
     }
 
     /// <summary>Reads status without changing memory.</summary>
@@ -148,6 +223,22 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
     /// <returns>Whether recovery guidance is available.</returns>
     private static bool CanRetry(Exception error) => error is IOException or InvalidOperationException or OperationCanceledException;
 
+    /// <summary>Marks the old status as stale until the same task reconnects.</summary>
+    /// <param name="error">The failure.</param>
+    /// <param name="operation">Requested operation.</param>
+    /// <returns>Recovery guidance for the selected task.</returns>
+    private static string FailureGuidance(Exception error, string operation) => error switch
+    {
+        OperationCanceledException => "Memory is degraded. The request was cancelled or timed out. Refresh status before retrying a write.",
+        { Message: Offline } => "The task orchestrator is offline. Reconnect it in Grid, then refresh status.",
+        { Message: "Project policy does not allow shared task memory." } => "Project policy prevents enabling memory. Check managed settings with the project owner.",
+        { Message: HostCalls.MemoryUnavailable } => "This node could not verify memory access. Check the original Master and current orchestrator, then refresh status.",
+        _ when error.Message.StartsWith("Automatic ReactiveMemory setup failed.", StringComparison.Ordinal) =>
+            "ReactiveMemory setup failed. Check the orchestrator’s private storage and download access, then refresh status to retry.",
+        _ when operation is HostCalls.EnableLocalMemory or HostCalls.EnableCloudMemory => "Activation could not be verified. Update the orchestrator if needed, then refresh status before retrying.",
+        _ => "Memory access is degraded. Reconnect the task orchestrator and refresh status.",
+    };
+
     /// <summary>Runs a bounded operation and provides recovery guidance.</summary>
     /// <param name="operation">The memory operation.</param>
     /// <param name="text">The reviewed text.</param>
@@ -171,32 +262,25 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
             return;
         }
 
+        var taskId = thread.TaskId;
         var revision = _selectionRevision;
         IsBusy = true;
         try
         {
             var response = await call(thread, operation, text);
-            if ((revision, thread.TaskId) == (_selectionRevision, selected()?.TaskId))
+            if ((revision, taskId) == (_selectionRevision, selected()?.TaskId))
             {
-                Status = MemoryResults.Format(operation, response);
-                if (operation == "status")
-                {
-                    _snapshot = (thread.TaskId, response);
-                    Health = response;
-                }
+                ShowResponse(taskId, operation, response);
             }
         }
         catch (Exception exception) when (CanRetry(exception))
         {
-            if ((revision, thread.TaskId) != (_selectionRevision, selected()?.TaskId))
+            if ((revision, taskId) != (_selectionRevision, selected()?.TaskId))
             {
                 return;
             }
 
-            Status = exception is OperationCanceledException
-                ? "Memory request was cancelled or timed out. Reconnect the task orchestrator, then refresh status before retrying a write."
-                : "Memory is unavailable. Reconnect the current task orchestrator and check task memory consent, owner permissions and provisioning, then refresh status.";
-            Health = DisconnectedHealth(thread.TaskId);
+            ShowFailure(exception, taskId, operation);
         }
         finally
         {
@@ -205,14 +289,48 @@ internal sealed class TaskMemoryViewModel(Func<ThreadViewModel?> selected, Func<
         }
     }
 
-    /// <summary>Marks the old status as stale until the same task reconnects.</summary>
-    /// <param name="task">Selected conversation task.</param>
-    /// <returns>The recovery prompt and any prior status.</returns>
-    private string DisconnectedHealth(Guid task)
+    /// <summary>Updates the health summary only for verified status results.</summary>
+    /// <param name="taskId">The current task.</param>
+    /// <param name="operation">Requested action.</param>
+    /// <param name="response">Authenticated response.</param>
+    private void ShowResponse(Guid taskId, string operation, string response)
     {
-        const string guidance = "Memory is disconnected or degraded. Reconnect the orchestrator and refresh status.";
-        return _snapshot is { } prior && prior.Task == task
-            ? $"{guidance}\nLast known status (may be outdated) · {prior.Status}"
-            : guidance;
+        Status = MemoryResults.Format(operation, response);
+        if (operation is not ("status" or HostCalls.EnableLocalMemory or HostCalls.EnableCloudMemory))
+        {
+            return;
+        }
+
+        CancelEnable();
+        IsDisabled = false;
+        Raise(nameof(CanEnableCloud));
+        _snapshot = (taskId, response);
+        Health = response;
+    }
+
+    /// <summary>Shows one safe diagnostic without reflecting transport data or secrets.</summary>
+    /// <param name="error">The failed operation.</param>
+    /// <param name="taskId">The checked task.</param>
+    /// <param name="operation">The action requested.</param>
+    private void ShowFailure(Exception error, Guid taskId, string operation)
+    {
+        CancelEnable();
+        CancelClear();
+        if (error.Message == HostCalls.MemoryDisabled)
+        {
+            IsDisabled = true;
+            _snapshot = null;
+            Health = Disabled;
+        }
+        else
+        {
+            Health = FailureGuidance(error, operation);
+            if (_snapshot is { } prior && prior.Task == taskId)
+            {
+                Health += $"\nLast known status (may be outdated) · {prior.Status}";
+            }
+        }
+
+        Status = Health;
     }
 }
