@@ -14,6 +14,7 @@ using AgentGrid.Tests.Fakes;
 namespace AgentGrid.Tests;
 
 /// <summary>Opt-in smoke tests using signed-in local providers and synthetic conversation data.</summary>
+[NotInParallel]
 internal sealed class LiveProviderMemoryTests
 {
     /// <summary>Discovery deadline in minutes.</summary>

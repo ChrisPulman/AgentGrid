@@ -19,6 +19,7 @@ using SkiaSharp;
 namespace AgentGrid.Tests;
 
 /// <summary>Runs the agents installed on this machine. These tests use the owner's accounts, so they only run on request.</summary>
+[NotInParallel]
 internal sealed class LiveAgentTests
 {
     /// <summary>How long an agent may take.</summary>
@@ -94,10 +95,7 @@ internal sealed class LiveAgentTests
             [CreateProfile(master, settings.Id, AgentKind.Codex, string.Empty)],
             string.Empty,
             string.Empty) { Project = new(Guid.NewGuid(), "Words", string.Empty, [new(settings.Id, repository.Root)]) };
-        _ = master.Link.StartTask(request);
-        await Wait.UntilAsync(() => master.Observer.GetPhase(request.TaskId) is { IsFinished: true }, _patience);
-
-        await Assert.That(master.Observer.GetMessage(request.TaskId)).IsEmpty();
+        await RunTaskAsync(master, request);
         await Assert.That(master.Observer.GetLane(request.TaskId, 1)).IsNotNull();
         var word = repository.Read("word.txt");
         await Assert.That(master.Observer.GetText(request.TaskId)).Contains(word.Trim());
@@ -141,9 +139,7 @@ internal sealed class LiveAgentTests
             [],
             string.Empty,
             string.Empty) { Attachments = [new(hash, "square.png", "image/png", content.Length)] };
-        _ = master.Link.StartTask(request);
-        await Wait.UntilAsync(() => master.Observer.GetPhase(request.TaskId) is { IsFinished: true }, _patience);
-        await Assert.That(master.Observer.GetMessage(request.TaskId)).IsEmpty();
+        await RunTaskAsync(master, request);
         await Assert.That(master.Observer.GetText(request.TaskId)).Contains("red", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -188,6 +184,32 @@ internal sealed class LiveAgentTests
         await Assert.That(main.Threads[0].Main.Phase).IsEqualTo(RunPhase.Completed);
         await Assert.That(main.Threads[0].Lanes[1].Place).Contains(main.Hosts[1].Name);
     });
+
+    /// <summary>Reports scheduling and approval state without including provider output on timeout.</summary>
+    /// <param name="master">The isolated Master connection.</param>
+    /// <param name="request">The live provider task.</param>
+    /// <returns>The completed task check.</returns>
+    /// <exception cref="TimeoutException">The live task did not finish before the deadline.</exception>
+    private static async Task RunTaskAsync(TestMaster master, TaskRequest request)
+    {
+        var id = request.TaskId;
+        var observer = master.Observer;
+        await Assert.That(master.Link.StartTask(request)).IsTrue();
+        try
+        {
+            await Wait.UntilAsync(() => observer.GetPhase(id) is { IsFinished: true }, _patience);
+        }
+        catch (OperationCanceledException error)
+        {
+            var status = master.Status;
+            throw new TimeoutException(
+                $"Leader {observer.GetPhase(id)}, worker {observer.GetPhase(id, 1)}, approval pending {observer.Approval > 0}, "
+                + $"running {status.Running}/{status.Capacity}, queued {status.Queued}, pressure {status.Pressure}.", error);
+        }
+
+        await Assert.That(observer.GetMessage(id)).IsEmpty();
+        await Assert.That(observer.GetPhase(id)).IsEqualTo(RunPhase.Completed);
+    }
 
     /// <summary>Waits for the end of a task, allows what its agents ask for and shows what they said.</summary>
     /// <param name="thread">The task.</param>
