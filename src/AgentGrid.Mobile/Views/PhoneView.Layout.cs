@@ -87,7 +87,7 @@ internal sealed partial class PhoneView
     private void TaskHeader(MobileTask? task, bool available)
     {
         _body.Margin = new(Size20, Size12);
-        var bar = new Grid { ColumnDefinitions = new("Auto,*,Auto") };
+        var bar = new Grid { ColumnDefinitions = new("Auto,*,Auto,Auto") };
         bar.Children.Add(Icon(_filesOpen ? "Back to conversation" : "All tasks", PhoneAction.Back, () =>
         {
             if (_filesOpen)
@@ -119,6 +119,7 @@ internal sealed partial class PhoneView
         bar.Children.Add(identity);
         if (available && !_filesOpen)
         {
+            AddConversationNavigation(bar);
             var files = Icon("Files and changes", PhoneAction.Changes, () =>
             {
                 _filesOpen = true;

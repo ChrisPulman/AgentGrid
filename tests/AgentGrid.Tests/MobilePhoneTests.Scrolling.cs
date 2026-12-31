@@ -82,6 +82,65 @@ internal sealed partial class MobilePhoneTests
         }
     });
 
+    /// <summary>Review and return shortcuts keep the same consent controls as new text arrives.</summary>
+    /// <returns>The measured conversation and approval checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ReviewWithoutLosingLatestReply() => HeadlessApp.RunAsync(static async () =>
+    {
+        const int steps = 40;
+        const int compact = 414;
+        const int narrow = 320;
+        const string review = "Review";
+        const string latest = "Latest reply";
+        using var folder = new TestFolder();
+        var task = new MobileTask(Guid.NewGuid(), "Release checks", "Needs you", true, true);
+        var answer = string.Concat(Enumerable.Repeat("**Build** completed successfully.\n\n", steps));
+        var detail = new MobileDetail(task, $"{answer}Ready for review.", "approval", [new("Publish", "Allow publication?", true, [])], []);
+        using var session = new MobileSession(
+            folder.Path,
+            new byte[KeySize],
+            static (_, _, _) => TestEndpointAsync(),
+            (_, request, _) => Task.FromResult(new MobileReply { Tasks = [task], Detail = request.Action == "task" ? detail : null }));
+        await session.PairAsync(Ticket, PhoneName, default);
+        using var view = new PhoneView(session);
+        var window = new Window { Width = narrow, Height = Height, Content = view };
+        try
+        {
+            window.Show();
+            view.OpenTask(task.TaskId);
+            SettleConversation(window);
+            var reader = view.FindDescendantOfType<SelectableTextBlock>()!.FindAncestorOfType<ScrollViewer>()!;
+            await AssertConversationAtEnd(reader);
+            await Assert.That(FindAction(view, review).IsEffectivelyVisible).IsTrue();
+            await Pictures.SaveAsync(window, "mobile-review-jump");
+            Click(view, review);
+            SettleConversation(window);
+            var allow = FindAction(view, AllowAction);
+            await Assert.That(reader.Offset.Y).IsEqualTo(0D);
+            await Assert.That(FindAction(view, latest).IsEffectivelyVisible).IsTrue();
+            detail = detail with { Answer = $"{answer}Verification finished." };
+            window.Height = compact;
+            view.OpenTask(task.TaskId);
+            SettleConversation(window);
+            await Assert.That(FindAction(view, AllowAction)).IsSameReferenceAs(allow);
+            await Assert.That(reader.Offset.Y).IsEqualTo(0D);
+            await Pictures.SaveAsync(window, "mobile-review-top");
+            Click(view, latest);
+            SettleConversation(window);
+            await AssertConversationAtEnd(reader);
+            detail = detail with { Questions = [] };
+            view.OpenTask(task.TaskId);
+            SettleConversation(window);
+            await Assert.That(FindAction(view, review).IsVisible).IsFalse();
+            await Assert.That(view.IsVisualAncestorOf(allow)).IsFalse();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Short answers sit at the bottom of the reading area beside the prompt.</summary>
     /// <returns>The short-answer alignment check.</returns>
     [Test]

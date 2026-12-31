@@ -126,6 +126,12 @@ internal sealed partial class PhoneView
 
         /// <summary>Save a follow-up for later delivery.</summary>
         Queue = 19,
+
+        /// <summary>Jump to the current request.</summary>
+        Review = 20,
+
+        /// <summary>Resume following live replies.</summary>
+        Latest = 21,
     }
 
     /// <summary>Shows streamed output or an explicit empty-state explanation.</summary>
@@ -169,6 +175,7 @@ internal sealed partial class PhoneView
             VerticalAlignment = VerticalAlignment.Center,
         };
         var label = Label(text, Size15);
+        label.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(label, 1);
         var content = new Grid { ColumnDefinitions = new("32,*"), Children = { icon, label } };
         var button = new Button
@@ -208,6 +215,8 @@ internal sealed partial class PhoneView
         PhoneAction.Back => "M16,10 L4,10 M9,5 L4,10 9,15",
         PhoneAction.Send => "M2,3 L18,10 2,17 5,10 Z M5,10 L18,10",
         PhoneAction.Queue => "M10,2 A8,8 0 1 1 9.99,2 Z M10,5 V10 L14,12",
+        PhoneAction.Review => "M2,3 H18 V14 H10 L5,18 V14 H2 Z M10,5 V9 M10,11 V12",
+        PhoneAction.Latest => "M10,2 V14 M4,8 L10,14 16,8 M3,18 H17",
         PhoneAction.Allow => "M3,10 L8,15 17,5",
         PhoneAction.Submit => "M4,3 L16,3 16,17 4,17 Z M7,9 L9,11 14,6 M7,14 L13,14",
         PhoneAction.Deny => "M10,2 A8,8 0 1 1 9.99,2 M4,4 L16,16",

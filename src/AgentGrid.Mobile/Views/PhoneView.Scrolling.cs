@@ -3,7 +3,10 @@
 // See the LICENSE file in the project root for full license information.
 
 using AgentGrid.Core.Mobile;
+using AgentGrid.Mobile.Client;
+using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 
 namespace AgentGrid.Mobile.Views;
@@ -26,13 +29,58 @@ internal sealed partial class PhoneView
     /// <summary>Coalesces streaming and viewport changes into one layout callback.</summary>
     private bool _followScheduled;
 
+    /// <summary>Jump to a request above the answer without submitting it.</summary>
+    private Button? _reviewJump;
+
+    /// <summary>Return to the latest text after scrolling away.</summary>
+    private Button? _latestJump;
+
     /// <summary>Checks whether retained controls still represent the files and consent revision.</summary>
     /// <param name="detail">New snapshot.</param>
     /// <param name="previous">Rendered snapshot.</param>
     /// <returns>Whether only the answer can be updated.</returns>
     private static bool CanRetainConversation(MobileDetail detail, MobileDetail previous) =>
         detail.Task == previous.Task && detail.Files.SequenceEqual(previous.Files)
-        && (detail.Revision == previous.Revision || (detail.Questions.Length == 0 && previous.Questions.Length == 0));
+        && ((detail.Questions.Length == 0 && previous.Questions.Length == 0)
+            || (detail.Revision == previous.Revision && MobileSession.SameQuestions(previous, detail)));
+
+    /// <summary>Adds mutually exclusive shortcuts in the existing task header.</summary>
+    /// <param name="bar">The fixed task header.</param>
+    private void AddConversationNavigation(Grid bar)
+    {
+        _reviewJump = Action("Review", PhoneAction.Review, () =>
+        {
+            _followConversation = false;
+            _scroll.ScrollToHome();
+            UpdateNavigation();
+        });
+        _reviewJump.Padding = new(Size12, 0);
+        _reviewJump.CornerRadius = new(Size24);
+        _reviewJump.Background = Brush.Parse("#57401B");
+        _latestJump = Icon("Latest reply", PhoneAction.Latest, () =>
+        {
+            _followConversation = true;
+            _scroll.ScrollToEnd();
+            UpdateNavigation();
+        });
+        var shortcuts = new Grid { Children = { _reviewJump, _latestJump } };
+        const int navigationColumn = 2;
+        Grid.SetColumn(shortcuts, navigationColumn);
+        bar.Children.Add(shortcuts);
+    }
+
+    /// <summary>Offers a shortcut only when the destination is outside the current viewport.</summary>
+    private void UpdateNavigation()
+    {
+        if (_reviewJump is null || _latestJump is null)
+        {
+            return;
+        }
+
+        var scrollable = _scroll.Extent.Height > _scroll.Viewport.Height;
+        _reviewJump.IsVisible = scrollable && _followConversation && _renderedDetail is { Questions.Length: > 0 };
+        _latestJump.IsVisible = scrollable && !_followConversation;
+    }
 
     /// <summary>Tracks user scrolling separately from content or keyboard geometry changes.</summary>
     private void AttachConversationScrolling() => _scroll.ScrollChanged += (_, args) =>
@@ -51,6 +99,8 @@ internal sealed partial class PhoneView
             const double tolerance = 32;
             _followConversation = _scroll.Extent.Height - _scroll.Viewport.Height - _scroll.Offset.Y <= tolerance;
         }
+
+        UpdateNavigation();
     };
 
     /// <summary>Places short responses beside the composer and opens new tasks at the latest text.</summary>
@@ -67,6 +117,7 @@ internal sealed partial class PhoneView
         _renderedDetail = detail;
         _renderedOnline = _session.Online;
         _body.VerticalAlignment = VerticalAlignment.Bottom;
+        UpdateNavigation();
     }
 
     /// <summary>Retains selectable text and question editors when only the live answer changes.</summary>

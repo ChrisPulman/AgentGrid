@@ -32,7 +32,9 @@ Update both the phone and Master for live steering. Existing follow-up access co
 
 Use the file icon at the top right to open **Files and changes**. Tap a file or **View changes** to inspect it. The back arrow returns to your conversation with the unsent draft intact. From the conversation, the back arrow returns to all tasks. **Device settings** on that screen contains notification setup, the outbox and the option to forget the current desktop.
 
-Requests needing your decision appear above the answer. The foreground view checks for updates every four seconds. File review accepts paths from the current changed-file list. Decisions require a connection and the current question revision. Refresh if someone else has already answered.
+Requests needing your decision appear above the answer. When a long reply puts them out of view, tap **Review** in the header to jump to the questions. This leaves the decision to you. Use the down arrow (**Latest reply**) to return to the bottom and follow new text again.
+
+The foreground view checks for updates every four seconds. File review accepts paths from the current changed-file list. Decisions require a connection and the current question revision. Refresh if someone else has already answered.
 
 ## Work offline
 
