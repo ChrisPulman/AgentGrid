@@ -177,6 +177,8 @@ internal sealed class SettingsViewModel : ViewModel
             "This computer’s node could not start. Its port is in use. Choose a different port for this profile with agentgrid-node listen 127.0.0.1 <port>, then restart AgentGrid.",
         System.Net.Sockets.SocketException =>
             "This computer’s node could not start. Check the configured network address and port, then restart AgentGrid.",
+        System.Security.Cryptography.CryptographicException =>
+            "Cannot load the local node certificate. Check folder and certificate store permissions, then restart AgentGrid. Keep the certificate to preserve pairings.",
         UnauthorizedAccessException =>
             "This computer’s node could not start. Check that your account can access the node profile, then restart AgentGrid.",
         _ => "This computer’s node could not start. Open Diagnostics and repair to check the node profile. You can still use other computers.",

@@ -92,6 +92,28 @@ internal sealed class App : Application, IDisposable
         base.OnFrameworkInitializationCompleted();
     }
 
+    /// <summary>Connects to the node of this machine, or runs it.</summary>
+    /// <param name="setup">How this program can be updated, or <see langword="null"/> when it cannot.</param>
+    /// <param name="problem">Owner-facing recovery steps on failure.</param>
+    /// <param name="open">Opens the local node.</param>
+    /// <returns>The node, or <see langword="null"/> when it does not start.</returns>
+    internal static LocalNode? OpenNode(UpdateSetup? setup, out string problem, Func<UpdateSetup?, LocalNode> open)
+    {
+        try
+        {
+            problem = string.Empty;
+            return open(setup);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or System.Net.Sockets.SocketException or
+            System.Security.Cryptography.CryptographicException)
+        {
+            // The master still works with other hosts.
+            problem = SettingsViewModel.DescribeNodeFailure(exception);
+            System.Diagnostics.Trace.TraceError(exception.Message);
+            return null;
+        }
+    }
+
     /// <summary>Keeps a version that has just been installed when it works, and goes back to the old one when it does not.</summary>
     /// <param name="program">The program folder.</param>
     /// <param name="restart">Starts this program again.</param>
@@ -143,26 +165,6 @@ internal sealed class App : Application, IDisposable
         while (!restart.CanStop(presence) || (!NodeHost.IsRunning(AgentGridPaths.Node) && TimeProvider.System.GetElapsedTime(start) < _patience))
         {
             _ = await timer.WaitForNextTickAsync(cancellationToken);
-        }
-    }
-
-    /// <summary>Connects to the node of this machine, or runs it.</summary>
-    /// <param name="setup">How this program can be updated, or <see langword="null"/> when it cannot.</param>
-    /// <param name="problem">Owner-facing recovery steps on failure.</param>
-    /// <returns>The node, or <see langword="null"/> when it does not start.</returns>
-    private static LocalNode? OpenNode(UpdateSetup? setup, out string problem)
-    {
-        try
-        {
-            problem = string.Empty;
-            return LocalNode.Open(setup);
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or System.Net.Sockets.SocketException)
-        {
-            // The master still works with other hosts.
-            problem = SettingsViewModel.DescribeNodeFailure(exception);
-            System.Diagnostics.Trace.TraceError(exception.Message);
-            return null;
         }
     }
 
@@ -325,7 +327,7 @@ internal sealed class App : Application, IDisposable
         var themes = new ThemeService(this, settings.Theme);
         var presence = new Presence(TimeProvider.System);
         var restart = new ProgramRestart(() => Folder.IsReplaced, () => presence.IsAway);
-        var local = OpenNode(UpdateSetup.Create(Folder, isService: false, () => presence.IsAway), out var problem);
+        var local = OpenNode(UpdateSetup.Create(Folder, isService: false, () => presence.IsAway), out var problem, LocalNode.Open);
         _stopNode = local is null ? _stopNode : local.DisposeAsync;
         var library = Task.Run(() => UpdateLibrary.Load(Folder.Location, store.UpdatesPath));
         var main = new MainViewModel(store, settings, themes, local, AvaloniaScheduler.Instance, library, restart);
