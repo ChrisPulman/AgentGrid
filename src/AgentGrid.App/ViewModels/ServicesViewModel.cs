@@ -246,11 +246,23 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
             Target = Array.Find(targets, target => target == previous) ?? (targets.Length > 0 ? targets[0] : null);
         }
 
+        var active = _active();
+        if (Active.AsSpan().SequenceEqual(active))
+        {
+            return;
+        }
+
+        var initial = !HasActive;
         var selected = Selected;
-        Active = _active();
+        Active = active;
         Raise(nameof(Active));
         Raise(nameof(HasActive));
-        Selected = Array.Find(Active, mapping => mapping == selected) ?? (Active.Length > 0 ? Active[0] : null);
+        Selected = initial ? Active[0] : Array.Find(Active, mapping => mapping == selected);
+        if (selected is not null && Selected is null && !Busy)
+        {
+            Status = "The selected forward is no longer active.";
+        }
+
         RaiseState();
     }
 
@@ -354,11 +366,31 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
         return opened;
     }
 
+    /// <summary>Rechecks the selected listener before using its local address.</summary>
+    /// <returns>The reviewed loopback URL if still active.</returns>
+    internal Uri? CurrentPreview()
+    {
+        var selected = Selected;
+        Refresh();
+        return selected is not null && selected == Selected ? PreviewUri : null;
+    }
+
+    /// <summary>Reports clipboard feedback only for the same reviewed address.</summary>
+    /// <param name="uri">Reviewed URL.</param>
+    /// <param name="copied">Whether clipboard access succeeded.</param>
+    internal void ReportCopy(Uri uri, bool copied)
+    {
+        if (!Busy && PreviewUri == uri)
+        {
+            Status = copied ? $"Copied {uri.AbsoluteUri}" : "Clipboard unavailable. Select and copy the address in the list.";
+        }
+    }
+
     /// <summary>Stops only the selected active mapping.</summary>
     /// <returns>The close operation.</returns>
     internal async Task CloseAsync()
     {
-        if (!CanClose || Selected is not { } selected)
+        if (!CanClose || Selected is not { } selected || CurrentPreview() is null)
         {
             return;
         }

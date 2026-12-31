@@ -27,7 +27,7 @@ This example uses the .NET SDK to create a small HTTP app. Substitute an existin
 
    The list should include `tcp 127.0.0.1:3000`. Omit `--master` only for the Master running as the same local user.
 3. **Available services** checks automatically when you select a workspace. If you started the server or granted access from a terminal after opening this window, choose **Refresh services**. Select port `3000`, leave **Local port** at `0`, and choose **Forward selected service**.
-4. Under **Active forwards**, select the mapping and choose **Open preview**, or copy its URL into a browser. The automatically chosen local port need not be `3000`. The forward remains open when you close the Services window.
+4. Under **Active forwards**, select the mapping and choose **Open preview**, or choose **Copy local URL** and paste the address into a browser. If your selected forward closes, select another row before opening, copying or stopping it. The automatically chosen local port need not be `3000`. The forward remains open when you close the Services window.
 
 To finish, choose **Stop selected forward** and return to **Available services**. Enter `3000` and choose **Revoke port**. This also works for a stopped service. The equivalent terminal command is
 
