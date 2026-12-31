@@ -20,6 +20,10 @@ The test closes the first Master instance, requests compaction of its new Codex 
 
 ## Start an independent branch
 
+**Shared task memory** starts on for each new branch, including branches in separate Git worktrees. The orchestrator creates an empty store for the branch. The reviewed conversation history is sent separately. Clear the checkbox to work without a memory store.
+
+**Allow cloud recall** starts off every time you open the form, even if the source conversation allowed it. Enable it only if the orchestrator may send recalled facts to cloud agents. Turning off shared memory also clears cloud recall. Your choices apply to the branch and leave the source conversation unchanged.
+
 Open a conversation and choose **Branch conversation**. Select a source request, write an independent prompt and choose **Start branch**. The new task receives visible requests, user steering messages and answers through that turn, capped at 40,000 characters including omission notices. Later turns, reasoning, approvals, original attachments and provider session identifiers are not copied. Source tasks can keep running.
 
 Choose a ready agent profile to pin the branch to one provider, model and account, or leave the field empty to use the ranked orchestrators. Choosing a different model applies only to this branch and uses that model’s default effort. A worktree requires a destination on the source host. Review the exact handoff before sending. The history is frozen until you change the source turn or reopen the form. You can add a summary of up to 4,000 characters and one UTF-8 .txt, .md or .csv file up to 12 KB. The preview uses a snapshot of the file. The oldest history is dropped first to fit the summary and file. Reopening the form clears these additions. The filter removes messages with recognized credential patterns. Review the remaining text for sensitive details.
@@ -42,7 +46,7 @@ The resulting conversation shows the complete experimental folder path. Its proj
 
 ## Keyboard and platforms
 
-Tab to **Branch conversation** and press Enter. The form focuses the source turn selector. Use the arrow keys to choose a turn, then Tab to the independent prompt, worktree checkbox, folder and start or cancel buttons. Space toggles the checkbox. Controls have accessible names and follow the selected light or dark theme.
+Tab to **Branch conversation** and press Enter. Use the arrow keys to choose a source turn. Tab through the destination, memory options and handoff preview to the prompt, worktree options and start or cancel buttons. Space toggles a checkbox. The form scrolls as focus moves, with the action buttons kept in view.
 
 Windows paths can look like `C:\Experiments\example`. Linux paths can look like `/home/user/experiments/example`. macOS paths can look like `/Users/user/experiments/example`. Paths refer to the source task's host, even when the master uses another operating system. Git must support `worktree` and `rev-parse --path-format=absolute`. Choose a writable folder with enough free space. Case sensitivity and path length limits follow the host filesystem.
 
