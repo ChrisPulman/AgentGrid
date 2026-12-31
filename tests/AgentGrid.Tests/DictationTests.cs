@@ -105,6 +105,42 @@ internal sealed class DictationTests
         }
     });
 
+    /// <summary>Cancels a pending recognizer check without changing focus or the draft.</summary>
+    /// <returns>The cancelled setup operation.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CancelStartup() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        var view = window.FindControl<ComposerView>(ComposerName)!;
+        var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        view.Recognize = (_, _, _, cancel) => pending.Task.WaitAsync(cancel);
+        try
+        {
+            main.Composer.Prompt = Draft;
+            var outside = window.FindControl<Button>(OutsideName)!;
+            await Assert.That(outside.Focus()).IsTrue();
+            Shortcut(window);
+            await Assert.That(view.Indicator!.IsVisible).IsTrue();
+            await Assert.That(outside.IsFocused).IsTrue();
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+            await Wait.UntilAsync(() => !view.IsDictating);
+            await Assert.That(view.Indicator).IsNull();
+            await Assert.That(main.Composer.Prompt).IsEqualTo(Draft);
+            await Assert.That(outside.IsFocused).IsTrue();
+        }
+        finally
+        {
+            view.DismissVoice();
+            window.Close();
+        }
+    });
+
     /// <summary>Exercises the local Whisper process using an explicitly supplied, nonprivate test phrase.</summary>
     /// <returns>The local transcription check.</returns>
     [Test]
@@ -143,6 +179,8 @@ internal sealed class DictationTests
         var mic = view.FindControl<Button>(MicrophoneName)!;
         var status = view.FindControl<TextBlock>(VoiceStatusName)!;
         await Assert.That(AutomationProperties.GetName(mic)).IsEqualTo(MicrophoneName);
+        await Assert.That(AutomationProperties.GetHelpText(mic)).Contains("on this computer");
+        await Assert.That(AutomationProperties.GetHelpText(mic)).Contains("Ctrl+Shift+D");
         view.Recognize = SpeakAsync;
         _ = box.Focus();
         window.KeyTextInput(Draft);
@@ -286,6 +324,13 @@ internal sealed class DictationTests
             mic.RaiseEvent(new(Button.ClickEvent));
             await entered.Task.WaitAsync(Wait.Patience);
             await Assert.That(view.IsDictating).IsTrue();
+            await Assert.That(view.Indicator).IsNotNull();
+            var notice = view.Indicator!;
+            await Assert.That(notice.StatusLabel.Text).Contains("Checking");
+            await Assert.That(notice.StopButton.IsVisible).IsFalse();
+            await Assert.That(notice.RecordingDot.IsVisible).IsFalse();
+            await Assert.That(AutomationProperties.GetName(notice.CancelButton)).Contains("Cancel");
+            await Pictures.SaveAsync(notice, "dictate-starting");
             mic.RaiseEvent(new(Button.ClickEvent));
             await Wait.UntilAsync(() => !view.IsDictating);
             await Assert.That(main.Composer.Prompt).IsEqualTo("the");

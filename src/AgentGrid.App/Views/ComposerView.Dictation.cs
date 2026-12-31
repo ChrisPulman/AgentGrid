@@ -101,27 +101,34 @@ internal sealed partial class ComposerView
     /// <param name="setup">Whether the recognizer needs setup.</param>
     private void ShowVoice(string message, bool setup = false)
     {
-        CloseIndicator();
         VoiceStatus.Text = message;
         VoiceAction.IsVisible = !setup;
         VoiceAction.IsEnabled = !setup;
         VoiceHelp.IsVisible = true;
         ButtonPresentation.Set(VoiceAction, RetryVoice, "Glyph-reload");
         VoicePanel.IsVisible = !setup && IsEffectivelyVisible && ReferenceEquals(_voiceSource, TopLevel.GetTopLevel(this));
-        if (!VoicePanel.IsVisible)
+        if (VoicePanel.IsVisible)
         {
-            PresentIndicator(message, recording: false, setup: setup);
+            CloseIndicator();
+            return;
         }
+
+        PresentIndicator(message, setup ? DictationPhase.Setup : DictationPhase.Error);
     }
 
     /// <summary>Shows one compact status window on the initiating screen.</summary>
     /// <param name="message">Status or setup instructions.</param>
-    /// <param name="recording">Whether to offer Stop.</param>
-    /// <param name="setup">Whether the local recognizer needs configuration.</param>
-    private void PresentIndicator(string message, bool recording, bool setup = false)
+    /// <param name="phase">The active stage of dictation.</param>
+    private void PresentIndicator(string message, DictationPhase phase)
     {
         if ((_voiceSource is { IsVisible: true } ? _voiceSource : TopLevel.GetTopLevel(this) as Window) is not { } active)
         {
+            return;
+        }
+
+        if (Indicator is { } existing)
+        {
+            existing.Present(active, message, phase);
             return;
         }
 
@@ -137,7 +144,7 @@ internal sealed partial class ComposerView
                 DismissVoice();
             }
         };
-        notice.Present(active, message, recording, setup);
+        notice.Present(active, message, phase);
     }
 
     /// <summary>Closes a notice without treating a normal stop as a cancellation.</summary>
@@ -167,6 +174,7 @@ internal sealed partial class ComposerView
         var token = cancel.Token;
         try
         {
+            PresentIndicator("Checking local dictation…", DictationPhase.Checking);
             var speech = await Task.Run(() => Recognize(() => Dispatcher.UIThread.Post(Recording), () => Dispatcher.UIThread.Post(Processing), stop.Token, token), token);
             token.ThrowIfCancellationRequested();
             InsertSpeech(draft, caret, speech, main?.Selected == thread);
@@ -238,7 +246,7 @@ internal sealed partial class ComposerView
             if (_stopRecording is { IsCancellationRequested: false })
             {
                 VoiceStatus.Text = "Recording…";
-                PresentIndicator(OperatingSystem.IsMacOS() ? "Recording · ⌘⇧D" : "Recording · Ctrl+Shift+D", recording: true);
+                PresentIndicator(OperatingSystem.IsMacOS() ? "Recording · ⌘⇧D" : "Recording · Ctrl+Shift+D", DictationPhase.Recording);
             }
 
             return;

@@ -41,17 +41,21 @@ internal sealed partial class DictationIndicator : Window
     /// <summary>Updates and displays the indicator on the active editor's screen.</summary>
     /// <param name="active">The window containing the editor.</param>
     /// <param name="message">The current recording status or setup instructions.</param>
-    /// <param name="recording">Whether the microphone is recording.</param>
-    /// <param name="setup">Whether to display setup help.</param>
-    internal void Present(Window active, string message, bool recording, bool setup)
+    /// <param name="phase">The active stage of dictation.</param>
+    internal void Present(Window active, string message, DictationPhase phase)
     {
         _active = active;
         RequestedThemeVariant = active.ActualThemeVariant;
         StatusLabel.Text = message;
-        RecordingDot.IsVisible = recording && !setup;
-        StopButton.IsVisible = recording && !setup;
-        SetupLink.IsVisible = setup;
-        var label = setup || !recording ? "Dismiss dictation status" : "Discard recording";
+        RecordingDot.IsVisible = phase == DictationPhase.Recording;
+        StopButton.IsVisible = phase == DictationPhase.Recording;
+        SetupLink.IsVisible = phase == DictationPhase.Setup;
+        var label = phase switch
+        {
+            DictationPhase.Checking => "Cancel dictation",
+            DictationPhase.Recording => "Discard recording",
+            _ => "Dismiss dictation status",
+        };
         ToolTip.SetTip(CancelButton, label);
         AutomationProperties.SetName(CancelButton, label);
         CancelButton.Content = label;
@@ -61,7 +65,7 @@ internal sealed partial class DictationIndicator : Window
             Show();
         }
 
-        if (recording || setup)
+        if (phase != DictationPhase.Error)
         {
             return;
         }

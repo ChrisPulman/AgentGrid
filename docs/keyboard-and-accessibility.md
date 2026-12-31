@@ -50,15 +50,20 @@ Turn off typesetting to read literal math delimiters. See [supported mathematics
 
    ```sh
    profile=$(mktemp -d) && AGENTGRID_HOME="$profile" SDL_AUDIO_DRIVER=dummy \
+     AGENTGRID_WHISPER_MODEL="$profile/missing.bin" \
      dotnet run --project src/AgentGrid.App -- --isolated-frontend
    ```
+
+   The missing model forces the setup path even if your real account has Whisper installed. For a separate recording check, repeat the command with a working `whisper-cli` on PATH and the absolute path to a local model in `AGENTGRID_WHISPER_MODEL`. Keep `SDL_AUDIO_DRIVER=dummy` for both runs. The temporary profile alone does not prevent use of your default microphone.
 
 4. Confirm Orca announces the Master on first activation. Follow the sequence below with default shortcuts and the virtual audio driver. Use only a disposable draft. Do not send it.
 
    | Action | Expected feedback |
    | --- | --- |
-   | Press **Ctrl+Alt+C** and type a short phrase | Orca identifies the Task input. |
-   | Press **Ctrl+Shift+D** once | With local Whisper configured, Orca announces recording. Without it, check for setup instructions and no Stop action. Press **F1** to focus the setup link and verify the instructions are available as its help text. Use **Esc** to return, then reopen the notice before continuing. On older builds that prompt before capture, expect **Start recording** instead. |
+   | Press **Ctrl+Alt+C** and type a short phrase | Orca identifies the **Task** input. |
+   | Press **Shift+Tab** before starting dictation | Focus moves to **Dictate**. Check the accessible description for local transcription, the shortcut and how to discard. Record separately whether Orca speaks the explanation. No capture should begin on focus. |
+   | Press **Tab** | Focus returns to **Task** with the draft unchanged. |
+   | Press **Ctrl+Shift+D** once | While starting, expect **Checking local dictation** without a Stop button. With working Whisper, check for **Recording** and the Stop and Discard controls. With the missing model, expect setup help and no Stop button. Press **F1** to focus the setup link and check its description. Press **Esc** to dismiss, **Ctrl+Alt+C** to refocus Task, then **Ctrl+Shift+D** to reopen setup. |
    | Press **F6**, then **Esc** | Orca identifies the Grid tab. The indicator or setup notice closes and focus stays on Grid. |
    | Press **Shift+F6** | Orca identifies Task again. The phrase remains unchanged. |
    | Press **Ctrl+Alt+D** to focus Grid. In builds with [single-press dictation](dictation.md), press **Ctrl+Shift+D** again. | The recording indicator or setup help appears without moving keyboard focus. Press the shortcut again to stop virtual capture, or **Esc** to dismiss setup. A silent virtual input can report that no sound was detected. |
