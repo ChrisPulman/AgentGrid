@@ -338,7 +338,7 @@
                     ContentTemplate="{StaticResource Caption-message-text}" ToolTip.Tip="Dictate setup" AutomationProperties.Name="Dictate setup" Content="Dictate setup" NavigateUri="https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#dictate" />
           </WrapPanel>
         </StackPanel>
-        <Button DockPanel.Dock="Right" Name="Dictate" Classes="plain" VerticalAlignment="Top" AutomationProperties.Name="Dictate" AutomationProperties.HelpText="Audio is transcribed on this computer. Press Escape to discard without sending."
+        <Button DockPanel.Dock="Right" Name="Dictate" Classes="plain" VerticalAlignment="Top" AutomationProperties.Name="Dictate" AutomationProperties.HelpText="Audio is transcribed on this computer. Press Ctrl+Shift+D or ⌘+Shift+D to start or stop. Press Escape to discard without sending."
                 ToolTip.Tip="Start or stop local dictation (Ctrl+Shift+D or ⌘+Shift+D)">
           <PathIcon Width="17" Height="17" Data="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM5 11h2v1a5 5 0 0 0 10 0v-1h2v1a7 7 0 0 1-6 6.93V21h3v2H8v-2h3v-2.07A7 7 0 0 1 5 12Z" />
         </Button>
