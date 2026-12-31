@@ -26,6 +26,8 @@ On macOS the default primary modifier is Command, shown as `Meta` in the editor.
 | Ctrl+J | Pin or collapse the task panel |
 | Ctrl+, | Open Settings |
 
+When a file editor or an editable table has focus, **Ctrl+S** or **Command+S** saves that file. On a focused task row, **F2** renames the task. These actions take priority over customized global shortcuts while you work in the corresponding control. Elsewhere the same keys can still run your assigned command.
+
 Use Tab and Shift+Tab for individual controls. Arrow keys move within lists and tabs. Use Escape to leave Settings. The Master tries to return focus to the previous control, then falls back to the composer if that control is gone. Workspace commands stay inactive during confirmation, Settings and inbox interactions.
 
 Type a gesture in the command field, for example `Ctrl+Shift+K`, `F8` or `Ctrl+OemComma`. Clear it to remove the shortcut. Save checks for duplicate assignments and reserved typing, editing and navigation keys. Your operating system, keyboard layout or assistive software may intercept other shortcuts before AgentGrid receives them. Choose another gesture if that happens.
@@ -42,7 +44,7 @@ Turn off typesetting to read literal math delimiters. See [supported mathematics
 
 ### Test a build
 
-1. Record the AgentGrid revision, Avalonia version, distribution, Orca version and display backend. Distinguish X11, XWayland and native Wayland. [Native Wayland support](https://github.com/AvaloniaUI/Avalonia/issues/22696) needs a separate check.
+1. The current Linux Master needs an X display. On a Wayland desktop, start the Master in a session with XWayland available. A Wayland-only session can fail at `XOpenDisplay` before a window appears. Record the AgentGrid revision, Avalonia version, distribution, Orca version and display backend. Use `xwininfo` and select the Master window to confirm it is an X client. On a Wayland desktop, record this as XWayland. A successful launch through XWayland does not verify native Wayland. [Native Wayland support](https://github.com/AvaloniaUI/Avalonia/issues/22696) needs a separate check.
 2. Start Orca and use **Tab** in a GTK application. Check that Orca announces control names and roles. If you hear only key names, resolve that baseline before testing the Master.
 3. From the repository root in the same desktop session, launch an empty preview with a virtual audio driver. This keeps the test separate from your saved projects and microphone.
 
@@ -56,7 +58,7 @@ Turn off typesetting to read literal math delimiters. See [supported mathematics
    | Action | Expected feedback |
    | --- | --- |
    | Press **Ctrl+Alt+C** and type a short phrase | Orca identifies the Task input. |
-   | Press **Ctrl+Shift+D** once | With local Whisper configured, Orca announces recording. Without it, Orca presents setup instructions and no Stop action. On older builds that prompt before capture, expect **Start recording** instead. |
+   | Press **Ctrl+Shift+D** once | With local Whisper configured, Orca announces recording. Without it, check for setup instructions and no Stop action. Press **F1** to focus the setup link and verify the instructions are available as its help text. Use **Esc** to return, then reopen the notice before continuing. On older builds that prompt before capture, expect **Start recording** instead. |
    | Press **F6**, then **Esc** | Orca identifies the Grid tab. The indicator or setup notice closes and focus stays on Grid. |
    | Press **Shift+F6** | Orca identifies Task again. The phrase remains unchanged. |
    | Press **Ctrl+Alt+D** to focus Grid. In builds with [single-press dictation](dictation.md), press **Ctrl+Shift+D** again. | The recording indicator or setup help appears without moving keyboard focus. Press the shortcut again to stop virtual capture, or **Esc** to dismiss setup. A silent virtual input can report that no sound was detected. |

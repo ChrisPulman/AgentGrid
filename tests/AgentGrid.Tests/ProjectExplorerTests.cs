@@ -76,6 +76,9 @@ internal sealed class ProjectExplorerTests
         try
         {
             await Wait.UntilAsync(() => main.Hosts[0] is { IsOnline: true, AllowsLocalEdits: true });
+            var preferences = new DesktopPreferences();
+            preferences.Bindings[nameof(ShortcutCommand.TogglePanel)] = "Ctrl+S";
+            await Assert.That(main.SavePreferences(preferences)).IsTrue();
             await CreateAndMoveAsync(main.Board, window);
             await CheckAccessAsync(main, node);
             await ReplaceAsync(main, repository.Root, window);
@@ -156,8 +159,11 @@ internal sealed class ProjectExplorerTests
             break;
         }
 
+        var main = (MainViewModel)window.DataContext!;
+        var pinned = main.Panel.IsPinned;
         window.KeyPress(Key.S, RawInputModifiers.Control, PhysicalKey.None, null);
         window.KeyRelease(Key.S, RawInputModifiers.Control, PhysicalKey.None, null);
+        await Assert.That(main.Panel.IsPinned).IsEqualTo(pinned);
         await Wait.UntilAsync(() => !resource.Dirty);
         await Assert.That(resource.Dirty).IsFalse();
         await Assert.That(resource.DiskFormat).Contains("UTF-16 LE");

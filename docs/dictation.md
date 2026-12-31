@@ -4,7 +4,7 @@ Press **Ctrl+Shift+D** once anywhere in an AgentGrid Master window to start reco
 
 - Wait for **Recording** at the top right before speaking. Drag the label to move it out of the way. Press the shortcut again or choose **Stop** on the indicator to finish. The indicator closes and Whisper transcribes locally. Recording stops automatically after two minutes.
 - You can also click the prompt microphone once to start and again to stop. Press **Esc** in AgentGrid or use the discard button to cancel, including during transcription.
-- Before capture, the Master checks that the model file exists and `whisper-cli -h` succeeds. If either check fails, follow the setup instructions and try the shortcut again. The microphone stays off while setup is incomplete.
+- Before capture, the Master checks that the model file exists and `whisper-cli -h` succeeds. If either check fails, follow the setup instructions and try the shortcut again. The microphone stays off while setup is incomplete. Press **F1** while the setup notice is visible to focus its help link. Press **Enter** to open the guide or **Esc** to dismiss the notice.
 - Switching projects, tasks or workers cancels dictation. If you edit the draft while recording, AgentGrid keeps your edits and discards the transcript.
 - Check the text before choosing **Start**, **Steer** or **Queue**. Dictate never submits a task. Your existing attachments stay in the prompt.
 
