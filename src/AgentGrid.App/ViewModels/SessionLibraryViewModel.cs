@@ -19,6 +19,9 @@ internal sealed class SessionLibraryViewModel : ViewModel
     /// <summary>The clock for local retention expiry.</summary>
     private readonly TimeProvider _clock;
 
+    /// <summary>Unsent text scoped to the import's original account, host, project and session.</summary>
+    private readonly Dictionary<string, string> _drafts = [with(StringComparer.Ordinal)];
+
     /// <summary>The selected project.</summary>
     private readonly Func<Guid> _project;
 
@@ -80,10 +83,13 @@ internal sealed class SessionLibraryViewModel : ViewModel
         get;
         set
         {
-            if (Set(ref field, value))
+            if (!Set(ref field, value))
             {
-                Raise(nameof(CanPreview));
+                return;
             }
+
+            InvalidatePreview();
+            Raise(nameof(CanPreview));
         }
     }
 
@@ -93,10 +99,13 @@ internal sealed class SessionLibraryViewModel : ViewModel
         get;
         set
         {
-            if (Set(ref field, value))
+            if (!Set(ref field, value))
             {
-                Raise(nameof(CanPreview));
+                return;
             }
+
+            InvalidatePreview();
+            Raise(nameof(CanPreview));
         }
     } = string.Empty;
 
@@ -106,10 +115,13 @@ internal sealed class SessionLibraryViewModel : ViewModel
         get;
         set
         {
-            if (Set(ref field, value))
+            if (!Set(ref field, value))
             {
-                RefreshResults();
+                return;
             }
+
+            ApprovesRetention = false;
+            RefreshResults();
         }
     } = string.Empty;
 
@@ -128,6 +140,8 @@ internal sealed class SessionLibraryViewModel : ViewModel
             }
 
             ApprovesDeletion = false;
+            Raise(nameof(Prompt));
+            Raise(nameof(CanSend));
             Raise(nameof(CanResume));
             Raise(nameof(CanDelete));
             Raise(nameof(HasSelection));
@@ -146,8 +160,49 @@ internal sealed class SessionLibraryViewModel : ViewModel
     /// <summary>Gets whether a transcript is selected.</summary>
     public bool HasSelection => Selected is not null;
 
+    /// <summary>Gets whether the selected native session has its own draft.</summary>
+    public bool CanSend => CanResume && !IsBusy && !string.IsNullOrWhiteSpace(Prompt);
+
+    /// <summary>Gets whether the pending operation can be cancelled.</summary>
+    public bool IsReading => _previewStop is not null;
+
+    /// <summary>Gets whether the library is displaying a preview, including an empty result.</summary>
+    public bool HasPreview => _preview is not null;
+
+    /// <summary>Gets the scope of the current search.</summary>
+    public string ResultSummary => HasPreview
+        ? $"Preview · {Results.Count} of {_preview!.Length} shown"
+        : $"Retained sessions · {Results.Count} shown";
+
+    /// <summary>Gets the full batch covered by retention consent, including filtered rows.</summary>
+    public string RetentionScope => _preview?.Length == 1
+        ? "Keep this import on this Master"
+        : $"Keep all {_preview?.Length} imports on this Master, including hidden results";
+
     /// <summary>Gets or sets the follow-up sent only by the Resume button.</summary>
-    public string Prompt { get; set => Set(ref field, value); } = string.Empty;
+    public string Prompt
+    {
+        get => Selected is { } item && _drafts.TryGetValue(item.Id, out var text) ? text : string.Empty;
+        set
+        {
+            if (Selected is not { } item)
+            {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(value))
+            {
+                _ = _drafts.Remove(item.Id);
+            }
+            else
+            {
+                _drafts[item.Id] = value;
+            }
+
+            Raise(nameof(Prompt));
+            Raise(nameof(CanSend));
+        }
+    }
 
     /// <summary>Gets or sets approval to retain this preview locally.</summary>
     public bool ApprovesRetention { get; set => Set(ref field, value); }
@@ -156,10 +211,30 @@ internal sealed class SessionLibraryViewModel : ViewModel
     public bool ApprovesDeletion { get; set => Set(ref field, value); }
 
     /// <summary>Gets or sets the retention period in days.</summary>
-    public int RetentionDays { get; set => Set(ref field, value); } = 30;
+    public int RetentionDays
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value))
+            {
+                ApprovesRetention = false;
+            }
+        }
+    } = 30;
 
     /// <summary>Gets whether a preview or provider start is running.</summary>
-    public bool IsBusy { get; private set => Set(ref field, value); }
+    public bool IsBusy
+    {
+        get;
+        private set
+        {
+            if (Set(ref field, value))
+            {
+                Raise(nameof(CanSend));
+            }
+        }
+    }
 
     /// <summary>Gets the current result and recovery guidance.</summary>
     public string Status { get; private set => Set(ref field, value); } =
@@ -196,14 +271,19 @@ internal sealed class SessionLibraryViewModel : ViewModel
         ApprovesRetention = false;
         using var stop = new CancellationTokenSource();
         _previewStop = stop;
+        Raise(nameof(IsReading));
+        Status = "Reading the selected source…";
         var origin = new SessionImportOrigin(account.Agent.Kind, account.HostId, account.InstallationId, account.Name, _project());
         try
         {
             var preview = await SessionImporter.PreviewAsync(Source, origin, stop.Token);
             stop.Token.ThrowIfCancellationRequested();
+            ApprovesRetention = false;
             _preview = preview;
             RefreshResults();
-            Status = $"Previewed {_preview.Length} sessions or worktrees. Review the content before retaining or resuming.";
+            Status = preview.Length == 0
+                ? "No supported conversations found. Choose a Claude Code or Codex JSONL file, history folder or Git worktree."
+                : "Preview only. Review each import before keeping it or resuming a session.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
             or OperationCanceledException or ArgumentException or System.ComponentModel.Win32Exception)
@@ -215,6 +295,7 @@ internal sealed class SessionLibraryViewModel : ViewModel
         finally
         {
             _previewStop = null;
+            Raise(nameof(IsReading));
             IsBusy = false;
         }
     }
@@ -222,6 +303,11 @@ internal sealed class SessionLibraryViewModel : ViewModel
     /// <summary>Discards a preview without affecting source files or the retained library.</summary>
     internal void CancelPreview()
     {
+        if (IsBusy && !IsReading)
+        {
+            return;
+        }
+
         _previewStop?.Cancel();
         _preview = null;
         ApprovesRetention = false;
@@ -238,32 +324,14 @@ internal sealed class SessionLibraryViewModel : ViewModel
             return;
         }
 
-        var items = new Dictionary<string, ImportedSession>(StringComparer.Ordinal);
-        foreach (var item in _retained)
+        if (preview[0].ProjectId != _project())
         {
-            items[item.Id] = item;
-        }
-
-        foreach (var item in preview)
-        {
-            items[item.Id] = item with { RetainedUntil = _clock.GetUtcNow().AddDays(RetentionDays) };
-        }
-
-        if (items.Count > 200)
-        {
-            Status = "The local library holds at most 200 imports. Delete older imports before retaining more.";
+            ApprovesRetention = false;
+            Status = "The project changed. Preview the source again before retaining it.";
             return;
         }
 
-        if (!TrySave([.. items.Values]))
-        {
-            return;
-        }
-
-        _preview = null;
-        ApprovesRetention = false;
-        RefreshResults();
-        Status = "The reviewed imports were retained locally. Reimport updates the same session without duplicates.";
+        StorePreview(preview);
     }
 
     /// <summary>Removes only the reviewed Master copy, leaving the CLI and worktree untouched.</summary>
@@ -311,11 +379,85 @@ internal sealed class SessionLibraryViewModel : ViewModel
         }
     }
 
+    /// <summary>Removes only the draft accepted by the original host.</summary>
+    /// <param name="id">Submitted import identity.</param>
+    /// <param name="prompt">Submitted follow-up.</param>
+    internal void ClearSubmittedDraft(string id, string prompt)
+    {
+        if (!_drafts.TryGetValue(id, out var current) || current != prompt)
+        {
+            return;
+        }
+
+        _ = _drafts.Remove(id);
+        if (Selected?.Id != id)
+        {
+            return;
+        }
+
+        Raise(nameof(Prompt));
+        Raise(nameof(CanSend));
+    }
+
+    /// <summary>Merges the reviewed batch into local history.</summary>
+    /// <param name="preview">Approved imports.</param>
+    private void StorePreview(ImportedSession[] preview)
+    {
+        var items = new Dictionary<string, ImportedSession>(StringComparer.Ordinal);
+        foreach (var item in _retained)
+        {
+            items[item.Id] = item;
+        }
+
+        foreach (var item in preview)
+        {
+            items[item.Id] = item with { RetainedUntil = _clock.GetUtcNow().AddDays(RetentionDays) };
+        }
+
+        if (items.Count > 200)
+        {
+            Status = "The local library holds at most 200 imports. Delete older imports before retaining more.";
+            return;
+        }
+
+        if (!TrySave([.. items.Values]))
+        {
+            return;
+        }
+
+        _preview = null;
+        ApprovesRetention = false;
+        RefreshResults();
+        Status = "The reviewed imports were retained locally. Reimport updates the same session without duplicates.";
+    }
+
+    /// <summary>Discards stale consent when the source or original account changes.</summary>
+    private void InvalidatePreview()
+    {
+        if (HasPreview || IsReading)
+        {
+            CancelPreview();
+        }
+    }
+
+    /// <summary>Forgets drafts only when their imports leave both the preview and library.</summary>
+    private void PruneDrafts()
+    {
+        foreach (var id in _drafts.Keys)
+        {
+            if (!Array.Exists(_retained, item => item.Id == id) && !Array.Exists(_preview ?? [], item => item.Id == id))
+            {
+                _ = _drafts.Remove(id);
+            }
+        }
+    }
+
     /// <summary>Applies literal full-text search and drops expired records from view.</summary>
     private void RefreshResults()
     {
         var selected = Selected?.Id;
         RemoveExpired();
+        PruneDrafts();
         Results.Clear();
         foreach (var item in _preview ?? _retained)
         {
@@ -326,6 +468,9 @@ internal sealed class SessionLibraryViewModel : ViewModel
         }
 
         Selected = FindResult(selected);
+        Raise(nameof(ResultSummary));
+        Raise(nameof(RetentionScope));
+        Raise(nameof(HasPreview));
         Raise(nameof(IsPreview));
         Raise(nameof(CanDelete));
     }

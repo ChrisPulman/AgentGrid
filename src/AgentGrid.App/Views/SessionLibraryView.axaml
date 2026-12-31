@@ -1,11 +1,17 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AgentGrid.App.ViewModels" xmlns:s="using:AgentGrid.App.Services"
              x:Class="AgentGrid.App.Views.SessionLibraryView" x:ClassModifier="internal" x:DataType="vm:SessionLibraryViewModel">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}" Padding="0,10" Margin="0,4,20,0">
+      <ScrollViewer MaxHeight="90">
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Session import status" AutomationProperties.LiveSetting="Polite" />
+      </ScrollViewer>
+    </Border>
   <ScrollViewer>
     <StackPanel Spacing="10" MaxWidth="680" HorizontalAlignment="Left" Margin="0,0,20,24">
       <TextBlock Classes="title" Text="Import provider sessions" />
-      <TextBlock Text="Choose the original Claude Code or Codex account, then enter a path on this computer. For exported histories, select the account on the original paired computer." TextWrapping="Wrap" />
-      <TextBlock Classes="quiet" Text="Imported words are reference material. Tools, reasoning and credentials from provider configuration are excluded. Previewing never starts an agent." TextWrapping="Wrap" />
+      <TextBlock Text="Choose the original Claude Code or Codex account, then select a file or folder on this computer. For an export, choose the account on its original host." TextWrapping="Wrap" />
+      <TextBlock Classes="quiet" Text="Previews exclude tool calls and reasoning. Check messages for sensitive information before keeping them." TextWrapping="Wrap" />
       <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
         <TextBlock Text="{Binding Projects.Selected.Name, StringFormat='Project for next preview · {0}'}" TextWrapping="Wrap" FontWeight="SemiBold" />
         <TextBlock Classes="quiet" Text="Without a project, imports are read-only. To resume a session, select its project in the sidebar and preview it again." IsVisible="{Binding Projects.Selected.IsNone}" TextWrapping="Wrap" />
@@ -22,19 +28,23 @@
           <Button Grid.Column="1"
                   ContentTemplate="{StaticResource Glyph-account-sync}" ToolTip.Tip="Refresh accounts" AutomationProperties.Name="Refresh accounts" Content="Refresh accounts" Command="{Binding RefreshAccounts}" />
         </Grid>
-        <TextBox Text="{Binding Source}" PlaceholderText="JSONL file, history folder or Git worktree path" AutomationProperties.Name="Session import source" />
-        <StackPanel Orientation="Horizontal" Spacing="8">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+          <TextBox Text="{Binding Source}" PlaceholderText="JSONL file, history folder or Git worktree path" AutomationProperties.Name="Session import source" />
+          <Button Grid.Column="1" ContentTemplate="{StaticResource Glyph-file-document}" ToolTip.Tip="Choose a session file" AutomationProperties.Name="Choose a session file" Content="Choose a session file" Name="ChooseFile" />
+          <Button Grid.Column="2" ContentTemplate="{StaticResource Glyph-folder-search}" ToolTip.Tip="Choose a history folder or Git worktree" AutomationProperties.Name="Choose a history folder or Git worktree" Content="Choose a folder" Name="ChooseFolder" />
+        </Grid>
+        <WrapPanel ItemSpacing="8" LineSpacing="6">
+          <Button Classes="primary"
+                  ContentTemplate="{StaticResource Caption-code-tags}" ToolTip.Tip="Preview without saving or starting an agent" AutomationProperties.Name="Preview source" Content="Preview source" Command="{Binding PreviewAsync}" IsEnabled="{Binding CanPreview}" />
           <Button
-                  ContentTemplate="{StaticResource Glyph-code-tags}" ToolTip.Tip="Preview source" AutomationProperties.Name="Preview source" Content="Preview source" Command="{Binding PreviewAsync}" IsEnabled="{Binding CanPreview}" />
-          <Button
-                  ContentTemplate="{StaticResource Glyph-file-clock}" ToolTip.Tip="Show retained sessions" AutomationProperties.Name="Show retained sessions" Content="Show retained sessions" Command="{Binding CancelPreview}" />
-        </StackPanel>
+                  ContentTemplate="{StaticResource Caption-archive}" ToolTip.Tip="Discard the preview and return to retained sessions" AutomationProperties.Name="Show retained sessions" Content="Show retained sessions" Command="{Binding CancelPreview}" IsVisible="{Binding HasPreview}" />
+        </WrapPanel>
       </StackPanel>
       <Button
-              ContentTemplate="{StaticResource Glyph-eye-off}" ToolTip.Tip="Cancel preview" AutomationProperties.Name="Cancel preview" Content="Cancel preview" Command="{Binding CancelPreview}" IsVisible="{Binding IsBusy}" />
-      <TextBlock Text="Session library" FontWeight="SemiBold" />
-      <TextBox Text="{Binding Search}" PlaceholderText="Search full transcript, host ID, account, project ID or workspace" AutomationProperties.Name="Search imported sessions" />
-      <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" MaxHeight="200" AutomationProperties.Name="Imported session results">
+              ContentTemplate="{StaticResource Glyph-eye-off}" ToolTip.Tip="Cancel preview" AutomationProperties.Name="Cancel preview" Content="Cancel preview" Command="{Binding CancelPreview}" IsVisible="{Binding IsReading}" />
+      <TextBlock Text="{Binding ResultSummary}" FontWeight="SemiBold" />
+      <TextBox Name="SessionSearch" Text="{Binding Search}" PlaceholderText="Search transcript, account, host, project or workspace" AutomationProperties.Name="Search imported sessions" />
+      <ListBox Name="SessionResults" ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" MaxHeight="200" AutomationProperties.Name="Imported session results">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="s:ImportedSession">
             <StackPanel Spacing="2">
@@ -48,7 +58,6 @@
       </ListBox>
       <StackPanel IsVisible="{Binding HasSelection}">
       <StackPanel DataContext="{Binding Selected}" Spacing="6">
-        <TextBlock Text="{Binding Access}" TextWrapping="Wrap" />
         <TextBlock Text="{Binding Source}" TextWrapping="Wrap" />
         <TextBlock Classes="quiet" Text="{Binding HostId, StringFormat='Original host {0}'}" />
         <TextBlock Classes="quiet" Text="{Binding ProjectLabel}" />
@@ -56,30 +65,32 @@
                  AutomationProperties.Name="Imported transcript preview" />
       </StackPanel>
       </StackPanel>
-      <StackPanel IsVisible="{Binding IsPreview}" Spacing="6">
-      <CheckBox Content="Retain this reviewed preview in the Master on this computer" IsChecked="{Binding ApprovesRetention}" />
-      <StackPanel Orientation="Horizontal" Spacing="8">
+      <StackPanel IsVisible="{Binding IsPreview}" IsEnabled="{Binding !IsBusy}" Spacing="6">
+      <CheckBox IsChecked="{Binding ApprovesRetention}" AutomationProperties.Name="{Binding RetentionScope}">
+        <TextBlock Text="{Binding RetentionScope}" TextWrapping="Wrap"/>
+      </CheckBox>
+      <WrapPanel ItemSpacing="8" LineSpacing="6">
         <TextBlock Text="Retention days" VerticalAlignment="Center" />
         <NumericUpDown Value="{Binding RetentionDays}" Minimum="1" Maximum="365" Width="138" AutomationProperties.Name="Session retention days" />
         <Button
-                ContentTemplate="{StaticResource Caption-archive-check}" ToolTip.Tip="Retain all previewed sessions" AutomationProperties.Name="Retain all previewed sessions" Content="Retain all previewed sessions" Command="{Binding Retain}" IsEnabled="{Binding !IsBusy}" />
+                ContentTemplate="{StaticResource Caption-archive-check}" ToolTip.Tip="Retain all previewed sessions" AutomationProperties.Name="Retain all previewed sessions" Content="Retain all previewed sessions" Command="{Binding Retain}" IsEnabled="{Binding ApprovesRetention}" />
+      </WrapPanel>
       </StackPanel>
-      </StackPanel>
-      <TextBlock Classes="quiet" Text="Expiry removes retained imports when the library is read. Delete removes the Master copy. Source histories, worktrees, provider-side retention and existing backups have separate lifetimes." TextWrapping="Wrap" />
-      <StackPanel IsVisible="{Binding CanDelete}" Spacing="6">
+      <TextBlock Classes="quiet" IsVisible="{Binding HasSelection}" Text="Expiry and deletion only remove the Master copy. Original histories, worktrees and backups are unchanged." TextWrapping="Wrap" />
+      <StackPanel IsVisible="{Binding CanDelete}" IsEnabled="{Binding !IsBusy}" Spacing="6">
       <CheckBox Content="Delete the selected retained Master copy" IsChecked="{Binding ApprovesDeletion}" />
       <Button
-              ContentTemplate="{StaticResource Caption-delete-forever}" ToolTip.Tip="Delete retained import" AutomationProperties.Name="Delete retained import" Content="Delete retained import" Command="{Binding DeleteSelected}" IsEnabled="{Binding !IsBusy}" />
+              ContentTemplate="{StaticResource Caption-delete-forever}" ToolTip.Tip="Delete retained import" AutomationProperties.Name="Delete retained import" Content="Delete retained import" Command="{Binding DeleteSelected}" IsEnabled="{Binding ApprovesDeletion}" />
       </StackPanel>
       <StackPanel IsVisible="{Binding CanResume}" Spacing="6">
       <TextBlock Classes="title" Text="Resume a native session" Margin="0,8,0,0" />
       <TextBlock Text="A native resume uses the original paired host, account and workspace with its current node permissions. The provider must still have the session. Enter a follow-up and explicitly resume. Read-only imports cannot be resumed." TextWrapping="Wrap" />
-      <TextBox Text="{Binding Prompt}" PlaceholderText="Follow-up for the original provider" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72"
+      <TextBox Name="SessionPrompt" Text="{Binding Prompt}" PlaceholderText="Follow-up for the original provider" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="150"
                AutomationProperties.Name="Imported session follow-up" />
       <Button
-              ContentTemplate="{StaticResource Glyph-play-circle}" ToolTip.Tip="Resume selected native session" AutomationProperties.Name="Resume selected native session" Content="Resume selected native session" Command="{Binding ResumeAsync}" IsEnabled="{Binding CanResume}" />
+              ContentTemplate="{StaticResource Caption-play}" ToolTip.Tip="Resume selected native session" AutomationProperties.Name="Resume selected native session" Content="Resume selected native session" Command="{Binding ResumeAsync}" IsEnabled="{Binding CanSend}" />
       </StackPanel>
-      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Session import status" AutomationProperties.LiveSetting="Polite" />
     </StackPanel>
   </ScrollViewer>
+  </DockPanel>
 </UserControl>

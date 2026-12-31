@@ -54,6 +54,9 @@ internal sealed class SessionImportUiTests
         main.Projects.Open(new(Guid.NewGuid(), "Original project", string.Empty, [new(node.Settings.Id, node.Folder)]));
         await library.PreviewAsync();
         var imported = library.Selected!;
+        await Assert.That(library.Prompt).IsEmpty();
+        const string followUp = "Continue in the original project.";
+        library.Prompt = followUp;
         await Assert.That(node.Driver.Requests).IsEmpty();
         library.ApprovesRetention = true;
         library.Retain();
@@ -68,12 +71,13 @@ internal sealed class SessionImportUiTests
         await Assert.That(node.Driver.Requests).IsEmpty();
         library.Selected = imported;
         await library.ResumeAsync();
+        await Assert.That(library.Prompt).IsEmpty();
         await CheckConcurrentImportAsync(main, store, library, imported);
         await Wait.UntilAsync(() => !node.Driver.Requests.IsEmpty);
         var request = node.Driver.Requests.ToArray()[0];
         await Assert.That(request.SessionId).IsEqualTo(session);
         await Assert.That(request.WorkingDirectory).IsEqualTo(node.Folder);
-        await Assert.That(request.Prompt).Contains(library.Prompt);
+        await Assert.That(request.Prompt).Contains(followUp);
         await Assert.That(request.SharedMemory).IsFalse();
         await Assert.That(main.Selected).IsNotNull();
     });
@@ -129,6 +133,64 @@ internal sealed class SessionImportUiTests
         window.Close();
     });
 
+    /// <summary>Checks draft isolation through actual text and list bindings during filtering.</summary>
+    /// <returns>The rendered selection checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task FilterKeepsTheDraftWithItsSession() => HeadlessApp.RunAsync(static async () =>
+    {
+        const int width = 540;
+        const int height = 710;
+        const string draft = "Review the pending tests.";
+        var clock = new ManualTime();
+        var first = new ImportedSession(
+            "a",
+            AgentKind.Codex,
+            Guid.NewGuid(),
+            "local",
+            "Development",
+            Guid.NewGuid(),
+            "first.jsonl",
+            "workspace",
+            "d314b904-08a4-4d15-bf5e-7a899c6c1b4e",
+            "Review the build",
+            "Check the logs",
+            clock.GetUtcNow(),
+            false) { RetainedUntil = DateTimeOffset.MaxValue };
+        var second = first with { Id = "b", Title = "Update the manual", SessionId = "6133930c-9fe1-4b0a-9417-dc9bd2432247", Source = "second.jsonl" };
+        var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var model = new SessionLibraryViewModel([first, second], static () => [], () => first.ProjectId, static _ => { }, clock, (_, _) => pending.Task);
+        var view = new SessionLibraryView { DataContext = model };
+        var window = new Window { Width = width, Height = height, Content = view };
+        try
+        {
+            window.Show();
+            view.SessionPrompt.Text = draft;
+            await Wait.UntilAsync(() => model.CanSend);
+            view.SessionSearch.Text = "manual";
+            await Wait.UntilAsync(() => model.Selected == second);
+            await Assert.That(view.SessionPrompt.Text).IsEqualTo(string.Empty);
+            await Assert.That(model.CanSend).IsFalse();
+            view.SessionSearch.Text = string.Empty;
+            await Wait.UntilAsync(() => model.Results.Count > 1);
+            view.SessionResults.SelectedItem = first;
+            await Wait.UntilAsync(() => view.SessionPrompt.Text == draft);
+            var resume = model.ResumeAsync();
+            await Assert.That(model.IsReading).IsFalse();
+            await Assert.That(model.CanSend).IsFalse();
+            model.CancelPreview();
+            await Assert.That(model.Selected).IsEqualTo(first);
+            pending.SetResult("The original account is offline.");
+            await resume;
+            await Assert.That(model.Prompt).IsEqualTo(draft);
+            await Pictures.SaveAsync(window, "session-library-retained");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Verifies durable native identity and rejects simultaneous cross-project copies.</summary>
     /// <param name="main">The Master.</param>
     /// <param name="store">The private profile.</param>
@@ -142,7 +204,10 @@ internal sealed class SessionImportUiTests
         await Assert.That(restored.ImportKey).IsEqualTo(main.Selected!.ImportKey);
         await Assert.That(restored.ImportKey).IsNotEmpty();
         library.Selected = imported with { Id = "another-project-copy", ProjectId = Guid.NewGuid() };
+        await Assert.That(library.Prompt).IsEmpty();
+        library.Prompt = "Check the concurrent session.";
         await library.ResumeAsync();
         await Assert.That(library.Status).Contains("already has a running");
+        await Assert.That(library.Prompt).IsEqualTo("Check the concurrent session.");
     }
 }

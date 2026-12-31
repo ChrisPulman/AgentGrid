@@ -233,6 +233,96 @@ internal sealed class SessionImportTests
         await Assert.That(model.Status).Contains("offline");
     }
 
+    /// <summary>Search and selection cannot transfer a draft to another provider session.</summary>
+    /// <returns>The isolated draft and batch checks.</returns>
+    [Test]
+    internal async Task FilteredSessionDrafts()
+    {
+        using var folder = new TestFolder();
+        const int batchSize = 2;
+        const string alphaDraft = "Review alpha.";
+        const string alpha = "alpha.jsonl";
+        const string beta = "beta.jsonl";
+        await WriteClaudeAsync(Path.Combine(folder.Path, alpha), Guid.NewGuid());
+        await WriteClaudeAsync(Path.Combine(folder.Path, beta), Guid.NewGuid());
+        var project = Guid.NewGuid();
+        var calls = 0;
+        ImportedSession[] saved = [];
+        var model = new SessionLibraryViewModel(
+            [],
+            static () => [Account()],
+            () => project,
+            records => saved = records,
+            new ManualTime(),
+            (_, _) =>
+            {
+                calls++;
+                return Task.FromResult("sent");
+            }) { Source = folder.Path };
+        await model.PreviewAsync();
+        await Assert.That(model.Results.Count).IsEqualTo(batchSize);
+        model.Search = alpha;
+        model.Prompt = alphaDraft;
+        model.ApprovesRetention = true;
+        model.Search = beta;
+        await Assert.That(model.Results.Count).IsEqualTo(1);
+        await Assert.That(model.RetentionScope).Contains($"all {batchSize}");
+        await Assert.That(model.ApprovesRetention).IsFalse();
+        await Assert.That(model.Prompt).IsEmpty();
+        await Assert.That(model.CanSend).IsFalse();
+        await model.ResumeAsync();
+        await Assert.That(calls).IsEqualTo(0);
+        model.Prompt = "Review beta.";
+        model.Search = alpha;
+        await Assert.That(model.Prompt).IsEqualTo(alphaDraft);
+        model.ApprovesRetention = true;
+        model.RetentionDays++;
+        model.Retain();
+        await Assert.That(saved).IsEmpty();
+        model.ApprovesRetention = true;
+        model.Retain();
+        await Assert.That(saved.Length).IsEqualTo(batchSize);
+        await Assert.That(model.Prompt).IsEqualTo(alphaDraft);
+        model.Search = beta;
+        await Assert.That(model.Prompt).IsEqualTo("Review beta.");
+    }
+
+    /// <summary>Editing a source, account or project invalidates previous permission to retain.</summary>
+    /// <returns>The stale consent checks.</returns>
+    [Test]
+    internal async Task PreviewConsentScope()
+    {
+        using var folder = new TestFolder();
+        var path = Path.Combine(folder.Path, SessionFile);
+        await WriteClaudeAsync(path, Guid.NewGuid());
+        var project = Guid.NewGuid();
+        ImportedSession[] saved = [];
+        var model = new SessionLibraryViewModel(
+            [],
+            static () => [Account()],
+            () => project,
+            records => saved = records,
+            new ManualTime(),
+            static (_, _) => Task.FromResult("sent")) { Source = path };
+        await model.PreviewAsync();
+        model.ApprovesRetention = true;
+        model.Source = folder.Path;
+        await Assert.That(model.IsPreview).IsFalse();
+        await Assert.That(model.ApprovesRetention).IsFalse();
+        await model.PreviewAsync();
+        model.ApprovesRetention = true;
+        model.Account = Account();
+        await Assert.That(model.IsPreview).IsFalse();
+        await Assert.That(model.ApprovesRetention).IsFalse();
+        await model.PreviewAsync();
+        model.ApprovesRetention = true;
+        project = Guid.NewGuid();
+        model.Retain();
+        await Assert.That(saved).IsEmpty();
+        await Assert.That(model.ApprovesRetention).IsFalse();
+        await Assert.That(model.Status).Contains("project changed");
+    }
+
     /// <summary>Corrupt or mixed sessions fail the whole preview.</summary>
     /// <returns>The test.</returns>
     [Test]
