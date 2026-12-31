@@ -44,7 +44,9 @@ Turn off typesetting to read literal math delimiters. See [supported mathematics
 
 ### Test a build
 
-1. The current Linux Master needs an X display. On a Wayland desktop, start the Master in a session with XWayland available. A Wayland-only session can fail at `XOpenDisplay` before a window appears. Record the AgentGrid revision, Avalonia version, distribution, Orca version and display backend. Use `xwininfo` and select the Master window to confirm it is an X client. On a Wayland desktop, record this as XWayland. A successful launch through XWayland does not verify native Wayland. [Native Wayland support](https://github.com/AvaloniaUI/Avalonia/issues/22696) needs a separate check.
+1. The current Linux Master needs an X display. On a Wayland desktop, start the Master in a session with XWayland available. Record the AgentGrid revision, Avalonia version, distribution, Orca version and display backend. Use `xwininfo` and select the Master window to confirm it is an X client. On a Wayland desktop, record this as XWayland. A successful launch through XWayland does not verify native Wayland. [Native Wayland support](https://github.com/AvaloniaUI/Avalonia/issues/22696) needs a separate check.
+
+   **If no window opens**, launch the Master from a terminal in your graphical session. An X display connection failure prints guidance and exits with code 3. Check `printenv DISPLAY` and run `xwininfo -root` in the same terminal to verify that the display is accessible. A working Wayland socket alone is insufficient. For an unattended worker, use `agentgrid-node` instead. Resolve display access before testing Orca.
 2. Start Orca and use **Tab** in a GTK application. Check that Orca announces control names and roles. If you hear only key names, resolve that baseline before testing the Master.
 3. From the repository root in the same desktop session, launch an empty preview with a virtual audio driver. This keeps the test separate from your saved projects and microphone.
 
