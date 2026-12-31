@@ -367,6 +367,50 @@ internal sealed class ConversationBranchTests
         window.Close();
     });
 
+    /// <summary>Each independent branch has its own memory choice and never inherits cloud consent.</summary>
+    /// <param name="local">Whether the branch keeps local memory.</param>
+    /// <param name="cloud">Whether the user opts in to cloud recall for this branch.</param>
+    /// <returns>The test.</returns>
+    [Test]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    [Arguments(false, false)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SavesBranchMemoryChoices(bool local, bool cloud) => HeadlessApp.RunAsync(async () =>
+    {
+        using var folder = new TestFolder();
+        await using var node = new TestNode();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Light);
+        var store = new MasterStore(folder.Path);
+        await using var main = CreateMain(store, node, themes);
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        main.Composer.AllowCloudMemory = true;
+        main.Composer.Prompt = First;
+        await main.SendAsync();
+        var source = main.Selected!;
+        await Wait.UntilAsync(() => !source.IsActive);
+        var original = node.Store.ReadCheckpoint(source.TaskId);
+        await Assert.That(original.Request.AllowCloudMemory).IsTrue();
+        var form = source.Branching;
+        form.Open();
+        await Assert.That(form.SharedMemory).IsTrue();
+        await Assert.That(form.AllowCloudMemory).IsFalse();
+        form.SharedMemory = local;
+        form.AllowCloudMemory = cloud;
+        form.Prompt = Experiment;
+        await form.StartAsync();
+        var branch = main.Selected!;
+        await Assert.That(branch).IsNotEqualTo(source);
+        await Wait.UntilAsync(() => !branch.IsActive);
+        var checkpoint = node.Store.ReadCheckpoint(branch.TaskId);
+        await Assert.That(checkpoint.Request.SharedMemory).IsEqualTo(local);
+        await Assert.That(checkpoint.Request.AllowCloudMemory).IsEqualTo(cloud);
+        await Assert.That(checkpoint.MemoryId).IsNotEqualTo(original.MemoryId);
+        var saved = Array.Find(store.Load().Conversations, static item => item.Branch is not null)!;
+        await Assert.That(saved.SharedMemory).IsEqualTo(local);
+        await Assert.That(saved.AllowCloudMemory).IsEqualTo(cloud);
+    });
+
     /// <summary>A real master creates a separate task and provider session while source approvals and queues stay put.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -474,6 +518,8 @@ internal sealed class ConversationBranchTests
         await Assert.That(branch).IsNotEqualTo(source);
         await Wait.UntilAsync(() => !branch.IsActive);
         await Assert.That(branch.Project!.Id).IsNotEqualTo(project.Id);
+        await Assert.That(node.Store.ReadCheckpoint(branch.TaskId).Request.SharedMemory).IsTrue();
+        await Assert.That(branch.AllowCloudMemory).IsFalse();
         await Assert.That(node.Driver.Requests.ToArray()[^1].WorkingDirectory).IsEqualTo(source.Branching.Target);
         await Assert.That(branch.Branching.Folder).IsEqualTo(source.Branching.Target);
         await Assert.That(repository.Read(TestRepository.FileName)).IsEqualTo(SourceWork);
@@ -645,6 +691,7 @@ internal sealed class ConversationBranchTests
         window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
         var destination = view.FindControl<ComboBox>("HandoffAgent")!;
         await Assert.That(window.FocusManager.GetFocusedElement()).IsEqualTo(destination);
+        await CheckMemoryKeyboardAsync(window, view);
         window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
         var preview = view.FindControl<Expander>("HandoffPreview")!;
         await Assert.That(preview.IsKeyboardFocusWithin).IsTrue();
@@ -678,6 +725,27 @@ internal sealed class ConversationBranchTests
         await Pictures.SaveAsync(window, $"handoff-{theme}");
         window.Close();
     });
+
+    /// <summary>Checks the tab order and the dependency between memory and cloud consent.</summary>
+    /// <param name="window">The active window.</param>
+    /// <param name="view">The branch form.</param>
+    /// <returns>The keyboard checks.</returns>
+    private static async Task CheckMemoryKeyboardAsync(Window window, BranchView view)
+    {
+        var memory = view.FindControl<CheckBox>("BranchMemory")!;
+        var cloud = view.FindControl<CheckBox>("BranchCloud")!;
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+        await Assert.That(window.FocusManager!.GetFocusedElement()).IsEqualTo(memory);
+        await Assert.That(memory.IsChecked).IsTrue();
+        window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
+        window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
+        await Assert.That(cloud.IsEnabled).IsFalse();
+        window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
+        window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+        await Assert.That(window.FocusManager.GetFocusedElement()).IsEqualTo(cloud);
+        await Assert.That(cloud.IsChecked).IsFalse();
+    }
 
     /// <summary>Creates a task summary.</summary>
     /// <param name="prompt">The request.</param>

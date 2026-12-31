@@ -171,6 +171,8 @@ internal sealed partial class MainViewModel
 
         // Capture before awaiting a host so later source turns cannot enter the branch.
         var history = source.Branching.Preview;
+        var sharedMemory = source.Branching.SharedMemory;
+        var allowCloudMemory = sharedMemory && source.Branching.AllowCloudMemory;
         var id = Guid.NewGuid();
         var project = source.Project;
         var origin = new ConversationBranch(turn.TaskId, source.Title, line[0].HostId, project?.FindFolder(line[0].HostId) ?? string.Empty, string.Empty, string.Empty) { History = history };
@@ -190,7 +192,14 @@ internal sealed partial class MainViewModel
                 Projects.Open(project);
             }
 
-            var request = new TaskRequest(id, prompt, line, ListWorkers(), string.Empty, history) { MasterHostId = FindLocalId(), Project = project, BranchSourceId = turn.TaskId };
+            var request = new TaskRequest(id, prompt, line, ListWorkers(), string.Empty, history)
+            {
+                MasterHostId = FindLocalId(),
+                Project = project,
+                BranchSourceId = turn.TaskId,
+                SharedMemory = sharedMemory,
+                AllowCloudMemory = allowCloudMemory,
+            };
             if (!host.Link.StartTask(request))
             {
                 return DescribeBranchDisconnect(origin);
@@ -200,6 +209,8 @@ internal sealed partial class MainViewModel
             var branch = Follow(summary, host.Saved.Id, null);
             branch.Origin = origin;
             branch.Leader = line[0];
+            branch.SharedMemory = request.SharedMemory;
+            branch.AllowCloudMemory = request.AllowCloudMemory;
             ConnectBranching(branch);
             SaveConversations();
             Open(branch);
