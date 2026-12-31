@@ -25,6 +25,7 @@ internal sealed partial class BrowserProfilesWindow : Window
     {
         _profiles = profiles;
         InitializeComponent();
+        ProfileSections.SelectionChanged += SectionChanged;
         Refresh(selected?.Id);
     }
 
@@ -61,7 +62,9 @@ internal sealed partial class BrowserProfilesWindow : Window
         }
 
         _profiles.Delete(profile);
+        ProfileSections.SelectedIndex = 0;
         Refresh(null);
+        Status.Text = $"Deleted {profile.Name}.";
     });
 
     /// <summary>Adds one validated bookmark.</summary>
@@ -111,13 +114,21 @@ internal sealed partial class BrowserProfilesWindow : Window
     internal void ReviewImport(object? sender, RoutedEventArgs e) => Perform(() =>
     {
         ResetReview();
-        if (Selected is null)
+        if (Selected is not { } profile)
         {
             return;
         }
 
         _preview = BrowserProfiles.Review(ImportJson.Text ?? string.Empty);
-        ImportPreview.Text = $"Window: {_preview.Width} × {_preview.Height}\nBookmarks ({_preview.Bookmarks.Length}):\n{string.Join('\n', _preview.Bookmarks)}";
+        ImportImpact.Text = $"{profile.Name} · {profile.Width} × {profile.Height} → {_preview.Width} × {_preview.Height}"
+            + $" · Bookmarks {profile.Bookmarks.Length} → {_preview.Bookmarks.Length}";
+        if (profile.Bookmarks.Length > 0 && _preview.Bookmarks.Length == 0)
+        {
+            ImportImpact.Text += " · All existing bookmarks will be removed.";
+        }
+
+        ImportPreview.Text = $"New bookmarks ({_preview.Bookmarks.Length}):\n{string.Join('\n', _preview.Bookmarks)}"
+            + $"\nCurrent bookmarks ({profile.Bookmarks.Length}):\n{string.Join('\n', profile.Bookmarks)}";
         ImportConsent.IsEnabled = true;
     });
 
@@ -135,6 +146,15 @@ internal sealed partial class BrowserProfilesWindow : Window
     {
         if (Selected is not { } profile || _preview is null || ImportConsent.IsChecked != true)
         {
+            return;
+        }
+
+        var current = Array.Find(_profiles.List(), item => item.Id == profile.Id);
+        if (current is null || current.Name != profile.Name || current.Width != profile.Width
+            || current.Height != profile.Height || !current.Bookmarks.AsSpan().SequenceEqual(profile.Bookmarks))
+        {
+            Refresh(profile.Id);
+            Status.Text = "The saved profile changed. Check the selection and review the import again.";
             return;
         }
 
@@ -165,15 +185,34 @@ internal sealed partial class BrowserProfilesWindow : Window
         UpdateSelection();
     }
 
+    /// <summary>Discards an unfinished confirmation when leaving its tab.</summary>
+    /// <param name="sender">The profile sections.</param>
+    /// <param name="e">The selection event, which may bubble from a list.</param>
+    private void SectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (e.Source != ProfileSections)
+        {
+            return;
+        }
+
+        ResetReview();
+        DeleteConsent.IsChecked = false;
+        Status.Text = string.Empty;
+    }
+
     /// <summary>Updates controls and discards all stale consent.</summary>
     private void UpdateSelection()
     {
         ResetReview();
+        Status.Text = string.Empty;
         DeleteConsent.IsChecked = false;
         var profile = Selected;
+        DeleteLabel.Text = profile is null ? string.Empty : $"Permanently delete {profile.Name}";
         ProfileHeading.Text = profile?.Name ?? "Select a profile";
         Dimensions.Text = profile is null ? string.Empty : $"Window: {profile.Width} × {profile.Height}";
         BookmarkList.ItemsSource = profile?.Bookmarks ?? [];
+        EmptyBookmarks.IsVisible = profile is { Bookmarks.Length: 0 };
+        BookmarkList.IsVisible = !EmptyBookmarks.IsVisible;
         UseProfileButton.IsEnabled = profile is not null;
         EmptyProfiles.IsVisible = profile is null;
         ProfileDetails.IsVisible = profile is not null;
@@ -185,6 +224,7 @@ internal sealed partial class BrowserProfilesWindow : Window
     private void ResetReview()
     {
         _preview = null;
+        ImportImpact.Text = string.Empty;
         ImportPreview.Text = string.Empty;
         ImportConsent.IsChecked = false;
         ImportConsent.IsEnabled = false;

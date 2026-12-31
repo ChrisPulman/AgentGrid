@@ -7,7 +7,7 @@
   <Grid Margin="24" RowDefinitions="Auto,*,Auto" RowSpacing="16">
     <StackPanel Spacing="6">
       <TextBlock Text="Browser profiles" FontSize="24" FontWeight="SemiBold" />
-      <TextBlock Text="Separate cookies and sign-ins for each profile. Changes apply while the browser is stopped." TextWrapping="Wrap" Classes="quiet" />
+      <TextBlock Text="Each profile has separate cookies and sign-ins. Changes are saved immediately." TextWrapping="Wrap" Classes="quiet" />
     </StackPanel>
     <Grid Grid.Row="1" ColumnDefinitions="230,*" ColumnSpacing="24">
       <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10">
@@ -23,15 +23,19 @@
         <TextBlock Classes="title" Text="Create your first profile" TextWrapping="Wrap" />
         <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Enter a name on the left to keep bookmarks, window size and sign-ins together. You can create separate profiles for different accounts." />
       </StackPanel>
-      <Grid Grid.Column="1" Name="ProfileDetails" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+      <Grid Grid.Column="1" Name="ProfileDetails" RowDefinitions="Auto,*" RowSpacing="12">
         <StackPanel Spacing="4">
-          <TextBlock Name="ProfileHeading" Text="Select a profile" FontSize="18" FontWeight="SemiBold" />
+          <TextBlock Name="ProfileHeading" Text="Select a profile" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
           <TextBlock Name="Dimensions" Classes="quiet" />
         </StackPanel>
-        <TabControl Grid.Row="1">
+        <TabControl Grid.Row="1" Name="ProfileSections">
           <TabItem Header="Bookmarks">
             <Grid Margin="0,12,0,0" RowDefinitions="*,Auto,Auto" RowSpacing="10">
               <ListBox Name="BookmarkList" AutomationProperties.Name="Bookmarks" />
+              <StackPanel Name="EmptyBookmarks" VerticalAlignment="Center" Spacing="6" MaxWidth="340">
+                <TextBlock Text="No bookmarks yet" Classes="title" />
+                <TextBlock Classes="quiet" TextWrapping="Wrap" Text="Add an HTTPS address or a local address such as http://127.0.0.1:3000/. Leave out credentials, query strings and fragments." />
+              </StackPanel>
               <TextBox Grid.Row="1" Name="BookmarkAddress" AutomationProperties.Name="Bookmark address" PlaceholderText="https://example.com/path" />
               <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
                 <Button Name="AddBookmarkButton"
@@ -43,28 +47,35 @@
           </TabItem>
           <TabItem Header="Import settings">
             <ScrollViewer>
-              <StackPanel Margin="0,12,0,0" Spacing="10">
-                <TextBlock Text="Paste settings JSON, then inspect the exact values below. Only bookmarks and window dimensions are imported; cookies and sign-ins are never imported." TextWrapping="Wrap" />
-                <TextBox Name="ImportJson" AcceptsReturn="True" MinHeight="100" MaxHeight="160" TextChanging="ImportEdited" PlaceholderText="Paste JSON here" />
+              <StackPanel Margin="0,8,10,0" Spacing="6">
+                <TextBlock Text="Missing fields reset to no bookmarks and 1280 × 800. Cookies and sign-ins stay unchanged." TextWrapping="Wrap" />
+                <TextBox Name="ImportJson" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="32" MaxHeight="140" TextChanging="ImportEdited"
+                         AutomationProperties.Name="Profile settings JSON" PlaceholderText="Paste JSON with bookmarks, width and height" />
                 <Button Name="ReviewImportButton"
                         ContentTemplate="{StaticResource Caption-import}" ToolTip.Tip="Review import" AutomationProperties.Name="Review import" Content="Review import" Click="ReviewImport" />
-                <TextBox Name="ImportPreview" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="160" PlaceholderText="Reviewed values appear here as inert text" />
-                <CheckBox Name="ImportConsent" IsEnabled="False" IsCheckedChanged="ConsentChanged" AutomationProperties.Name="Import exactly these reviewed settings into this profile"><TextBlock TextWrapping="Wrap" Text="Import exactly these reviewed settings into this profile" /></CheckBox>
+                <TextBlock Name="ImportImpact" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+                <TextBox Name="ImportPreview" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="140" AutomationProperties.Name="Reviewed bookmarks and viewport" PlaceholderText="Review the import to see the new settings" />
+                <CheckBox Name="ImportConsent" IsEnabled="False" IsCheckedChanged="ConsentChanged" AutomationProperties.Name="Replace bookmarks and viewport with these settings"><TextBlock TextWrapping="Wrap" Text="Replace bookmarks and viewport with these settings" /></CheckBox>
                 <Button Name="ApplyImportButton" IsEnabled="False"
                         ContentTemplate="{StaticResource Caption-cog-refresh}" ToolTip.Tip="Import reviewed settings" AutomationProperties.Name="Import reviewed settings" Content="Import reviewed settings" Click="ApplyImport" />
               </StackPanel>
             </ScrollViewer>
           </TabItem>
+          <TabItem Header="Delete profile">
+            <ScrollViewer>
+              <StackPanel Margin="0,12,0,0" Spacing="10">
+                <TextBlock Text="This permanently removes the selected profile, its bookmarks, cookies and sign-ins from this computer. You cannot undo this action." TextWrapping="Wrap" />
+                <CheckBox Name="DeleteConsent" AutomationProperties.Name="Confirm permanent profile deletion"><TextBlock Name="DeleteLabel" TextWrapping="Wrap" /></CheckBox>
+                <Button Name="DeleteProfileButton" IsEnabled="{Binding #DeleteConsent.IsChecked}"
+                        ContentTemplate="{StaticResource Caption-account-remove}" ToolTip.Tip="Delete profile permanently" AutomationProperties.Name="Delete profile permanently" Content="Delete profile permanently" Click="DeleteProfile" />
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
         </TabControl>
-        <StackPanel Grid.Row="2" Spacing="8">
-          <CheckBox Name="DeleteConsent" AutomationProperties.Name="Delete this profile, including its cookies and sign-ins"><TextBlock TextWrapping="Wrap" Text="Delete this profile, including its cookies and sign-ins" /></CheckBox>
-          <Button Name="DeleteProfileButton" IsEnabled="{Binding #DeleteConsent.IsChecked}"
-                  ContentTemplate="{StaticResource Caption-account-remove}" ToolTip.Tip="Delete profile permanently" AutomationProperties.Name="Delete profile permanently" Content="Delete profile permanently" Click="DeleteProfile" />
-        </StackPanel>
       </Grid>
     </Grid>
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-      <TextBlock Name="Status" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <TextBlock Name="Status" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
       <Button Grid.Column="1"
               ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel" Content="Cancel" IsCancel="True" Click="Cancel" />
       <Button Grid.Column="2" Name="UseProfileButton"
