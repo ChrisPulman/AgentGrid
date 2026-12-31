@@ -384,7 +384,9 @@ internal sealed class DictationTests
             await Assert.That(AutomationProperties.GetHelpText(link)).Contains(setupMessage);
             view.Indicator.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
             await Assert.That(view.Indicator).IsNull();
-            window.KeyPress(Key.C, RawInputModifiers.Control | RawInputModifiers.Alt, PhysicalKey.None, null);
+            var primary = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+            window.KeyPress(Key.C, primary | RawInputModifiers.Alt, PhysicalKey.None, null);
+            window.KeyRelease(Key.C, primary | RawInputModifiers.Alt, PhysicalKey.None, null);
             await Wait.UntilAsync(() => view.PromptBox.IsFocused);
             Shortcut(window);
             await Wait.UntilAsync(() => view.Indicator is { SetupLink.IsVisible: true });
