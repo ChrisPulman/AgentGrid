@@ -2,7 +2,6 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using AgentGrid.App.Services;
@@ -66,12 +65,13 @@ internal sealed class LiveAgentTests
         {
             RunId = Guid.NewGuid(),
             SessionId = master.Observer.Session,
-            Prompt = "Create the file number.txt in the current folder. It must contain only the number I gave you. Do it now.",
+            Prompt = "Use a single file edit (Write or apply_patch) to create number.txt in the current folder containing only the number I gave you. Do not use shell commands or any other tools.",
         };
-        await FinishAsync(master, followUp);
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "number.txt"))).Contains("4817");
+        var target = Path.Combine(workspace.Path, "number.txt");
+        await FinishAsync(master, followUp, target);
+        await Assert.That((await File.ReadAllTextAsync(target)).Trim()).IsEqualTo("4817");
         await Assert.That(master.Observer.Usage.OutputTokens).IsGreaterThan(0);
-        await Assert.That(master.Observer.Approvals).IsGreaterThan(0);
+        await Assert.That(master.Observer.Approvals).IsEqualTo(1);
     }
 
     /// <summary>Claude plans a task, Codex does a part of it, and Claude uses the result.</summary>
@@ -162,27 +162,29 @@ internal sealed class LiveAgentTests
         main.Ticket = Environment.GetEnvironmentVariable("AGENTGRID_TICKET") ?? string.Empty;
         await main.PairAsync();
         await Assert.That(main.PairingMessage).Contains("was added");
-        await Wait.UntilAsync(() => Array.TrueForAll([.. main.Hosts], static item => Array.Exists([.. item.Nodes], static node => node.IsReady)), _patience);
+        static bool HasAgent(HostViewModel host) => Array.Exists([.. host.Nodes], static node => node.IsReady && !node.IsHosted);
+        await Wait.UntilAsync(() => main.Hosts.Count == 2 && Array.TrueForAll([.. main.Hosts], HasAgent), _patience);
         main.Projects.Finder.Open();
         main.Projects.Finder.Folder = repository.Root;
         await main.Projects.Finder.UseFolderAsync();
+        var leader = Array.Find([.. main.Settings.Nodes], node => node.HostId == settings.Id && node.IsReady && !node.IsHosted)!;
+        var worker = Array.Find([.. main.Settings.Nodes], node => node.HostId != settings.Id && node.IsReady && !node.IsHosted)!;
         foreach (var node in main.Settings.Nodes)
         {
-            node.Permission = PermissionLevel.AutoEdit;
-            node.IsWorker = node.HostId != settings.Id;
-            if (node.IsWorker == node.IsOrchestrator)
+            node.Permission = node == worker ? PermissionLevel.AutoEdit : PermissionLevel.ReadOnly;
+            node.IsWorker = node == worker;
+            if ((node == leader) != node.IsOrchestrator)
             {
                 main.ToggleOrchestrator(node);
             }
         }
 
-        main.Composer.Prompt = "Have another node create the file system.txt with the operating system it runs on, such as Windows or Linux. Then tell me what it says.";
+        main.Composer.Prompt = "Delegate to the remote grid worker. Have it create system.txt with only its operating system name (Windows, Linux or macOS) "
+            + "using a file edit. Do not use shell commands. Tell me what it says.";
         await main.SendAsync();
         await Assert.That(main.Error).IsEmpty();
-        await WatchAsync(main.Threads[0]);
-        await TestContext.Current!.OutputWriter.WriteLineAsync($"{main.Hosts[1].Name}, {main.Hosts[1].Place}: {repository.Read("system.txt")}");
-        await Assert.That(main.Threads[0].Main.Phase).IsEqualTo(RunPhase.Completed);
-        await Assert.That(main.Threads[0].Lanes[1].Place).Contains(main.Hosts[1].Name);
+        await Assert.That(main.Selected!.HostId).IsEqualTo(settings.Id);
+        await CheckRemoteAsync(main, repository, worker);
     });
 
     /// <summary>Reports scheduling and approval state without including provider output on timeout.</summary>
@@ -211,28 +213,34 @@ internal sealed class LiveAgentTests
         await Assert.That(observer.GetPhase(id)).IsEqualTo(RunPhase.Completed);
     }
 
-    /// <summary>Waits for the end of a task, allows what its agents ask for and shows what they said.</summary>
-    /// <param name="thread">The task.</param>
-    /// <returns>A task that completes when the agents are done.</returns>
-    private static async Task WatchAsync(ThreadViewModel thread)
+    /// <summary>Checks the paired worker and its delivered file without granting extra permissions.</summary>
+    /// <param name="main">The isolated Master.</param>
+    /// <param name="repository">The disposable project.</param>
+    /// <param name="worker">The one selected installation on the paired host.</param>
+    /// <returns>The remote delegation check.</returns>
+    private static async Task CheckRemoteAsync(MainViewModel main, TestRepository repository, NodeViewModel worker)
     {
-        var end = Stopwatch.GetTimestamp() + (long)(_patience.TotalSeconds * Stopwatch.Frequency);
-        while (thread.IsActive && Stopwatch.GetTimestamp() < end)
+        var thread = main.Selected!;
+        var remote = Array.Find([.. main.Hosts], static host => !host.IsLocal)!;
+        try
         {
-            if (thread.Approvals.Count > 0)
-            {
-                thread.Questions.Accept();
-            }
-
-            await Task.Delay(_interval);
+            await Wait.UntilAsync(() => !thread.IsActive || thread.Approvals.Count > 0, _patience);
+            await Assert.That(thread.Approvals).IsEmpty();
+            await Assert.That(thread.Main.Phase).IsEqualTo(RunPhase.Completed);
+            var lane = Array.Find([.. thread.Lanes], item => item.Worker == (remote.Saved.Id, worker.InstallationId));
+            await Assert.That(lane).IsNotNull();
+            await Assert.That(lane!.Phase).IsEqualTo(RunPhase.Completed);
+            await Assert.That(lane.Place).Contains(remote.Name);
+            var system = repository.Read("system.txt").Trim();
+            await Assert.That(remote.Platform).IsNotEqualTo(ExecutionPlatform.Unknown);
+            await Assert.That(system).IsEqualTo(remote.Platform);
+            await Assert.That(thread.Main.GetAnswer()).Contains(system);
         }
-
-        foreach (var lane in thread.Lanes)
+        finally
         {
-            await TestContext.Current!.OutputWriter.WriteLineAsync($"{lane.Place}: {lane.PhaseText}");
-            foreach (var item in lane.Items)
+            if (thread.IsActive)
             {
-                await TestContext.Current.OutputWriter.WriteLineAsync($"  {item.Kind}: {item.Text}");
+                main.Stop();
             }
         }
     }
@@ -249,20 +257,28 @@ internal sealed class LiveAgentTests
         return new(hostId, agent.Id, agent.Name, model, "low", PermissionLevel.AutoEdit, string.Empty, string.Empty);
     }
 
-    /// <summary>Runs a request to its end and allows everything it asks for.</summary>
+    /// <summary>Allows only one file edit on the supervised follow-up.</summary>
     /// <param name="master">The master.</param>
     /// <param name="request">The request.</param>
+    /// <param name="target">The disposable file to create, or null for a read-only turn.</param>
     /// <returns>A task that ends with the run.</returns>
-    private static async Task FinishAsync(TestMaster master, RunRequest request)
+    private static async Task FinishAsync(TestMaster master, RunRequest request, string? target = null)
     {
-        _ = master.Link.StartRun(request);
+        await Assert.That(master.Link.StartRun(request)).IsTrue();
+        var handled = 0;
         using var timer = new PeriodicTimer(_interval);
         using var deadline = new CancellationTokenSource(_patience);
         while (master.Observer.GetPhase(request.RunId) is not { IsFinished: true })
         {
-            if (master.Observer.Approval > 0)
+            var approval = master.Observer.Approval;
+            if (approval > 0 && approval != handled)
             {
-                master.Link.ResolveApproval(request.RunId, master.Observer.Approval, new(IsAllowed: true, []));
+                var question = master.Observer.Question;
+                var allow = handled == 0 && target is not null && question is { Questions.Length: 0, Activity.Title: "Edit" or "Write" }
+                    && (question.Activity.Detail == target || question.Activity.Detail == Path.GetFileName(target));
+                master.Link.ResolveApproval(request.RunId, approval, new(IsAllowed: allow, []));
+                handled = approval;
+                await Assert.That(allow).IsTrue();
             }
 
             _ = await timer.WaitForNextTickAsync(deadline.Token);
