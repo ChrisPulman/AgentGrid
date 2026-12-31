@@ -19,6 +19,9 @@ internal static class Program
     /// <summary>The preview arguments or temporary profile are invalid.</summary>
     private const int InvalidPreview = 2;
 
+    /// <summary>The Linux desktop could not connect to an X display.</summary>
+    private const int DisplayUnavailable = 3;
+
     /// <summary>Starts the application.</summary>
     /// <param name="args">The command line.</param>
     /// <returns>Zero on success.</returns>
@@ -70,10 +73,8 @@ internal static class Program
         }
 
         App? app = null;
-        var code = AppBuilder.Configure(() => app = new() { Folder = folder, Began = start, Instance = instance, EditorSettings = editorSettings })
-            .UsePlatformDetect()
-            .WithInterFont()
-            .StartWithClassicDesktopLifetime(args);
+        var builder = AppBuilder.Configure(() => app = new() { Folder = folder, Began = start, Instance = instance, EditorSettings = editorSettings });
+        var code = StartDesktop(builder, args, Console.Error);
 
         if (app?.Next is { } next)
         {
@@ -102,7 +103,25 @@ internal static class Program
     {
         var home = Environment.GetEnvironmentVariable(AgentGridPaths.HomeVariable);
         return !string.IsNullOrWhiteSpace(home) && Path.IsPathFullyQualified(home) && Directory.Exists(home) && Directory.GetFileSystemEntries(home).Length == 0
-            ? AppBuilder.Configure(static () => new App { IsPreview = true }).UsePlatformDetect().WithInterFont().StartWithClassicDesktopLifetime([])
+            ? StartDesktop(AppBuilder.Configure(static () => new App { IsPreview = true }), [], Console.Error)
             : InvalidPreview;
+    }
+
+    /// <summary>Reports an unavailable Linux display without masking other startup failures.</summary>
+    /// <param name="builder">The regular or isolated desktop.</param>
+    /// <param name="args">Desktop arguments.</param>
+    /// <param name="errors">Startup diagnostics before a window can open.</param>
+    /// <returns>The desktop exit code.</returns>
+    private static int StartDesktop(AppBuilder builder, string[] args, TextWriter errors)
+    {
+        try
+        {
+            return builder.UsePlatformDetect().WithInterFont().StartWithClassicDesktopLifetime(args);
+        }
+        catch (Exception exception) when (OperatingSystem.IsLinux() && exception.Message == "XOpenDisplay failed")
+        {
+            errors.WriteLine("AgentGrid Master could not open the X display. Start it from a graphical session with X11 or XWayland and check DISPLAY. For a headless worker, run agentgrid-node.");
+            return DisplayUnavailable;
+        }
     }
 }

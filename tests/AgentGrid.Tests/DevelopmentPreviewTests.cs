@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -60,6 +61,38 @@ internal sealed class DevelopmentPreviewTests
         release.Preview = true;
         await Assert.That(release.IsNewer).IsFalse();
         await Assert.That(release.IsShown).IsFalse();
+    }
+
+    /// <summary>Exercises the real Linux desktop startup without an X server.</summary>
+    /// <returns>The process checks.</returns>
+    [Test]
+    internal async Task MissingDisplay()
+    {
+        Skip.Unless(OperatingSystem.IsLinux(), "The X display is specific to Linux.");
+        using var folder = new TestFolder();
+        const int displayUnavailable = 3;
+        const int startupSeconds = 30;
+        var desktop = Path.Combine(AppContext.BaseDirectory, "AgentGrid.dll");
+        var start = new ProcessStartInfo("dotnet", [desktop, "--isolated-frontend"]) { RedirectStandardError = true, UseShellExecute = false };
+        start.Environment[AgentGridPaths.HomeVariable] = folder.Path;
+        _ = start.Environment.Remove("DISPLAY");
+        _ = start.Environment.Remove("WAYLAND_DISPLAY");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(startupSeconds));
+        using var child = Process.Start(start)!;
+        try
+        {
+            var error = child.StandardError.ReadToEndAsync(timeout.Token);
+            var status = await child.WaitForExitStatusAsync(timeout.Token);
+            await Assert.That(status.ExitCode).IsEqualTo(displayUnavailable);
+            await Assert.That(await error).Contains("XWayland").And.Contains("DISPLAY").And.Contains("agentgrid-node");
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill(true);
+            }
+        }
     }
 
     /// <summary>Launches only the verified executable in a disposable profile and propagates child failure.</summary>
