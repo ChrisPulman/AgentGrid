@@ -95,6 +95,7 @@ internal sealed partial class MainViewModel
             return Task.FromResult("The original host disconnected before accepting the session. The follow-up is preserved.");
         }
 
+        Sessions.ClearSubmittedDraft(session.Id, prompt);
         var thread = Follow(summary, host.Saved.Id, null);
         thread.Leader = profile;
         thread.ImportKey = key;
