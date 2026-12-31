@@ -57,10 +57,15 @@ internal sealed class NodeSetupGuidanceTests
     [Test]
     internal async Task GivesActionableRecoverySteps()
     {
+        const string Hidden = "hidden";
         var conflict = new SocketException((int)SocketError.AddressAlreadyInUse);
         await Assert.That(SettingsViewModel.DescribeNodeFailure(conflict)).Contains("agentgrid-node listen 127.0.0.1");
-        await Assert.That(SettingsViewModel.DescribeNodeFailure(new UnauthorizedAccessException("hidden"))).DoesNotContain("hidden");
+        await Assert.That(SettingsViewModel.DescribeNodeFailure(new UnauthorizedAccessException(Hidden))).DoesNotContain(Hidden);
         await Assert.That(SettingsViewModel.DescribeNodeFailure(new InvalidDataException())).Contains("Diagnostics and repair");
+        var local = AgentGrid.App.App.OpenNode(null, out var message, static _ => throw new System.Security.Cryptography.CryptographicException(Hidden));
+        await Assert.That(local).IsNull();
+        await Assert.That(message).Contains("certificate");
+        await Assert.That(message).DoesNotContain(Hidden);
     }
 
     /// <summary>Checks the rendered profile picker follows the product without changing project settings.</summary>

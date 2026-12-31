@@ -55,6 +55,20 @@ internal sealed class StoreTests
         }
     }
 
+    /// <summary>The Master reads the same identity as the service without replacing the certificate.</summary>
+    /// <returns>The identity assertions.</returns>
+    [Test]
+    internal async Task ServiceAndMasterSharePin()
+    {
+        using var folder = new TestFolder();
+        var store = new NodeStore(folder.Path);
+        using var service = NodeCertificate.Load(store);
+        var original = await File.ReadAllBytesAsync(store.CertificatePath);
+        var endpoint = NodeHost.ReadEndpoint(folder.Path);
+        await Assert.That(endpoint.Fingerprint).IsEqualTo(AgentGrid.Core.Security.CertificatePin.GetFingerprint(service));
+        await Assert.That(original.SequenceEqual(await File.ReadAllBytesAsync(store.CertificatePath))).IsTrue();
+    }
+
     /// <summary>Does what every program does first in the folder of a node.</summary>
     /// <param name="folder">The folder.</param>
     /// <returns>Who the host is.</returns>

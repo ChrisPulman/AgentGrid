@@ -307,7 +307,7 @@ internal sealed class NodeHost : IAsyncDisposable
     {
         var store = new NodeStore(folder);
         var settings = store.LoadSettings();
-        using var certificate = NodeCertificate.Load(store);
+        using var certificate = NodeCertificate.Load(store, forPinOnly: true);
         return new(HostAddresses.FindOwn(settings.Address), settings.Port, CertificatePin.GetFingerprint(certificate), store.LoadLocalToken());
     }
 

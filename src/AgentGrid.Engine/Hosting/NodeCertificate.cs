@@ -24,12 +24,19 @@ internal static class NodeCertificate
 
     /// <summary>Loads the certificate and creates it on first use.</summary>
     /// <param name="store">The node's folder.</param>
+    /// <param name="forPinOnly">Whether the caller only needs the certificate fingerprint.</param>
     /// <returns>The certificate with its private key.</returns>
-    internal static X509Certificate2 Load(NodeStore store)
+    internal static X509Certificate2 Load(NodeStore store, bool forPinOnly = false)
     {
         if (!File.Exists(store.CertificatePath))
         {
             _ = PrivateFile.TryCreate(store.CertificatePath, Create());
+        }
+
+        // Reading the service identity needs no Windows key container. Schannel still needs one for TLS.
+        if (forPinOnly && OperatingSystem.IsWindows())
+        {
+            return X509CertificateLoader.LoadPkcs12FromFile(store.CertificatePath, null, X509KeyStorageFlags.EphemeralKeySet);
         }
 
         var place = X509KeyStorageFlags.DefaultKeySet;
