@@ -152,9 +152,14 @@ internal sealed class DictationTests
             return;
         }
 
-        var (program, model) = LocalDictation.ResolveModel();
-        using var sample = await VoiceClip.FromFileAsync(path, CancellationToken.None);
-        var text = await LocalDictation.TranscribeAsync(program, model, sample.Audio, CancellationToken.None);
+        const string edited = "Earlier feedback";
+        using var session = new VoiceViewModel("Note", false) { Transcript = edited };
+        await session.LoadAsync(path);
+        await session.PrepareAsync();
+        var text = session.Transcript;
+        await Assert.That(text).StartsWith(edited + Environment.NewLine);
+        session.Discard();
+        await Assert.That(session.Transcript).IsEqualTo(text);
         await Assert.That(text.Contains("review", StringComparison.OrdinalIgnoreCase)).IsTrue();
         await Assert.That(text.Contains("tests", StringComparison.OrdinalIgnoreCase)).IsTrue();
     }

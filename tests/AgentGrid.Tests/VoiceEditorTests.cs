@@ -5,11 +5,15 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
+using AgentGrid.App.Services;
 using AgentGrid.App.Services.Dictation;
 using AgentGrid.App.ViewModels;
 using AgentGrid.App.Views;
 using AgentGrid.Tests.Fakes;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 
 namespace AgentGrid.Tests;
 
@@ -17,13 +21,19 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class VoiceEditorTests
 {
+    /// <summary>Inert review destination.</summary>
+    private const string ExampleEndpoint = "https://example.test/audio";
+
+    /// <summary>Speech model identifier used in upload reviews.</summary>
+    private const string SpeechModel = "speech";
+
     /// <summary>Changing a model invalidates an unsent audio review.</summary>
     /// <returns>The test.</returns>
     [Test]
     internal async Task ReviewIsRevocable()
     {
         using var source = new VoiceClip([1, 0]);
-        using var model = new VoiceViewModel("Note", false) { Endpoint = "https://example.test/audio", Model = "speech", Remote = true };
+        using var model = new VoiceViewModel("Note", false) { Endpoint = ExampleEndpoint, Model = SpeechModel, Remote = true };
         await model.LoadAsync(source.Path);
         await Assert.That(model.CanAttach).IsFalse();
         await model.PrepareAsync();
@@ -39,6 +49,35 @@ internal sealed class VoiceEditorTests
         await Assert.That(File.Exists(source.Path)).IsTrue();
     }
 
+    /// <summary>Clip changes invalidate upload consent without removing the editable text.</summary>
+    /// <returns>The replacement, discard and disposal checks.</returns>
+    [Test]
+    internal async Task RetainTranscript()
+    {
+        const string draft = "Edited review feedback";
+        using var first = new VoiceClip([1, 0]);
+        using var next = new VoiceClip([0, 1]);
+        using var model = new VoiceViewModel("Note", false) { Remote = true, Endpoint = ExampleEndpoint, Model = SpeechModel };
+        await model.LoadAsync(first.Path);
+        model.Transcript = draft;
+        await model.PrepareAsync();
+        await Assert.That(model.HasReview).IsTrue();
+        var original = model.Clip!.Path;
+        await model.LoadAsync(next.Path);
+        await Assert.That(File.Exists(original)).IsFalse();
+        await Assert.That(model.HasReview).IsFalse();
+        await Assert.That(model.Transcript).IsEqualTo(draft);
+        await model.PrepareAsync();
+        await Assert.That(model.HasReview).IsTrue();
+        var replacement = model.Clip!.Path;
+        model.Discard();
+        await Assert.That(model.HasReview).IsFalse();
+        await Assert.That(File.Exists(replacement)).IsFalse();
+        await Assert.That(model.Transcript).IsEqualTo(draft);
+        await Assert.That(model.CanAccept).IsTrue();
+        await Assert.That(model.CanAttach).IsFalse();
+    }
+
     /// <summary>Verifies one approved multipart request against an isolated local endpoint.</summary>
     /// <returns>The test.</returns>
     [Test]
@@ -46,12 +85,13 @@ internal sealed class VoiceEditorTests
     {
         const int success = 200;
         using var source = new VoiceClip([1, 0]);
-        using var model = new VoiceViewModel("Note", false) { Model = "speech", Remote = true };
+        using var model = new VoiceViewModel("Note", false) { Model = SpeechModel, Remote = true };
         await model.LoadAsync(source.Path);
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         model.Endpoint = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/audio";
         await model.PrepareAsync();
+        model.Transcript = "My edits";
         var early = listener.Pending();
         var sending = model.SendAsync();
         var captured = await GenerationTransportTests.RespondAsync(listener, success, """{"text":"Reviewed words"}""");
@@ -61,7 +101,7 @@ internal sealed class VoiceEditorTests
         await Assert.That(captured.Body).Contains("recording.wav");
         await Assert.That(captured.Body).Contains("RIFF");
         await Assert.That(captured.Body).Contains(model.Model);
-        await Assert.That(model.Transcript).IsEqualTo("Reviewed words");
+        await Assert.That(model.Transcript).IsEqualTo($"My edits{Environment.NewLine}Reviewed words");
         await Assert.That(model.HasReview).IsFalse();
     }
 
@@ -90,16 +130,62 @@ internal sealed class VoiceEditorTests
             window.Width = window.MinWidth;
             window.Height = window.MinHeight;
             await Pictures.SaveAsync(window, "voice-compact");
+            var notice = window.FindControl<TextBlock>("AttachmentNotice")!;
+            await Assert.That(notice.IsEffectivelyVisible).IsTrue();
+            await Assert.That(window.FindControl<Button>("AttachButton")!.Focus()).IsTrue();
             var insert = window.FindControl<Button>("InsertButton")!;
             await Assert.That(insert.IsEffectivelyVisible).IsTrue();
             await Assert.That(insert.IsEnabled).IsTrue();
             composer.AttachVoice(model.Clip!.Path);
             model.Discard();
+            await Assert.That(insert.IsEnabled).IsTrue();
+            await Assert.That(window.FindControl<TextBlock>("AttachmentNotice")!.IsVisible).IsFalse();
             var item = composer.Attachments[0];
             await Assert.That(item.MediaType).IsEqualTo("audio/wav");
             await Assert.That(File.Exists(item.FilePath)).IsTrue();
             item.Remove();
             await Assert.That(File.Exists(item.FilePath)).IsFalse();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>Keyboard review discloses the destination before the separate Send action.</summary>
+    /// <returns>The compact review state without uploading any audio.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CompactUploadReview() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var theme = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        using var source = new VoiceClip([1, 0]);
+        using var model = new VoiceViewModel("Review task audio", true) { Remote = true, Model = SpeechModel, Endpoint = ExampleEndpoint };
+        await model.LoadAsync(source.Path);
+        var window = new VoiceWindow(model);
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        window.Show();
+        try
+        {
+            var review = window.FindControl<Button>("ReviewButton")!;
+            await Assert.That(review.Focus()).IsTrue();
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
+            await Wait.UntilAsync(() => model.HasReview);
+            await Pictures.SaveAsync(window, "voice-upload-review");
+            var disclosure = window.FindControl<SelectableTextBlock>("UploadDisclosure")!;
+            await Assert.That(disclosure.IsFocused).IsTrue();
+            await Assert.That(disclosure.Text).Contains(model.Endpoint);
+            var scroll = window.FindControl<ScrollViewer>("ReviewScroll")!;
+            var top = disclosure.TranslatePoint(default, scroll)!.Value.Y;
+            await Assert.That(top).IsGreaterThanOrEqualTo(0D);
+            await Assert.That(top + disclosure.Bounds.Height).IsLessThanOrEqualTo(scroll.Bounds.Height);
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+            await Assert.That(window.FindControl<Button>("SendButton")!.IsFocused).IsTrue();
+            model.Model = string.Empty;
+            await Assert.That(model.HasReview).IsFalse();
         }
         finally
         {

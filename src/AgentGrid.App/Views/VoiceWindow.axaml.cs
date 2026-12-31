@@ -38,7 +38,16 @@ internal sealed partial class VoiceWindow : Window
         CleanupButton.Click += (_, _) => model.Cleanup();
         DiscardButton.Click += (_, _) => model.Discard();
         TranscribeButton.Click += async (_, _) => await model.PrepareAsync();
-        ReviewButton.Click += async (_, _) => await model.PrepareAsync();
+        ReviewButton.Click += async (_, _) =>
+        {
+            await model.PrepareAsync();
+            if (model.HasReview)
+            {
+                UpdateLayout();
+                _ = UploadDisclosure.Focus();
+                UploadReview.BringIntoView();
+            }
+        };
         SendButton.Click += async (_, _) => await model.SendAsync();
         CancelButton.Click += (_, _) => Close();
         AttachButton.Click += (_, _) =>
