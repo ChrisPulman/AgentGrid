@@ -65,7 +65,7 @@ internal sealed class ReleaseViewModel(HostUpdateViewModel? own) : ViewModel, ID
             field = value;
             Raise(nameof(Page));
             Show(string.Empty);
-            Text = value ? "Preview and stable releases selected. Check now to refresh." : "Stable releases selected. Check now to refresh.";
+            Text = value ? "Preview and stable releases selected. Choose Check for updates." : "Stable releases selected. Choose Check for updates.";
         }
     }
 

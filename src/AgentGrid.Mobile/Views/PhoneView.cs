@@ -71,6 +71,9 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>A new tap arrived during an in-flight operation.</summary>
     private bool _navigationQueued;
 
+    /// <summary>A Master picker toggle awaiting the current UI operation.</summary>
+    private bool _masterPickerQueued;
+
     /// <summary>The last rendered session snapshot identity.</summary>
     private string _revision = string.Empty;
 
@@ -183,6 +186,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     private void Stop()
     {
         _navigationQueued = false;
+        _masterPickerQueued = false;
         DetachKeyboard();
         _timer.Stop();
         _lifetime?.Cancel();
@@ -231,6 +235,15 @@ internal sealed partial class PhoneView : UserControl, IDisposable
                 if (_pendingTarget != Guid.Empty && _session.Paired)
                 {
                     Navigate();
+                }
+            }
+
+            if (_masterPickerQueued)
+            {
+                _masterPickerQueued = false;
+                if (_session.Paired)
+                {
+                    ToggleMasterPicker();
                 }
             }
         }

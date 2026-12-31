@@ -115,7 +115,26 @@ try
 }
 finally
 {
-    directory.Delete(recursive: true);
+    const int SharingViolation = unchecked((int)0x80070020);
+    const int LockViolation = unchecked((int)0x80070021);
+    const int MaxCleanupAttempts = 5;
+    const int RetryMilliseconds = 500;
+    var attempt = 0;
+    while (true)
+    {
+        attempt++;
+        try
+        {
+            directory.Delete(recursive: true);
+            break;
+        }
+        catch (IOException error) when (OperatingSystem.IsWindows()
+            && attempt < MaxCleanupAttempts
+            && error.HResult is SharingViolation or LockViolation)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(RetryMilliseconds));
+        }
+    }
 }
 
 await Console.Out.WriteLineAsync($"{runtime}: pinned self-contained computer-run bundle and restricted MCP catalog verified.");

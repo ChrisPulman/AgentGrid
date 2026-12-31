@@ -14,11 +14,17 @@ namespace AgentGrid.App.ViewModels;
 /// <param name="restart">Starts this program again.</param>
 internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? local, ProgramRestart restart) : ViewModel
 {
+    /// <summary>Heading for a pending install or restart.</summary>
+    private const string ReadyHeading = "Update ready";
+
     /// <summary>The button that starts the program again.</summary>
     private const string RestartAction = "Restart now";
 
     /// <summary>Gets a value indicating whether there is something to say.</summary>
     public bool IsShown { get; private set => Set(ref field, value); }
+
+    /// <summary>Gets the current update step for the dialog and sidebar.</summary>
+    public string Heading { get; private set => Set(ref field, value); } = ReadyHeading;
 
     /// <summary>Gets what there is to say.</summary>
     public string Text { get; private set => Set(ref field, value); } = string.Empty;
@@ -40,6 +46,7 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
     /// <summary>Shows what is ready.</summary>
     internal void Refresh()
     {
+        Heading = ReadyHeading;
         var status = host?.Status ?? UpdateStatus.None;
         var version = ProgramVersion.Shorten(status.Version);
         (Text, Action) = status.State switch
@@ -59,6 +66,11 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
     /// <returns>A task that ends when the program starts again, or shows why it does not.</returns>
     internal async Task ContinueAsync()
     {
+        if (!IsReady)
+        {
+            return;
+        }
+
         if (restart.IsReplaced || host is null || local is null)
         {
             restart.Ask();
@@ -68,8 +80,14 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
         }
 
         IsReady = false;
+        Heading = "Contacting the local node…";
         var status = await host.OfferAsync(UpdateWish.Approve | UpdateWish.Now);
-        if (status?.State == UpdateState.Asking)
+        if (status is null)
+        {
+            Heading = "Update request failed";
+            Text = $"{host.Text} Check that the local node is running, then try again.";
+        }
+        else if (status.State == UpdateState.Asking)
         {
             // The program folder belongs to an administrator, so Windows asks for one.
             var (isDone, text) = await local.RunProgram(["update"]);
@@ -80,7 +98,12 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
                 return;
             }
 
+            Heading = isDone ? ReadyHeading : "Installation did not finish";
             Text = text;
+        }
+        else
+        {
+            Refresh();
         }
 
         IsReady = true;

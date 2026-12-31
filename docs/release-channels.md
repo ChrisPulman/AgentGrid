@@ -1,12 +1,14 @@
 # Release channels and development previews
 
-The update icon next to Settings opens **AgentGrid updates**. The expanded sidebar and the compact rail lead to the same window. You can also open it from **Settings → General → Updates**. Check, download, install and restart there. Hover over each icon for its action. The clock postpones the current offer until restart. Closing the window leaves the update available. There is no separate release notification. Leave **Include preview releases** off for stable releases. Turn it on to include previews, then choose **Check now**. Automatic checks use the same saved preference. Changing channel discards the previous offer and leaves the installed client, work and draft alone.
+The update icon next to Settings opens **AgentGrid updates**. The expanded sidebar and the compact rail lead to the same window. You can also open it from **Settings → General → Updates**. Check, download, install and restart there. Hover over each icon for its action. The clock postpones the current offer until restart. Closing the window leaves the update available. There is no separate release notification. Leave **Include preview releases** off for stable releases. Turn it on to include previews, then choose **Check for updates**. Automatic checks use the same saved preference. Changing channel discards the previous offer and leaves the installed client, work and draft alone.
 
 Stable follows GitHub's latest release and rejects prerelease version labels. Preview compares semantic versions across the most recent 100 public releases, including stable releases. Drafts are excluded. A rate limit, network error or invalid response can prevent discovery. A listing is only an offer.
 
 **Update** checks the signed release for this platform. A mismatched version, incompatible signed protocol or invalid signature prevents the transfer. Existing file checks and startup trials still apply. Automatic distribution to other hosts is restricted to stable versions. Use the host update controls separately for each machine that should receive a preview.
 
 ## Recovery
+
+While an installation or restart is pending, AgentGrid keeps the selected channel fixed. You can still change automatic checks. If **Update request failed** appears, read the node error in the same window, restore the local connection, and retry the install or restart action. Save your draft and finish active tasks before retrying. A failed request does not confirm whether the node received it.
 
 Wait for active work to finish and save your draft before explicitly restarting. Automatic restart waits for an idle client without a draft. Updates use the existing installation journal and keep the previous programs through the startup trial. Failed startup or an unhealthy trial restores the previous programs. A preview that passes its trial becomes the installed version. Switching back to stable selects future offers and does not force a downgrade or undo migrations.
 

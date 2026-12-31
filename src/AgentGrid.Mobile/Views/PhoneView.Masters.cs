@@ -20,15 +20,7 @@ internal sealed partial class PhoneView
     private bool MasterSelector()
     {
         var masters = _session.Masters;
-        _body.Children.Add(Action($"Master · {Address(masters[0])}", PhoneAction.Master, () =>
-        {
-            _cancelPoll?.Invoke();
-            _settingsOpen = false;
-            _choosingMaster = !_choosingMaster;
-            _confirmDiscard = false;
-            _confirmForget = false;
-            Render();
-        }));
+        _body.Children.Add(Action($"Master · {Address(masters[0])}", PhoneAction.Master, ToggleMasterPicker));
         _status.Text = $"{_session.Status} · {_session.Pending} pending";
         _body.Children.Add(_status);
         if (!_choosingMaster)
@@ -49,6 +41,23 @@ internal sealed partial class PhoneView
         }));
         _body.Children.Add(Action("Back to tasks", PhoneAction.Back, CancelPairing));
         return true;
+    }
+
+    /// <summary>Waits for refresh cleanup before exposing picker actions that need the same operation gate.</summary>
+    private void ToggleMasterPicker()
+    {
+        if (Volatile.Read(ref _busy) != 0)
+        {
+            _masterPickerQueued = !_masterPickerQueued;
+            _cancelPoll?.Invoke();
+            return;
+        }
+
+        _settingsOpen = false;
+        _choosingMaster = !_choosingMaster;
+        _confirmDiscard = false;
+        _confirmForget = false;
+        Render();
     }
 
     /// <summary>Restores the existing workspace without redeeming a ticket.</summary>

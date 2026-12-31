@@ -263,7 +263,7 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         get => Release.Preview;
         set
         {
-            if (value == Release.Preview || Release.IsBusy)
+            if (value == Release.Preview || !CanChangeReleaseChannel)
             {
                 return;
             }

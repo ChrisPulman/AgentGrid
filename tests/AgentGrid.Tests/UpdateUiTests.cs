@@ -39,7 +39,15 @@ internal sealed class UpdateUiTests
         var library = Task.FromResult<UpdateLibrary?>(await CreateLibraryAsync(node, folder));
         await using var main = new MainViewModel(store, new() { Hosts = [Save(node.Remote, node.Settings.Id)] }, themes, null, AvaloniaScheduler.Instance, library);
         var update = main.Hosts[0].Update;
-        await Wait.UntilAsync(() => update.Status.State == UpdateState.Installing);
+        try
+        {
+            await Wait.UntilAsync(() => update.Status.State == UpdateState.Installing);
+        }
+        catch (OperationCanceledException error)
+        {
+            throw new TimeoutException($"Automatic update stalled. Online={main.Hosts[0].IsOnline}, outdated={update.IsOutdated}, state={update.Status.State}. {update.Text}", error);
+        }
+
         await Assert.That(main.UpdatesText).Contains(TestPublisher.Newer);
 
         await node.Host.RunUntilAsync(CancellationToken.None);
@@ -243,8 +251,13 @@ internal sealed class UpdateUiTests
         await Assert.That(main.OwnUpdate.Action).IsEqualTo("Install");
         await Assert.That(main.HasUpdate).IsTrue();
         await Pictures.SaveAsync(window, "update-own");
+        main.Release.Source = ReleaseSource.Create(folder.Path);
         var center = new UpdateWindow(main);
         center.Show();
+        await Assert.That(center.PreviewChannel.IsEffectivelyVisible).IsTrue();
+        await Assert.That(center.PreviewChannel.IsEnabled).IsFalse();
+        main.PreviewReleases = true;
+        await Assert.That(main.PreviewReleases).IsFalse();
         await Pictures.SaveAsync(center, "update-install");
         center.Close();
 
@@ -255,6 +268,29 @@ internal sealed class UpdateUiTests
         await Assert.That(node.Programs.IsNew()).IsTrue();
         window.Close();
     });
+
+    /// <summary>A disconnected install reports the failed request in the update center and keeps retry available.</summary>
+    /// <returns>The recovery assertions.</returns>
+    [Test]
+    internal async Task DisconnectedInstallExplainsRetry()
+    {
+        await using var node = new TestNode();
+        await using var local = new LocalNode(null, node.Folder, node.Settings.Id, node.Settings.Name, node.Endpoint);
+        await using var link = new NodeLink(node.Endpoint, new RecordingObserver(), TimeProvider.System);
+        using var host = new HostUpdateViewModel(link, static (_, _) => { });
+        var restart = new ProgramRestart(static () => false, static () => false);
+        var update = new OwnUpdateViewModel(host, local, restart);
+        host.ShowStatus(new(UpdateState.Asking, TestPublisher.Newer, string.Empty, []));
+        update.Refresh();
+        var ready = update.Text;
+        await update.ContinueAsync();
+        await Assert.That(update.Text).IsNotEqualTo(ready);
+        await Assert.That(update.Heading).IsEqualTo("Update request failed");
+        await Assert.That(update.Text).Contains(host.Text);
+        await Assert.That(update.IsShown).IsTrue();
+        await Assert.That(update.IsReady).IsTrue();
+        await Assert.That(restart.IsAsked).IsFalse();
+    }
 
     /// <summary>When somebody has installed another version, the program waits until nobody uses it.</summary>
     /// <returns>The test.</returns>
