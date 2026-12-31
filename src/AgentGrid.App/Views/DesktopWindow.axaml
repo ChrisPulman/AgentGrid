@@ -19,10 +19,11 @@
           <Button Grid.Column="1" Name="OpenLocalBrowserButton" Content="Open test browser" ToolTip.Tip="Start a disposable browser for the approved URL" />
         </Grid>
         <CheckBox IsChecked="{Binding BrowserConsent}" Content="I approve opening and inspecting this local test page in a disposable browser." />
-        <Expander Header="Advanced: existing loopback debugging port">
+        <Expander Name="BrowserPortAdvanced" Header="Advanced: existing loopback debugging port">
           <StackPanel Spacing="4">
             <TextBlock Text="Use your own isolated browser with debugging restricted to loopback. Never use a port supplied by an agent. Close private tabs before refreshing." TextWrapping="Wrap" />
-            <TextBox Text="{Binding BrowserPort}" MaxLength="5" PlaceholderText="Enter port, then Refresh" AutomationProperties.Name="Local browser debugging port" IsEnabled="{Binding !Active}" />
+            <TextBox Name="BrowserPortInput" Text="{Binding BrowserPort}" PlaceholderText="Enter port, then Refresh" AutomationProperties.Name="Local browser debugging port" AutomationProperties.HelpText="{Binding BrowserPortError}" IsEnabled="{Binding !Active}" />
+            <TextBlock Name="BrowserPortMessage" Text="{Binding BrowserPortError}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
         </Expander>
       </StackPanel>

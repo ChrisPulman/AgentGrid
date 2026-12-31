@@ -108,12 +108,18 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
         get;
         set
         {
-            if (Set(ref field, value))
+            if (!Set(ref field, value))
             {
-                RaiseState();
+                return;
             }
+
+            Raise(nameof(ServicePortError));
+            RaiseState();
         }
     } = string.Empty;
+
+    /// <summary>Gets guidance for an invalid approval port.</summary>
+    public string ServicePortError => ServicePort.Length > 0 && !TryServicePort(out _) ? "Enter a service port from 1 to 65535 using up to five digits." : string.Empty;
 
     /// <summary>Gets the local approvals even if the development server has stopped.</summary>
     public string ApprovalSummary => Approvals.Length == 0 ? "No ports approved yet." : $"Approved ports (including stopped services) · {string.Join(", ", Approvals)}";
@@ -149,12 +155,18 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
         get;
         set
         {
-            if (Set(ref field, value))
+            if (!Set(ref field, value))
             {
-                Raise(nameof(CanOpen));
+                return;
             }
+
+            Raise(nameof(LocalPortError));
+            Raise(nameof(CanOpen));
         }
     } = "0";
+
+    /// <summary>Gets guidance when a forward cannot use the entered port.</summary>
+    public string LocalPortError => TryLocalPort(out _) ? string.Empty : "Enter 0 for automatic selection or a port from 1 to 65535 using up to five digits.";
 
     /// <summary>Gets the active forwards in this project.</summary>
     public PreviewMapping[] Active { get; private set; } = [];
@@ -253,10 +265,20 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
         }
 
         var version = _version;
+        try
+        {
+            _services.SetApproval(target, port, allow);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Status = $"Could not change approval for port {port}. {error.Message}";
+            return;
+        }
+
+        var saved = allow ? $"Port {port} approved." : $"Approval removed for port {port}.";
         await RunAsync(
         async token =>
         {
-            _services.SetApproval(target, port, allow);
             await DiscoverAsync(target, version, token);
             if (!_disposed && Target == target && version == _version)
             {
@@ -266,13 +288,14 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
                 }
 
                 var result = Ports.Contains(port)
-                    ? $"Port {port} approved. Choose Forward to create a local link."
+                    ? $"Port {port} approved. The service is listening."
                     : $"Port {port} approved. Start the server on 127.0.0.1:{port} and refresh.";
-                Status = allow ? result : $"Approval removed for port {port}.";
+                Status = allow ? result : saved;
             }
         },
-        "Updating local approval…",
-        version);
+        $"{saved} Checking running services…",
+        version,
+        saved);
     }
 
     /// <summary>Queries only the currently reviewed workspace.</summary>
@@ -368,6 +391,20 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
         return uri.Scheme == Uri.UriSchemeHttp && uri.Host == "127.0.0.1" && uri.Port == mapping.LocalPort && uri.UserInfo.Length == 0 ? uri : null;
     }
 
+    /// <summary>Distinguishes a saved decision from its subsequent service lookup.</summary>
+    /// <param name="error">Request failure or cancellation.</param>
+    /// <param name="saved">Previously committed approval change, if any.</param>
+    /// <returns>The outcome for the workspace owner.</returns>
+    private static string FailureMessage(Exception error, string? saved)
+    {
+        if (error is OperationCanceledException)
+        {
+            return saved is null ? "Cancelled. You can refresh or try again." : $"{saved} Service refresh cancelled.";
+        }
+
+        return saved is null ? $"Could not finish. {error.Message}" : $"{saved} Service refresh failed. {error.Message}";
+    }
+
     /// <summary>Waits for selection bindings to settle before automatic discovery.</summary>
     /// <param name="version">Selected workspace generation.</param>
     /// <returns>The pending lookup.</returns>
@@ -412,20 +449,20 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
         var missing = Approvals.Length > 0
             ? "No approved server is listening. Start it on 127.0.0.1 and refresh."
             : "No running service found with approval for this workspace. Follow the setup steps above.";
-        Status = ports.Length > 0 ? "Choose Forward to create a link on this computer." : missing;
+        Status = ports.Length > 0 ? "The list shows approved services currently listening on the node." : missing;
     }
 
     /// <summary>Validates a concrete service port, excluding automatic allocation.</summary>
     /// <param name="port">Service port.</param>
     /// <returns>Whether the port is valid.</returns>
     private bool TryServicePort(out int port) =>
-        int.TryParse(ServicePort, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is > 0 and <= ushort.MaxValue;
+        int.TryParse(ServicePort, NumberStyles.None, CultureInfo.InvariantCulture, out port) && ServicePort.Length <= 5 && port is > 0 and <= ushort.MaxValue;
 
     /// <summary>Rejects signed values and out-of-range requested ports.</summary>
     /// <param name="port">The parsed port.</param>
     /// <returns>Whether the local port is usable.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool TryLocalPort(out int port) => int.TryParse(LocalPort, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is >= 0 and <= ushort.MaxValue;
+    private bool TryLocalPort(out int port) => int.TryParse(LocalPort, NumberStyles.None, CultureInfo.InvariantCulture, out port) && LocalPort.Length <= 5 && port is >= 0 and <= ushort.MaxValue;
 
     /// <summary>Updates an open editor when the workspace or forward lifecycle changes.</summary>
     /// <param name="sender">Service manager.</param>
@@ -445,8 +482,9 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
     /// <param name="action">Requested operation.</param>
     /// <param name="status">Progress text.</param>
     /// <param name="version">Workspace context version.</param>
+    /// <param name="saved">An approval change already committed before discovery began.</param>
     /// <returns>The operation lifetime.</returns>
-    private async Task RunAsync(Func<CancellationToken, Task> action, string status, int version)
+    private async Task RunAsync(Func<CancellationToken, Task> action, string status, int version, string? saved = null)
     {
         using var operation = new CancellationTokenSource();
         _operation = operation;
@@ -458,18 +496,11 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
         {
             await action(operation.Token);
         }
-        catch (OperationCanceledException)
-        {
-            if (!_disposed && version == _version)
-            {
-                Status = "Cancelled. You can refresh or try again.";
-            }
-        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             if (!_disposed && version == _version)
             {
-                Status = $"Could not finish. {error.Message}";
+                Status = FailureMessage(error, saved);
             }
         }
         finally

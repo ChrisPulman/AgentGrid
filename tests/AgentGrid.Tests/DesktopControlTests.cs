@@ -6,9 +6,12 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using AgentGrid.App.Desktop;
 using AgentGrid.App.ViewModels;
+using AgentGrid.App.Views;
 using AgentGrid.Core.Client;
 using AgentGrid.Core.Security;
 using AgentGrid.Tests.Fakes;
+using Avalonia.Automation;
+using Avalonia.Headless;
 using SkiaSharp;
 
 namespace AgentGrid.Tests;
@@ -142,6 +145,8 @@ internal sealed class DesktopControlTests
     [Arguments("0")]
     [Arguments("65536")]
     [Arguments("localhost:9222")]
+    [Arguments("12345x")]
+    [Arguments("000001")]
     [Arguments("")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Task BrowserPortChangeDiscardsCapture(string port) => HeadlessApp.RunAsync(async () =>
@@ -163,6 +168,48 @@ internal sealed class DesktopControlTests
         await model.RefreshAsync();
         await Assert.That(created).IsEqualTo(1);
         await Assert.That(model.Status).Contains("1 to 65535");
+    });
+
+    /// <summary>The rendered port input preserves and rejects the entire invalid entry.</summary>
+    /// <returns>The input, validation and refresh checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task BrowserPortInputRejectsInvalidSuffix() => HeadlessApp.RunAsync(static async () =>
+    {
+        var service = new DesktopService();
+        var created = 0;
+        var model = new DesktopViewModel(service, [], static (_, _) => { }, _ =>
+        {
+            created++;
+            return service;
+        }) { BrowserMode = true };
+        var window = new DesktopWindow(model);
+        window.Show();
+        try
+        {
+            await Wait.UntilAsync(() => !model.Busy);
+            window.BrowserPortAdvanced.IsExpanded = true;
+            await Wait.UntilAsync(() => window.BrowserPortInput.Focus());
+            const string invalidPort = "12345x";
+            window.KeyTextInput(invalidPort);
+            await Wait.UntilAsync(() => model.BrowserPort == invalidPort);
+            await Assert.That(window.BrowserPortInput.Text).IsEqualTo(invalidPort);
+            await Assert.That(window.BrowserPortMessage.Text).Contains("1 to 65535");
+            await Assert.That(AutomationProperties.GetHelpText(window.BrowserPortInput)).IsEqualTo(window.BrowserPortMessage.Text);
+            await Assert.That(AutomationProperties.GetLiveSetting(window.BrowserPortMessage)).IsEqualTo(AutomationLiveSetting.Polite);
+            await model.RefreshAsync();
+            await Assert.That(created).IsEqualTo(0);
+            window.BrowserPortInput.SelectAll();
+            window.KeyTextInput("12345");
+            await Wait.UntilAsync(() => model.BrowserPort == "12345");
+            await Assert.That(window.BrowserPortMessage.Text).IsEmpty();
+            await model.RefreshAsync();
+            await Assert.That(created).IsEqualTo(1);
+        }
+        finally
+        {
+            window.Close();
+        }
     });
 
     /// <summary>Capture stays local until the exact reviewed files are attached.</summary>

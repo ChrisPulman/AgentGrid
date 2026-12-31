@@ -35,6 +35,9 @@ internal sealed partial class DesktopViewModel(
     /// <summary>Current local snapshot.</summary>
     private DesktopCapture? _capture;
 
+    /// <summary>Whether an empty port has been submitted for refresh.</summary>
+    private bool _browserPortRequired;
+
     /// <summary>Gets whether native desktop mode is available.</summary>
     public bool DesktopAvailable { get; } = OperatingSystem.IsWindows();
 
@@ -52,7 +55,9 @@ internal sealed partial class DesktopViewModel(
             Stop();
             _ = Set(ref field, value);
             BrowserConsent = false;
+            _browserPortRequired = false;
             BrowserPort = string.Empty;
+            Raise(nameof(BrowserPortError));
             ResetSource();
             Raise(nameof(ApprovalGuidance));
         }
@@ -71,9 +76,16 @@ internal sealed partial class DesktopViewModel(
 
             Stop();
             _ = Set(ref field, value);
+            _browserPortRequired = false;
+            Raise(nameof(BrowserPortError));
             ResetSource();
         }
     } = string.Empty;
+
+    /// <summary>Gets inline feedback for an invalid debugging port.</summary>
+    public string BrowserPortError => (BrowserPort.Length > 0 || _browserPortRequired) && !ValidPort()
+        ? "Enter a port from 1 to 65535 using at most five digits."
+        : string.Empty;
 
     /// <summary>Gets mode-specific consent instructions.</summary>
     public string ApprovalGuidance => BrowserMode
@@ -194,6 +206,8 @@ internal sealed partial class DesktopViewModel(
         if (!ValidSource())
         {
             ClearCapture();
+            _browserPortRequired = true;
+            Raise(nameof(BrowserPortError));
             Status = "Open a local test URL or enter a debugging port from 1 to 65535 under Advanced and refresh.";
             return;
         }
@@ -312,9 +326,13 @@ internal sealed partial class DesktopViewModel(
 
     /// <summary>Checks owner-entered browser configuration before opening an adapter.</summary>
     /// <returns>Whether the current source can be opened.</returns>
-    private bool ValidSource() => !BrowserMode
-        || (int.TryParse(BrowserPort, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port)
-            && port is >= 1 and <= MaximumPort);
+    private bool ValidSource() => !BrowserMode || ValidPort();
+
+    /// <summary>Checks the complete owner-entered port without truncating it.</summary>
+    /// <returns>Whether the port is a valid loopback TCP port.</returns>
+    private bool ValidPort() => BrowserPort.Length <= 5
+        && int.TryParse(BrowserPort, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port)
+        && port is >= 1 and <= MaximumPort;
 
     /// <summary>Creates the adapter only for a validated, locally selected source.</summary>
     private void ConfigureSource()
