@@ -291,6 +291,30 @@
       <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </StackPanel>
   </DataTemplate>
+  <DataTemplate x:Key="Caption-paperclip" x:DataType="x:String">
+    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+      <PathIcon Width="16" Height="16" Data="{StaticResource Shape-paperclip}" />
+      <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate x:Key="Caption-text-box-plus" x:DataType="x:String">
+    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+      <PathIcon Width="16" Height="16" Data="{StaticResource Shape-text-box-plus}" />
+      <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate x:Key="Caption-microphone-message" x:DataType="x:String">
+    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+      <PathIcon Width="16" Height="16" Data="{StaticResource Shape-microphone-message}" />
+      <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate x:Key="Caption-text-recognition" x:DataType="x:String">
+    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+      <PathIcon Width="16" Height="16" Data="{StaticResource Shape-text-recognition}" />
+      <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+  </DataTemplate>
   <DataTemplate x:Key="Caption-account-arrow-right" x:DataType="x:String">
     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
       <PathIcon Width="16" Height="16" Data="{StaticResource Shape-account-arrow-right}" />

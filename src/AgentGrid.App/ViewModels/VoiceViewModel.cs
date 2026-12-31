@@ -133,7 +133,7 @@ internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInse
         Raise(nameof(CanStop));
     }
 
-    /// <summary>Discards audio and its associated text.</summary>
+    /// <summary>Removes the clip and its upload approval, keeping the editable draft.</summary>
     internal void Discard()
     {
         if (Busy)
@@ -142,8 +142,8 @@ internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInse
             return;
         }
 
-        Release();
-        Status = "Recording discarded.";
+        ReleaseClip();
+        Status = CanCleanUp ? "Clip discarded. Your transcript is still available." : "Recording discarded.";
         Refresh();
     }
 
@@ -239,7 +239,7 @@ internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInse
             {
                 Status = "Transcribing on this computer…";
                 var (program, model) = LocalDictation.ResolveModel();
-                Transcript = await LocalDictation.TranscribeAsync(program, model, clip.Audio, token);
+                AppendTranscript(await LocalDictation.TranscribeAsync(program, model, clip.Audio, token));
                 Status = "Review the transcript before inserting it.";
             });
         }
@@ -263,9 +263,19 @@ internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInse
         return RunAsync(async token =>
         {
             Status = "Transcribing with the selected provider…";
-            Transcript = await RemoteSpeech.SendAsync(Endpoint, Model, TokenVariable, clip.Audio, token);
+            AppendTranscript(await RemoteSpeech.SendAsync(Endpoint, Model, TokenVariable, clip.Audio, token));
             Status = "Review the transcript before inserting it.";
         });
+    }
+
+    /// <summary>Keeps prior edits when transcribing another clip.</summary>
+    /// <param name="speech">New text returned by the selected recognizer.</param>
+    private void AppendTranscript(string speech)
+    {
+        if (!string.IsNullOrWhiteSpace(speech))
+        {
+            Transcript = string.IsNullOrWhiteSpace(Transcript) ? speech : string.Concat(Transcript, Environment.NewLine, speech);
+        }
     }
 
     /// <summary>Revokes any review whenever the destination changes.</summary>
@@ -330,7 +340,7 @@ internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInse
     /// <param name="clip">Owned local copy.</param>
     private void Replace(VoiceClip clip)
     {
-        Release();
+        ReleaseClip();
         Clip = clip;
         Status = "Listen to the recording before sharing it.";
     }
@@ -338,9 +348,15 @@ internal sealed class VoiceViewModel(string heading, bool attachments, VoiceInse
     /// <summary>Removes temporary data from this session.</summary>
     private void Release()
     {
+        ReleaseClip();
+        Transcript = string.Empty;
+    }
+
+    /// <summary>Revokes approval and releases only the temporary audio.</summary>
+    private void ReleaseClip()
+    {
         Clip?.Dispose();
         Clip = null;
-        Transcript = string.Empty;
         Review = string.Empty;
     }
 
