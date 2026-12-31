@@ -269,6 +269,40 @@ internal sealed class UpdateUiTests
         window.Close();
     });
 
+    /// <summary>A separate local service must expose the staged install without another download.</summary>
+    /// <returns>The update window and node assertions.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ServiceInstallWhileWaiting() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new UpdatableNode { CanRestart = false };
+        await using var master = new TestMaster(node.Remote);
+        await master.ReadyAsync();
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var local = new LocalNode(null, folder.Path, node.Settings.Id, "Studio PC", node.Host.Endpoint) { Startup = new FakeStartup(), Tailnet = new FakeTailnet(), Access = new FakeAccess() };
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, local, AvaloniaScheduler.Instance);
+        var center = new UpdateWindow(main);
+        center.Show();
+        try
+        {
+            _ = await node.SendAsync(master);
+            await Wait.UntilAsync(() => main.OwnUpdate.IsShown);
+            await Assert.That(main.OwnUpdate.Action).IsEqualTo("Install now");
+            await Assert.That(center.ContinueUpdate.IsEffectivelyVisible).IsTrue();
+            await Assert.That(center.ContinueUpdate.IsEnabled).IsTrue();
+            await Pictures.SaveAsync(center, "update-service");
+            await main.OwnUpdate.ContinueAsync();
+            await Wait.UntilAsync(() => master.Update.State == UpdateState.Installing);
+            await node.StopAsync();
+            await Assert.That(node.Programs.IsNew()).IsTrue();
+        }
+        finally
+        {
+            center.Close();
+        }
+    });
+
     /// <summary>A disconnected install reports the failed request in the update center and keeps retry available.</summary>
     /// <returns>The recovery assertions.</returns>
     [Test]

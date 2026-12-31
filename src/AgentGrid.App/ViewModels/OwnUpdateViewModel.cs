@@ -43,6 +43,9 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
         private set => Set(ref field, value);
     } = true;
 
+    /// <summary>Gets whether the update has an available user action.</summary>
+    private bool CanContinue => IsReady && Action.Length > 0;
+
     /// <summary>Shows what is ready.</summary>
     internal void Refresh()
     {
@@ -54,8 +57,11 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
             _ when restart.IsAsked => ("AgentGrid starts again as soon as the node of this computer is ready and nothing new waits in your prompt.", RestartAction),
             _ when restart.IsReplaced => ("Another version of AgentGrid is installed. It starts when you have not used this window for a while.", RestartAction),
             UpdateState.Asking => ($"AgentGrid {version} is ready to be installed.", "Install"),
-            UpdateState.Waiting when local is { IsEmbedded: true } && status.Problem.Length == 0 =>
-                ($"AgentGrid {version} is ready. It starts when no agent works here and you have not used this window for a while.", RestartAction),
+            UpdateState.Waiting when local is not null && status.Problem.Length == 0 =>
+                local.IsEmbedded
+                    ? ($"AgentGrid {version} is ready. Automatic installation waits for local work to finish and five minutes of inactivity with no draft. Paused tasks stay paused.", RestartAction)
+                    : ($"AgentGrid {version} is ready on the local node. It installs automatically when the node is idle. Paused tasks stay paused.", "Install now"),
+            UpdateState.Installing when local is not null => ($"Installing AgentGrid {version}. Wait for the local node to restart.", string.Empty),
             _ => (string.Empty, string.Empty),
         };
         Raise(nameof(IsRestart));
@@ -66,7 +72,7 @@ internal sealed class OwnUpdateViewModel(HostUpdateViewModel? host, LocalNode? l
     /// <returns>A task that ends when the program starts again, or shows why it does not.</returns>
     internal async Task ContinueAsync()
     {
-        if (!IsReady)
+        if (!CanContinue)
         {
             return;
         }

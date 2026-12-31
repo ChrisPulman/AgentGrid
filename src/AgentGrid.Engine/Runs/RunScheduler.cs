@@ -278,7 +278,10 @@ internal sealed class RunScheduler(
                 var isBusy = run.Log.Phase switch
                 {
                     RunPhase.Completed or RunPhase.Failed or RunPhase.Cancelled => _running.Contains(run) || run.Rest < CollectTime,
-                    RunPhase.Paused or RunPhase.Queued => run.IsOwn,
+
+                    // The orchestrator restores a paused task. Direct sessions have no task checkpoint.
+                    RunPhase.Paused => _running.Contains(run) || (run.IsOwn && run.Request.TaskId == Guid.Empty),
+                    RunPhase.Queued => run.IsOwn,
                     RunPhase.AwaitingApproval => run.Rest < AnswerTime,
                     _ => true,
                 };
