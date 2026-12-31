@@ -11,6 +11,30 @@ namespace AgentGrid.Mobile.Client;
 /// <summary>Network operations for the durable phone session.</summary>
 internal sealed partial class MobileSession
 {
+    /// <summary>Checks that retained answer controls still correspond to the exact questions shown.</summary>
+    /// <param name="previous">Displayed response.</param>
+    /// <param name="next">New response.</param>
+    /// <returns>Whether ordered questions and choices match.</returns>
+    internal static bool SameQuestions(MobileDetail previous, MobileDetail next)
+    {
+        if (previous.Questions.Length != next.Questions.Length)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < previous.Questions.Length; index++)
+        {
+            var left = previous.Questions[index];
+            var right = next.Questions[index];
+            if (!SameQuestion(left, right))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Adds and selects a Master after successful ticket exchange.</summary>
     /// <param name="ticket">The one-time pairing ticket.</param>
     /// <param name="name">The device name.</param>
@@ -156,31 +180,11 @@ internal sealed partial class MobileSession
     /// <param name="previous">The cached response.</param>
     /// <param name="next">The received response.</param>
     /// <returns>Whether all displayed detail is unchanged.</returns>
-    private static bool SameDetail(MobileDetail? previous, MobileDetail? next)
-    {
-        if (previous is null || next is null)
-        {
-            return previous == next;
-        }
-
-        if (previous.Task != next.Task || previous.Answer != next.Answer || previous.Revision != next.Revision
-            || previous.Questions.Length != next.Questions.Length || !previous.Files.AsSpan().SequenceEqual(next.Files))
-        {
-            return false;
-        }
-
-        for (var index = 0; index < previous.Questions.Length; index++)
-        {
-            var left = previous.Questions[index];
-            var right = next.Questions[index];
-            if (!SameQuestion(left, right))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    private static bool SameDetail(MobileDetail? previous, MobileDetail? next) =>
+        previous is null || next is null
+            ? previous == next
+            : previous.Task == next.Task && previous.Answer == next.Answer && previous.Revision == next.Revision
+                && previous.Files.AsSpan().SequenceEqual(next.Files) && SameQuestions(previous, next);
 
     /// <summary>Compares approval options by value across network responses.</summary>
     /// <param name="left">Cached question.</param>

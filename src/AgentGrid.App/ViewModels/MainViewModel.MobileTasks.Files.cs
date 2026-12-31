@@ -45,6 +45,8 @@ internal sealed partial class MainViewModel
     /// <returns>The snapshot.</returns>
     private async Task<MobileReply> MobileDetailAsync(ThreadViewModel thread, bool review, CancellationToken token)
     {
+        // Complete the asynchronous read before taking a single dispatcher snapshot of the questions and their consent revision.
+        var files = review ? await MobileFilesAsync(thread, token) : [];
         var questions = new List<MobileQuestion>();
         if (FirstMobileApproval(thread) is { } approval)
         {
@@ -60,7 +62,6 @@ internal sealed partial class MainViewModel
             }
         }
 
-        var files = review ? await MobileFilesAsync(thread, token) : [];
         return new() { Detail = new(MobileSummary(thread), thread.Main.GetAnswer(), MobileRevision(thread), [.. questions], files) };
     }
 

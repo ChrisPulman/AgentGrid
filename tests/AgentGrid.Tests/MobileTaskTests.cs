@@ -112,6 +112,7 @@ internal sealed class MobileTaskTests
         var diff = await main.HandleMobileAsync(device, read with { Action = "diff" }, default);
         await Assert.That(diff.Error).IsEmpty();
         await Assert.That(diff.Text).Contains("+mobile change");
+        await CheckReviewSnapshotAsync(main, thread, device);
         var followup = new MobileRequest(SteerAction) { TaskId = thread.TaskId, OrderId = Guid.NewGuid(), Text = "Review again" };
         await Assert.That((await main.HandleMobileAsync(device, followup, default)).Error.Length > 0).IsTrue();
         device = device with { MayQueue = true };
@@ -147,4 +148,26 @@ internal sealed class MobileTaskTests
         await Assert.That(thread.Queue.Items.Count).IsEqualTo(0);
         await Assert.That(main.Composer.Prompt).IsEqualTo("Keep my local draft");
     });
+
+    /// <summary>Replaces a pending request during a real workspace read and checks the associated approval revision.</summary>
+    /// <param name="main">The connected Master.</param>
+    /// <param name="thread">A conversation with a Git workspace.</param>
+    /// <param name="device">The paired file reviewer.</param>
+    /// <returns>The consistency checks.</returns>
+    private static async Task CheckReviewSnapshotAsync(MainViewModel main, ThreadViewModel thread, MobileDevice device)
+    {
+        var request = new MobileRequest("task") { TaskId = thread.TaskId };
+        thread.Approvals.Add(new(thread.Main, 1, new(new("Build", "First request"), [])));
+        var before = await main.HandleMobileAsync(device, request with { SkipFiles = true }, default);
+        var loading = main.HandleMobileAsync(device, request, default);
+        thread.Approvals[0] = new(thread.Main, 1, new(new("Publish", "Replacement request"), []));
+        var snapshot = (await loading).Detail!;
+        var after = await main.HandleMobileAsync(device, request with { SkipFiles = true }, default);
+        await Assert.That(before.Detail!.Revision).IsNotEqualTo(after.Detail!.Revision);
+        await Assert.That(before.Detail.Questions[0].Text).IsNotEqualTo(after.Detail.Questions[0].Text);
+        var expected = snapshot.Revision == before.Detail.Revision ? before.Detail : after.Detail;
+        await Assert.That(snapshot.Revision).IsEqualTo(expected.Revision);
+        await Assert.That(snapshot.Questions[0].Text).IsEqualTo(expected.Questions[0].Text);
+        thread.Approvals.Clear();
+    }
 }
