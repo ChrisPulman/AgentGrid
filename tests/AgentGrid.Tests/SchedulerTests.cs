@@ -137,6 +137,72 @@ internal sealed class SchedulerTests
         await Assert.That(Phase(scheduler, old)).IsEqualTo(RunPhase.Failed);
     }
 
+    /// <summary>Only a quiescent task can be restored after updating the local node.</summary>
+    /// <returns>The update gate assertions.</returns>
+    [Test]
+    internal async Task UpdateAfterTaskPause()
+    {
+        using var scheduler = new RunScheduler(HoldAsync, static _ => { }, _limits, TimeProvider.System, Processors);
+        using var follower = new FrameSender(Stream.Null);
+        var owner = Guid.NewGuid();
+        var run = Submit(scheduler, follower, Guid.NewGuid(), 0, owner);
+        await Assert.That(scheduler.TryHold(isNow: false)).IsFalse();
+        scheduler.SetPaused(run, true);
+        await Assert.That(Phase(scheduler, run)).IsEqualTo(RunPhase.Paused);
+        scheduler.SetPaused(run, false);
+        await Assert.That(scheduler.TryHold(isNow: false)).IsFalse();
+        scheduler.SetPaused(run, true);
+        await Assert.That(scheduler.TryHold(isNow: false)).IsTrue();
+    }
+
+    /// <summary>The last provider must release its resources before the paused task permits an update.</summary>
+    /// <returns>The update gate assertions.</returns>
+    [Test]
+    internal async Task PausingBlocksUpdateUntilCleanup()
+    {
+        var cleanup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var scheduler = new RunScheduler(
+            async run =>
+            {
+                run.Started();
+                await cleanup.Task.ConfigureAwait(false);
+            },
+            static _ => { },
+            _limits,
+            TimeProvider.System,
+            Processors);
+        using var follower = new FrameSender(Stream.Null);
+        scheduler.SetLoad(_calm);
+        var run = Submit(scheduler, follower, Guid.NewGuid(), 0, Guid.NewGuid());
+        try
+        {
+            await Wait.UntilAsync(() => Phase(scheduler, run) == RunPhase.Running);
+            scheduler.SetPaused(run, true);
+            await Assert.That(Phase(scheduler, run)).IsEqualTo(RunPhase.Pausing);
+            await Assert.That(scheduler.TryHold(isNow: false)).IsFalse();
+        }
+        finally
+        {
+            cleanup.SetResult();
+        }
+
+        await Wait.UntilAsync(() => Phase(scheduler, run) == RunPhase.Paused);
+        await Assert.That(scheduler.TryHold(isNow: false)).IsTrue();
+    }
+
+    /// <summary>Direct local sessions cannot be reconstructed from an orchestrated task.</summary>
+    /// <returns>The update gate assertions.</returns>
+    [Test]
+    internal async Task PausedDirectSessionStillBlocksAutomaticUpdate()
+    {
+        using var scheduler = new RunScheduler(HoldAsync, static _ => { }, _limits, TimeProvider.System, Processors);
+        using var follower = new FrameSender(Stream.Null);
+        var run = Submit(scheduler, follower, Guid.Empty, 0, Guid.NewGuid());
+        scheduler.SetPaused(run, true);
+        await Wait.UntilAsync(() => Phase(scheduler, run) == RunPhase.Paused);
+        await Assert.That(scheduler.TryHold(isNow: false)).IsFalse();
+    }
+
     /// <summary>An update waits for the agents and their results, but not for an answer that nobody gives.</summary>
     /// <returns>The test.</returns>
     [Test]

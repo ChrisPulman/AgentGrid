@@ -48,6 +48,12 @@ Choose **Resume** to continue. AgentGrid restarts interrupted agent attempts in 
 
 Keep the Master and nodes on matching versions. AgentGrid 0.8.0 uses protocol 5.
 
+### Install an update while paused
+
+Wait until each working task says **Paused**. Save any unsent drafts and finish direct sessions that are outside a task. Open **AgentGrid updates** and download the update once. When it is ready, choose **Install now** for a separate local node or **Restart now** for an embedded node. An immediate update can interrupt other agents on this computer. If the node installs first, choose **Restart now** when the Master detects the new version.
+
+For an automatic install, leave the computer idle. An embedded node also waits for five minutes without window activity and an empty prompt. After restart, reopen the task and choose **Resume** when ready.
+
 ## Return to a task
 
 The Master saves received messages, worker replies, task status and queued follow-ups locally. Reopen the task to read its history even while a node is offline. A paused task stays paused across restart. Deleting the task removes the saved conversation and its queue. Keep sensitive information out of prompts and protect the Master's local data folder.

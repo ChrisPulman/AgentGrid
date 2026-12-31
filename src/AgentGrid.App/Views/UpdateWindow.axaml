@@ -53,13 +53,15 @@
             <StackPanel Spacing="12" IsVisible="{Binding OwnUpdate.IsShown}">
               <TextBlock Classes="title" Text="{Binding OwnUpdate.Heading}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
               <TextBlock Text="{Binding OwnUpdate.Text}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-              <TextBlock Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Text="Save your draft and finish local tasks before continuing. Restarting can stop running agents." />
-              <Button Classes="action primary" Command="{Binding OwnUpdate.ContinueAsync}" IsEnabled="{Binding OwnUpdate.IsReady}"
+              <TextBlock IsVisible="{Binding OwnUpdate.Action, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Text="Save your draft and pause or finish local tasks first. Continuing now can stop running agents." />
+              <Button Name="ContinueUpdate" Classes="primary" MinHeight="40" Command="{Binding OwnUpdate.ContinueAsync}" IsEnabled="{Binding OwnUpdate.IsReady}"
+                      IsVisible="{Binding OwnUpdate.Action, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                       ToolTip.Tip="{Binding OwnUpdate.Action}" AutomationProperties.Name="{Binding OwnUpdate.Action}">
-                <Panel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
                   <PathIcon IsVisible="{Binding OwnUpdate.IsRestart}" Data="M11,1 H13 V12 H11 Z M7,4 L8,6 A7.5,7.5 0 1 0 16,6 L17,4 A9.7,9.7 0 1 1 7,4 Z" />
                   <PathIcon IsVisible="{Binding !OwnUpdate.IsRestart}" Data="M2,7 L12,2 22,7 12,12 Z M2,9 L11,14 V23 L2,18 Z M13,14 L22,9 V18 L13,23 Z" />
-                </Panel>
+                  <TextBlock Text="{Binding OwnUpdate.Action}" />
+                </StackPanel>
               </Button>
             </StackPanel>
           </Panel>
