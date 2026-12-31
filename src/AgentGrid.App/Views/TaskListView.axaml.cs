@@ -112,7 +112,7 @@ internal sealed partial class TaskListView : UserControl
                     break;
                 }
 
-            case Key.F2:
+            case Key.F2 when args.KeyModifiers == KeyModifiers.None:
                 {
                     Rename(thread);
                     break;

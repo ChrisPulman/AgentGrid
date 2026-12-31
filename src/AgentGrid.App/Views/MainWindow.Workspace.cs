@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace AgentGrid.App.Views;
 
@@ -99,6 +100,27 @@ internal sealed partial class MainWindow
         {
             await board.SearchAsync(QuickOpen.Text ?? string.Empty);
         }
+    }
+
+    /// <summary>Protects commands owned by the focused control before global dispatch.</summary>
+    /// <param name="args">The tunneled key press.</param>
+    /// <returns>Whether to leave the key to its focused control.</returns>
+    private static bool OwnsLocalGesture(KeyEventArgs args)
+    {
+        if (args.Source is not Control source)
+        {
+            return false;
+        }
+
+        return args.Key switch
+        {
+            Key.F2 when args.KeyModifiers == KeyModifiers.None =>
+                source.DataContext is ThreadViewModel && source.FindAncestorOfType<TaskListView>() is not null,
+            Key.S when args.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta =>
+                source.FindAncestorOfType<CodeEditor>(includeSelf: true) is not null
+                || source.FindAncestorOfType<DocumentPreview>(includeSelf: true)?.DataContext is WorkspaceResource { Table: true },
+            _ => false,
+        };
     }
 
     /// <summary>Connects the layout, focus and keyboard handlers.</summary>
@@ -216,6 +238,11 @@ internal sealed partial class MainWindow
 
         // A live PTY owns its key sequences. Keep Command shortcuts available on macOS.
         if (args.Source is TerminalSurface && (args.KeyModifiers & KeyModifiers.Meta) == 0)
+        {
+            return;
+        }
+
+        if (OwnsLocalGesture(args))
         {
             return;
         }

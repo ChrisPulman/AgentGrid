@@ -37,19 +37,14 @@ internal sealed partial class MainWindow
     /// <param name="args">Keyboard event.</param>
     private void OnVoiceKey(Window window, KeyEventArgs args)
     {
-        if (args.Key is not (Key.D or Key.Escape) || !OwnsVoiceInput(window))
+        if (args.Key is not (Key.D or Key.Escape or Key.F1) || !OwnsVoiceInput(window))
         {
             return;
         }
 
-        if (args.Key == Key.Escape)
+        if (args.Key != Key.D)
         {
-            if (Composer.HasVoicePanel)
-            {
-                args.Handled = true;
-                Composer.DismissVoice();
-            }
-
+            HandleVoiceNotice(args);
             return;
         }
 
@@ -65,6 +60,35 @@ internal sealed partial class MainWindow
         }
 
         Composer.ToggleVoice(window);
+    }
+
+    /// <summary>Handles help and dismissal only while a notice is present.</summary>
+    /// <param name="args">The keyboard event.</param>
+    private void HandleVoiceNotice(KeyEventArgs args)
+    {
+        if (args.Key == Key.F1)
+        {
+            args.Handled = FocusSetup(args.KeyModifiers);
+        }
+        else if (Composer.HasVoicePanel)
+        {
+            args.Handled = true;
+            Composer.DismissVoice();
+        }
+    }
+
+    /// <summary>Lets the user explicitly focus a setup link without interrupting other shortcuts.</summary>
+    /// <param name="modifiers">Modifiers pressed with F1.</param>
+    /// <returns>Whether the indicator accepted focus.</returns>
+    private bool FocusSetup(KeyModifiers modifiers)
+    {
+        if (modifiers != KeyModifiers.None || Composer.Indicator is not { IsVisible: true, SetupLink.IsVisible: true } notice)
+        {
+            return false;
+        }
+
+        notice.Activate();
+        return notice.SetupLink.Focus(NavigationMethod.Tab);
     }
 
     /// <summary>Allows a second physical press even when focus moved to another window.</summary>

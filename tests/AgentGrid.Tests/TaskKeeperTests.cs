@@ -64,8 +64,16 @@ internal sealed class TaskKeeperTests
             await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
             var thread = await StartAsync(main, First);
             window.UpdateLayout();
+            var preferences = new DesktopPreferences();
+            preferences.Bindings[nameof(ShortcutCommand.TogglePanel)] = "F2";
+            await Assert.That(main.SavePreferences(preferences)).IsTrue();
+            var pinned = main.Panel.IsPinned;
             _ = FindRow(window, thread).Focus();
+            window.KeyPress(Key.F2, RawInputModifiers.Shift, PhysicalKey.None, null);
+            window.KeyRelease(Key.F2, RawInputModifiers.Shift, PhysicalKey.None, null);
+            await Assert.That(thread.IsRenaming).IsFalse();
             window.KeyPress(Key.F2, RawInputModifiers.None, PhysicalKey.None, null);
+            await Assert.That(main.Panel.IsPinned).IsEqualTo(pinned);
             await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
             await Assert.That(window.FocusManager?.GetFocusedElement()).IsTypeOf<TextBox>();
             window.KeyTextInput(Name);

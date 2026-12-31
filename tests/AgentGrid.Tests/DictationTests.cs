@@ -310,13 +310,14 @@ internal sealed class DictationTests
         var window = new MainWindow { DataContext = main };
         window.Show();
         var view = window.FindControl<ComposerView>(ComposerName)!;
-        view.Recognize = static (_, _, _, _) => throw new DictationSetupException("Configure speech first");
+        const string setupMessage = "Configure speech first";
+        view.Recognize = static (_, _, _, _) => throw new DictationSetupException(setupMessage);
         var outside = window.FindControl<Button>(OutsideName)!;
         try
         {
             await Assert.That(outside.Focus()).IsTrue();
             Shortcut(window);
-            await WaitForStatusAsync(view.FindControl<TextBlock>(VoiceStatusName)!, "Configure speech first");
+            await WaitForStatusAsync(view.FindControl<TextBlock>(VoiceStatusName)!, setupMessage);
             await Assert.That(view.FindControl<StackPanel>(PanelName)!.IsVisible).IsFalse();
             await Assert.That(view.FindControl<Button>("VoiceAction")!.IsVisible).IsFalse();
             await Assert.That(view.IsDictating).IsFalse();
@@ -325,6 +326,12 @@ internal sealed class DictationTests
             await Assert.That(view.Indicator.FindControl<HyperlinkButton>("SetupLink")!.IsVisible).IsTrue();
             await Assert.That(view.Indicator.FindControl<Button>("StopButton")!.IsVisible).IsFalse();
             await Assert.That(outside.IsFocused).IsTrue();
+            window.KeyPress(Key.F1, RawInputModifiers.None, PhysicalKey.None, null);
+            var link = view.Indicator.SetupLink;
+            await Assert.That(link.IsFocused).IsTrue();
+            await Assert.That(AutomationProperties.GetHelpText(link)).Contains(setupMessage);
+            view.Indicator.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+            await Assert.That(view.Indicator).IsNull();
         }
         finally
         {

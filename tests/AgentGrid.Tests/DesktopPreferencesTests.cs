@@ -21,6 +21,38 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class DesktopPreferencesTests
 {
+    /// <summary>Save and rename remain assignable outside their editors.</summary>
+    /// <param name="gesture">The configured command.</param>
+    /// <param name="key">The input key.</param>
+    /// <param name="modifiers">The modifier state.</param>
+    /// <returns>The rendered shortcut checks.</returns>
+    [Test]
+    [Arguments("F2", Key.F2, RawInputModifiers.None)]
+    [Arguments("Ctrl+S", Key.S, RawInputModifiers.Control)]
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal Task LocalGestureOutsideEditor(string gesture, Key key, RawInputModifiers modifiers) => HeadlessApp.RunAsync(async () =>
+    {
+        using var folder = new TestFolder();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        await using var main = new MainViewModel(new(folder.Path), new(), themes, null, AvaloniaScheduler.Instance);
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        try
+        {
+            var draft = new DesktopPreferences();
+            draft.Bindings[nameof(ShortcutCommand.TogglePanel)] = gesture;
+            await Assert.That(main.SavePreferences(draft)).IsTrue();
+            _ = window.Composer.PromptBox.Focus();
+            var pinned = main.Panel.IsPinned;
+            Press(window, key, modifiers);
+            await Assert.That(main.Panel.IsPinned).IsEqualTo(!pinned);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Checks that malformed preference types cannot discard a paired identity.</summary>
     /// <param name="json">Corrupt preference section.</param>
     /// <returns>The settings assertions.</returns>

@@ -23,9 +23,9 @@
                 AutomationProperties.Name="Discard recording" />
       </StackPanel>
       <HyperlinkButton Name="SetupLink" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left"
-                       Focusable="False" Content="Dictate setup" Margin="0,6,0,2"
+                       Content="Dictate setup (F1)" Margin="0,6,0,2"
                        NavigateUri="https://github.com/ChrisPulman/AgentGrid/wiki/Tasks#dictate"
-                       AutomationProperties.Name="Open Dictate setup instructions" />
+                       AutomationProperties.Name="Open Dictate setup instructions" AutomationProperties.HelpText="{Binding Text, ElementName=StatusLabel}" />
     </Grid>
   </Border>
 </Window>
