@@ -5,6 +5,7 @@
 using System.Runtime.CompilerServices;
 using AgentGrid.App.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 
 namespace AgentGrid.App.Views;
@@ -71,10 +72,38 @@ internal sealed partial class ServicesWindow : Window
     /// <param name="args">Click event.</param>
     internal async void OnPreview(object? sender, RoutedEventArgs args)
     {
-        if (Model.PreviewUri is { } uri)
+        if (Model.CurrentPreview() is { } uri)
         {
             _ = await Launcher.LaunchUriAsync(uri);
         }
+    }
+
+    /// <summary>Copies the selected forward without launching the browser.</summary>
+    /// <param name="sender">Copy action.</param>
+    /// <param name="args">Click event.</param>
+    internal async void OnCopy(object? sender, RoutedEventArgs args)
+    {
+        if (Model.CurrentPreview() is not { } uri)
+        {
+            return;
+        }
+
+        try
+        {
+            if (Clipboard is { } clipboard)
+            {
+                await clipboard.SetTextAsync(uri.AbsoluteUri);
+                Model.ReportCopy(uri, true);
+                return;
+            }
+        }
+        catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException or NotSupportedException)
+        {
+            Model.ReportCopy(uri, false);
+            return;
+        }
+
+        Model.ReportCopy(uri, false);
     }
 
     /// <summary>Refreshes active mappings without creating a new one.</summary>

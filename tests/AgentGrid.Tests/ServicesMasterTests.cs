@@ -16,6 +16,8 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
 
 namespace AgentGrid.Tests;
 
@@ -36,6 +38,57 @@ internal sealed class ServicesMasterTests
 
     /// <summary>The first connected node.</summary>
     private const string Node = "Build node";
+
+    /// <summary>Checks actions never switch to another node after the selected listener disappears.</summary>
+    /// <returns>The rendered forward review.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task RemovedSelection() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var theme = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var target = new WorkspaceTarget(Guid.NewGuid(), Node, Folder);
+        var first = new PreviewMapping(target.HostId, Node, Folder, Remote, Local);
+        var second = new PreviewMapping(Guid.NewGuid(), "Second node", Folder, Remote, Local + 1);
+        var active = new List<PreviewMapping> { first, second };
+        var closed = new List<PreviewMapping>();
+        using var model = Model(() => [target], active.ToArray, close: mapping =>
+        {
+            closed.Add(mapping);
+            return Task.CompletedTask;
+        });
+        var window = new ServicesWindow(model);
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        window.Show();
+        try
+        {
+            window.FindControl<TabControl>(Tabs)!.SelectedIndex = 1;
+            window.UpdateLayout();
+            var list = window.FindControl<ListBox>("ServicesActive")!;
+            list.SelectedItem = second;
+            await Assert.That(model.Selected).IsEqualTo(second);
+            _ = active.Remove(second);
+            window.OnRefresh(null, new());
+            window.OnRefresh(null, new());
+            await CheckDeselectedAsync(model, window);
+            await model.CloseAsync();
+            await Assert.That(closed).IsEmpty();
+            list.SelectedItem = first;
+            var copy = window.FindControl<Button>("ServicesCopy")!;
+            await Assert.That(copy.Focus()).IsTrue();
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
+            await Assert.That(await window.Clipboard!.TryGetTextAsync()).IsEqualTo(first.Url);
+            await Pictures.SaveAsync(window, "services-copied");
+            _ = active.Remove(first);
+            window.OnPreview(null, new());
+            await Assert.That(model.HasActive).IsFalse();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
 
     /// <summary>Checks local ownership, automatic discovery and real HTTP forwarding through a paired node.</summary>
     /// <returns>The rendered setup and transport checks.</returns>
@@ -179,6 +232,7 @@ internal sealed class ServicesMasterTests
             await Pictures.SaveAsync(window, "services-active");
             await model.CloseAsync();
             await Assert.That(active).HasSingleItem();
+            await CheckDeselectedAsync(model, window);
             active.Clear();
             model.Refresh();
             await CheckEmptyAsync(model, window);
@@ -366,6 +420,18 @@ internal sealed class ServicesMasterTests
         await Assert.That(await response.ReadLineAsync(token)).IsEqualTo("HTTP/1.0 200 OK");
         await Assert.That(await response.ReadLineAsync(token)).IsEqualTo(string.Empty);
         await Assert.That(await response.ReadLineAsync(token)).IsEqualTo("ready");
+    }
+
+    /// <summary>Verifies a removed listener does not redirect any action.</summary>
+    /// <param name="model">Workspace forwards.</param>
+    /// <param name="window">Active service list.</param>
+    /// <returns>The selection and control checks.</returns>
+    private static async Task CheckDeselectedAsync(ServicesViewModel model, ServicesWindow window)
+    {
+        await Assert.That(model.Selected).IsNull();
+        await Assert.That(model.CanPreview).IsFalse();
+        await Assert.That(model.CanClose).IsFalse();
+        await Assert.That(window.FindControl<Button>("ServicesCopy")!.IsEnabled).IsFalse();
     }
 
     /// <summary>Checks recovery from an empty list without opening a service.</summary>

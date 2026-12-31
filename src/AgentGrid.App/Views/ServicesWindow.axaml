@@ -18,7 +18,7 @@
                   <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="forwarding:WorkspaceTarget">
                       <StackPanel Spacing="3">
-                        <TextBlock Text="{Binding HostName}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding HostName}" TextWrapping="Wrap" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding Folder}" Classes="quiet" TextWrapping="Wrap"/>
                       </StackPanel>
                     </DataTemplate>
@@ -87,7 +87,10 @@
                     ContentTemplate="{StaticResource Caption-arrow-left-bold}" ToolTip.Tip="Choose a workspace and service"
                     AutomationProperties.Name="Show available services" Click="OnAvailable"/>
           </StackPanel>
-          <ListBox Name="ServicesActive" Grid.Row="1" IsVisible="{Binding HasActive}" ItemsSource="{Binding Active}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Active workspace forwards">
+          <ListBox Name="ServicesActive" Classes="lanes" Grid.Row="1" IsVisible="{Binding HasActive}" ItemsSource="{Binding Active}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Active workspace forwards">
+            <ListBox.Styles>
+              <Style Selector="ListBox.lanes ListBoxItem"><Setter Property="Margin" Value="0,0,6,6"/></Style>
+            </ListBox.Styles>
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="client:PreviewMapping">
                 <StackPanel Margin="8,10" Spacing="6">
@@ -104,6 +107,8 @@
           <WrapPanel Grid.Row="2" ItemSpacing="10" LineSpacing="10">
             <Button Name="ServicesPreview" IsVisible="{Binding HasActive}"
                     ContentTemplate="{StaticResource Caption-open-in-new}" ToolTip.Tip="Open preview" AutomationProperties.Name="Open preview" Content="Open preview" Click="OnPreview" Classes="primary" IsEnabled="{Binding CanPreview}"/>
+            <Button Name="ServicesCopy" IsVisible="{Binding HasActive}"
+                    ContentTemplate="{StaticResource Caption-content-copy}" ToolTip.Tip="Copy local URL" AutomationProperties.Name="Copy local URL" Content="Copy local URL" Click="OnCopy" IsEnabled="{Binding CanPreview}"/>
             <Button Name="ServicesClose" IsVisible="{Binding HasActive}"
                     ContentTemplate="{StaticResource Caption-web-off}" ToolTip.Tip="Stop selected forward" AutomationProperties.Name="Stop selected forward" Content="Stop selected forward" Click="OnClose" IsEnabled="{Binding CanClose}"/>
             <Button
