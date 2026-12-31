@@ -2,6 +2,7 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Security.Authentication;
 using AgentGrid.Core.Mobile;
 
@@ -45,7 +46,15 @@ internal sealed partial class MobileSession
     /// <param name="taskId">Detail to refresh, or empty for the list.</param>
     /// <param name="token">Cancellation token.</param>
     /// <returns>The refresh operation.</returns>
-    internal async Task RefreshAsync(Guid taskId, CancellationToken token)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task RefreshAsync(Guid taskId, CancellationToken token) => RefreshAsync(taskId, false, token);
+
+    /// <summary>Refreshes a conversation without rescanning the project during background polls.</summary>
+    /// <param name="taskId">The selected task.</param>
+    /// <param name="skipFiles">Reuse the last file list for the same task.</param>
+    /// <param name="token">Cancellation token.</param>
+    /// <returns>The refresh operation.</returns>
+    internal async Task RefreshAsync(Guid taskId, bool skipFiles, CancellationToken token)
     {
         long operationGeneration;
         lock (_sync)
@@ -65,12 +74,12 @@ internal sealed partial class MobileSession
             }
 
             await DrainAsync(generation, token).ConfigureAwait(false);
-            var list = await RequestAsync(new("list"), token, expectedGeneration: generation).ConfigureAwait(false);
-            var detail = taskId == Guid.Empty ? null : await RequestAsync(new("task") { TaskId = taskId }, token, expectedGeneration: generation).ConfigureAwait(false);
+            var list = skipFiles && taskId != Guid.Empty ? null : await RequestAsync(new("list"), token, expectedGeneration: generation).ConfigureAwait(false);
+            var detail = taskId == Guid.Empty ? null : await RequestAsync(new("task") { TaskId = taskId, SkipFiles = skipFiles }, token, expectedGeneration: generation).ConfigureAwait(false);
             lock (_sync)
             {
                 Check(generation);
-                Commit(_state with { Tasks = list.Tasks, Detail = detail?.Detail ?? _state.Detail });
+                SaveRefresh(list?.Tasks, detail?.Detail, skipFiles);
             }
         }
         catch (IOException)
@@ -141,6 +150,97 @@ internal sealed partial class MobileSession
         {
             ReleaseOperation();
         }
+    }
+
+    /// <summary>Compares response contents so identical polls avoid encryption and storage writes.</summary>
+    /// <param name="previous">The cached response.</param>
+    /// <param name="next">The received response.</param>
+    /// <returns>Whether all displayed detail is unchanged.</returns>
+    private static bool SameDetail(MobileDetail? previous, MobileDetail? next)
+    {
+        if (previous is null || next is null)
+        {
+            return previous == next;
+        }
+
+        if (previous.Task != next.Task || previous.Answer != next.Answer || previous.Revision != next.Revision
+            || previous.Questions.Length != next.Questions.Length || !previous.Files.AsSpan().SequenceEqual(next.Files))
+        {
+            return false;
+        }
+
+        for (var index = 0; index < previous.Questions.Length; index++)
+        {
+            var left = previous.Questions[index];
+            var right = next.Questions[index];
+            if (!SameQuestion(left, right))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Compares approval options by value across network responses.</summary>
+    /// <param name="left">Cached question.</param>
+    /// <param name="right">New question.</param>
+    /// <returns>Whether the approval still matches.</returns>
+    private static bool SameQuestion(MobileQuestion left, MobileQuestion right) =>
+        left.Title == right.Title && left.Text == right.Text && left.Permission == right.Permission && left.Options.AsSpan().SequenceEqual(right.Options);
+
+    /// <summary>Offers recovery specific to the requested delivery mode.</summary>
+    /// <param name="request">Submitted request.</param>
+    /// <param name="reply">Master acknowledgement.</param>
+    /// <returns>Connection status.</returns>
+    private static string DescribeReply(MobileRequest request, MobileReply reply) =>
+        string.IsNullOrEmpty(reply.Error) ? "Connected." : request.Action switch
+        {
+            "queue" => $"Host refused: {reply.Error} Discard pending follow-ups or resolve the task and refresh.",
+            "steer" when reply.DeliveryUncertain => $"Delivery unconfirmed. {reply.Error}",
+            "steer" => $"Not sent. {reply.Error} Check Master version and follow-up access, or choose Queue.",
+            _ => $"Host refused: {reply.Error}",
+        };
+
+    /// <summary>Persists only new information for the current pairing.</summary>
+    /// <param name="list">The optional refreshed inbox.</param>
+    /// <param name="detail">The optional refreshed conversation.</param>
+    /// <param name="skipFiles">Whether this poll omitted the workspace scan.</param>
+    private void SaveRefresh(MobileTask[]? list, MobileDetail? detail, bool skipFiles)
+    {
+        var next = detail ?? _state.Detail;
+        if (skipFiles && next is not null && _state.Detail is { } previous && next.Task.TaskId == previous.Task.TaskId)
+        {
+            next = next with { Files = previous.Files };
+        }
+
+        var tasks = list ?? UpdatedTasks(next);
+        if (!_state.Tasks.AsSpan().SequenceEqual(tasks) || !SameDetail(_state.Detail, next))
+        {
+            Commit(_state with { Tasks = tasks, Detail = next });
+        }
+    }
+
+    /// <summary>Updates the visible task without a second TLS connection for the entire inbox.</summary>
+    /// <param name="detail">The foreground conversation.</param>
+    /// <returns>The previous task list or a copy with its changed summary.</returns>
+    private MobileTask[] UpdatedTasks(MobileDetail? detail)
+    {
+        var tasks = _state.Tasks;
+        if (detail is null)
+        {
+            return tasks;
+        }
+
+        var index = Array.FindIndex(tasks, task => task.TaskId == detail.Task.TaskId);
+        if (index < 0 || tasks[index] == detail.Task)
+        {
+            return tasks;
+        }
+
+        var updated = (MobileTask[])tasks.Clone();
+        updated[index] = detail.Task;
+        return updated;
     }
 
     /// <summary>Releases an operation unless the session has been disposed.</summary>
@@ -243,7 +343,7 @@ internal sealed partial class MobileSession
                     return new() { Error = "The Master declined alert registration. Check device permissions in Mobile devices." };
                 }
 
-                Status = string.IsNullOrEmpty(reply.Error) ? "Connected." : $"Host refused: {reply.Error}. Discard pending follow-ups or resolve the task and refresh.";
+                Status = DescribeReply(request, reply);
                 if (!string.IsNullOrEmpty(reply.Error))
                 {
                     throw new InvalidOperationException(Status);

@@ -29,7 +29,9 @@ internal sealed partial class MobileHost
             return new() { Error = "This order identifier already belongs to another follow-up." };
         }
 
-        return previous.Complete ? new() : new() { Error = "Delivery is uncertain. Check the desktop queue before creating another follow-up." };
+        return previous.Complete
+            ? new() { Text = previous.Text }
+            : new() { Error = "Delivery is uncertain. Check the task on the desktop before sending another follow-up.", DeliveryUncertain = true };
     }
 
     /// <summary>Claims an order durably, dispatches once, and records confirmed acceptance.</summary>
@@ -45,7 +47,9 @@ internal sealed partial class MobileHost
             return new() { Error = "Provide a valid task, stable order identifier and bounded follow-up." };
         }
 
-        var receipt = new MobileReceipt(device.Id, request.OrderId, request.TaskId, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.Text))), false);
+        // Preserve legacy queue digests while binding new steering claims to their action.
+        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.Text)));
+        var receipt = new MobileReceipt(device.Id, request.OrderId, request.TaskId, request.Action == "queue" ? digest : $"steer:{digest}", false);
         var replay = ClaimQueue(receipt);
         if (replay is not null)
         {
@@ -54,7 +58,11 @@ internal sealed partial class MobileHost
 
         // Cancellation or an exception leaves an uncertain receipt: the desktop may already have accepted it.
         var reply = await DispatchAsync(device, request, token).ConfigureAwait(false);
-        FinishQueue(receipt, reply.Error.Length == 0);
+        if (!reply.DeliveryUncertain)
+        {
+            FinishQueue(receipt, reply);
+        }
+
         return reply;
     }
 
@@ -68,7 +76,7 @@ internal sealed partial class MobileHost
             var registration = Array.Find(_profile.Registrations, entry => entry.Device.Id == receipt.DeviceId);
             if (registration is not { Device.MayQueue: true })
             {
-                return new() { Error = "This device cannot queue follow-ups." };
+                return new() { Error = "This device cannot send follow-ups." };
             }
 
             var previous = Array.Find(_profile.Receipts, entry => entry.OrderId == receipt.OrderId);
@@ -89,8 +97,8 @@ internal sealed partial class MobileHost
 
     /// <summary>Retains accepted claims permanently and removes only explicit delivery failures.</summary>
     /// <param name="receipt">The pending claim.</param>
-    /// <param name="accepted">Whether the desktop confirmed acceptance.</param>
-    private void FinishQueue(MobileReceipt receipt, bool accepted)
+    /// <param name="reply">The desktop's confirmed delivery result.</param>
+    private void FinishQueue(MobileReceipt receipt, MobileReply reply)
     {
         lock (_gate)
         {
@@ -101,9 +109,9 @@ internal sealed partial class MobileHost
             }
 
             var retained = new List<MobileReceipt>(_profile.Receipts);
-            if (accepted)
+            if (reply.Error.Length == 0)
             {
-                retained[index] = receipt with { Complete = true };
+                retained[index] = receipt with { Complete = true, Text = reply.Text };
             }
             else
             {

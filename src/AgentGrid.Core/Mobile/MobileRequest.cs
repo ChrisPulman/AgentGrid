@@ -11,6 +11,9 @@ internal sealed record MobileRequest(string Action)
     /// <summary>Gets task identity.</summary>
     public Guid TaskId { get; init; }
 
+    /// <summary>Gets whether this conversation refresh can omit the workspace file scan.</summary>
+    public bool SkipFiles { get; init; }
+
     /// <summary>Gets the stable delivery key.</summary>
     public Guid OrderId { get; init; }
 

@@ -55,6 +55,7 @@ internal sealed partial class PhoneView
     private void BuildLayout()
     {
         _scroll.Content = _body;
+        AttachConversationScrolling();
         Grid.SetRow(_scroll, 1);
         Grid.SetRow(_composer, _layout.RowDefinitions.Count - 1);
         _layout.Children.Add(_top);
@@ -69,11 +70,15 @@ internal sealed partial class PhoneView
         _message.CornerRadius = new(Size24);
         _message.VerticalContentAlignment = VerticalAlignment.Center;
         ScrollViewer.SetVerticalScrollBarVisibility(_message, Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
-        var send = Icon("Send or queue follow-up", PhoneAction.Send, SendFollowUp);
+        var queue = Icon("Queue follow-up", PhoneAction.Queue, () => SendFollowUp(true));
+        queue.VerticalAlignment = VerticalAlignment.Bottom;
+        Grid.SetColumn(queue, 1);
+        var send = Icon("Send now", PhoneAction.Send, () => SendFollowUp(false));
         send.VerticalAlignment = VerticalAlignment.Bottom;
         send.Background = Brush.Parse("#114C6A");
-        Grid.SetColumn(send, 1);
-        _composer.Child = new Grid { ColumnDefinitions = new("*,Auto"), Children = { _message, send } };
+        var row = new Grid { ColumnDefinitions = new("*,Auto,Auto"), Children = { _message, queue, send } };
+        Grid.SetColumn(send, row.ColumnDefinitions.Count - 1);
+        _composer.Child = row;
     }
 
     /// <summary>Shows task identity without moving navigation as the answer grows.</summary>
@@ -97,6 +102,10 @@ internal sealed partial class PhoneView
 
             _scroll.ScrollToHome();
             Render();
+            if (_selected == Guid.Empty)
+            {
+                Run(RefreshAsync);
+            }
         }));
         var title = Label(task?.Title ?? "Task", Size16);
         title.FontWeight = FontWeight.SemiBold;
@@ -115,6 +124,7 @@ internal sealed partial class PhoneView
                 _filesOpen = true;
                 _scroll.ScrollToHome();
                 Render();
+                Run(RefreshAsync);
             });
             Grid.SetColumn(files, bar.ColumnDefinitions.Count - 1);
             bar.Children.Add(files);
@@ -149,5 +159,6 @@ internal sealed partial class PhoneView
 
         _formatted = text;
         FormatAnswer(_answerText, text);
+        FollowConversation();
     }
 }

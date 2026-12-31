@@ -35,6 +35,54 @@ internal sealed class MobileSessionTests
     /// <summary>The randomly generated test credential.</summary>
     private static readonly string _credential = Convert.ToHexString(RandomNumberGenerator.GetBytes(KeySize));
 
+    /// <summary>Identical network snapshots avoid rewriting encrypted state and rescanning files.</summary>
+    /// <returns>The cache and request checks.</returns>
+    [Test]
+    internal async Task UnchangedConversationPoll()
+    {
+        using var folder = new Fakes.TestFolder();
+        var task = new MobileTask(Guid.NewGuid(), "Review", "Working", true, false);
+        var answer = "First";
+        var scans = 0;
+        var lists = 0;
+        using var session = new MobileSession(folder.Path, new byte[KeySize], Pair, (_, request, _) =>
+        {
+            if (request.Action == "list")
+            {
+                lists++;
+                return Task.FromResult(new MobileReply { Tasks = [task with { }] });
+            }
+
+            if (!request.SkipFiles)
+            {
+                scans++;
+            }
+
+            MobileQuestion question = new("Review", "Choose", false, ["Yes", "No"]);
+            return Task.FromResult(new MobileReply { Detail = new(task, answer, "revision", [question], request.SkipFiles ? [] : ["test.cs"]) });
+        });
+        await session.PairAsync(Ticket, Phone, default);
+        await session.RefreshAsync(task.TaskId, default);
+        var path = Path.Combine(folder.Path, StateFile);
+        var original = await File.ReadAllBytesAsync(path);
+        var cached = session.Detail;
+        const int polls = 100;
+        for (var index = 0; index < polls; index++)
+        {
+            await session.RefreshAsync(task.TaskId, true, default);
+        }
+
+        await Assert.That(session.Detail).IsSameReferenceAs(cached);
+        await Assert.That((await File.ReadAllBytesAsync(path)).AsSpan().SequenceEqual(original)).IsTrue();
+        await Assert.That(scans).IsEqualTo(1);
+        await Assert.That(lists).IsEqualTo(1);
+        answer = "Next";
+        await session.RefreshAsync(task.TaskId, true, default);
+        await Assert.That(session.Detail!.Answer).IsEqualTo(answer);
+        await Assert.That(session.Detail.Files).Contains("test.cs");
+        await Assert.That((await File.ReadAllBytesAsync(path)).AsSpan().SequenceEqual(original)).IsFalse();
+    }
+
     /// <summary>Offline retries preserve order and submission identifiers across restart.</summary>
     /// <returns>The test operation.</returns>
     [Test]

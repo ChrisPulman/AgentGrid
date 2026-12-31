@@ -10,6 +10,9 @@ internal sealed record MobileReply
     /// <summary>Gets a safe failure message.</summary>
     public string Error { get; init; } = string.Empty;
 
+    /// <summary>Gets whether the live message might have reached the provider without acknowledgement.</summary>
+    public bool DeliveryUncertain { get; init; }
+
     /// <summary>Gets the current task list.</summary>
     public MobileTask[] Tasks { get; init; } = [];
 
