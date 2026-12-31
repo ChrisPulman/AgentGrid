@@ -87,6 +87,9 @@ internal sealed partial class MobileSession : IDisposable
     /// <summary>Gets the last cached task detail.</summary>
     internal MobileDetail? Detail => _state.Detail;
 
+    /// <summary>Gets the permissions received for the selected pairing.</summary>
+    internal MobileGrants? Grants => _state.Grants;
+
     /// <summary>Gets whether the most recent request reached the paired host.</summary>
     internal bool Online { get; private set; }
 

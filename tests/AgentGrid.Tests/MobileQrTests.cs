@@ -13,6 +13,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 using SkiaSharp;
 using ZXing;
 
@@ -42,11 +43,13 @@ internal sealed class MobileQrTests
             var model = (MobileAccessViewModel)window.DataContext!;
             await Assert.That(window.FindControl<TextBlock>("MobileTarget")!.Text).Contains("Local testing only");
             model.MayReview = true;
+            model.MayQueue = true;
             model.AllowLocalTesting = true;
             await CheckFramesAsync(window, model);
             model.Offer();
             await Assert.That(model.TicketQr).IsNull();
             var image = window.FindControl<Image>("MobileQr")!;
+            await Assert.That(window.FindControl<CheckBox>("MobileQueue")!.IsEffectivelyEnabled).IsFalse();
             await Assert.That(image.IsEffectivelyVisible).IsFalse();
             model.RevealTicket = true;
             window.UpdateLayout();
@@ -77,6 +80,7 @@ internal sealed class MobileQrTests
             await Assert.That(image.Source).IsNull();
             await Assert.That(model.RevealTicket).IsFalse();
             await Assert.That(model.Ticket).IsEmpty();
+            await VerifyPairedAccessAsync(window, model, settings);
             await Assert.That(async () => await MobileTransport.PairAsync(decoded!, "Replay", default)).Throws<AuthenticationException>();
         }
         finally
@@ -194,5 +198,43 @@ internal sealed class MobileQrTests
             Array.Clear(pixels);
             Array.Clear(stream.GetBuffer());
         }
+    }
+
+    /// <summary>Checks the paired list and selection across refresh and revocation.</summary>
+    /// <param name="window">Mobile settings window.</param>
+    /// <param name="model">The active pairing editor.</param>
+    /// <param name="settings">Scrollable settings.</param>
+    /// <returns>The visual checks.</returns>
+    private static async Task VerifyPairedAccessAsync(MobileWindow window, MobileAccessViewModel model, ScrollViewer settings)
+    {
+        var devices = window.FindControl<ListBox>("MobileDevices")!;
+        devices.SelectedIndex = 0;
+        var original = model.Devices;
+        model.Refresh();
+        await Assert.That(model.Devices).IsSameReferenceAs(original);
+        settings.ScrollToEnd();
+        window.UpdateLayout();
+        settings.ScrollToEnd();
+        window.UpdateLayout();
+        await Assert.That(window.FindControl<CheckBox>("MobileQueue")!.IsEffectivelyEnabled).IsTrue();
+        await Assert.That(window.FindControl<Button>("MobileRevoke")!.IsEffectivelyEnabled).IsTrue();
+        var badges = new List<string?>();
+        foreach (var item in devices.GetVisualDescendants())
+        {
+            if (item is TextBlock { IsEffectivelyVisible: true } label)
+            {
+                badges.Add(label.Text);
+            }
+        }
+
+        await Assert.That(badges).Contains("QR phone");
+        await Assert.That(badges).Contains("Steer and queue");
+        await Assert.That(badges).DoesNotContain("Approvals");
+        await Pictures.SaveAsync(window, "mobile-paired-access");
+        model.Revoke();
+        window.UpdateLayout();
+        await Assert.That(devices.SelectedItem).IsNull();
+        await Assert.That(model.IsEmpty).IsTrue();
+        await Assert.That(window.FindControl<Button>("MobileRevoke")!.IsEffectivelyEnabled).IsFalse();
     }
 }

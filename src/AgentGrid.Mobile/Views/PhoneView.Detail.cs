@@ -18,23 +18,19 @@ internal sealed partial class PhoneView
     /// <summary>Reuses the delivery key when retrying an unconfirmed live message.</summary>
     private MobileRequest? _retry;
 
+    /// <summary>Gets whether follow-ups are available or the Master predates grant reporting.</summary>
+    private bool CanFollowUp => _session.Grants?.MayQueue != false;
+
     /// <summary>Shows the selected task answer, questions, changes and follow-up.</summary>
     private void Detail()
     {
         var detail = _session.Detail;
         var current = detail?.Task.TaskId == _selected ? detail.Task : Array.Find(_session.Tasks, item => item.TaskId == _selected);
-        _composer.IsVisible = current is not null && !_filesOpen;
+        _composer.IsVisible = current is not null && !_filesOpen && CanFollowUp;
         TaskHeader(current, detail?.Task.TaskId == _selected);
         if (detail is null || detail.Task.TaskId != _selected)
         {
-            var task = Array.Find(_session.Tasks, task => task.TaskId == _selected);
-            if (task is null)
-            {
-                _body.Children.Add(Card("Loading task", "Reconnect to your desktop to see the latest work."));
-                return;
-            }
-
-            _body.Children.Add(Label("Reconnect to load the latest answer, requests and changes. You can queue a follow-up for this cached task.", Size14, Muted));
+            ShowCachedTask(current);
             return;
         }
 
@@ -49,6 +45,22 @@ internal sealed partial class PhoneView
         _answerText = new() { TextWrapping = TextWrapping.Wrap, FontSize = Size16, Foreground = Brush.Parse("#F0F4FC") };
         UpdateAnswer(detail.Answer);
         _body.Children.Add(_answerText);
+    }
+
+    /// <summary>Shows the available offline actions until the task loads.</summary>
+    /// <param name="current">Cached summary if present.</param>
+    private void ShowCachedTask(MobileTask? current)
+    {
+        if (current is null)
+        {
+            _body.Children.Add(Card("Loading task", "Reconnect to your desktop to see the latest work."));
+            return;
+        }
+
+        var notice = _composer.IsVisible
+            ? "Reconnect to load the latest answer, requests and changes. You can queue a follow-up for this cached task."
+            : "Reconnect to load the latest answer and requests.";
+        _body.Children.Add(Label(notice, Size14, Muted));
     }
 
     /// <summary>Sends live unless the user explicitly selected the clock.</summary>
@@ -156,12 +168,21 @@ internal sealed partial class PhoneView
             return;
         }
 
-        _body.Children.Add(Label("YOUR REVIEW IS NEEDED", Size12, "#FBBF24"));
+        var canAnswer = _session.Grants is not { MayAnswer: false };
+        _body.Children.Add(Label(canAnswer ? "YOUR REVIEW IS NEEDED" : "ANSWER ON THE MASTER", Size12, "#FBBF24"));
         var inputs = new List<Func<string>>();
         foreach (var question in detail.Questions)
         {
             _body.Children.Add(Card(question.Title, question.Text));
-            inputs.Add(QuestionInput(question));
+            if (canAnswer)
+            {
+                inputs.Add(QuestionInput(question));
+            }
+        }
+
+        if (!canAnswer)
+        {
+            return;
         }
 
         if (!_session.Online)

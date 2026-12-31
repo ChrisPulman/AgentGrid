@@ -30,6 +30,11 @@ internal sealed partial class PhoneView
     /// <summary>Shows a single entry point for Android configuration and consent.</summary>
     private void Notifications()
     {
+        if (_session.Grants is { Alerts: false })
+        {
+            return;
+        }
+
         var enable = Action("Enable alerts", PhoneAction.Alerts, () => EnableAlertsRequested?.Invoke(this, EventArgs.Empty));
         if (_androidFolder is null)
         {

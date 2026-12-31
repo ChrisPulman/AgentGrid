@@ -75,7 +75,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     private bool _masterPickerQueued;
 
     /// <summary>The last rendered session snapshot identity.</summary>
-    private (Guid Task, MobileTask[]? Tasks, MobileDetail? Detail, bool Online, int Pending) _revision;
+    private (Guid Task, MobileTask[]? Tasks, MobileDetail? Detail, bool Online, int Pending, MobileGrants? Grants) _revision;
 
     /// <summary>The atomic gate preventing overlapping foreground actions.</summary>
     private int _busy;
@@ -297,7 +297,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         await _session.RefreshAsync(_selected, !_filesOpen && _session.Detail?.Task.TaskId == _selected, token);
         token.ThrowIfCancellationRequested();
         _status.Text = $"{_session.Status} · {_session.Pending} pending";
-        var revision = (_selected, _session.Tasks, _session.Detail, _session.Online, _session.Pending);
+        var revision = (_selected, _session.Tasks, _session.Detail, _session.Online, _session.Pending, _session.Grants);
         if (_revision == revision || _readingFile || _settingsOpen)
         {
             return;
@@ -430,6 +430,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         if (_settingsOpen)
         {
             _body.Children.Add(Action("Back to tasks", PhoneAction.Back, ToggleSettings));
+            ShowAccess();
             Notifications();
             Device();
             return;
@@ -488,11 +489,24 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         _body.Children.Add(Action("Refresh tasks", PhoneAction.Refresh, () => Run(RefreshAsync)));
     }
 
-    /// <summary>Shows the durable outbox and confirmed device cleanup actions.</summary>
-    private void Device()
+    /// <summary>Shows delivery guidance and pending messages for this pairing.</summary>
+    private void Outbox()
     {
+        if (!CanFollowUp && _session.Pending == 0)
+        {
+            return;
+        }
+
         _body.Children.Add(Label($"OUTBOX · {_session.Pending} PENDING", Size12, Accent));
-        _body.Children.Add(Label("The paper plane steers now. The clock queues for later, even offline. Only queued messages retry automatically. Approvals require a connection.", Size13, Muted));
+        var help = CanFollowUp
+            ? "The paper plane steers now. The clock queues for later, even offline. Only queued messages retry automatically. Approvals require a connection."
+            : "This phone cannot send pending messages. Check the Master before discarding them.";
+        _body.Children.Add(Label(help, Size13, Muted));
+        if (_session.Pending == 0)
+        {
+            return;
+        }
+
         _body.Children.Add(Action(_confirmDiscard ? "Confirm discard pending messages" : "Discard pending messages", PhoneAction.Discard, () =>
         {
             if (_confirmDiscard)
@@ -503,6 +517,12 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             _confirmDiscard = !_confirmDiscard;
             Render();
         }));
+    }
+
+    /// <summary>Shows the durable outbox and confirmed device cleanup actions.</summary>
+    private void Device()
+    {
+        Outbox();
         _body.Children.Add(Action(_confirmForget ? "Confirm forget this desktop" : "Forget this desktop", PhoneAction.Forget, () =>
         {
             if (_confirmForget)

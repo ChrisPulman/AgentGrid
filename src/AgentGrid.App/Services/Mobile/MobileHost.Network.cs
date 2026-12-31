@@ -134,7 +134,9 @@ internal sealed partial class MobileHost
             "queue" or "steer" => await QueueAsync(device, request, token).ConfigureAwait(false),
             _ => await DispatchAsync(device, request, token).ConfigureAwait(false),
         };
-        return Authorized(device) ? result : new() { Error = MobileTransport.Revoked };
+        return Authorized(device)
+            ? result with { Grants = new(device.MayReview, device.MayAnswer, device.MayQueue, device.Alerts) }
+            : new() { Error = MobileTransport.Revoked };
     }
 
     /// <summary>Checks for a current device grant.</summary>

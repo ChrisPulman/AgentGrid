@@ -20,6 +20,9 @@ internal sealed partial class PhoneView
     /// <summary>The connection state used to expose live approval actions.</summary>
     private bool _renderedOnline;
 
+    /// <summary>The permissions used to construct the retained conversation.</summary>
+    private MobileGrants? _renderedGrants;
+
     /// <summary>The conversation whose scroll preference is retained.</summary>
     private (string Device, Guid Task) _conversation;
 
@@ -116,6 +119,7 @@ internal sealed partial class PhoneView
 
         _renderedDetail = detail;
         _renderedOnline = _session.Online;
+        _renderedGrants = _session.Grants;
         _body.VerticalAlignment = VerticalAlignment.Bottom;
         UpdateNavigation();
     }
@@ -127,7 +131,7 @@ internal sealed partial class PhoneView
         var detail = _session.Detail;
         var previous = _renderedDetail;
         if (detail is null || previous is null || detail.Task.TaskId != _selected || _filesOpen || _readingFile
-            || _renderedOnline != _session.Online || !CanRetainConversation(detail, previous))
+            || _renderedOnline != _session.Online || _renderedGrants != _session.Grants || !CanRetainConversation(detail, previous))
         {
             return false;
         }

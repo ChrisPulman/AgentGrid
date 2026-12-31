@@ -323,7 +323,16 @@ internal sealed class MobileAccessViewModel : ViewModel
     internal void Refresh()
     {
         var previous = Devices.Length;
-        Devices = _host.Devices;
+        var devices = _host.Devices;
+        if (!Devices.AsSpan().SequenceEqual(devices))
+        {
+            var selected = SelectedDevice;
+            Devices = devices;
+            Raise(nameof(Devices));
+            Raise(nameof(IsEmpty));
+            SelectedDevice = selected is null ? null : Array.Find(devices, device => device.Id == selected.Id);
+        }
+
         if (!HasTicket)
         {
             RevealTicket = false;
@@ -337,7 +346,7 @@ internal sealed class MobileAccessViewModel : ViewModel
 
         foreach (var name in new[]
         {
-            nameof(Devices), nameof(IsEmpty), nameof(Enabled), nameof(IsLocalOnly), nameof(CanOffer), nameof(PairingTarget),
+            nameof(Enabled), nameof(IsLocalOnly), nameof(CanOffer), nameof(PairingTarget),
             nameof(ScanInstructions), nameof(HasTicket), nameof(Expiry), nameof(AlertStatus),
             nameof(AndroidSetup), nameof(FirebasePath), nameof(HasFirebaseOverride),
         })

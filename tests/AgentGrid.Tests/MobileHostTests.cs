@@ -36,6 +36,8 @@ internal sealed class MobileHostTests
         host.Start(System.Net.IPAddress.Loopback.ToString(), 0);
         var ticket = host.Offer(true, false, true, false);
         var first = await MobileTransport.PairAsync(ticket, "Review phone", default);
+        var inbox = await MobileTransport.SendAsync(first, new("list"), default);
+        await Assert.That(inbox.Grants).IsEqualTo(new(true, false, true, false));
         await Assert.That(host.Devices.Length).IsEqualTo(1);
         await Assert.That(host.Devices[0].Id).IsEqualTo(first.DeviceId);
         var taskId = Guid.NewGuid();

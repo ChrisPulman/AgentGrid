@@ -35,6 +35,26 @@ internal sealed class MobileSessionTests
     /// <summary>The randomly generated test credential.</summary>
     private static readonly string _credential = Convert.ToHexString(RandomNumberGenerator.GetBytes(KeySize));
 
+    /// <summary>A read-only pairing cannot accumulate undeliverable messages after a restart.</summary>
+    /// <returns>The encrypted snapshot and offline outbox checks.</returns>
+    [Test]
+    internal async Task ReadOnlyOffline()
+    {
+        using var folder = new Fakes.TestFolder();
+        var key = RandomNumberGenerator.GetBytes(KeySize);
+        using (var session = new MobileSession(folder.Path, key, Pair, static (_, _, _) => Task.FromResult(new MobileReply { Grants = new(false, false, false, false) })))
+        {
+            await session.PairAsync(Ticket, Phone, default);
+            await session.RefreshAsync(Guid.Empty, default);
+        }
+
+        using var offline = new MobileSession(folder.Path, key);
+        await Assert.That(offline.Online).IsFalse();
+        await Assert.That(offline.Grants?.MayQueue).IsFalse();
+        await Assert.That(async () => await offline.SaveFollowUpAsync(Guid.NewGuid(), "Offline", default)).Throws<InvalidOperationException>();
+        await Assert.That(offline.Pending).IsEqualTo(0);
+    }
+
     /// <summary>Identical network snapshots avoid rewriting encrypted state and rescanning files.</summary>
     /// <returns>The cache and request checks.</returns>
     [Test]

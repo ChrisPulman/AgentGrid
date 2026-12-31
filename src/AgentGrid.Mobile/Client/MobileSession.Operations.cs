@@ -103,7 +103,7 @@ internal sealed partial class MobileSession
             lock (_sync)
             {
                 Check(generation);
-                SaveRefresh(list?.Tasks, detail?.Detail, skipFiles);
+                SaveRefresh(list?.Tasks, detail?.Detail, skipFiles, detail?.Grants ?? list?.Grants ?? _state.Grants);
             }
         }
         catch (IOException)
@@ -125,6 +125,7 @@ internal sealed partial class MobileSession
     /// <param name="text">The follow-up text.</param>
     /// <param name="token">Cancellation token.</param>
     /// <returns>The enqueue operation.</returns>
+    /// <exception cref="InvalidOperationException">The pairing does not allow follow-ups.</exception>
     internal async Task SaveFollowUpAsync(Guid taskId, string text, CancellationToken token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -142,6 +143,11 @@ internal sealed partial class MobileSession
             {
                 Check(operationGeneration);
                 _ = RequireEndpoint();
+                if (_state.Grants is { MayQueue: false })
+                {
+                    throw new InvalidOperationException("This phone cannot steer tasks or queue follow-ups. Pair again with follow-up access.");
+                }
+
                 Commit(_state with { Outbox = [.. _state.Outbox, new("queue") { TaskId = taskId, OrderId = Guid.NewGuid(), Text = text }] });
             }
         }
@@ -202,7 +208,7 @@ internal sealed partial class MobileSession
         {
             "queue" => $"Host refused: {reply.Error} Discard pending follow-ups or resolve the task and refresh.",
             "steer" when reply.DeliveryUncertain => $"Delivery unconfirmed. {reply.Error}",
-            "steer" => $"Not sent. {reply.Error} Check Master version and follow-up access, or choose Queue.",
+            "steer" => $"Not sent. {reply.Error} Check the Master version and this phone's follow-up access.",
             _ => $"Host refused: {reply.Error}",
         };
 
@@ -210,7 +216,8 @@ internal sealed partial class MobileSession
     /// <param name="list">The optional refreshed inbox.</param>
     /// <param name="detail">The optional refreshed conversation.</param>
     /// <param name="skipFiles">Whether this poll omitted the workspace scan.</param>
-    private void SaveRefresh(MobileTask[]? list, MobileDetail? detail, bool skipFiles)
+    /// <param name="grants">Last known access for this pairing.</param>
+    private void SaveRefresh(MobileTask[]? list, MobileDetail? detail, bool skipFiles, MobileGrants? grants)
     {
         var next = detail ?? _state.Detail;
         if (skipFiles && next is not null && _state.Detail is { } previous && next.Task.TaskId == previous.Task.TaskId)
@@ -219,9 +226,9 @@ internal sealed partial class MobileSession
         }
 
         var tasks = list ?? UpdatedTasks(next);
-        if (!_state.Tasks.AsSpan().SequenceEqual(tasks) || !SameDetail(_state.Detail, next))
+        if (_state.Grants != grants || !_state.Tasks.AsSpan().SequenceEqual(tasks) || !SameDetail(_state.Detail, next))
         {
-            Commit(_state with { Tasks = tasks, Detail = next });
+            Commit(_state with { Tasks = tasks, Detail = next, Grants = grants });
         }
     }
 
