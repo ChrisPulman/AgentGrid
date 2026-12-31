@@ -365,6 +365,8 @@ internal sealed class DictationTests
         var outside = window.FindControl<Button>(OutsideName)!;
         try
         {
+            await Assert.That(view.PromptBox.Focus()).IsTrue();
+            window.KeyTextInput(Draft);
             await Assert.That(outside.Focus()).IsTrue();
             Shortcut(window);
             await WaitForStatusAsync(view.FindControl<TextBlock>(VoiceStatusName)!, setupMessage);
@@ -382,6 +384,21 @@ internal sealed class DictationTests
             await Assert.That(AutomationProperties.GetHelpText(link)).Contains(setupMessage);
             view.Indicator.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
             await Assert.That(view.Indicator).IsNull();
+            var primary = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+            window.KeyPress(Key.C, primary | RawInputModifiers.Alt, PhysicalKey.None, null);
+            window.KeyRelease(Key.C, primary | RawInputModifiers.Alt, PhysicalKey.None, null);
+            await Wait.UntilAsync(() => view.PromptBox.IsFocused);
+            Shortcut(window);
+            await Wait.UntilAsync(() => view.Indicator is { SetupLink.IsVisible: true });
+            await Assert.That(view.PromptBox.IsFocused).IsTrue();
+            window.KeyPress(Key.F6, RawInputModifiers.None, PhysicalKey.None, null);
+            await Wait.UntilAsync(() => window.Tabs.IsKeyboardFocusWithin);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+            await Assert.That(view.Indicator).IsNull();
+            await Assert.That(window.Tabs.IsKeyboardFocusWithin).IsTrue();
+            window.KeyPress(Key.F6, RawInputModifiers.Shift, PhysicalKey.None, null);
+            await Wait.UntilAsync(() => view.PromptBox.IsFocused);
+            await Assert.That(main.Composer.Prompt).IsEqualTo(Draft);
         }
         finally
         {
