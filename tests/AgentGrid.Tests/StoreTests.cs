@@ -66,7 +66,8 @@ internal sealed class StoreTests
         var original = await File.ReadAllBytesAsync(store.CertificatePath);
         var endpoint = NodeHost.ReadEndpoint(folder.Path);
         await Assert.That(endpoint.Fingerprint).IsEqualTo(AgentGrid.Core.Security.CertificatePin.GetFingerprint(service));
-        await Assert.That(original.SequenceEqual(await File.ReadAllBytesAsync(store.CertificatePath))).IsTrue();
+        var after = await File.ReadAllBytesAsync(store.CertificatePath);
+        await Assert.That(after.AsSpan().SequenceEqual(original)).IsTrue();
     }
 
     /// <summary>Does what every program does first in the folder of a node.</summary>
