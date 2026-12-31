@@ -13,6 +13,8 @@ using AgentGrid.Engine.TestDevices;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using SkiaSharp;
 
 namespace AgentGrid.Tests;
@@ -188,6 +190,68 @@ internal sealed class TestDevicesViewModelTests
         {
             window.Close();
         }
+    });
+
+    /// <summary>Checks the smallest supported approval view with a real pending worker exchange.</summary>
+    /// <returns>The local owner review and denial.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CompactOwnerReview() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new TestNode();
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        var connection = new DeviceConnection();
+        var model = Create(connection, node.Endpoint, static (_, _) => { });
+        var window = new TestDevicesWindow(model);
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        window.Show();
+        try
+        {
+            await GrantAsync(model);
+            using var timeout = new CancellationTokenSource(Wait.Patience);
+            var request = CallAsync(model, FrameCommand, timeout.Token);
+            await Wait.UntilAsync(() => model.Pending || request.IsCompleted);
+            await Assert.That(model.Pending).IsTrue();
+            window.UpdateLayout();
+            await Pictures.SaveAsync(window, "device-compact-approval");
+            await Assert.That(window.Approval.IsEffectivelyVisible).IsTrue();
+            window.KeyPress(Key.F6, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.F6, RawInputModifiers.None, PhysicalKey.None, null);
+            await Assert.That(model.Pending).IsTrue();
+            await Assert.That(window.FocusManager?.GetFocusedElement() is Button { Content: "Deny" }).IsTrue();
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
+            await Assert.That(await request).DoesNotContain("OK");
+            await Assert.That(connection.Actions).IsEmpty();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>Distinguishes a lost device response from an owner denial.</summary>
+    /// <returns>The worker response after a single approved attempt.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task ApprovedFailure() => HeadlessApp.RunAsync(static async () =>
+    {
+        await using var node = new TestNode();
+        var connection = new DeviceConnection { FailInput = true };
+        await using var model = Create(connection, node.Endpoint, static (_, _) => { });
+        await GrantAsync(model);
+        using var timeout = new CancellationTokenSource(Wait.Patience);
+        var request = CallAsync(model, Gesture, timeout.Token);
+        await Wait.UntilAsync(() => model.Pending || request.IsCompleted);
+        await Assert.That(model.Pending).IsTrue();
+        model.Decide(true);
+        var reply = await request;
+        await Assert.That(reply).StartsWith("ERROR");
+        await Assert.That(reply).Contains("Check the device before retrying");
+        await Assert.That(reply).DoesNotContain("private");
+        await Assert.That(connection.Actions).HasSingleItem();
+        await Assert.That(model.Pending).IsFalse();
     });
 
     /// <summary>Draft selections exclude physical phones and never reserve the device.</summary>
@@ -707,6 +771,9 @@ internal sealed class TestDevicesViewModelTests
         /// <summary>Gets the exact streamed bytes.</summary>
         internal byte[] Png { get; } = CreatePng();
 
+        /// <summary>Gets a value indicating whether the device loses the input acknowledgement.</summary>
+        internal bool FailInput { get; init; }
+
         /// <summary>Gets the executed gestures.</summary>
         internal List<string> Actions { get; } = [];
 
@@ -727,6 +794,11 @@ internal sealed class TestDevicesViewModelTests
             }
 
             Actions.Add(command);
+            if (FailInput)
+            {
+                throw new IOException("private device details");
+            }
+
             return Task.FromResult<byte[]>([]);
         }
 

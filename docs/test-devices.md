@@ -70,7 +70,7 @@ agentgrid-node test-devices recents
 agentgrid-node test-devices hold 160 300
 ```
 
-Status reports connectivity only. The Master pauses the displayed frame for each approval. Approving a frame shares exactly that image as base64 PNG. Large images can exceed the agent pipe limit. Approval of an input applies it to the live device, which might have changed while the picture was paused. Deny unexpected requests. **Stop agent access** cancels outstanding approvals without releasing your own connection. An action already delivered to the device cannot be undone.
+Status reports connectivity only. The Master pauses the displayed frame for each approval. Press **F6** to focus **Deny** without answering, then **Tab** to reach **Allow**. Press **Space** to confirm the focused choice. If the device does not confirm an approved action, inspect the live screen before retrying to avoid sending input twice. Approving a frame shares exactly that image as base64 PNG. Large images can exceed the agent pipe limit. Approval of an input applies it to the live device, which might have changed while the picture was paused. Deny unexpected requests. **Stop agent access** cancels outstanding approvals without releasing your own connection. An action already delivered to the device cannot be undone.
 
 ## Check rotation on Android
 
