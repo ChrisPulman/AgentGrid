@@ -207,30 +207,19 @@ internal sealed partial class TestDevicesViewModel
         }
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token, grant.Token);
+        var approved = false;
         try
         {
-            if (!await ReviewAsync(command, stop.Token))
-            {
-                return Refused;
-            }
-
-            stop.Token.ThrowIfCancellationRequested();
-            if (!GrantMatches(grant, client))
-            {
-                return Refused;
-            }
-
-            if (command == FrameCommand)
-            {
-                return FrameReply(png);
-            }
-
-            _ = await client.ExecuteAsync(command, stop.Token);
-            return TrackRotation(client, command);
+            approved = await ReviewAsync(command, stop.Token);
+            return approved
+                ? await ExecuteApprovedAsync(grant, client, command, png, stop.Token)
+                : Refused;
         }
-        catch (Exception error) when (Handled(error))
+        catch (Exception error) when (Handled(error) || error is TimeoutException)
         {
-            return Refused;
+            return approved
+                ? "ERROR Could not confirm the approved device action. Check the device before retrying."
+                : Refused;
         }
         finally
         {
@@ -239,6 +228,29 @@ internal sealed partial class TestDevicesViewModel
                 ClearRequest();
             }
         }
+    }
+
+    /// <summary>Rechecks the reviewed connection before attempting the action once.</summary>
+    /// <param name="grant">Reviewed permission.</param>
+    /// <param name="client">Reviewed connection.</param>
+    /// <param name="command">Approved action.</param>
+    /// <param name="png">Frozen frame.</param>
+    /// <param name="token">Request lifetime.</param>
+    /// <returns>The confirmed result or an expired-session error.</returns>
+    private async Task<string> ExecuteApprovedAsync(CancellationTokenSource grant, IDeviceConnection client, string command, byte[] png, CancellationToken token)
+    {
+        if (token.IsCancellationRequested || !GrantMatches(grant, client))
+        {
+            return "ERROR Device session changed before the approved action could run.";
+        }
+
+        if (command == FrameCommand)
+        {
+            return FrameReply(png);
+        }
+
+        _ = await client.ExecuteAsync(command, token);
+        return TrackRotation(client, command);
     }
 
     /// <summary>Captures one selected task device for the authenticated setup.</summary>

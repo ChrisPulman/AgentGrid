@@ -38,14 +38,14 @@
    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Test device status"/>
   </Border>
   <Border Name="Approval" DockPanel.Dock="Bottom" Classes="box" Padding="12" IsVisible="{Binding Pending}">
-   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-    <StackPanel Spacing="4">
-     <TextBlock FontWeight="SemiBold" Text="Agent request · live view paused"/>
-     <ScrollViewer MaxHeight="100"><TextBlock Text="{Binding Request}" TextWrapping="Wrap"/></ScrollViewer>
-    </StackPanel>
-    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-     <Button ContentTemplate="{StaticResource Caption-message-check}" ToolTip.Tip="Allow this request" AutomationProperties.Name="Allow this request" Content="Allow this request" Classes="primary" Click="OnAllow"/>
-     <Button ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Deny" AutomationProperties.Name="Deny" Content="Deny" Click="OnDeny"/>
+   <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+    <TextBlock Grid.ColumnSpan="2" FontWeight="SemiBold" Text="Agent request · live view paused · F6 to review" TextWrapping="Wrap"/>
+    <ScrollViewer Grid.Row="1" MaxHeight="100" VerticalAlignment="Center">
+     <TextBlock Text="{Binding Request}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+    </ScrollViewer>
+    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+     <Button Name="DenyRequest" ContentTemplate="{StaticResource Caption-cancel}" ToolTip.Tip="Deny this request" AutomationProperties.Name="Deny" AutomationProperties.HelpText="{Binding Request}" Content="Deny" Click="OnDeny"/>
+     <Button ContentTemplate="{StaticResource Caption-message-check}" ToolTip.Tip="Allow this request once" AutomationProperties.Name="Allow this request" AutomationProperties.HelpText="{Binding Request}" Content="Allow" Classes="primary" Click="OnAllow"/>
     </StackPanel>
    </Grid>
   </Border>

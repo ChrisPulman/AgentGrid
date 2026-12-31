@@ -289,6 +289,12 @@ internal sealed partial class TestDevicesWindow : Window
     /// <inheritdoc/>
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        if (Model.Pending && e.Key == Key.F6 && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = DenyRequest.Focus(NavigationMethod.Tab);
+            return;
+        }
+
         if (Model.Connected && (e.Key == Key.F11 || (e.Key == Key.Escape && WindowState == WindowState.FullScreen)))
         {
             ToggleFullScreen();
