@@ -2,6 +2,9 @@
 // Chris Pulman and contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.App.Services.Forwarding;
@@ -31,6 +34,63 @@ internal sealed class ServicesMasterTests
 
     /// <summary>The first connected node.</summary>
     private const string Node = "Build node";
+
+    /// <summary>Checks local ownership, automatic discovery and real HTTP forwarding through a paired node.</summary>
+    /// <returns>The rendered setup and transport checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task LocalServiceSetup() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var themes = new ThemeService(Application.Current!, ThemeChoice.Dark);
+        using var profile = new TestFolder();
+        using var workspace = new TestFolder();
+        await using var node = new TestNode();
+        await using var other = new TestNode();
+        await using var local = new LocalNode(null, node.Folder, node.Settings.Id, Node, node.Endpoint);
+        var here = new WorkspaceTarget(local.Id, Node, workspace.Path);
+        var remote = here with { HostId = other.Settings.Id };
+        await using var manager = new WorkspaceServices(profile.Path, () => [here, remote], id => id == local.Id ? local.Endpoint : other.Endpoint) { Local = local };
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var model = new ServicesViewModel(manager);
+        var window = new ServicesWindow(model);
+        window.Show();
+        try
+        {
+            await Wait.UntilAsync(() => !model.Busy && model.Status.Contains("No running", StringComparison.Ordinal));
+            await Assert.That(model.IsLocal).IsTrue();
+            model.ServicePort = "65536";
+            await Assert.That(model.CanAllow).IsFalse();
+            model.ServicePort = port.ToString(CultureInfo.InvariantCulture);
+            await Assert.That(model.CanAllow).IsTrue();
+            await Pictures.SaveAsync(window, "services-local");
+            await model.SetApprovalAsync(true);
+            await Assert.That(model.RemotePort).IsEqualTo(port);
+            await Assert.That(manager.Active).IsEmpty();
+            await Pictures.SaveAsync(window, "services-approved");
+            await CheckHttpAsync(model, listener);
+            await model.SetApprovalAsync(false);
+            await Wait.UntilAsync(() => manager.Active.Length == 0);
+            await Assert.That(model.Ports).IsEmpty();
+            listener.Stop();
+            await model.SetApprovalAsync(true);
+            await Assert.That(model.CanRevoke).IsTrue();
+            await Assert.That(model.CanOpen).IsFalse();
+            await model.SetApprovalAsync(false);
+            model.Target = remote;
+            await Wait.UntilAsync(() => !model.Busy && model.Status.Contains("No running", StringComparison.Ordinal));
+            await Assert.That(model.ServicePort).IsEmpty();
+            model.ServicePort = port.ToString(CultureInfo.InvariantCulture);
+            await Assert.That(model.CanAllow).IsFalse();
+            await Assert.That(() => manager.SetApproval(remote, port, true)).Throws<IOException>();
+            await Pictures.SaveAsync(window, "services-remote");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
 
     /// <summary>Discovery never opens a port and explicit mappings remain isolated across targets.</summary>
     /// <returns>The Master window checks.</returns>
@@ -244,6 +304,33 @@ internal sealed class ServicesMasterTests
             window.Close();
         }
     });
+
+    /// <summary>Checks a browser request and response through a real forward.</summary>
+    /// <param name="model">Service editor.</param>
+    /// <param name="listener">Loopback HTTP server.</param>
+    /// <returns>The exchange through the forwarded port.</returns>
+    private static async Task CheckHttpAsync(ServicesViewModel model, TcpListener listener)
+    {
+        const int seconds = 15;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+        var token = timeout.Token;
+        var mapping = await model.OpenAsync();
+        await Assert.That(mapping).IsNotNull();
+        using var browser = new TcpClient();
+        await browser.ConnectAsync(IPAddress.Loopback, mapping!.LocalPort, token);
+        await using var request = browser.GetStream();
+        await request.WriteAsync("GET / HTTP/1.0\r\n\r\n"u8.ToArray(), token);
+        using var client = await listener.AcceptTcpClientAsync(token);
+        await using var stream = client.GetStream();
+        using var reader = new StreamReader(stream);
+        await Assert.That(await reader.ReadLineAsync(token)).IsEqualTo("GET / HTTP/1.0");
+        await Assert.That(await reader.ReadLineAsync(token)).IsEqualTo(string.Empty);
+        await stream.WriteAsync("HTTP/1.0 200 OK\r\n\r\nready\r\n"u8.ToArray(), token);
+        using var response = new StreamReader(request);
+        await Assert.That(await response.ReadLineAsync(token)).IsEqualTo("HTTP/1.0 200 OK");
+        await Assert.That(await response.ReadLineAsync(token)).IsEqualTo(string.Empty);
+        await Assert.That(await response.ReadLineAsync(token)).IsEqualTo("ready");
+    }
 
     /// <summary>Checks recovery from an empty list without opening a service.</summary>
     /// <param name="model">Service state.</param>

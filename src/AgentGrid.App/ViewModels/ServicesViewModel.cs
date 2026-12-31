@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using AgentGrid.App.Services.Forwarding;
 using AgentGrid.Core.Client;
+using AgentGrid.Engine.Previews;
 
 namespace AgentGrid.App.ViewModels;
 
@@ -81,14 +82,47 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
 
             _version++;
             _operation?.Cancel();
+            ServicePort = string.Empty;
+            Approvals = [];
+            Raise(nameof(ApprovalSummary));
+            Raise(nameof(IsLocal));
             Ports = [];
             RemotePort = 0;
             Status = value is null ? "Choose a project with a connected node and workspace." : "Refresh to find services approved for this workspace.";
             Raise(nameof(Ports));
             Raise(nameof(HasPorts));
             RaiseState();
+            if (_services is not null)
+            {
+                _ = DiscoverSelectionAsync(_version);
+            }
         }
     }
+
+    /// <summary>Gets whether the selected node belongs to this Master.</summary>
+    public bool IsLocal => Target is { } target && _services?.IsLocal(target) == true;
+
+    /// <summary>Gets or sets the exact local service port to authorize.</summary>
+    public string ServicePort
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value))
+            {
+                RaiseState();
+            }
+        }
+    } = string.Empty;
+
+    /// <summary>Gets the local approvals even if the development server has stopped.</summary>
+    public string ApprovalSummary => Approvals.Length == 0 ? "No ports approved yet." : $"Approved ports (including stopped services) · {string.Join(", ", Approvals)}";
+
+    /// <summary>Gets whether the owner can approve the entered port.</summary>
+    public bool CanAllow => CanList && IsLocal && TryServicePort(out var port) && !Approvals.Contains(port);
+
+    /// <summary>Gets whether the owner can remove the entered approval.</summary>
+    public bool CanRevoke => CanList && IsLocal && TryServicePort(out var port) && Approvals.Contains(port);
 
     /// <summary>Gets owner-approved listening services for the selected workspace.</summary>
     public int[] Ports { get; private set; } = [];
@@ -165,6 +199,9 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
     /// <summary>Gets the result of discovery or forwarding.</summary>
     public string Status { get; [MethodImpl(MethodImplOptions.AggressiveInlining)] private set => Set(ref field, value); } = "Choose a workspace to view its services.";
 
+    /// <summary>Gets or sets the current local owner's registrations.</summary>
+    private int[] Approvals { get; set; } = [];
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -205,6 +242,39 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
         RaiseState();
     }
 
+    /// <summary>Changes one local grant without opening a forward.</summary>
+    /// <param name="allow">Whether to grant access.</param>
+    /// <returns>The grant change and updated service list.</returns>
+    internal async Task SetApprovalAsync(bool allow)
+    {
+        if (!(allow ? CanAllow : CanRevoke) || Target is not { } target || _services is null || !TryServicePort(out var port))
+        {
+            return;
+        }
+
+        var version = _version;
+        await RunAsync(
+        async token =>
+        {
+            _services.SetApproval(target, port, allow);
+            await DiscoverAsync(target, version, token);
+            if (!_disposed && Target == target && version == _version)
+            {
+                if (allow && Ports.Contains(port))
+                {
+                    RemotePort = port;
+                }
+
+                var result = Ports.Contains(port)
+                    ? $"Port {port} approved. Choose Forward to create a local link."
+                    : $"Port {port} approved. Start the server on 127.0.0.1:{port} and refresh.";
+                Status = allow ? result : $"Approval removed for port {port}.";
+            }
+        },
+        "Updating local approval…",
+        version);
+    }
+
     /// <summary>Queries only the currently reviewed workspace.</summary>
     /// <returns>The discovery operation.</returns>
     internal async Task ListAsync()
@@ -215,25 +285,7 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
         }
 
         var version = _version;
-        await RunAsync(
-        async token =>
-        {
-            var ports = await _list(target, token);
-            if (_disposed || version != _version || Target != target)
-            {
-                return;
-            }
-
-            Ports = ports;
-            Raise(nameof(Ports));
-            RemotePort = ports.Length > 0 ? ports[0] : 0;
-            Raise(nameof(HasPorts));
-            Status = ports.Length == 0
-                ? "No approved listeners found. Start the service and authorize its workspace on the node."
-                : "Select a service and choose Forward to expose it on this computer's loopback interface.";
-        },
-        "Looking for approved workspace services…",
-        version);
+        await RunAsync(token => DiscoverAsync(target, version, token), "Checking approved services…", version);
     }
 
     /// <summary>Creates one forward after an explicit user action.</summary>
@@ -316,6 +368,59 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
         return uri.Scheme == Uri.UriSchemeHttp && uri.Host == "127.0.0.1" && uri.Port == mapping.LocalPort && uri.UserInfo.Length == 0 ? uri : null;
     }
 
+    /// <summary>Waits for selection bindings to settle before automatic discovery.</summary>
+    /// <param name="version">Selected workspace generation.</param>
+    /// <returns>The pending lookup.</returns>
+    private async Task DiscoverSelectionAsync(int version)
+    {
+        await Task.Yield();
+        if (!_disposed && version == _version && CanList)
+        {
+            await ListAsync();
+        }
+    }
+
+    /// <summary>Refreshes the selected workspace without accepting stale results.</summary>
+    /// <param name="target">Selected node and workspace.</param>
+    /// <param name="version">Selected workspace generation.</param>
+    /// <param name="token">Request cancellation.</param>
+    /// <returns>The refreshed service inventory.</returns>
+    private async Task DiscoverAsync(WorkspaceTarget target, int version, CancellationToken token)
+    {
+        var previous = RemotePort;
+        Ports = [];
+        Raise(nameof(Ports));
+        Raise(nameof(HasPorts));
+        if (IsLocal && _services?.Local is { } local)
+        {
+            Approvals = PreviewGrants.LocalApprovals(local.Folder, target.Folder);
+            Raise(nameof(ApprovalSummary));
+        }
+
+        var ports = await _list(target, token);
+        token.ThrowIfCancellationRequested();
+        if (_disposed || version != _version)
+        {
+            return;
+        }
+
+        Ports = ports;
+        Raise(nameof(Ports));
+        var first = ports.Length == 0 ? 0 : ports[0];
+        RemotePort = ports.Contains(previous) ? previous : first;
+        Raise(nameof(HasPorts));
+        var missing = Approvals.Length > 0
+            ? "No approved server is listening. Start it on 127.0.0.1 and refresh."
+            : "No running service found with approval for this workspace. Follow the setup steps above.";
+        Status = ports.Length > 0 ? "Choose Forward to create a link on this computer." : missing;
+    }
+
+    /// <summary>Validates a concrete service port, excluding automatic allocation.</summary>
+    /// <param name="port">Service port.</param>
+    /// <returns>Whether the port is valid.</returns>
+    private bool TryServicePort(out int port) =>
+        int.TryParse(ServicePort, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is > 0 and <= ushort.MaxValue;
+
     /// <summary>Rejects signed values and out-of-range requested ports.</summary>
     /// <param name="port">The parsed port.</param>
     /// <returns>Whether the local port is usable.</returns>
@@ -375,6 +480,10 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
             {
                 Raise(nameof(Busy));
                 RaiseState();
+                if (_services is not null && version != _version && CanList)
+                {
+                    _ = DiscoverSelectionAsync(_version);
+                }
             }
         }
     }
@@ -382,6 +491,8 @@ internal sealed class ServicesViewModel : ViewModel, IDisposable
     /// <summary>Refreshes action availability after a request or selection change.</summary>
     private void RaiseState()
     {
+        Raise(nameof(CanAllow));
+        Raise(nameof(CanRevoke));
         Raise(nameof(CanList));
         Raise(nameof(CanOpen));
         Raise(nameof(CanClose));

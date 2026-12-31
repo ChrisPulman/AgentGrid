@@ -13,7 +13,7 @@ internal sealed partial class MainViewModel
     private WorkspaceServices? _services;
 
     /// <summary>Gets the service manager for this Master.</summary>
-    public WorkspaceServices Services => _services ??= new(_store.Folder, ServiceTargets, id => FindHost(id)?.Saved.ToEndpoint());
+    public WorkspaceServices Services => _services ??= new(_store.Folder, ServiceTargets, id => FindHost(id)?.Saved.ToEndpoint()) { Local = _deviceNode };
 
     /// <summary>Collects connected nodes with a registered workspace.</summary>
     /// <returns>Eligible workspace locations.</returns>
@@ -24,7 +24,7 @@ internal sealed partial class MainViewModel
         {
             foreach (var folder in Projects.Selected.Info.Folders)
             {
-                if (FindHost(folder.HostId) is { IsOnline: true } host && !string.IsNullOrWhiteSpace(folder.Path))
+                if (FindHost(folder.HostId) is { IsOnline: true, Saved.Cloud.Length: 0 } host && !string.IsNullOrWhiteSpace(folder.Path))
                 {
                     targets.Add(new(folder.HostId, host.Name, folder.Path) { ProjectId = Projects.Selected.Info.Id });
                 }

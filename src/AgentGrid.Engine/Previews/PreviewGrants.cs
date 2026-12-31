@@ -74,6 +74,18 @@ internal static partial class PreviewGrants
         }
     }
 
+    /// <summary>Reads owner approvals, including stopped services, for this computer's Master.</summary>
+    /// <param name="node">Local node profile.</param>
+    /// <param name="folder">Exact workspace path.</param>
+    /// <returns>Approved service ports.</returns>
+    internal static int[] LocalApprovals(string node, string folder)
+    {
+        var hash = MasterHash(node, string.Empty);
+        folder = Folder(folder, nameof(folder));
+        var directory = Path.Combine(node, GrantFolder);
+        return Directory.Exists(directory) ? Read(GrantPath(Folder(directory, nameof(node)), folder, hash)) : [];
+    }
+
     /// <summary>Lists only currently listening ports approved for the authenticated Master and exact workspace.</summary>
     /// <param name="node">Node state directory.</param>
     /// <param name="folder">Exact workspace.</param>
