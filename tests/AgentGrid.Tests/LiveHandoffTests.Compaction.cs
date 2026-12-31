@@ -57,6 +57,9 @@ internal sealed partial class LiveHandoffTests
             main.Projects.Open(new(Guid.NewGuid(), "Compaction project", string.Empty, [new(settings.Id, project.Root)]));
             var codex = Find(main, AgentKind.Codex)!;
             SelectLeader(main, codex);
+
+            // Require the compacted session and portable history to work without memory recall.
+            main.Composer.SharedMemory = false;
             main.Composer.Prompt = $"Remember the test word {marker} in this conversation. Preserve it in any summary for later recall. Reply READY without tools or files.";
             await main.SendAsync();
             var source = main.Selected!;
@@ -82,7 +85,7 @@ internal sealed partial class LiveHandoffTests
             restored.ToggleOrchestrator(destination);
         }
 
-        await CheckContinuationAsync(restored, retained, destination, original, marker);
+        await CheckContinuationAsync(restored, retained, destination, original, marker, sharedMemory: false);
     });
 
     /// <summary>Opens the same isolated profile each time.</summary>

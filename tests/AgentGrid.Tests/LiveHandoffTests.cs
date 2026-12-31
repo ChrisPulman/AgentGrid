@@ -88,7 +88,18 @@ internal sealed partial class LiveHandoffTests
         await main.SendAsync();
         var source = main.Selected!;
         await Wait.UntilAsync(() => !source.IsActive, _deadline);
-        await CheckContinuationAsync(main, source, claude, codex, marker);
+        const string fact = "The observatory panels use cobalt ceramic insulation.";
+        main.Memory.Fact = fact;
+        main.Memory.ApprovesFact = true;
+        await main.Memory.RememberAsync();
+        await Assert.That(main.Memory.ApprovesFact).IsFalse();
+        main.Memory.Search = "observatory panels";
+        await main.Memory.SearchAsync();
+        await Assert.That(main.Memory.Result).Contains(fact);
+        await CheckContinuationAsync(main, source, claude, codex, marker, sharedMemory: true);
+        main.Memory.Search = "observatory panels";
+        await main.Memory.SearchAsync();
+        await Assert.That(main.Memory.Result).Contains(fact);
     }
 
     /// <summary>Exercises native and portable continuation on the selected conversation.</summary>
@@ -97,8 +108,9 @@ internal sealed partial class LiveHandoffTests
     /// <param name="claude">The Claude account.</param>
     /// <param name="codex">The Codex account.</param>
     /// <param name="marker">The original word, omitted from both follow-ups.</param>
+    /// <param name="sharedMemory">The local memory choice made when starting the task.</param>
     /// <returns>The assertions.</returns>
-    private static async Task CheckContinuationAsync(MainViewModel main, ThreadViewModel source, NodeViewModel claude, NodeViewModel codex, string marker)
+    private static async Task CheckContinuationAsync(MainViewModel main, ThreadViewModel source, NodeViewModel claude, NodeViewModel codex, string marker, bool sharedMemory)
     {
         var leader = source.Leader!;
         var first = Array.Find([.. main.Orchestrators], node => node.HostId == leader.HostId && node.InstallationId == leader.InstallationId);
@@ -108,8 +120,10 @@ internal sealed partial class LiveHandoffTests
         await Assert.That(native.Length).IsGreaterThan(0);
         var form = source.Branching;
         form.Open(handoff: true);
-        await Assert.That(source.SharedMemory).IsFalse();
+        await Assert.That(source.SharedMemory).IsEqualTo(sharedMemory);
         await Assert.That(source.AllowCloudMemory).IsFalse();
+        await Assert.That(form.SharedMemory).IsEqualTo(sharedMemory);
+        await Assert.That(form.AllowCloudMemory).IsFalse();
         await Assert.That(source.HostId).IsEqualTo(first.HostId);
         form.Destination = first;
         await Assert.That(form.UsesNative).IsTrue();
@@ -121,6 +135,8 @@ internal sealed partial class LiveHandoffTests
         var summary = Guid.NewGuid().ToString("N");
         form.Open(handoff: true);
         form.Destination = other;
+        await Assert.That(form.SharedMemory).IsEqualTo(sharedMemory);
+        await Assert.That(form.AllowCloudMemory).IsFalse();
         form.Summary = $"The additional review word is {summary}.";
         await Assert.That(form.UsesNative).IsFalse();
         await Assert.That(form.Preview.Contains(native, StringComparison.Ordinal)).IsFalse();
@@ -130,6 +146,8 @@ internal sealed partial class LiveHandoffTests
         await Wait.UntilAsync(() => !source.IsActive, _deadline);
         await Assert.That(main.Selected).IsEqualTo(source);
         await Assert.That(source.Leader!.InstallationId).IsEqualTo(other.InstallationId);
+        await Assert.That(source.SharedMemory).IsEqualTo(sharedMemory);
+        await Assert.That(source.AllowCloudMemory).IsFalse();
         await Assert.That(source.Main.GetAnswer().Contains(marker, StringComparison.OrdinalIgnoreCase)).IsTrue();
         await Assert.That(source.Main.GetAnswer().Contains(summary, StringComparison.OrdinalIgnoreCase)).IsTrue();
     }
