@@ -20,8 +20,14 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed partial class MobilePhoneTests
 {
+    /// <summary>The immediate follow-up action.</summary>
+    private const string SteerAction = "steer";
+
     /// <summary>Returns to the task list.</summary>
     private const string AllTasksAction = "All tasks";
+
+    /// <summary>The primary message action.</summary>
+    private const string SendNow = "Send now";
 
     /// <summary>Example file in the changes view.</summary>
     private const string ReleaseFile = "src/Release.cs";
@@ -248,6 +254,48 @@ internal sealed partial class MobilePhoneTests
         }
     });
 
+    /// <summary>Live sending is the default again after an explicit queue action.</summary>
+    /// <returns>The submitted requests.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SteerUnlessExplicitlyQueued() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        var task = new MobileTask(Guid.NewGuid(), "Live work", "Working", true, false);
+        var messages = new List<MobileRequest>();
+        using var session = CachedSession(folder.Path, [task], new(task, "Latest response", "current", [], []), static () => true, messages);
+        await session.PairAsync(Ticket, PhoneName, default);
+        using var view = new PhoneView(session);
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            window.Show();
+            view.OpenTask(task.TaskId);
+            window.UpdateLayout();
+            var editor = FollowUpEditor(view);
+            editor.Text = "Change direction";
+            Click(view, SendNow);
+            await Assert.That(editor.Text).IsEqualTo(string.Empty);
+            editor.Text = "When finished";
+            Click(view, "Queue follow-up");
+            editor.Text = "Another correction";
+            Click(view, SendNow);
+            await Assert.That(messages is [{ Action: SteerAction }, { Action: "queue" }, { Action: SteerAction }]).IsTrue();
+            foreach (var message in messages)
+            {
+                await Assert.That(message.TaskId).IsEqualTo(task.TaskId);
+                await Assert.That(message.OrderId).IsNotEqualTo(Guid.Empty);
+            }
+
+            await Assert.That(session.Pending).IsEqualTo(0);
+            await Pictures.SaveAsync(window, "mobile-steer");
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>Cached summaries can queue offline without copying another task's private detail.</summary>
     /// <param name="cacheDetail">Whether a different task detail was cached before disconnecting.</param>
     /// <returns>The offline editor and reconnect delivery checks.</returns>
@@ -279,8 +327,12 @@ internal sealed partial class MobilePhoneTests
             await Assert.That(view.FindDescendantOfType<SelectableTextBlock>()).IsNull();
             await CheckSummaryActionsAsync(view);
             var editor = FollowUpEditor(view);
-            editor.Text = "Only for the second cached task";
-            Click(view, "Send or queue follow-up");
+            const string cachedDraft = "Only for the second cached task";
+            editor.Text = cachedDraft;
+            Click(view, SendNow);
+            await Assert.That(session.Pending).IsEqualTo(0);
+            await Assert.That(editor.Text).IsEqualTo(cachedDraft);
+            Click(view, "Queue follow-up");
             await Assert.That(session.Pending).IsEqualTo(1);
             await Assert.That(editor.Text).IsEqualTo(string.Empty);
             await Assert.That(queued.Count).IsEqualTo(0);
@@ -292,7 +344,7 @@ internal sealed partial class MobilePhoneTests
             await Assert.That(session.Pending).IsEqualTo(0);
             await Assert.That(queued.Count).IsEqualTo(1);
             await Assert.That(queued[0].TaskId).IsEqualTo(second.TaskId);
-            await Assert.That(queued[0].Text).IsEqualTo("Only for the second cached task");
+            await Assert.That(queued[0].Text).IsEqualTo(cachedDraft);
             await Assert.That(queued[0].OrderId).IsNotEqualTo(Guid.Empty);
         }
         finally
@@ -389,7 +441,7 @@ internal sealed partial class MobilePhoneTests
             var text = view.FindDescendantOfType<SelectableTextBlock>()!;
             var reader = text.FindAncestorOfType<ScrollViewer>()!;
             var editor = FollowUpEditor(view);
-            var send = FindAction(view, "Send or queue follow-up");
+            var send = FindAction(view, SendNow);
             await Assert.That(reader.Extent.Height).IsGreaterThan(reader.Viewport.Height);
             await Assert.That(reader.IsVisualAncestorOf(editor)).IsFalse();
             await Assert.That(text.Inlines!.Count).IsGreaterThan(0);
@@ -530,7 +582,7 @@ internal sealed partial class MobilePhoneTests
                 throw new IOException("Offline");
             }
 
-            if (request.Action == "queue")
+            if (request.Action is "queue" or SteerAction)
             {
                 queued.Add(request);
             }

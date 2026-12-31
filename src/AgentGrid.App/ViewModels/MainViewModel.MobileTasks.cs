@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using AgentGrid.App.Services;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Mobile;
 
 namespace AgentGrid.App.ViewModels;
@@ -44,10 +45,11 @@ internal sealed partial class MainViewModel
             var thread = FindMobileTask(request.TaskId);
             return thread is null ? new() { Error = "Task unavailable. Refresh the task list." } : request.Action switch
             {
-                "task" => await MobileDetailAsync(thread, device.MayReview, token),
+                "task" => await MobileDetailAsync(thread, device.MayReview && !request.SkipFiles, token),
                 "file" or "diff" when device.MayReview => await MobileFileAsync(thread, request, token),
                 "answer" when device.MayAnswer => AnswerMobile(thread, request),
                 "queue" when device.MayQueue => QueueMobile(thread, request),
+                "steer" when device.MayQueue => await SteerMobileAsync(thread, request),
                 _ => new() { Error = "This action is not permitted." },
             };
         }
@@ -135,6 +137,72 @@ internal sealed partial class MainViewModel
         }
 
         return AnswerBrowser(thread, fields) ? new() : new() { Error = "Answer every displayed question." };
+    }
+
+    /// <summary>Steers the live orchestrator or immediately starts a completed conversation's next turn.</summary>
+    /// <param name="thread">The exact target conversation.</param>
+    /// <param name="request">The bounded, stable follow-up.</param>
+    /// <returns>The confirmed delivery result, without falling back to a queue.</returns>
+    private async Task<MobileReply> SteerMobileAsync(ThreadViewModel thread, MobileRequest request)
+    {
+        if (request.OrderId == Guid.Empty || string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > BrowserTaskMarkup.MaxMessage)
+        {
+            return new() { Error = "Provide a stable order identifier and a bounded follow-up." };
+        }
+
+        if (IsSending || FindHost(thread.HostId) is not { IsOnline: true } || FirstMobileApproval(thread) is not null)
+        {
+            return new() { Error = "The task is busy, needs an approval or its host is offline. Refresh before sending." };
+        }
+
+        return thread.IsActive ? await SendMobileSteerAsync(thread, request.Text) : StartMobileFollowup(thread, request);
+    }
+
+    /// <summary>Sends message-only steering and preserves ambiguous delivery for safe replay.</summary>
+    /// <param name="thread">The running conversation.</param>
+    /// <param name="text">The bounded message.</param>
+    /// <returns>The confirmed or uncertain delivery result.</returns>
+    private async Task<MobileReply> SendMobileSteerAsync(ThreadViewModel thread, string text)
+    {
+        try
+        {
+            return await TellAsync(thread, text, [], includeAnswers: false, reportTimeout: true)
+                ? new() { Text = "Steering message accepted." }
+                : new() { Error = "The steering message was not accepted. Refresh before sending again." };
+        }
+        catch (Exception exception) when (exception is TimeoutException or IOException or InvalidOperationException)
+        {
+            return new() { Error = "Delivery is uncertain. Check the task on the desktop before sending another follow-up.", DeliveryUncertain = true };
+        }
+    }
+
+    /// <summary>Immediately starts a completed conversation's next turn without bypassing queued work.</summary>
+    /// <param name="thread">The completed conversation.</param>
+    /// <param name="request">The validated follow-up.</param>
+    /// <returns>The immediate start result.</returns>
+    private MobileReply StartMobileFollowup(ThreadViewModel thread, MobileRequest request)
+    {
+        if (thread.Queue.HasItems || FindPlace(thread) is not { } place)
+        {
+            return new() { Error = "The conversation has queued work or its project is unavailable. Review it on the desktop." };
+        }
+
+        var line = _line.Keep(_line.List(place), thread);
+        if (line.Length == 0)
+        {
+            return new() { Error = "The conversation's orchestrator is unavailable. Refresh before sending." };
+        }
+
+        var task = new QueuedTask(thread.TaskId, request.Text)
+        {
+            Id = request.OrderId,
+            Budget = Composer.Budget.Read(),
+            SharedMemory = thread.SharedMemory,
+            AllowCloudMemory = thread.SharedMemory && thread.AllowCloudMemory,
+        };
+        return Start(task, line, thread, place) is not null
+            ? new() { Text = "Follow-up started." }
+            : new() { Error = "The follow-up could not be started. Refresh before sending again." };
     }
 
     /// <summary>Queues a bounded follow-up with the desktop budget and conversation consent.</summary>

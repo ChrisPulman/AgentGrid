@@ -16,6 +16,12 @@ namespace AgentGrid.Tests;
 /// <summary>Exercises pairing and durable authorization over the real certificate-pinned listener.</summary>
 internal sealed class MobileHostTests
 {
+    /// <summary>The immediate follow-up action.</summary>
+    private const string SteerAction = "steer";
+
+    /// <summary>The deferred follow-up action.</summary>
+    private const string QueueAction = "queue";
+
     /// <summary>The two independently paired clients.</summary>
     private const int PairedCount = 2;
 
@@ -62,26 +68,32 @@ internal sealed class MobileHostTests
     });
 
     /// <summary>A committed follow-up receipt survives disposal and rejects a changed replay.</summary>
+    /// <param name="action">The follow-up delivery operation.</param>
     /// <returns>The restart checks.</returns>
     [Test]
+    [Arguments(QueueAction)]
+    [Arguments(SteerAction)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal Task DurableQueueReceipt() => HeadlessApp.RunAsync(static async () =>
+    internal Task DurableQueueReceipt(string action) => HeadlessApp.RunAsync(async () =>
     {
         using var folder = new TestFolder();
         var calls = 0;
         Func<MobileDevice, MobileRequest, CancellationToken, Task<MobileReply>> handle = (_, _, _) =>
         {
             _ = Interlocked.Increment(ref calls);
-            return Task.FromResult(new MobileReply());
+            return Task.FromResult(new MobileReply { Text = "Accepted follow-up." });
         };
 
         MobileEndpoint endpoint;
-        var order = new MobileRequest("queue") { TaskId = Guid.NewGuid(), OrderId = Guid.NewGuid(), Text = "Keep this delivery stable" };
+        var order = new MobileRequest(action) { TaskId = Guid.NewGuid(), OrderId = Guid.NewGuid(), Text = "Keep this delivery stable" };
         await using (var host = new MobileHost(folder.Path, handle, static () => []))
         {
             host.Start(System.Net.IPAddress.Loopback.ToString(), 0);
             endpoint = await MobileTransport.PairAsync(host.Offer(false, false, true, false), "Queue phone", default);
             await Assert.That((await MobileTransport.SendAsync(endpoint, order, default)).Error).IsEmpty();
+            await Assert.That((await MobileTransport.SendAsync(endpoint, order, default)).Text).IsEqualTo("Accepted follow-up.");
+            var changedAction = order with { Action = action == QueueAction ? SteerAction : QueueAction };
+            await Assert.That((await MobileTransport.SendAsync(endpoint, changedAction, default)).Error.Length > 0).IsTrue();
             await Assert.That((await MobileTransport.SendAsync(endpoint, order, default)).Error).IsEmpty();
             await Assert.That(calls).IsEqualTo(1);
         }
@@ -102,6 +114,35 @@ internal sealed class MobileHostTests
         await Assert.That(stopped.Devices.Length).IsEqualTo(1);
     });
 
+    /// <summary>Ambiguous steering receipts stay pending across replay and permission denial never dispatches.</summary>
+    /// <returns>The listener checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task UncertainSteeringIsNotRetried() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        var calls = 0;
+        Func<MobileDevice, MobileRequest, CancellationToken, Task<MobileReply>> handle = (_, _, _) =>
+        {
+            _ = Interlocked.Increment(ref calls);
+            return Task.FromResult(new MobileReply { Error = "Delivery uncertain.", DeliveryUncertain = true });
+        };
+
+        await using var host = new MobileHost(folder.Path, handle, static () => []);
+        host.Start(System.Net.IPAddress.Loopback.ToString(), 0);
+        var denied = await MobileTransport.PairAsync(host.Offer(false, false, false, false), "Read-only phone", default);
+        var order = new MobileRequest(SteerAction) { TaskId = Guid.NewGuid(), OrderId = Guid.NewGuid(), Text = "Change direction" };
+        await Assert.That((await MobileTransport.SendAsync(denied, order, default)).Error.Length > 0).IsTrue();
+        await Assert.That(calls).IsEqualTo(0);
+        var allowed = await MobileTransport.PairAsync(host.Offer(false, false, true, false), "Steering phone", default);
+        await Assert.That((await MobileTransport.SendAsync(allowed, order, default)).DeliveryUncertain).IsTrue();
+        var replay = await MobileTransport.SendAsync(allowed, order, default);
+        await Assert.That(replay.DeliveryUncertain).IsTrue();
+        await Assert.That(replay.Error.Length > 0).IsTrue();
+        await Assert.That(calls).IsEqualTo(1);
+        await host.StopAsync();
+    });
+
     /// <summary>Reconnects both ends of a real mobile session after a lost queue acknowledgement.</summary>
     /// <returns>The persisted replay and revocation checks.</returns>
     [Test]
@@ -116,7 +157,7 @@ internal sealed class MobileHostTests
         var deliveries = 0;
         Func<MobileDevice, MobileRequest, CancellationToken, Task<MobileReply>> handle = (_, request, _) =>
         {
-            if (request.Action == "queue")
+            if (request.Action == QueueAction)
             {
                 _ = Interlocked.Increment(ref deliveries);
             }

@@ -75,7 +75,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     private bool _masterPickerQueued;
 
     /// <summary>The last rendered session snapshot identity.</summary>
-    private string _revision = string.Empty;
+    private (Guid Task, MobileTask[]? Tasks, MobileDetail? Detail, bool Online, int Pending) _revision;
 
     /// <summary>The atomic gate preventing overlapping foreground actions.</summary>
     private int _busy;
@@ -169,7 +169,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         _readingFile = false;
         _filesOpen = false;
         _settingsOpen = false;
-        _revision = string.Empty;
+        _revision = default;
         Run(RefreshAsync);
     }
 
@@ -185,6 +185,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>Cancels in-flight work and stops detached polling.</summary>
     private void Stop()
     {
+        _resumeSend = null;
         _navigationQueued = false;
         _masterPickerQueued = false;
         DetachKeyboard();
@@ -229,6 +230,8 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         finally
         {
             _ = Interlocked.Exchange(ref _busy, 0);
+            var resume = _resumeSend;
+            _resumeSend = null;
             if (_navigationQueued)
             {
                 _navigationQueued = false;
@@ -246,6 +249,8 @@ internal sealed partial class PhoneView : UserControl, IDisposable
                     ToggleMasterPicker();
                 }
             }
+
+            resume?.Invoke();
         }
     }
 
@@ -289,21 +294,21 @@ internal sealed partial class PhoneView : UserControl, IDisposable
             await ResolveTargetAsync(token);
         }
 
-        await _session.RefreshAsync(_selected, token);
+        await _session.RefreshAsync(_selected, !_filesOpen && _session.Detail?.Task.TaskId == _selected, token);
         token.ThrowIfCancellationRequested();
         _status.Text = $"{_session.Status} · {_session.Pending} pending";
-        if (_session.Detail?.Task.TaskId == _selected)
-        {
-            UpdateAnswer(_session.Detail.Answer);
-        }
-
-        var revision = $"{_selected}|{_session.Detail?.Task.TaskId}|{_session.Detail?.Revision}|{_session.Online}|{_session.Pending}|{string.Join(',', _session.Tasks)}";
+        var revision = (_selected, _session.Tasks, _session.Detail, _session.Online, _session.Pending);
         if (_revision == revision || _readingFile || _settingsOpen)
         {
             return;
         }
 
         _revision = revision;
+        if (UpdateConversation())
+        {
+            return;
+        }
+
         Render();
     }
 
@@ -353,6 +358,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         _scroll.ScrollToHome();
         _selected = id;
         _message.Text = _drafts.Remove((_session.DeviceId, id), out var draft) ? draft : string.Empty;
+        _retry = null;
     }
 
     /// <summary>Removes sensitive controls, drafts and pending confirmations on loss of pairing.</summary>
@@ -377,11 +383,12 @@ internal sealed partial class PhoneView : UserControl, IDisposable
         }
 
         _selected = Guid.Empty;
+        _retry = null;
         _pendingTarget = Guid.Empty;
         _message.Text = string.Empty;
         _readingFile = false;
         _answerText = null;
-        _revision = string.Empty;
+        _revision = default;
         Render();
         _status.Text = _session.Status;
     }
@@ -389,6 +396,8 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     /// <summary>Rebuilds the current pairing, task list or review screen.</summary>
     private void Render()
     {
+        _renderedDetail = null;
+        _body.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
         _body.Children.Clear();
         _top.Children.Clear();
         _formatted = null;
@@ -483,7 +492,7 @@ internal sealed partial class PhoneView : UserControl, IDisposable
     private void Device()
     {
         _body.Children.Add(Label($"OUTBOX · {_session.Pending} PENDING", Size12, Accent));
-        _body.Children.Add(Label("Follow-ups stay on this device while offline and send when connected. Approvals always require a live connection.", Size13, Muted));
+        _body.Children.Add(Label("The paper plane steers now. The clock queues for later, even offline. Only queued messages retry automatically. Approvals require a connection.", Size13, Muted));
         _body.Children.Add(Action(_confirmDiscard ? "Confirm discard pending messages" : "Discard pending messages", PhoneAction.Discard, () =>
         {
             if (_confirmDiscard)

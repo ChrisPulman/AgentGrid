@@ -12,6 +12,12 @@ namespace AgentGrid.Mobile.Views;
 /// <summary>Task review, files and deliberate live consent.</summary>
 internal sealed partial class PhoneView
 {
+    /// <summary>Resumes a tap after a background refresh releases the session.</summary>
+    private Action? _resumeSend;
+
+    /// <summary>Reuses the delivery key when retrying an unconfirmed live message.</summary>
+    private MobileRequest? _retry;
+
     /// <summary>Shows the selected task answer, questions, changes and follow-up.</summary>
     private void Detail()
     {
@@ -39,38 +45,106 @@ internal sealed partial class PhoneView
         }
 
         Questions(detail);
+        BeginConversation(detail);
         _answerText = new() { TextWrapping = TextWrapping.Wrap, FontSize = Size16, Foreground = Brush.Parse("#F0F4FC") };
         UpdateAnswer(detail.Answer);
         _body.Children.Add(_answerText);
     }
 
-    /// <summary>Saves a draft for its original task before refreshing the connection.</summary>
-    private void SendFollowUp()
+    /// <summary>Sends live unless the user explicitly selected the clock.</summary>
+    /// <param name="queue">Whether to save for delivery through the outbox.</param>
+    private void SendFollowUp(bool queue)
     {
         var taskId = _selected;
-        Run(async token =>
+        var draft = _message.Text;
+        if (string.IsNullOrWhiteSpace(draft))
         {
-            if (string.IsNullOrWhiteSpace(_message.Text))
-            {
-                _status.Text = "Write a follow-up first.";
-                return;
-            }
+            _status.Text = "Write a follow-up first.";
+            return;
+        }
 
-            if (taskId == Guid.Empty || _selected != taskId)
+        if (_cancelPoll is { } cancel)
+        {
+            var device = _session.DeviceId;
+            _resumeSend ??= () =>
             {
-                return;
-            }
+                if (_session.DeviceId == device && _selected == taskId && _message.Text == draft && _composer.IsVisible)
+                {
+                    SendFollowUp(queue);
+                }
+            };
+            cancel();
+            return;
+        }
 
-            var draft = _message.Text;
+        if (taskId != Guid.Empty)
+        {
+            Run(token => DeliverAsync(taskId, draft, queue, token));
+        }
+    }
+
+    /// <summary>Clears only the acknowledged draft on its original task.</summary>
+    /// <param name="taskId">Original task.</param>
+    /// <param name="draft">Submitted text.</param>
+    /// <param name="queue">Whether to use durable delivery.</param>
+    /// <param name="token">View lifetime.</param>
+    /// <returns>The submission and refresh.</returns>
+    private async Task DeliverAsync(Guid taskId, string draft, bool queue, CancellationToken token)
+    {
+        var device = _session.DeviceId;
+        _status.Text = queue ? "Saving follow-up…" : "Sending now…";
+        var result = "Follow-up queued.";
+        if (queue)
+        {
             await _session.SaveFollowUpAsync(taskId, draft, token);
-            if (_selected == taskId && _message.Text == draft)
+        }
+        else
+        {
+            if (_retry?.TaskId != taskId || _retry.Text != draft)
             {
-                _message.Text = string.Empty;
+                _retry = new("steer") { TaskId = taskId, OrderId = Guid.NewGuid(), Text = draft };
             }
 
-            await RefreshAsync(token);
-            Render();
-        });
+            try
+            {
+                var reply = await _session.SendAsync(_retry, token);
+                result = string.IsNullOrWhiteSpace(reply.Text) ? "Sent." : reply.Text;
+            }
+            catch (IOException)
+            {
+                _status.Text = "Delivery unconfirmed. Check the task before retrying. Nothing was queued.";
+                return;
+            }
+        }
+
+        if (device != _session.DeviceId)
+        {
+            return;
+        }
+
+        _retry = null;
+        ClearSubmittedDraft(device, taskId, draft);
+        await RefreshAsync(token);
+        if (_selected == taskId && _session.Online)
+        {
+            _status.Text = result;
+        }
+    }
+
+    /// <summary>Preserves edits made while the network was busy.</summary>
+    /// <param name="device">Original pairing.</param>
+    /// <param name="taskId">Original conversation.</param>
+    /// <param name="draft">Acknowledged text.</param>
+    private void ClearSubmittedDraft(string device, Guid taskId, string draft)
+    {
+        if (_selected == taskId && _message.Text == draft)
+        {
+            _message.Text = string.Empty;
+        }
+        else if (_drafts.TryGetValue((device, taskId), out var saved) && saved == draft)
+        {
+            _ = _drafts.Remove((device, taskId));
+        }
     }
 
     /// <summary>Collects ordered answers and shows explicit live consent actions.</summary>

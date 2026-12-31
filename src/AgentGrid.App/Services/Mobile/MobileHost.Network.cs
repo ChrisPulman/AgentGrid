@@ -131,7 +131,7 @@ internal sealed partial class MobileHost
         var result = request.Action switch
         {
             "push" => RegisterPush(device, request),
-            "queue" => await QueueAsync(device, request, token).ConfigureAwait(false),
+            "queue" or "steer" => await QueueAsync(device, request, token).ConfigureAwait(false),
             _ => await DispatchAsync(device, request, token).ConfigureAwait(false),
         };
         return Authorized(device) ? result : new() { Error = MobileTransport.Revoked };

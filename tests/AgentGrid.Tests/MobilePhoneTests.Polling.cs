@@ -15,6 +15,63 @@ namespace AgentGrid.Tests;
 /// <summary>Checks Master navigation while the phone is refreshing.</summary>
 internal sealed partial class MobilePhoneTests
 {
+    /// <summary>A tap during a foreground poll interrupts it and keeps a stable identity on manual retry.</summary>
+    /// <returns>The phone delivery checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task LiveSendDuringPoll() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        var task = new MobileTask(Guid.NewGuid(), "Foreground work", "Building", true, false);
+        var requests = new List<MobileRequest>();
+        var hold = false;
+        using var session = new MobileSession(
+            folder.Path,
+            new byte[KeySize],
+            static (_, _, _) => TestEndpointAsync(),
+            (_, request, token) =>
+            {
+                if (hold)
+                {
+                    hold = false;
+                    return HoldAsync(token);
+                }
+
+                if (request.Action == SteerAction)
+                {
+                    requests.Add(request);
+                    if (requests.Count == 1)
+                    {
+                        throw new IOException("Lost confirmation");
+                    }
+                }
+
+                return Task.FromResult(new MobileReply { Tasks = [task], Detail = new(task, "Answer", "current", [], []) });
+            });
+        await session.PairAsync(Ticket, PhoneName, default);
+        using var view = new PhoneView(session);
+        view.OpenTask(task.TaskId);
+        hold = true;
+        var window = new Window { Width = Width, Height = Height, Content = view };
+        try
+        {
+            window.Show();
+            var editor = FollowUpEditor(view);
+            editor.Text = "Keep this instruction";
+            Click(view, SendNow);
+            await Wait.UntilAsync(() => requests.Count == 1 && !session.Online);
+            await Assert.That(editor.Text).IsEqualTo("Keep this instruction");
+            await Assert.That(session.Pending).IsEqualTo(0);
+            Click(view, SendNow);
+            await Wait.UntilAsync(() => string.IsNullOrEmpty(editor.Text));
+            await Assert.That(requests[1].OrderId).IsEqualTo(requests[0].OrderId);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     /// <summary>The Master picker waits for a canceled poll or active refresh before exposing new actions.</summary>
     /// <param name="polling">Whether the in-flight request belongs to the automatic poll.</param>
     /// <returns>The picker and subsequent pairing checks.</returns>
@@ -68,6 +125,15 @@ internal sealed partial class MobilePhoneTests
             window.Close();
         }
     });
+
+    /// <summary>Models a background request interrupted by a send.</summary>
+    /// <param name="token">The automatic refresh token.</param>
+    /// <returns>An empty reply if the request was allowed to finish.</returns>
+    private static async Task<MobileReply> HoldAsync(CancellationToken token)
+    {
+        await Task.Delay(Timeout.InfiniteTimeSpan, token);
+        return new();
+    }
 
     /// <summary>Holds one phone refresh until the test releases it, including cancellation cleanup.</summary>
     private sealed class HeldPhoneRefresh

@@ -10,4 +10,8 @@ namespace AgentGrid.App.Services.Mobile;
 /// <param name="TaskId">Target conversation.</param>
 /// <param name="Digest">Payload digest for replay checks.</param>
 /// <param name="Complete">Whether the Master confirmed acceptance.</param>
-internal sealed record MobileReceipt(string DeviceId, Guid OrderId, Guid TaskId, string Digest, bool Complete);
+internal sealed record MobileReceipt(string DeviceId, Guid OrderId, Guid TaskId, string Digest, bool Complete)
+{
+    /// <summary>Gets the confirmed safe delivery description.</summary>
+    public string Text { get; init; } = string.Empty;
+}

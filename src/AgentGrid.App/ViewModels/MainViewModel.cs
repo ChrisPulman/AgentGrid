@@ -943,8 +943,9 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
     /// <param name="text">The message.</param>
     /// <param name="files">The uploaded files attached to the message.</param>
     /// <param name="includeAnswers">Whether pending question answers join this message.</param>
+    /// <param name="reportTimeout">Whether an uncertain delivery must be reported to the caller.</param>
     /// <returns>Whether the host has it.</returns>
-    private async Task<bool> TellAsync(ThreadViewModel thread, string text, Attachment[] files, bool includeAnswers = true)
+    private async Task<bool> TellAsync(ThreadViewModel thread, string text, Attachment[] files, bool includeAnswers = true, bool reportTimeout = false)
     {
         if (FindHost(thread.HostId) is not { IsOnline: true } host)
         {
@@ -969,6 +970,11 @@ internal sealed partial class MainViewModel : ViewModel, IHostOwner, IProjectOwn
         catch (TimeoutException)
         {
             Error = $"{host.Name} did not take the message. The task has just ended, or its AgentGrid is older than 0.4.1.";
+            if (reportTimeout)
+            {
+                throw;
+            }
+
             return false;
         }
         finally

@@ -5,6 +5,7 @@
 using System.Runtime.CompilerServices;
 using AgentGrid.App.Services;
 using AgentGrid.App.ViewModels;
+using AgentGrid.Core.Contracts;
 using AgentGrid.Core.Mobile;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
@@ -16,6 +17,9 @@ namespace AgentGrid.Tests;
 [NotInParallel]
 internal sealed class MobileTaskTests
 {
+    /// <summary>The immediate follow-up action.</summary>
+    private const string SteerAction = "steer";
+
     /// <summary>Request for one changed file.</summary>
     private const string ReadFile = "file";
 
@@ -50,6 +54,10 @@ internal sealed class MobileTaskTests
         var denied = await main.HandleMobileAsync(device, new(ReadFile) { TaskId = thread.TaskId, Path = "file.txt" }, default);
         await Assert.That(denied.Error.Length > 0).IsTrue();
         device = device with { MayReview = true, MayAnswer = true, MayQueue = true };
+        var blockedSteer = await main.HandleMobileAsync(device, new(SteerAction) { TaskId = thread.TaskId, OrderId = Guid.NewGuid(), Text = "Continue without approving" }, default);
+        await Assert.That(blockedSteer.Error.Length > 0).IsTrue();
+        await Assert.That(thread.Approvals[0].IsSent).IsFalse();
+        await Assert.That(thread.Queue.Items.Count).IsEqualTo(0);
         var detail = await main.HandleMobileAsync(device, new("task") { TaskId = thread.TaskId }, default);
         await Assert.That(detail.Detail is not null).IsTrue();
         await Assert.That(Convert.FromHexString(detail.Detail!.Revision).Length).IsEqualTo(System.Security.Cryptography.SHA256.HashSizeInBytes);
@@ -95,6 +103,8 @@ internal sealed class MobileTaskTests
         var detail = await main.HandleMobileAsync(device, new("task") { TaskId = thread.TaskId }, default);
         await Assert.That(detail.Error).IsEmpty();
         await Assert.That(detail.Detail!.Files).Contains(TestRepository.FileName);
+        var light = await main.HandleMobileAsync(device, new("task") { TaskId = thread.TaskId, SkipFiles = true }, default);
+        await Assert.That(light.Detail!.Files.Length).IsEqualTo(0);
         var read = new MobileRequest(ReadFile) { TaskId = thread.TaskId, Path = TestRepository.FileName };
         var file = await main.HandleMobileAsync(device, read, default);
         await Assert.That(file.Error).IsEmpty();
@@ -102,5 +112,39 @@ internal sealed class MobileTaskTests
         var diff = await main.HandleMobileAsync(device, read with { Action = "diff" }, default);
         await Assert.That(diff.Error).IsEmpty();
         await Assert.That(diff.Text).Contains("+mobile change");
+        var followup = new MobileRequest(SteerAction) { TaskId = thread.TaskId, OrderId = Guid.NewGuid(), Text = "Review again" };
+        await Assert.That((await main.HandleMobileAsync(device, followup, default)).Error.Length > 0).IsTrue();
+        device = device with { MayQueue = true };
+        var started = await main.HandleMobileAsync(device, followup, default);
+        await Assert.That(started.Error).IsEmpty();
+        await Assert.That(started.Text).IsEqualTo("Follow-up started.");
+        await Assert.That(thread.Queue.Items.Count).IsEqualTo(0);
+    });
+
+    /// <summary>Mobile steering reaches the running orchestrator without changing the desktop draft or queue.</summary>
+    /// <returns>The real node test.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task SteersRunningTask() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var folder = new TestFolder();
+        await using var node = new TestNode();
+        using var theme = new ThemeService(Application.Current!, ThemeChoice.Light);
+        var store = new MasterStore(folder.Path);
+        await using var main = new MainViewModel(store, store.Load(), theme, new LocalNode(null, node.Folder, node.Settings.Id, node.Settings.Name, node.Endpoint), AvaloniaScheduler.Instance);
+        await Wait.UntilAsync(() => main.Orchestrators.Count == 1);
+        node.Driver.IsStuck = true;
+        main.Composer.Prompt = FakeDriver.WaitPrompt;
+        await main.SendAsync();
+        var thread = main.Selected!;
+        await Wait.UntilAsync(() => thread.Main.Phase == RunPhase.Running && !node.Driver.Requests.IsEmpty);
+        node.Driver.IsStuck = false;
+        main.Composer.Prompt = "Keep my local draft";
+        var device = new MobileDevice("Steerer", "Phone", DateTimeOffset.UnixEpoch) { MayQueue = true };
+        var reply = await main.HandleMobileAsync(device, new(SteerAction) { TaskId = thread.TaskId, OrderId = Guid.NewGuid(), Text = "Change direction now" }, default);
+        await Assert.That(reply.Error).IsEmpty();
+        await Assert.That(reply.Text).IsEqualTo("Steering message accepted.");
+        await Assert.That(thread.Queue.Items.Count).IsEqualTo(0);
+        await Assert.That(main.Composer.Prompt).IsEqualTo("Keep my local draft");
     });
 }
