@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 
 namespace AgentGrid.App.Views;
 
@@ -15,6 +16,17 @@ internal sealed partial class MainWindow
 {
     /// <summary>Prevents key repeat from immediately stopping a new recording.</summary>
     private int _voiceKeyHeld;
+
+    /// <summary>Restores focus cleared by X11 window teardown without replacing a new focus target.</summary>
+    /// <param name="state">The control handling Escape.</param>
+    private static void RestoreAfterDismissal(object? state)
+    {
+        if (state is Control { IsEffectivelyVisible: true } focused && TopLevel.GetTopLevel(focused) is Window { IsActive: true } owner
+            && owner.FocusManager?.GetFocusedElement() is null)
+        {
+            _ = focused.Focus(NavigationMethod.Tab);
+        }
+    }
 
     /// <summary>Installs application-local keyboard handlers only for the lifetime of this Master.</summary>
     private void InitializeVoiceShortcut()
@@ -44,7 +56,7 @@ internal sealed partial class MainWindow
 
         if (args.Key != Key.D)
         {
-            HandleVoiceNotice(args);
+            HandleVoiceNotice(window, args);
             return;
         }
 
@@ -63,8 +75,9 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Handles help and dismissal only while a notice is present.</summary>
+    /// <param name="window">The window receiving the shortcut.</param>
     /// <param name="args">The keyboard event.</param>
-    private void HandleVoiceNotice(KeyEventArgs args)
+    private void HandleVoiceNotice(Window window, KeyEventArgs args)
     {
         if (args.Key == Key.F1)
         {
@@ -73,7 +86,12 @@ internal sealed partial class MainWindow
         else if (Composer.HasVoicePanel)
         {
             args.Handled = true;
+            var focused = window.FocusManager?.GetFocusedElement() as Control;
             Composer.DismissVoice();
+            if (OperatingSystem.IsLinux() && focused is not null && window.IsVisible)
+            {
+                Dispatcher.UIThread.Post(RestoreAfterDismissal, focused, DispatcherPriority.Loaded);
+            }
         }
     }
 
@@ -87,8 +105,7 @@ internal sealed partial class MainWindow
             return false;
         }
 
-        notice.Activate();
-        return notice.SetupLink.Focus(NavigationMethod.Tab);
+        return notice.FocusSetupLink();
     }
 
     /// <summary>Allows a second physical press even when focus moved to another window.</summary>

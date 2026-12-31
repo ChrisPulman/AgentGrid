@@ -5,6 +5,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Threading;
 
 namespace AgentGrid.App.Views;
@@ -38,6 +39,15 @@ internal sealed partial class DictationIndicator : Window
     /// <summary>Raised when the user finishes recording.</summary>
     internal event EventHandler? StopRequested;
 
+    /// <summary>Explicitly transfers keyboard focus to setup help when the user requests it.</summary>
+    /// <returns>Whether the link received focus.</returns>
+    internal bool FocusSetupLink()
+    {
+        Activated -= RestoreSource;
+        Activate();
+        return SetupLink.Focus(NavigationMethod.Tab);
+    }
+
     /// <summary>Updates and displays the indicator on the active editor's screen.</summary>
     /// <param name="active">The window containing the editor.</param>
     /// <param name="message">The current recording status or setup instructions.</param>
@@ -62,6 +72,12 @@ internal sealed partial class DictationIndicator : Window
         Place();
         if (!IsVisible)
         {
+            // Some X11 window managers activate the notice despite ShowActivated being false.
+            if (OperatingSystem.IsLinux() && active.IsActive)
+            {
+                Activated += RestoreSource;
+            }
+
             Show();
         }
 
@@ -79,6 +95,18 @@ internal sealed partial class DictationIndicator : Window
             {
                 Close();
             }
+        }
+    }
+
+    /// <summary>Returns an unsolicited activation to the editor without changing its focused control.</summary>
+    /// <param name="sender">The newly activated notice.</param>
+    /// <param name="args">Activation event.</param>
+    private void RestoreSource(object? sender, EventArgs args)
+    {
+        Activated -= RestoreSource;
+        if (_active is { IsVisible: true } source)
+        {
+            source.Activate();
         }
     }
 
