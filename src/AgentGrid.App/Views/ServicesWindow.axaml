@@ -33,10 +33,11 @@
                   <StackPanel IsVisible="{Binding IsLocal}" Spacing="8">
                     <WrapPanel ItemSpacing="8" LineSpacing="6">
                       <TextBlock Text="Service port" VerticalAlignment="Center"/>
-                      <TextBox Name="ServicesGrantPort" Width="110" PlaceholderText="1–65535" Text="{Binding ServicePort}" IsEnabled="{Binding !Busy}" AutomationProperties.Name="Service port to approve or revoke"/>
+                      <TextBox Name="ServicesGrantPort" AutomationProperties.HelpText="{Binding ServicePortError}" Width="110" PlaceholderText="1–65535" Text="{Binding ServicePort}" IsEnabled="{Binding !Busy}" AutomationProperties.Name="Service port to approve or revoke"/>
                       <Button Name="ServicesAllow" ContentTemplate="{StaticResource Caption-shield-check}" ToolTip.Tip="Approve this port for this Master and workspace" AutomationProperties.Name="Allow port" Content="Allow port" Click="OnAllow" IsEnabled="{Binding CanAllow}"/>
                       <Button Name="ServicesRevoke" ContentTemplate="{StaticResource Caption-minus-circle}" ToolTip.Tip="Remove approval and stop forwarding this port" AutomationProperties.Name="Revoke port" Content="Revoke port" Click="OnRevoke" IsEnabled="{Binding CanRevoke}"/>
                     </WrapPanel>
+                    <TextBlock Classes="error" Text="{Binding ServicePortError}" IsVisible="{Binding ServicePortError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                     <TextBlock Text="{Binding ApprovalSummary}" TextWrapping="Wrap"/>
                     <TextBlock Text="Approval stays in effect if another app uses that port. Enter the same port and choose Revoke port when finished." Classes="quiet" TextWrapping="Wrap"/>
                   </StackPanel>
@@ -62,8 +63,9 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="6">
                       <TextBlock Text="Local port" FontWeight="SemiBold"/>
-                      <TextBox Name="ServicesLocalPort" Text="{Binding LocalPort}" MaxLength="5" AutomationProperties.Name="Requested local forward port"/>
-                      <TextBlock Text="Use 0 to choose an available port." Classes="quiet" TextWrapping="Wrap"/>
+                      <TextBox Name="ServicesLocalPort" Text="{Binding LocalPort}" AutomationProperties.HelpText="{Binding LocalPortError}" AutomationProperties.Name="Requested local forward port"/>
+                      <TextBlock Name="LocalPortMessage" Classes="error" Text="{Binding LocalPortError}" IsVisible="{Binding LocalPortError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                      <TextBlock IsVisible="{Binding LocalPortError, Converter={x:Static StringConverters.IsNullOrEmpty}}" Text="Use 0 to choose an available port." Classes="quiet" TextWrapping="Wrap"/>
                     </StackPanel>
                   </Grid>
                 </StackPanel>
@@ -111,7 +113,7 @@
       </TabItem>
     </TabControl>
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-      <SelectableTextBlock Name="ServicesStatus" Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="95" VerticalAlignment="Center" AutomationProperties.Name="Workspace service result"/>
+      <SelectableTextBlock Name="ServicesStatus" Text="{Binding Status}" TextWrapping="Wrap" MaxHeight="95" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
       <Button Grid.Column="1"
               ContentTemplate="{StaticResource Glyph-message-off}" ToolTip.Tip="Cancel request" AutomationProperties.Name="Cancel request" Content="Cancel request" Click="OnCancel" IsVisible="{Binding Busy}"/>
     </Grid>

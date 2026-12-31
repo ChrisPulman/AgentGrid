@@ -13,7 +13,9 @@ using AgentGrid.App.Views;
 using AgentGrid.Core.Client;
 using AgentGrid.Tests.Fakes;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
 
 namespace AgentGrid.Tests;
 
@@ -60,6 +62,9 @@ internal sealed class ServicesMasterTests
         {
             await Wait.UntilAsync(() => !model.Busy && model.Status.Contains("No running", StringComparison.Ordinal));
             await Assert.That(model.IsLocal).IsTrue();
+            model.ServicePort = "000080";
+            await Assert.That(model.CanAllow).IsFalse();
+            await Assert.That(model.ServicePortError).Contains("five digits");
             model.ServicePort = "65536";
             await Assert.That(model.CanAllow).IsFalse();
             model.ServicePort = port.ToString(CultureInfo.InvariantCulture);
@@ -90,6 +95,37 @@ internal sealed class ServicesMasterTests
         {
             window.Close();
         }
+    });
+
+    /// <summary>A cancelled service lookup leaves the saved owner decision in effect.</summary>
+    /// <returns>The interrupted refresh and grant checks.</returns>
+    [Test]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Task CancelAfterApproval() => HeadlessApp.RunAsync(static async () =>
+    {
+        using var profile = new TestFolder();
+        using var workspace = new TestFolder();
+        await using var node = new TestNode();
+        using var pending = new TcpListener(IPAddress.Loopback, 0);
+        pending.Start();
+        var endpoint = node.Endpoint with { Port = ((IPEndPoint)pending.LocalEndpoint).Port };
+        await using var local = new LocalNode(null, node.Folder, node.Settings.Id, Node, endpoint);
+        var target = new WorkspaceTarget(local.Id, Node, workspace.Path);
+        await using var manager = new WorkspaceServices(profile.Path, () => [target], _ => endpoint) { Local = local };
+        using var model = new ServicesViewModel(manager);
+        model.Refresh();
+        model.ServicePort = Remote.ToString(CultureInfo.InvariantCulture);
+        var grant = model.SetApprovalAsync(true);
+        model.Cancel();
+        await grant;
+        await Assert.That(model.Status).Contains($"Port {Remote} approved.");
+        await Assert.That(model.Status).Contains("refresh cancelled");
+        await Assert.That(model.CanRevoke).IsTrue();
+        var revoke = model.SetApprovalAsync(false);
+        model.Cancel();
+        await revoke;
+        await Assert.That(model.Status).Contains($"Approval removed for port {Remote}.");
+        await Assert.That(model.CanAllow).IsTrue();
     });
 
     /// <summary>Discovery never opens a port and explicit mappings remain isolated across targets.</summary>
@@ -376,6 +412,16 @@ internal sealed class ServicesMasterTests
     {
         await Assert.That(window.FindControl<ComboBox>("ServicesTarget")!.SelectedIndex).IsEqualTo(0);
         await Assert.That(window.FindControl<ComboBox>("ServicesPort")!.SelectedIndex).IsEqualTo(0);
+        var input = window.FindControl<TextBox>("ServicesLocalPort")!;
+        _ = input.Focus();
+        input.SelectAll();
+        window.KeyTextInput("123456");
+        await Assert.That(model.LocalPort).IsEqualTo("123456");
+        await Assert.That(model.CanOpen).IsFalse();
+        await Assert.That(window.LocalPortMessage.Text).Contains("65535");
+        await Assert.That(AutomationProperties.GetHelpText(input)).IsEqualTo(model.LocalPortError);
+        await Assert.That(AutomationProperties.GetLiveSetting(window.ServicesStatus)).IsEqualTo(AutomationLiveSetting.Polite);
+        await Pictures.SaveAsync(window, "services-invalid");
         model.LocalPort = "-1";
         await Assert.That(model.CanOpen).IsFalse();
         model.LocalPort = "70000";
