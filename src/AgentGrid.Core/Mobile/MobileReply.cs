@@ -7,6 +7,9 @@ namespace AgentGrid.Core.Mobile;
 /// <summary>Answers one scoped operation.</summary>
 internal sealed record MobileReply
 {
+    /// <summary>Gets the current pairing's permissions, omitted by older Masters.</summary>
+    public MobileGrants? Grants { get; init; }
+
     /// <summary>Gets a safe failure message.</summary>
     public string Error { get; init; } = string.Empty;
 

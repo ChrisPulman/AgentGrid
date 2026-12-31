@@ -61,7 +61,7 @@
  <ListBox Name="MobileDevices" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" AutomationProperties.Name="Paired mobile devices" MaxHeight="230">
  <ListBox.ItemTemplate><DataTemplate x:DataType="m:MobileDevice"><StackPanel Margin="5,7" Spacing="4">
  <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><TextBlock Text="{Binding Id}" Classes="quiet" TextWrapping="Wrap"/><TextBlock Text="{Binding PairedAt}" Classes="quiet"/>
- <WrapPanel ItemSpacing="10"><TextBlock Text="File review" IsVisible="{Binding MayReview}"/><TextBlock Text="Approvals" IsVisible="{Binding MayAnswer}"/><TextBlock Text="Follow-ups" IsVisible="{Binding MayQueue}"/><TextBlock Text="Alerts" IsVisible="{Binding Alerts}"/></WrapPanel>
+ <WrapPanel ItemSpacing="10" LineSpacing="4"><TextBlock Text="Read tasks"/><TextBlock Text="File review" IsVisible="{Binding MayReview}"/><TextBlock Text="Approvals" IsVisible="{Binding MayAnswer}"/><TextBlock Text="Steer and queue" IsVisible="{Binding MayQueue}"/><TextBlock Text="Alerts" IsVisible="{Binding Alerts}"/></WrapPanel>
  </StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox>
  <Button Name="MobileRevoke"
          ContentTemplate="{StaticResource Caption-cellphone-remove}" ToolTip.Tip="Revoke selected device" AutomationProperties.Name="Revoke selected device" Content="Revoke selected device" Click="OnRevoke" IsEnabled="{Binding CanRevoke}" HorizontalAlignment="Left"/>

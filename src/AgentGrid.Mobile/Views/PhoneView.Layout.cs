@@ -120,22 +120,82 @@ internal sealed partial class PhoneView
         if (available && !_filesOpen)
         {
             AddConversationNavigation(bar);
-            var files = Icon("Files and changes", PhoneAction.Changes, () =>
-            {
-                _filesOpen = true;
-                _scroll.ScrollToHome();
-                Render();
-                Run(RefreshAsync);
-            });
-            Grid.SetColumn(files, bar.ColumnDefinitions.Count - 1);
-            bar.Children.Add(files);
+            AddFilesButton(bar);
         }
 
         _top.Children.Add(bar);
+        AddConnectionStatus();
+    }
+
+    /// <summary>Offers workspace browsing to paired reviewers.</summary>
+    /// <param name="bar">Task toolbar.</param>
+    private void AddFilesButton(Grid bar)
+    {
+        if (_session.Grants is { MayReview: false })
+        {
+            return;
+        }
+
+        var files = Icon("Files and changes", PhoneAction.Changes, () =>
+        {
+            _filesOpen = true;
+            _scroll.ScrollToHome();
+            Render();
+            Run(RefreshAsync);
+        });
+        Grid.SetColumn(files, bar.ColumnDefinitions.Count - 1);
+        bar.Children.Add(files);
+    }
+
+    /// <summary>Explains the connection and any restriction on follow-ups.</summary>
+    private void AddConnectionStatus()
+    {
         _status.Margin = new(Size20, 0);
         _status.Foreground = Brush.Parse(Muted);
         _status.Text = $"{_session.Status} · {_session.Pending} pending";
         _top.Children.Add(_status);
+        if (_filesOpen || CanFollowUp)
+        {
+            return;
+        }
+
+        var notice = Label("Follow-ups off · See Device settings", Size13, Muted);
+        notice.Margin = new(Size20, 0);
+        _top.Children.Add(notice);
+    }
+
+    /// <summary>Explains the scope of the selected registration without exposing credentials.</summary>
+    private void ShowAccess()
+    {
+        if (_session.Grants is not { } grants)
+        {
+            _body.Children.Add(Card("Device access", "Check Mobile devices on the Master for this phone’s permissions."));
+            return;
+        }
+
+        var access = new List<string> { "Read tasks" };
+        if (grants.MayReview)
+        {
+            access.Add("Review files");
+        }
+
+        if (grants.MayAnswer)
+        {
+            access.Add("Answer requests");
+        }
+
+        if (grants.MayQueue)
+        {
+            access.Add("Steer and queue");
+        }
+
+        if (grants.Alerts)
+        {
+            access.Add("Receive alerts");
+        }
+
+        _body.Children.Add(Card("Device access", string.Join(" · ", access)));
+        _body.Children.Add(Label("To change access, open Mobile devices on the Master, revoke this phone and pair again with the permissions you need.", Size14, Muted));
     }
 
     /// <summary>Switches between the workspace and its device settings.</summary>

@@ -8,7 +8,7 @@ Connect the phone and Master either to the same trusted private LAN or to the sa
 
 1. On the Master, open **Settings → General → Connections → Mobile devices**. Choose a private IPv4 interface reachable by the phone and an available TCP port. `127.0.0.1` is local to the Master, so a real phone cannot reach it. If the listener is running on that address or another unreachable interface, cancel any active ticket, select **Stop listener**, and choose the reachable interface. Keep the port private.
 2. Select **Enable listener**. The Master saves the address for the next startup. Create a fresh ticket after changing the interface. Every paired device can see titles, status, pending questions and answers for current and retained tasks. Check which projects are open before sharing.
-3. Grant only the additional capabilities the device needs. Changed files and diffs, answering requests, follow-ups and push alerts have independent switches.
+3. Grant only the additional capabilities the device needs. **Steer tasks and queue follow-ups** lets this phone send messages immediately or defer them. Changed files and diffs, answering requests and push alerts each have their own switch.
 4. Select **Create pairing ticket**, then the eye button to show the one-time QR code in private.
 5. In the phone app, choose **Scan QR code** and allow camera access. Check the displayed address against the Master. Choose a recognizable device name and tap **Pair this device**. You can also paste the full ticket if you do not want to use the camera.
 6. Once a device pairs, the Master clears the code and refuses any further use of that invitation, including a copy of its text. Scanning alone does not use up the code. The ticket pins the Master certificate and expires after ten minutes. Generating another ticket, cancelling, closing the dialog or stopping the listener invalidates the previous invitation.
@@ -18,6 +18,8 @@ The app reads camera frames locally. QR scanning needs a camera on iOS or Androi
 ## Switch Masters
 
 Tap **Master** at the top of the phone screen, choose **Add Master** and repeat pairing on the other computer. Each Master grants its own permissions. Select a saved address to show its tasks and control it. The phone remembers the selected Master on restart.
+
+On the phone, open **Device settings → Device access** to check permissions for the selected Master. After a refresh the phone hides actions the Master has disabled. You can still read pending questions even when you must answer on the Master. Older Masters may omit permission details. Check **Mobile devices → Paired devices** on the Master in that case. To change permissions, finish any pending messages, revoke the registration on the Master and pair again.
 
 Only the selected Master refreshes in the foreground. Cached answers, queued follow-ups and alert consent are stored separately for each registration. Pending messages resume delivery when you select that Master and reconnect. Unsent drafts stay in memory for their original Master and task. **Device settings → Forget this desktop** removes just the selected connection and its local data. Revoke the phone on that Master to withdraw access there.
 
