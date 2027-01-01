@@ -34,12 +34,7 @@ internal static class NodeCertificate
         }
 
         // Reading the service identity needs no Windows key container. Schannel still needs one for TLS.
-        if (forPinOnly && OperatingSystem.IsWindows())
-        {
-            return X509CertificateLoader.LoadPkcs12FromFile(store.CertificatePath, null, X509KeyStorageFlags.EphemeralKeySet);
-        }
-
-        var place = X509KeyStorageFlags.DefaultKeySet;
+        var place = forPinOnly && OperatingSystem.IsWindows() ? X509KeyStorageFlags.EphemeralKeySet : X509KeyStorageFlags.DefaultKeySet;
         var attempt = 1;
         while (true)
         {
@@ -49,8 +44,12 @@ internal static class NodeCertificate
             }
             catch (CryptographicException) when (OperatingSystem.IsWindows() && attempt < Attempts)
             {
-                // Windows locks the user's own key store until the user has signed in. The key goes to the one of the computer then, where only this user can read it.
-                place ^= X509KeyStorageFlags.MachineKeySet;
+                // Concurrent first starts can briefly lock the file. Only the TLS server may switch key stores.
+                if (!forPinOnly)
+                {
+                    place ^= X509KeyStorageFlags.MachineKeySet;
+                }
+
                 Thread.Sleep(PauseMilliseconds * attempt);
                 attempt++;
             }
